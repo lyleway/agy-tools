@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - components/dialogs/AccountCard::AccountCard (POS: 账号卡片)
+ * - components/dialogs/DefaultProxyBar::DefaultProxyBar (POS: 默认代理配置条)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
@@ -12,7 +13,7 @@
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsDialog: 账号管理对话框
- * [POS] 账号管理对话框。账号卡片列表、立即刷新额度与添加账号入口。
+ * [POS] 账号管理对话框。默认代理配置、账号卡片列表、立即刷新额度与添加账号入口。
  */
 
 import { countGemini4 } from '../../domain/gemini4';
@@ -25,6 +26,7 @@ import { Dialog } from '../ui/Dialog';
 import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { AccountCard } from './AccountCard';
+import { DefaultProxyBar } from './DefaultProxyBar';
 
 export function AccountsDialog({ inert }: { inert: boolean }) {
   const close = useUi((state) => state.close);
@@ -93,6 +95,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
           添加账号
         </Button>
       </div>
+      <DefaultProxyBar />
       {accounts.length === 0 ? (
         <p className="notice">还没有账号。点「添加账号」，用浏览器登录一次 Google 账号即可。</p>
       ) : (

@@ -54,9 +54,11 @@ class JournalTest(unittest.TestCase):
 
 class DesktopNotificationTest(unittest.TestCase):
     def test_message_and_title_travel_as_arguments_never_inside_the_script(self) -> None:
+        from agylib._platform import darwin
+
         message, title = 'a "quoted" \\ message with `ticks` and $vars', 'T "x"'
-        with mock.patch("agylib.journal.subprocess.run") as run:
-            desktop_notification(message, title)
+        with mock.patch("agylib._platform.darwin.subprocess.run") as run:
+            darwin.desktop_notification(message, title)
         command = run.call_args.args[0]
         self.assertEqual((command[0], command[-2:]), ("osascript", [message, title]))
         scripts = [command[i + 1] for i, part in enumerate(command) if part == "-e"]
@@ -64,17 +66,24 @@ class DesktopNotificationTest(unittest.TestCase):
         self.assertTrue(all(text not in script for script in scripts for text in (message, title)))
 
     def test_the_title_defaults_to_the_command_line_tools_name(self) -> None:
-        with mock.patch("agylib.journal.subprocess.run") as run:
-            desktop_notification("x")
+        from agylib._platform import darwin
+
+        with mock.patch("agylib._platform.darwin.subprocess.run") as run:
+            if os.name == "nt":
+                darwin.desktop_notification("x", "agy-auto")
+            else:
+                desktop_notification("x")
         self.assertEqual(run.call_args.args[0][-2:], ["x", "agy-auto"])
 
     def test_missing_or_hanging_osascript_is_swallowed(self) -> None:
+        from agylib._platform import darwin
+
         for error in (FileNotFoundError("osascript"), subprocess.TimeoutExpired("osascript", 10)):
             with (
                 self.subTest(error=type(error).__name__),
-                mock.patch("agylib.journal.subprocess.run", side_effect=error),
+                mock.patch("agylib._platform.darwin.subprocess.run", side_effect=error),
             ):
-                desktop_notification("x")
+                darwin.desktop_notification("x", "agy-auto")
 
 
 if __name__ == "__main__":

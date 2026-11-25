@@ -5,16 +5,19 @@
  * [INPUT]
  * - bridge/mock-data::account, quotaOf, sampleSnapshot (POS: 模拟桥样例数据)
  * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - domain/proxy::parseProxyInput (POS: 网络代理规则)
  * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
- * - domain/types::AccountsSnapshot, AUTO, Health, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/types::AccountsSnapshot, AUTO, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
  * - MockOptions / MockControls / MockBridge: 选项与控制类型
- * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、额度刷新、
+ * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、默认代理、额度刷新、
  *       添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。
  */
 
 import { AUTO } from '../domain/types';
+import { parseProxyInput } from '../domain/proxy';
 import type {
   AccountsSnapshot,
   Health,
@@ -51,6 +54,8 @@ export interface MockControls {
   closed: string[];
   /** Cancels whatever the simulation still has scheduled. */
   dispose: () => void;
+  /** Most recent default proxy applied via `setDefaultProxy`. */
+  getDefaultProxy: () => string;
 }
 
 interface LiveSession {
@@ -97,6 +102,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   const closing = new Listeners<[]>();
   const live = new Map<string, LiveSession>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
+  let defaultProxy = '';
   const controls: MockControls = {
     emitMenu: (action) => {
       menu.emit(action);
@@ -110,6 +116,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       timers.forEach(clearTimeout);
       timers.clear();
     },
+    getDefaultProxy: () => defaultProxy,
   };
   let refreshing = false;
   let addingAccount = false;
@@ -223,6 +230,12 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     defaultDirectory: () => answer(home),
     pickDirectory: () => answer(`${home}/projects/picked-folder`),
     openUrl: () => answer(undefined),
+    setDefaultProxy: (proxy) => {
+      const parsed = parseProxyInput(proxy);
+      if (!parsed.ok) return Promise.reject(new Error(parsed.error));
+      defaultProxy = parsed.value;
+      return answer(parsed.value);
+    },
 
     startRefresh: (_force, email) => {
       if (refreshing) return answer(undefined);
@@ -284,14 +297,17 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
 
     createSession: async (request, onOutput) => {
       if (request.cwd === '/missing') return Promise.reject(new Error('找不到工作目录'));
+      const parsedProxy = parseProxyInput(request.proxy);
+      if (!parsedProxy.ok) return Promise.reject(new Error(parsedProxy.error));
+      const normalizedRequest = { ...request, proxy: parsedProxy.value };
       sessionCounter += 1;
       const id = `mock-${String(sessionCounter)}`;
       const email =
-        request.account === AUTO
-          ? (autoPick(snapshot.accounts, familyOf(request.model), Date.now(), request.model)?.email ?? '')
-          : request.account;
-      live.set(id, { request, email, title: '', onOutput, line: '' });
-      const base = runningStatus(request, '');
+        normalizedRequest.account === AUTO
+          ? (autoPick(snapshot.accounts, familyOf(normalizedRequest.model), Date.now(), normalizedRequest.model)?.email ?? '')
+          : normalizedRequest.account;
+      live.set(id, { request: normalizedRequest, email, title: '', onOutput, line: '' });
+      const base = runningStatus(normalizedRequest, '');
       later(0, () => {
         status.emit(id, { ...base, state: 'starting' });
       });

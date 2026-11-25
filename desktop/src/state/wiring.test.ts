@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBridge, resetApp } from '../test/harness';
+import { saveDefaultProxy } from './prefs';
 import { useAccounts } from './accounts';
 import { useSessions } from './sessions';
 import { useUi } from './ui';
@@ -21,11 +22,15 @@ afterEach(() => {
 });
 
 describe('boot', () => {
-  it('loads everything the first screen needs, then opens', async () => {
+  it('loads everything the first screen needs, syncs default proxy, then opens', async () => {
+    saveDefaultProxy('http://127.0.0.1:7890');
     const bridge = installBridge();
+    const setProxy = vi.spyOn(bridge, 'setDefaultProxy');
 
     await boot(bridge);
 
+    expect(setProxy).toHaveBeenCalledWith('http://127.0.0.1:7890');
+    expect(useUi.getState().defaultProxy).toBe('http://127.0.0.1:7890');
     expect(bootState()).toEqual({ phase: 'ready' });
     expect(useUi.getState().home).toBe('/Users/me');
     expect(useAccounts.getState().snapshot?.accounts).toHaveLength(4);

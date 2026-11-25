@@ -58,6 +58,7 @@ describe('SessionBanner connectionProblem', () => {
       preset: {
         cwd: '/Users/me/demo',
         model: 'gemini-4-neon-high',
+        proxy: '',
         resume: { conversationId: 'conv-42', replaces: 's-1', unlockModel: true },
       },
     });
@@ -86,5 +87,26 @@ describe('SessionBanner connectionProblem', () => {
     const updated = useSessions.getState().sessions[0];
     expect(updated).toBeDefined();
     expect(updated && connectionProblemOf(updated)).toBeNull();
+  });
+
+  it('preserves session proxy across account switch and network reconnect', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    const session = {
+      ...runningSession({ connection_problem: 'network', connection_problem_at: 300 }),
+      proxy: 'http://127.0.0.1:7890',
+    };
+    useSessions.setState({ sessions: [session], activeId: session.id });
+    const createSpy = vi.spyOn(bridge, 'createSession');
+    const user = userEvent.setup();
+
+    render(<SessionBanner session={session} />);
+    await user.click(screen.getByRole('button', { name: '重连恢复' }));
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ resume: 'conv-42', proxy: 'http://127.0.0.1:7890' }),
+        expect.any(Function),
+      );
+    });
   });
 });

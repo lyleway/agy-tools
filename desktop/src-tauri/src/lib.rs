@@ -3,6 +3,7 @@
 // - core (POS: Python 核心调用)
 // - menu::build (POS: 原生菜单栏)
 // - proc (POS: 带期限的子进程)
+// - proxy::AppProxy (POS: 网络代理支持)
 // - pty (POS: 伪终端子进程)
 // - sessions::Sessions (POS: 终端会话管理)
 // - shell_env::home (POS: 登录 shell 环境)
@@ -17,7 +18,9 @@
 mod commands;
 mod core;
 mod menu;
+mod platform;
 mod proc;
+mod proxy;
 mod pty;
 mod release;
 mod sessions;
@@ -26,7 +29,9 @@ mod status;
 mod stream;
 mod tray;
 mod updater;
+mod updater_ops;
 
+use proxy::AppProxy;
 use sessions::Sessions;
 use stream::Streams;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
@@ -41,6 +46,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(AppProxy::default())
         .manage(Sessions::default())
         .manage(Streams::default())
         .manage(Updater::default())
@@ -64,7 +70,7 @@ pub fn run() {
             tray::build(app.handle())?;
             // Resolving the login-shell environment takes a moment; do it before it is needed.
             std::thread::spawn(|| {
-                status::remove_stale(&status::directory(&shell_env::home()));
+                status::remove_stale(&status::directory(shell_env::get()));
             });
             Ok(())
         })
@@ -76,6 +82,7 @@ pub fn run() {
             commands::set_rotation,
             commands::remove_account,
             commands::default_directory,
+            commands::set_default_proxy,
             commands::start_refresh,
             commands::start_add_account,
             commands::submit_auth_code,

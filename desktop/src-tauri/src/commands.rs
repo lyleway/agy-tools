@@ -5,12 +5,14 @@
 
 // [INPUT]
 // - core::run_json (POS: Python 核心调用)
+// - proxy::AppProxy (POS: 网络代理支持)
 // - sessions::NewSession, Sessions (POS: 终端会话管理)
 // - shell_env::home (POS: 登录 shell 环境)
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
 // - health / install_hook / accounts / set_rotation / remove_account: 转交核心的短命令
+// - set_default_proxy: 更新应用默认代理
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
 // - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
@@ -19,6 +21,7 @@
 //       任何会等待进程或登录 shell 的工作都不占主线程，失败以用户能读懂的句子返回。
 
 use crate::core;
+use crate::proxy::AppProxy;
 use crate::sessions::{NewSession, Sessions};
 use crate::shell_env;
 use crate::stream::{Kind, Started, Streams};
@@ -74,11 +77,21 @@ pub async fn default_directory() -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn set_default_proxy(
+    app_proxy: State<'_, AppProxy>,
+    proxy: String,
+) -> Result<String, String> {
+    app_proxy.set(&proxy)
+}
+
+#[tauri::command]
 pub async fn start_refresh(
     app: AppHandle,
+    app_proxy: State<'_, AppProxy>,
     force: bool,
     email: Option<String>,
 ) -> Result<(), String> {
+    let proxy_url = app_proxy.get();
     blocking(move || {
         let mut args: Vec<String> = vec!["refresh".to_string()];
         if force {
@@ -90,18 +103,22 @@ pub async fn start_refresh(
         }
         let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
         app.state::<Streams>()
-            .start(&app, Kind::Refresh, &arg_refs)
+            .start(&app, Kind::Refresh, &arg_refs, &proxy_url)
             .map(|_| ())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn start_add_account(app: AppHandle) -> Result<(), String> {
+pub async fn start_add_account(
+    app: AppHandle,
+    app_proxy: State<'_, AppProxy>,
+) -> Result<(), String> {
+    let proxy_url = app_proxy.get();
     blocking(move || {
         match app
             .state::<Streams>()
-            .start(&app, Kind::AddAccount, &["add-account"])?
+            .start(&app, Kind::AddAccount, &["add-account"], &proxy_url)?
         {
             Started::Launched => Ok(()),
             Started::AlreadyRunning => Err("已有一个添加账号的流程正在进行".to_string()),
@@ -173,13 +190,19 @@ pub fn show_main(app: AppHandle) {
 }
 
 #[tauri::command]
-pub async fn check_update() -> Result<Option<UpdateInfo>, String> {
-    blocking(updater::check).await
+pub async fn check_update(app_proxy: State<'_, AppProxy>) -> Result<Option<UpdateInfo>, String> {
+    let proxy_url = app_proxy.get();
+    blocking(move || updater::check(&proxy_url)).await
 }
 
 #[tauri::command]
-pub async fn prepare_update(app: AppHandle, info: UpdateInfo) -> Result<String, String> {
-    blocking(move || app.state::<Updater>().prepare(info)).await
+pub async fn prepare_update(
+    app: AppHandle,
+    app_proxy: State<'_, AppProxy>,
+    info: UpdateInfo,
+) -> Result<String, String> {
+    let proxy_url = app_proxy.get();
+    blocking(move || app.state::<Updater>().prepare(info, &proxy_url)).await
 }
 
 #[tauri::command]

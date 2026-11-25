@@ -1,8 +1,9 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, sampleSnapshot } from '../../bridge/mock-data';
 import { AUTO } from '../../domain/types';
-import { saveLaunch } from '../../state/prefs';
+import { useAccounts } from '../../state/accounts';
+import { saveDefaultProxy, saveLaunch } from '../../state/prefs';
 import { useSessions } from '../../state/sessions';
 import { useUi } from '../../state/ui';
 import { resetApp } from '../../test/harness';
@@ -176,13 +177,70 @@ describe('NewSessionDialog', () => {
     expect(start()).toBeDisabled();
   });
 
-  it('asks for an account first when there are none', async () => {
-    const { user } = await openDialog(undefined, { snapshot: { ...sampleSnapshot(), accounts: [] } });
+  it('asks for an account first when there are none, and prefills the newly saved default proxy after adding one', async () => {
+    const { bridge, user } = await openDialog(undefined, { snapshot: { ...sampleSnapshot(), accounts: [] } });
+    const setDefault = vi.spyOn(bridge, 'setDefaultProxy');
 
     expect(start()).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: '添加账号' }));
+    await user.click(screen.getByRole('button', { name: '设置代理' }));
+    await user.type(screen.getByRole('textbox', { name: '默认代理' }), '127.0.0.1:7897');
+    await user.click(screen.getByRole('button', { name: '应用' }));
+    await waitFor(() => {
+      expect(setDefault).toHaveBeenCalledWith('http://127.0.0.1:7897');
+    });
 
+    await user.click(screen.getByRole('button', { name: '添加账号' }));
     expect(useUi.getState().dialogs.map((dialog) => dialog.kind)).toEqual(['new-session', 'add-account']);
+
+    act(() => {
+      useUi.getState().close();
+      useAccounts.setState({ snapshot: sampleSnapshot() });
+    });
+
+    const proxyInput = await screen.findByRole('textbox', { name: '代理（可选）' });
+    expect(proxyInput).toHaveValue('http://127.0.0.1:7897');
+    expect(screen.getByRole('checkbox', { name: /同时设为默认代理/ })).not.toBeChecked();
+  });
+
+  it('normalizes proxy input, syncs default proxy when checked, and remembers recent proxies', async () => {
+    const { bridge, user, create } = await openDialog();
+    const setDefault = vi.spyOn(bridge, 'setDefaultProxy');
+
+    const proxyInput = screen.getByRole('textbox', { name: '代理（可选）' });
+    await user.type(proxyInput, '127.0.0.1:7890');
+    expect(screen.getByRole('checkbox', { name: /同时设为默认代理/ })).toBeChecked();
+
+    await user.click(start());
+
+    await waitFor(() => {
+      expect(setDefault).toHaveBeenCalledWith('http://127.0.0.1:7890');
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ proxy: 'http://127.0.0.1:7890' }),
+        expect.any(Function),
+      );
+    });
+    expect(bridge.controls.getDefaultProxy()).toBe('http://127.0.0.1:7890');
+  });
+
+  it('blocks launch when proxy format is invalid and supports recent proxy chips and clearing', async () => {
+    saveDefaultProxy('socks5://127.0.0.1:1080');
+    saveLaunch({ cwd: '/Users/me', account: AUTO, model: '', proxy: 'http://127.0.0.1:7890' });
+    const { user, create } = await openDialog();
+
+    const proxyInput = screen.getByRole('textbox', { name: '代理（可选）' });
+    expect(proxyInput).toHaveValue('http://127.0.0.1:7890');
+
+    await user.click(screen.getByRole('button', { name: '清空' }));
+    expect(proxyInput).toHaveValue('');
+
+    await user.click(screen.getByRole('button', { name: 'socks5://127.0.0.1:1080' }));
+    expect(proxyInput).toHaveValue('socks5://127.0.0.1:1080');
+
+    await user.clear(proxyInput);
+    await user.type(proxyInput, 'ftp://127.0.0.1:21');
+    expect(screen.getByRole('alert')).toHaveTextContent('仅支持 http、https、socks5 或 socks5h 代理');
+    expect(start()).toBeDisabled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   describe('continuing a conversation on another account', () => {
@@ -241,6 +299,32 @@ describe('NewSessionDialog', () => {
         expect(useSessions.getState().sessions.some((session) => session.id === replaced)).toBe(false);
       });
       expect(useSessions.getState().sessions).toHaveLength(1);
+    });
+
+    it('keeps empty proxy when resuming a proxy-less session even if another session saved one', async () => {
+      saveLaunch({ cwd: '/Users/me', account: AUTO, model: '', proxy: 'http://127.0.0.1:7890' });
+      const bridge = await prepare();
+      const replaced = await useSessions
+        .getState()
+        .start({ account: 'bob.work@gmail.com', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' });
+      const { user, create } = show(bridge, {
+        cwd: '/Users/me/demo',
+        model: 'claude-sonnet-4-6',
+        proxy: '',
+        resume: { conversationId: 'conv-9', replaces: replaced },
+      });
+
+      const proxyInput = screen.getByRole('textbox', { name: '代理（可选）' });
+      expect(proxyInput).toHaveValue('');
+
+      await user.click(screen.getByRole('button', { name: '继续对话' }));
+
+      await waitFor(() => {
+        expect(create).toHaveBeenCalledWith(
+          expect.objectContaining({ proxy: '', resume: 'conv-9' }),
+          expect.any(Function),
+        );
+      });
     });
 
     it('unlocks model selection when switching manually and falls back to default when unsupported', async () => {

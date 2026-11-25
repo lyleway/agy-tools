@@ -6,17 +6,18 @@
 
 // [INPUT]
 // - core::locate (POS: Python 核心调用)
+// - proxy::env_with_proxy (POS: 网络代理支持)
 // - pty::open, Pty, size (POS: 伪终端子进程)
 // - shell_env::get, home (POS: 登录 shell 环境)
 // - status::path_for, Watch (POS: 会话状态文件)
 // [OUTPUT]
 // - Sessions: 创建、写入、调整大小、关闭会话，统计运行中的会话，退出时收尾
-// - NewSession: 新会话的参数（账号、模型、目录、续接对话、终端尺寸）
-// [POS] 终端会话管理。每个会话一个伪终端，里面运行 agy-core launch；终端字节经原始通道送到窗口，
-//       状态变化与会话结束以事件通知；结束会话先请核心停止 agy，不行再杀进程组。
+// - NewSession: 新会话的参数（账号、模型、目录、续接对话、代理、终端尺寸）
+// [POS] 终端会话管理。每个会话一个伪终端，注入可选代理环境后运行 agy-core launch；终端字节经原始通道
+//       送到窗口，状态变化与会话结束以事件通知；结束会话先请核心停止 agy，不行再杀进程组。
 
 use crate::pty::{self, Pty};
-use crate::{core, shell_env, status};
+use crate::{core, platform, proxy, shell_env, status};
 use portable_pty::MasterPty;
 use serde::Deserialize;
 use serde_json::json;
@@ -47,6 +48,9 @@ pub struct NewSession {
     pub cwd: String,
     /// The conversation to reopen; empty for a new one.
     pub resume: String,
+    /// Optional proxy URL for this session; empty to follow the inherited environment.
+    #[serde(default)]
+    pub proxy: String,
     pub cols: u16,
     pub rows: u16,
 }
@@ -116,7 +120,11 @@ impl Sessions {
             self.counter.fetch_add(1, Ordering::Relaxed)
         );
         let home = shell_env::home();
-        let status_file = status::path_for(&home, &id);
+        let env = proxy::env_with_proxy(shell_env::get(), &request.proxy)?;
+        let status_file = status::path_for(&env, &id);
+        let launch_args = request.launch_args(&status_file);
+        let arg_refs: Vec<&str> = launch_args.iter().map(String::as_str).collect();
+        let (program, args) = core::invocation_with_env(&arg_refs, &env)?;
         let Pty {
             pid,
             child,
@@ -124,9 +132,9 @@ impl Sessions {
             reader,
             writer,
         } = pty::open(
-            &core::locate()?,
-            &request.launch_args(&status_file),
-            shell_env::get(),
+            &program,
+            &args,
+            &env,
             Path::new(&home),
             pty::size(request.cols, request.rows),
         )?;
@@ -268,32 +276,19 @@ fn forward_output(
     });
 }
 
-fn signal(session: &Session, group: bool, signum: i32) {
-    if session.reaped.load(Ordering::Acquire) {
-        return;
-    }
-    let Ok(pid) = i32::try_from(session.pid) else {
-        return;
-    };
-    // SAFETY: plain signal delivery to a process (group) this app started and has not reaped.
-    unsafe {
-        if group {
-            libc::killpg(pid, signum);
-        } else {
-            libc::kill(pid, signum);
-        }
-    }
-}
-
 fn stop(session: &Arc<Session>) {
-    signal(session, false, libc::SIGTERM);
+    if !session.reaped.load(Ordering::Acquire) {
+        platform::signal_session(session.pid, false, false);
+    }
     let session = Arc::clone(session);
     thread::spawn(move || {
         let deadline = Instant::now() + STOP_GRACE;
         while !session.reaped.load(Ordering::Acquire) && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(50));
         }
-        signal(&session, true, libc::SIGKILL);
+        if !session.reaped.load(Ordering::Acquire) {
+            platform::signal_session(session.pid, true, true);
+        }
     });
 }
 
@@ -307,6 +302,7 @@ mod tests {
             model: model.into(),
             cwd: "/work/-odd dir".into(),
             resume: resume.into(),
+            proxy: String::new(),
             cols: 100,
             rows: 30,
         }
@@ -342,8 +338,20 @@ mod tests {
         }))
         .expect("parses");
         assert_eq!(
-            (parsed.account.as_str(), parsed.cols, parsed.rows),
-            ("auto", 80, 24)
+            (parsed.account.as_str(), parsed.proxy.as_str(), parsed.cols, parsed.rows),
+            ("auto", "", 80, 24)
         );
+
+        let with_proxy: NewSession = serde_json::from_value(json!({
+            "account": "auto",
+            "model": "",
+            "cwd": "/w",
+            "resume": "",
+            "proxy": "socks5://127.0.0.1:7890",
+            "cols": 80,
+            "rows": 24
+        }))
+        .expect("parses with proxy");
+        assert_eq!(with_proxy.proxy, "socks5://127.0.0.1:7890");
     }
 }

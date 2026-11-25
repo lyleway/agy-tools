@@ -1,8 +1,4 @@
-"""MacKeychain against the real `security` tool, on a throwaway keychain file.
-
-The user's own keychain is never touched: every call targets a keychain created
-(and deleted) inside a temporary directory.
-"""
+"""MacKeychain and WinCredKeychain against real OS credential stores, using throwaway targets."""
 
 from __future__ import annotations
 
@@ -12,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agylib.accounts import AccountError, AccountStore, MacKeychain
+from agylib.accounts import AccountError, AccountStore, MacKeychain, WinCredKeychain
 from tests.support import make_token
 
 PASSWORD = "agy-tools-test"
@@ -72,6 +68,50 @@ class RealKeychainTest(unittest.TestCase):
         self.keychain.write("svc", "big", original)
         with self.assertRaises(AccountError):
             self.keychain.write("svc", "big", "go-keyring-base64:" + "A" * 9000)
+        self.assertEqual(self.keychain.read("svc", "big"), original)
+
+
+@unittest.skipUnless(sys.platform == "win32", "needs Windows Credential Manager")
+class RealWinCredTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.keychain = WinCredKeychain(target_prefix="agy-tools-test-")
+        for svc, acct in (
+            ("svc", "acct"),
+            ("svc", "big"),
+            ("gemini-agy-backup", "b@x.com"),
+            ("gemini", "antigravity"),
+        ):
+            self.addCleanup(self.keychain.delete, svc, acct)
+
+    def test_missing_write_read_update_delete(self) -> None:
+        self.assertIsNone(self.keychain.read("svc", "acct"))
+        first = '{"id_token_email":"a@x.com","auth_method":"consumer"}'
+        self.keychain.write("svc", "acct", first)
+        self.assertEqual(self.keychain.read("svc", "acct"), first)
+        second = '{"id_token_email":"b@x.com","auth_method":"consumer"}'
+        self.keychain.write("svc", "acct", second)
+        self.assertEqual(self.keychain.read("svc", "acct"), second)
+        self.keychain.delete("svc", "acct")
+        self.assertIsNone(self.keychain.read("svc", "acct"))
+
+    def test_store_switches_and_verifies_raw_json_cred(self) -> None:
+        store = AccountStore(self.keychain, Path(self._tmp.name) / "slot.lock")
+        self.keychain.write("gemini-agy-backup", "b@x.com", make_token("b@x.com"))
+        self.keychain.write("gemini", "antigravity", make_token("a@x.com"))
+        with store.locked():
+            store.activate("b@x.com")
+        self.assertEqual(store.current_email(), "b@x.com")
+        raw = store.slot_raw()
+        assert raw is not None
+        self.assertTrue(raw.startswith("{"))
+
+    def test_oversized_secret_fails_loudly_and_keeps_the_old_value(self) -> None:
+        original = '{"id_token_email":"a@x.com","auth_method":"consumer"}'
+        self.keychain.write("svc", "big", original)
+        with self.assertRaises(AccountError):
+            self.keychain.write("svc", "big", "x" * 2600)
         self.assertEqual(self.keychain.read("svc", "big"), original)
 
 

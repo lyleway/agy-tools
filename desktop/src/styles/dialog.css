@@ -67,6 +67,9 @@
   color: var(--text-3);
   font-size: 12px;
 }
+.field__hint--error {
+  color: var(--low);
+}
 .input,
 .select {
   height: 36px;

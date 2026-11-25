@@ -10,6 +10,9 @@
   height: 46px;
   flex: none;
 }
+.app--windows .stage__titlebar {
+  height: 12px;
+}
 .stage__body {
   position: relative;
   flex: 1;

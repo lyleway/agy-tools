@@ -4,14 +4,16 @@
 //! After the process has ended the window gets one last `{"event": "exit", "code": ...}`.
 
 // [INPUT]
-// - core::command (POS: Python 核心调用)
+// - core::command_with_env (POS: Python 核心调用)
+// - proxy::env_with_proxy (POS: 网络代理支持)
+// - shell_env::get (POS: 登录 shell 环境)
 // [OUTPUT]
 // - Streams: 启动、向进程发送输入、退出时收尾
 // - Kind / Started: 任务种类与启动结果
-// [POS] 流式核心命令。运行边执行边逐行汇报进度的核心命令（刷新额度、添加账号），每行 JSON
-//       转发给窗口，进程结束后再发一条 exit 事件；添加账号还能接收窗口的输入。
+// [POS] 流式核心命令。按可选默认代理环境运行边执行边逐行汇报进度的核心命令（刷新额度、添加账号），
+//       每行 JSON 转发给窗口，进程结束后再发一条 exit 事件；添加账号还能接收窗口的输入。
 
-use crate::core;
+use crate::{core, platform, proxy, shell_env};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdout, Stdio};
@@ -74,12 +76,19 @@ impl Streams {
         }
     }
 
-    pub fn start(&self, app: &AppHandle, kind: Kind, args: &[&str]) -> Result<Started, String> {
+    pub fn start(
+        &self,
+        app: &AppHandle,
+        kind: Kind,
+        args: &[&str],
+        proxy_url: &str,
+    ) -> Result<Started, String> {
         let mut slot = lock(self.slot(kind));
         if slot.is_some() {
             return Ok(Started::AlreadyRunning);
         }
-        let mut command = core::command(args)?;
+        let env = proxy::env_with_proxy(shell_env::get(), proxy_url)?;
+        let mut command = core::command_with_env(args, &env)?;
         command
             .stdin(if kind.interactive() {
                 Stdio::piped()
@@ -134,22 +143,20 @@ impl Streams {
     /// Asks the processes to stop (an account being added then puts the previous login back)
     /// and waits briefly for them to be gone.
     pub fn shutdown(&self) {
+        let _ = self.send(Kind::AddAccount, &json!({"cmd": "cancel"}));
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while lock(&self.add_account).is_some() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(25));
+        }
         for kind in [Kind::Refresh, Kind::AddAccount] {
             if let Some(running) = lock(self.slot(kind)).as_ref() {
-                terminate(running.pid);
+                platform::terminate_pid(running.pid);
             }
         }
         let deadline = Instant::now() + SHUTDOWN_GRACE;
         while self.is_running() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(25));
         }
-    }
-}
-
-fn terminate(pid: u32) {
-    if let Ok(pid) = i32::try_from(pid) {
-        // SAFETY: plain signal delivery to a process this app started.
-        unsafe { libc::kill(pid, libc::SIGTERM) };
     }
 }
 
@@ -178,8 +185,19 @@ mod tests {
     use std::process::Command;
 
     fn spawn(script: &str) -> (Child, ChildStdout) {
-        let mut child = Command::new("/bin/sh")
-            .args(["-c", script])
+        #[cfg(windows)]
+        let mut command = {
+            let mut c = Command::new("cmd.exe");
+            c.args(["/d", "/c", script]);
+            c
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut c = Command::new("/bin/sh");
+            c.args(["-c", script]);
+            c
+        };
+        let mut child = command
             .stdout(Stdio::piped())
             .spawn()
             .expect("spawns");
@@ -189,8 +207,11 @@ mod tests {
 
     #[test]
     fn forwards_json_lines_then_reports_the_exit() {
-        let (child, stdout) =
-            spawn(r#"echo '{"event":"a"}'; echo noise; echo '{"event":"b"}'; exit 4"#);
+        #[cfg(windows)]
+        let script = r#"echo {"event":"a"}& echo noise& echo {"event":"b"}& exit /b 4"#;
+        #[cfg(not(windows))]
+        let script = r#"echo '{"event":"a"}'; echo noise; echo '{"event":"b"}'; exit 4"#;
+        let (child, stdout) = spawn(script);
         let log = RefCell::new(Vec::<String>::new());
         relay(
             child,
@@ -209,6 +230,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_process_killed_by_a_signal_has_no_exit_code() {
         let (child, stdout) = spawn("kill -9 $$");
@@ -230,6 +252,7 @@ mod tests {
         assert!(!Streams::default().send(Kind::AddAccount, &json!({"cmd": "cancel"})));
     }
 
+    #[cfg(unix)]
     #[test]
     fn commands_reach_the_process_standard_input() {
         let streams = Streams::default();

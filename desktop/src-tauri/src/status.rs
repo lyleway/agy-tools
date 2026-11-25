@@ -8,6 +8,7 @@
 // [POS] 会话状态文件。每个会话的核心进程维护一个状态文件；这里定位它、发现其变化，
 //       并清理过期的文件。
 
+use crate::platform::{self, EnvMap};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,12 +16,12 @@ use std::time::{Duration, SystemTime};
 
 const STALE_AFTER: Duration = Duration::from_secs(24 * 3600);
 
-pub fn directory(home: &str) -> PathBuf {
-    Path::new(home).join(".cache/agy-tools/app")
+pub fn directory(env: &EnvMap) -> PathBuf {
+    platform::status_dir(env)
 }
 
-pub fn path_for(home: &str, session_id: &str) -> PathBuf {
-    directory(home).join(format!("session-{session_id}.json"))
+pub fn path_for(env: &EnvMap, session_id: &str) -> PathBuf {
+    directory(env).join(format!("session-{session_id}.json"))
 }
 
 /// Reports a status file's content once per change.

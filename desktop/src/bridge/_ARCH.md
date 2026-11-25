@@ -13,9 +13,9 @@ Single backend gateway for the frontend: TypeScript contract (`types`), real Tau
 | --- | --- | --- | --- |
 | `index.ts` | Core | Bridge selector returning the real Tauri bridge inside Tauri windows and the simulated bridge in browsers. | ✅ |
 | `mock-data.ts` | Helper | Sample snapshot, account, quota, and model catalog fixtures matching the Python core schema for mock previews and tests. | ✅ |
-| `mock.ts` | Helper | Simulated backend supporting account quotas, refresh events, account onboarding, update simulation, and scripted interactive sessions (`/exhaust`, `/fail`, `/exit`). | ✅ |
+| `mock.ts` | Helper | Simulated backend supporting account quotas, refresh events, account onboarding, default proxy simulation, update simulation, and scripted interactive sessions (`/exhaust`, `/fail`, `/exit`). | ✅ |
 | `tauri.ts` | Core | Tauri bridge mapping interface methods to Tauri commands/events and normalizing failures into readable user messages. | ✅ |
-| `types.ts` | Core | Complete `Bridge` contract covering commands, streaming events, and subscriptions implemented by both Tauri and mock bridges. | ✅ |
+| `types.ts` | Core | Complete `Bridge` contract covering commands, default proxy control, streaming events, and subscriptions implemented by both Tauri and mock bridges. | ✅ |
 
 ## Module Dependencies
 

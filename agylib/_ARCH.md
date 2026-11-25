@@ -16,6 +16,7 @@ Cross-module designs are documented in the two architecture guides below:
 | `ACCOUNT_ROTATION_SYSTEM.md` | Doc | Account rotation architecture: exhaustion detection, selection, slot swapping, and pinned vs. automatic modes. | — |
 | `MODEL_CATALOG_SYSTEM.md` | Doc | Per-account model catalog design: data sources, cache cadence, and selection rules across launch, handoff, and UI. | — |
 | `__init__.py` | Helper | Package entrypoint; validates Python minimum version on import with a clear error message. | ✅ |
+| `_platform/` | Submodule | Platform abstraction (`contracts`, `darwin`, `darwin_pty`, `win32`, `win32_cred`, `win32_proc`, `win32_conpty`) isolating OS Keychain/WinCred, flock/LockFileEx, PTY/ConPTY, signals/process trees, and paths. | — |
 | `accounts.py` | Core | Keychain slot and account store: active `agy` slot, per-account login backups, roster/pool loading, and cross-process slot lock. | ✅ |
 | `add_account.py` | Core | Account onboarding flow: clears a temporary slot to drive `agy`'s built-in Google OAuth login and saves backup + roster entries. | ✅ |
 | `agy_process.py` | Core | `agy` subprocess wrapper: starts `agy` with event files, stops gracefully, and reaps child helper processes. | ✅ |

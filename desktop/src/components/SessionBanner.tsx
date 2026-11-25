@@ -10,8 +10,8 @@
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - SessionBanner: 会话提示条
- * [POS] 会话提示条。会话额度用完、启动失败或已结束时的提示与可采取的动作（换账号继续、重试、
- *       继续对话）。
+ * [POS] 会话提示条。会话额度用完、连接异常、启动失败或已结束时的提示与可采取的动作（换账号继续、
+ *       重连恢复、重试、继续对话），并在续接时保留原会话代理。
  */
 
 import { localPart } from '../domain/format';
@@ -58,6 +58,7 @@ function useContent(session: Session): BannerContent | null {
                     preset: {
                       cwd: session.cwd,
                       model: session.model,
+                      proxy: session.proxy ?? '',
                       resume: { conversationId: conversation, replaces: session.id },
                     },
                   });
@@ -104,6 +105,7 @@ function useContent(session: Session): BannerContent | null {
                         preset: {
                           cwd: session.cwd,
                           model: session.model,
+                          proxy: session.proxy ?? '',
                           resume: { conversationId: conversation, replaces: session.id, unlockModel: true },
                         },
                       });

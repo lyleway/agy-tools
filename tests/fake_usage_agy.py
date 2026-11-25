@@ -30,12 +30,17 @@ LOGIN_URL = "https://accounts.google.com/o/oauth2/auth?client_id=fake"
 
 def main() -> None:
     mode = os.environ["FAKE_USAGE_MODE"]
-    helper = subprocess.Popen(["sleep", "60"]) if os.environ.get("FAKE_USAGE_HELPER") else None
+    helper = (
+        subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        if os.environ.get("FAKE_USAGE_HELPER")
+        else None
+    )
+    browser_cmd = "rundll32" if sys.platform == "win32" else "open"
     record = {
         "argv": sys.argv[1:],
         "term": os.environ.get("TERM"),
         "path": os.environ.get("PATH"),
-        "open": shutil.which("open"),
+        "open": shutil.which(browser_cmd),
         "pid": os.getpid(),
         "helper_pid": helper.pid if helper else None,
     }
@@ -43,7 +48,7 @@ def main() -> None:
 
     if mode in ("report", "other_open"):
         if mode == "other_open":
-            subprocess.run(["open", "https://example.com/docs"], check=False)
+            subprocess.run([browser_cmd, "https://example.com/docs"], check=False)
             # Still running when the probe next looks for the login marker.
             time.sleep(1)
         answer = MODEL_LIST if "models" in sys.argv[1:] else USAGE_REPORT
@@ -53,7 +58,7 @@ def main() -> None:
         sys.exit(3)
     else:
         if mode == "oauth":
-            subprocess.run(["open", LOGIN_URL], check=False)
+            subprocess.run([browser_cmd, LOGIN_URL], check=False)
         time.sleep(60)
 
 

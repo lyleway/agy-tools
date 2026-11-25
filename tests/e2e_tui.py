@@ -13,7 +13,6 @@ is spent; accounts are simulated.
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -23,10 +22,12 @@ import struct
 import subprocess
 import sys
 import tempfile
-import termios
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+
+if sys.platform != "win32":
+    pass
 
 from agylib import fakecloud, selftest
 from agylib.paths import AGY_BIN
@@ -97,6 +98,13 @@ class Session:
     """The supervisor, and the real agy under it, on a pseudo-terminal."""
 
     def __init__(self, scratch: Path, sandbox: Sandbox, cloud: fakecloud._Server) -> None:
+        self.master = -1
+        self.transcript = ""
+        if sys.platform == "win32":
+            raise RuntimeError("e2e_tui requires POSIX pty")
+        import fcntl
+        import termios
+
         self.master, slave = os.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
         command = [
@@ -123,15 +131,18 @@ class Session:
             start_new_session=True,
         )
         os.close(slave)
-        self.transcript = ""
 
     def pump(self, seconds: float) -> None:
+        if sys.platform == "win32":
+            return
         ready, _, _ = select.select([self.master], [], [], seconds)
         if ready:
             self.transcript += ANSI.sub("", os.read(self.master, 65536).decode("utf-8", "replace"))
 
     def stop(self) -> tuple[float, int | None]:
         """SIGTERM the supervisor (as a closing terminal would); seconds taken and exit code."""
+        if sys.platform == "win32":
+            return 0.0, None
         started = time.monotonic()
         if self.proc.poll() is None:
             self.proc.send_signal(signal.SIGTERM)
@@ -152,6 +163,8 @@ def read_launches(scratch: Path) -> list[str]:
 
 def observe(scratch: Path, sandbox: Sandbox, cloud: fakecloud._Server) -> Observations:
     """Drive the session until the resumed agy has sent its message (or time runs out)."""
+    if sys.platform == "win32":
+        raise RuntimeError("e2e_tui requires POSIX pty")
     session = Session(scratch, sandbox, cloud)
     seen = Observations()
     deadline = time.monotonic() + SESSION_SECONDS

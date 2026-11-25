@@ -1,6 +1,7 @@
 """Running agy for whichever login is in the keychain slot, and judging how it ends.
 
 [INPUT]
+- agylib._platform (POS: 平台浏览器拦截、环境变量与进程树清理)
 - agylib.cloud_relay::CloudMeta, relay_for (POS: Cloud Code 旁路采集)
 - agylib.paths::AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR (POS: 文件路径常量)
 [OUTPUT]
@@ -15,7 +16,6 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
-import signal
 import subprocess
 import tempfile
 import time
@@ -23,6 +23,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal, NamedTuple
 
+from agylib import _platform
 from agylib.cloud_relay import CloudMeta, relay_for
 from agylib.paths import AGY_BIN, PROBE_BIN_DIR, QUOTA_GEMINI_DIR, REAL_GEMINI_DIR
 
@@ -31,16 +32,14 @@ MODELS_TIMEOUT_SECONDS = 30
 OAUTH_MARKER_ENV = "AGYQ_OAUTH_MARKER"
 _POLL_SECONDS = 0.25
 
-# When agy cannot refresh its token it falls back to a browser login and then waits for that
-# browser indefinitely; `--print-timeout` does not cover this phase. Putting this `open` first
-# on PATH keeps the browser shut and turns the fallback into an instant signal that the probe
-# cannot succeed. Anything else agy might open is ignored.
-_OPEN_STUB = f"""#!/bin/sh
-case "$*" in
-  *accounts.google.com*) : > "${OAUTH_MARKER_ENV}" ;;
-esac
-exit 0
-"""
+# Expose macOS shell stub constant for Unix verification tests.
+_OPEN_STUB = (
+    "#!/bin/sh\n"
+    'case "$*" in\n'
+    f'  *accounts.google.com*) : > "${{{OAUTH_MARKER_ENV}}}" ;;\n'
+    "esac\n"
+    "exit 0\n"
+)
 
 # "yielded": the caller asked to stop early, so the probe says nothing about the account.
 Outcome = Literal["exited", "oauth_prompt", "timeout", "yielded"]
@@ -66,18 +65,8 @@ def prepare_quota_dir() -> None:
 
 
 def install_open_stub() -> Path:
-    """Directory holding the `open` stub; rewritten only when it is missing or out of date."""
-    stub = PROBE_BIN_DIR / "open"
-    with contextlib.suppress(OSError):
-        if stub.read_text(encoding="utf-8") == _OPEN_STUB and os.access(stub, os.X_OK):
-            return PROBE_BIN_DIR
-    PROBE_BIN_DIR.mkdir(parents=True, exist_ok=True)
-    # Replace atomically: another agyq may be about to run the stub.
-    staged = stub.with_name(f"open.{os.getpid()}.tmp")
-    staged.write_text(_OPEN_STUB, encoding="utf-8")
-    staged.chmod(0o755)
-    staged.replace(stub)
-    return PROBE_BIN_DIR
+    """Directory holding the platform browser stub; rewritten when missing or stale."""
+    return _platform.install_browser_stub(PROBE_BIN_DIR, OAUTH_MARKER_ENV)
 
 
 def _wait(
@@ -101,9 +90,7 @@ def _wait(
 
 
 def _kill_group(proc: subprocess.Popen[str]) -> None:
-    if proc.poll() is None:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, signal.SIGKILL)
+    _platform.kill_process_tree(proc)
 
 
 def _nonempty_meta(meta: CloudMeta) -> CloudMeta | None:
@@ -126,27 +113,29 @@ def run_agy(
     relay_ctx = relay_for() if capture_meta else contextlib.nullcontext(None)
     with tempfile.TemporaryDirectory(prefix="agyq-") as scratch, relay_ctx as relay:
         marker = Path(scratch) / "oauth-prompt"
-        env = {
-            **os.environ,
-            # TERM=dumb keeps agy away from the controlling terminal's settings.
-            "TERM": "dumb",
-            "PATH": os.pathsep.join([str(stub_dir), os.environ.get("PATH", "")]),
-            OAUTH_MARKER_ENV: str(marker),
-        }
+        env = _platform.agy_spawn_env(
+            {
+                **os.environ,
+                # TERM=dumb keeps agy away from the controlling terminal's settings.
+                "TERM": "dumb",
+                "PATH": os.pathsep.join([str(stub_dir), os.environ.get("PATH", "")]),
+                OAUTH_MARKER_ENV: str(marker),
+            }
+        )
         if relay is not None:
             env["CLOUD_CODE_URL"] = relay.url
+        popen_kwargs: dict[str, object] = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+            "env": env,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+            **_platform.probe_popen_kwargs(),
+        }
         try:
-            # Own session: a terminal's Ctrl-C or hang-up must reach agyq, which cleans up,
-            # rather than agy; the group kill below also takes any helper agy spawned.
-            with subprocess.Popen(
-                cmd,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                env=env,
-                text=True,
-                start_new_session=True,
-            ) as proc:
+            with subprocess.Popen(cmd, **popen_kwargs) as proc:  # type: ignore[call-overload]
                 try:
                     result = _wait(proc, marker, timeout_sec, abort)
                 finally:

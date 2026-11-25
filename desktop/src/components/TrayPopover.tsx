@@ -12,12 +12,13 @@
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, toneOf,
  *   WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新类型)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
+ * - state/prefs::loadDefaultProxy (POS: 本地偏好)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - TrayPopover: 状态栏悬浮卡片视图
- * [POS] 状态栏悬浮卡片。展示当前槽位、各账号会员等级、Gemini 4 标记以及 5 小时/每周双窗口额度进度条与重置倒计时。
+ * [POS] 状态栏悬浮卡片。打开时同步本地默认代理，展示当前槽位、各账号会员等级、Gemini 4 标记以及 5 小时/每周双窗口额度进度条与重置倒计时。
  */
 
 import { useEffect, useState } from 'react';
@@ -39,6 +40,7 @@ import {
 import type { Account, Family } from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from '../state/accounts';
+import { loadDefaultProxy } from '../state/prefs';
 import { useUi } from '../state/ui';
 import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
@@ -271,6 +273,7 @@ export function TrayPopover() {
       stopSync = bridge.onTraySync?.(() => {
         void useAccounts.getState().reload();
       });
+      await bridge.setDefaultProxy(loadDefaultProxy()).catch(() => undefined);
       await useAccounts.getState().reload();
       if (!alive.current) return;
       loaded = true;

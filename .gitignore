@@ -8,3 +8,5 @@ __pycache__/
 *.dmg
 *.log
 AGENTS.md
+bin/*.exe
+desktop/src-tauri/build/

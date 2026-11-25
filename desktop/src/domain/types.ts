@@ -109,6 +109,8 @@ export interface Session {
   account: string;
   /** A model id; empty for agy's default. */
   model: string;
+  /** Optional proxy URL configured for this session. */
+  proxy?: string;
   status: SessionStatus | null;
   /** Set once the process has ended; `null` when it left no exit code. */
   exitCode?: number | null;
@@ -130,6 +132,7 @@ export interface SessionRequest {
   model: string;
   cwd: string;
   resume: string;
+  proxy: string;
   cols: number;
   rows: number;
 }

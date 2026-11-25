@@ -60,13 +60,17 @@ class TerminationTest(unittest.TestCase):
         with AccountStore(self.keychain, self.tmp / "slot.lock").locked(timeout=1):
             pass  # the lock is free again
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX SIGTERM/SIGHUP signal delivery")
     def test_sigterm_and_sighup_restore_the_slot(self) -> None:
-        for sig in (signal.SIGTERM, signal.SIGHUP):
+        from agylib import _platform
+
+        for sig in _platform.termination_signals():
             with self.subTest(signal=sig.name):
                 self._terminate_during_probe("fake-query", "probing", sig)
                 self.keychain.seed(ACCOUNTS, live=LIVE)
                 (self.tmp / "probing").unlink()
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX SIGTERM signal delivery")
     def test_termination_also_kills_the_agy_it_was_waiting_for(self) -> None:
         self._terminate_during_probe("fake-agy", "record.json", signal.SIGTERM)
         record = json.loads((self.tmp / "record.json").read_text(encoding="utf-8"))

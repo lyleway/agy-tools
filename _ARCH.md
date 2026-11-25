@@ -17,11 +17,14 @@ CLI entrypoints live in `bin`, automated tests live in `tests`, and full archite
 | `LICENSE` | Doc | MIT open-source license. | — |
 | `README.md` | Doc | Repository overview: UI screenshots, features, requirements, one-line install, and architectural comparison. | — |
 | `assets/` | Asset | Preview screenshots referenced in repository documentation. | — |
-| `install.sh` | Script | One-line installer: downloads and installs the prebuilt app bundle to `/Applications` by default, or builds from source with `--build`. | — |
+| `install.ps1` | Script | Windows one-line installer: downloads and installs the per-user NSIS installer from Releases or builds from source with `-Build`. | — |
+| `install.sh` | Script | macOS one-line installer: downloads and installs the prebuilt app bundle to `/Applications` by default, or builds from source with `--build`. | — |
 | `pyproject.toml` | Config | Python project configuration: version floor, `ruff`, and `mypy` rules. | — |
-| `agylib/` | Submodule | `agylib` — Python core (stdlib-only): Keychain slot & quotas, per-account model catalogs, session supervision & rotation, hooks, and CLI core. | [_ARCH.md](agylib/_ARCH.md) |
+| `agylib/` | Submodule | `agylib` — Python core (stdlib-only): cross-platform credential slot & quotas, per-account model catalogs, session supervision & rotation, hooks, and CLI core. | [_ARCH.md](agylib/_ARCH.md) |
 | `bin/` | Submodule | `bin` — CLI entrypoints: puts repo root on `sys.path` and dispatches into `agylib`; `agy-core` is bundled inside the desktop app. | [_ARCH.md](bin/_ARCH.md) |
 | `desktop/` | Submodule | `desktop` — Tauri v2 desktop app: React frontend (`src`) communicating via Tauri commands/events with the Rust shell (`src-tauri`), which drives `agy-core`. | [_ARCH.md](desktop/_ARCH.md) |
+| `native/` | Submodule | `native/agy-hook` — Standalone Rust multi-call binary for fast `Stop`/`PreInvocation` hooks and Windows OAuth browser stubbing. | — |
+| `scripts/` | Submodule | Build helpers (`fetch-win-python.ps1` staging trimmed portable CPython for Windows NSIS bundles). | — |
 | `tests/` | Submodule | `tests` — Python test suite: `unittest` coverage for unit, process, scripted fake-`agy` supervisor, and real-fixture golden tests. | [_ARCH.md](tests/_ARCH.md) |
 
 ## Module Dependencies

@@ -16,15 +16,17 @@ New Session dialogs delegate account/model compatibility rules to `domain` so on
 | `AccountCard.tsx` | Core | Account card displaying subscription tier (`Ultra`/`Pro`/`Free`), region warnings, Gemini 4 Neon/Carbon badges, dual family quotas, rotation toggle, per-card refresh, Google verification link, re-login, and removal. | ✅ |
 | `AccountChoice.tsx` | Core | Radio list for choosing Auto-rotation or a specific account in New Session, showing dual-family quotas (dimming the inactive pool when a model family is chosen), tiers, and Gemini 4 badges and disabling incompatible accounts with reasons. | ✅ |
 | `AccountsDialog.test.tsx` | Test | Account Management modal tests covering tiers, quotas, per-account models, region IPs, rotation toggles, removal confirmation, single-card refresh, and `verify_url` actions. | — |
-| `AccountsDialog.tsx` | Core | Account Management modal housing the summary bar (including recent egress IP region), account card list, full refresh, and Add Account button. | ✅ |
+| `AccountsDialog.tsx` | Core | Account Management modal housing the summary bar (including recent egress IP region), default proxy bar, account card list, full refresh, and Add Account button. | ✅ |
 | `AddAccountDialog.test.tsx` | Test | Add Account OAuth onboarding tests covering login links, browser-launch fallback, cancellation, and modal stack behavior. | — |
 | `AddAccountDialog.tsx` | Core | Add Account modal guiding browser Google OAuth, displaying login URLs, submitting authorization codes, and reporting results. | ✅ |
 | `ConfirmDialogs.tsx` | Helper | Confirmation modals before closing active sessions, quitting the application, or restarting to apply an update while sessions run. | ✅ |
+| `DefaultProxyBar.tsx` | Helper | Collapsible default proxy editor for account management and zero-account onboarding without TUN mode. | ✅ |
 | `DirectoryField.tsx` | Helper | Working directory input combining free text, native folder picker, and recent directory pills (locked when fixed). | ✅ |
 | `ModelField.tsx` | Core | Model selector grouped by family showing model badges (`New` / `Leaving Soon`), supporting account counts, default fallback notes, and pinned read-only state. | ✅ |
 | `NewSessionDialog.models.test.tsx` | Test | Model selector compatibility tests: candidate filtering, shared-quota notices, unsupported fallback, and unknown-catalog handling. | — |
-| `NewSessionDialog.test.tsx` | Test | New Session flow tests: directory/account constraints, remembered preferences, retry on launch errors, and conversation continuation. | — |
-| `NewSessionDialog.tsx` | Core | New Session modal coordinating directory, account, model, and recent conversation selection before launching. | ✅ |
+| `NewSessionDialog.test.tsx` | Test | New Session flow tests: directory/account constraints, proxy validation/persistence, remembered preferences, retry on launch errors, and conversation continuation. | — |
+| `NewSessionDialog.tsx` | Core | New Session modal coordinating directory, account, model, optional proxy, and recent conversation selection before launching. | ✅ |
+| `ProxyField.tsx` | Helper | Optional per-session proxy input with validation, recent proxy chips, clear action, and sync-to-default toggle. | ✅ |
 | `RecentConversationPicker.tsx` | Helper | Searchable picker of recent `agy` conversations inside New Session for resuming prior context. | ✅ |
 | `useAddAccountFlow.ts` | Core | Hook managing a single OAuth onboarding attempt: launching, tracking streaming events, and cancelling cleanly when closed. | ✅ |
 

@@ -2,15 +2,16 @@
 
 // [INPUT]
 // - proc::run (POS: 带期限的子进程)
-// - shell_env::get, home (POS: 登录 shell 环境)
+// - shell_env::get, home, EnvMap (POS: 登录 shell 环境)
 // [OUTPUT]
 // - locate: 定位 agy-core
 // - command: 带登录 shell 环境的核心命令
+// - command_with_env: 带指定环境变量的核心命令
 // - run_json: 运行短命令并解析其输出的 JSON
 // [POS] Python 核心调用。找到 agy-core（应用包内，开发版回退到源码目录），以用户的登录 shell
 //       环境运行短命令并取回 JSON。
 
-use crate::{proc, shell_env};
+use crate::{platform, proc, shell_env};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,14 +19,24 @@ use std::time::Duration;
 
 const SHORT_COMMAND_TIMEOUT: Duration = Duration::from_secs(90);
 const MISSING: &str = "找不到 Agy 核心组件，请重新安装应用";
+const PYTHON_MISSING: &str = "找不到可用的 Python 3.10+ 运行环境，请重新安装桌面版或安装 Python";
 const UNREADABLE: &str = "Agy 核心组件没有返回有效结果，请重新打开应用后再试";
 const FAILED: &str = "Agy 核心组件运行失败，请重新打开应用后再试";
 
-/// Where the build puts the core inside the app bundle, relative to `Contents/`.
+#[cfg(target_os = "macos")]
 const BUNDLED_CORE: &str = "Resources/core/bin/agy-core";
+#[cfg(not(target_os = "macos"))]
+const BUNDLED_CORE: &str = "core/bin/agy-core";
 
 fn bundled_core(executable: &Path) -> Option<PathBuf> {
-    Some(executable.parent()?.parent()?.join(BUNDLED_CORE))
+    #[cfg(target_os = "macos")]
+    {
+        Some(executable.parent()?.parent()?.join(BUNDLED_CORE))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Some(executable.parent()?.join(BUNDLED_CORE))
+    }
 }
 
 /// The core inside the app bundle; development builds also fall back to the sources.
@@ -48,15 +59,79 @@ pub fn locate() -> Result<PathBuf, String> {
         .ok_or_else(|| MISSING.to_string())
 }
 
+/// Resolves `(program, argv)` to run `agy-core` cleanly on both POSIX and Windows.
+///
+/// Windows cannot execute extensionless shebang scripts directly, so we invoke either the
+/// bundled portable Python runtime or a non-Store `python.exe` on `PATH` with `agy-core`
+/// as argv[1].
+pub fn invocation_with_env(
+    args: &[&str],
+    env: &shell_env::EnvMap,
+) -> Result<(PathBuf, Vec<String>), String> {
+    let script = locate()?;
+    #[cfg(windows)]
+    {
+        let python = locate_windows_python(env).ok_or_else(|| PYTHON_MISSING.to_string())?;
+        let mut full_args = Vec::with_capacity(args.len() + 1);
+        full_args.push(script.to_string_lossy().into_owned());
+        full_args.extend(args.iter().map(|s| (*s).to_string()));
+        Ok((python, full_args))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (env, PYTHON_MISSING);
+        Ok((script, args.iter().map(|s| (*s).to_string()).collect()))
+    }
+}
+
+#[cfg(windows)]
+fn locate_windows_python(env: &shell_env::EnvMap) -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let bundled = dir.join("core").join("python").join("python.exe");
+            if platform::python_not_windows_alias(&bundled) {
+                return Some(bundled);
+            }
+        }
+    }
+    if cfg!(debug_assertions) {
+        let dev_venv = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/Scripts/python.exe");
+        if platform::python_not_windows_alias(&dev_venv) {
+            return Some(dev_venv);
+        }
+    }
+    let path_var = env
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("PATH"))
+        .map(|(_, v)| v.as_str())
+        .unwrap_or("");
+    for dir in path_var.split(';').filter(|d| !d.is_empty()) {
+        for name in ["python.exe", "python3.exe"] {
+            let candidate = Path::new(dir).join(name);
+            if platform::python_not_windows_alias(&candidate) {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// A core invocation with the given environment, ready to be spawned.
+pub fn command_with_env(args: &[&str], env: &shell_env::EnvMap) -> Result<Command, String> {
+    let (program, full_args) = invocation_with_env(args, env)?;
+    let mut command = Command::new(program);
+    command
+        .args(&full_args)
+        .env_clear()
+        .envs(env)
+        .current_dir(shell_env::home());
+    platform::hide_console_window(&mut command);
+    Ok(command)
+}
+
 /// A core invocation with the user's login environment, ready to be spawned.
 pub fn command(args: &[&str]) -> Result<Command, String> {
-    let mut command = Command::new(locate()?);
-    command
-        .args(args)
-        .env_clear()
-        .envs(shell_env::get())
-        .current_dir(shell_env::home());
-    Ok(command)
+    command_with_env(args, shell_env::get())
 }
 
 /// Runs a short command and returns the JSON object it printed.
@@ -127,13 +202,26 @@ mod tests {
 
     #[test]
     fn the_bundled_core_sits_in_the_app_resources() {
-        let executable = Path::new("/Applications/Agy 管家.app/Contents/MacOS/agy-manager");
-        assert_eq!(
-            bundled_core(executable).as_deref(),
-            Some(Path::new(
-                "/Applications/Agy 管家.app/Contents/Resources/core/bin/agy-core"
-            ))
-        );
+        #[cfg(target_os = "macos")]
+        {
+            let executable = Path::new("/Applications/Agy 管家.app/Contents/MacOS/agy-manager");
+            assert_eq!(
+                bundled_core(executable).as_deref(),
+                Some(Path::new(
+                    "/Applications/Agy 管家.app/Contents/Resources/core/bin/agy-core"
+                ))
+            );
+        }
+        #[cfg(windows)]
+        {
+            let executable = Path::new(r"C:\Users\me\AppData\Local\Agy 管家\agy-manager.exe");
+            assert_eq!(
+                bundled_core(executable).as_deref(),
+                Some(Path::new(
+                    r"C:\Users\me\AppData\Local\Agy 管家\core\bin\agy-core"
+                ))
+            );
+        }
     }
 
     #[test]
@@ -143,10 +231,11 @@ mod tests {
         let target = config["bundle"]["resources"]["../../bin/agy-core"]
             .as_str()
             .expect("the core is listed as a bundle resource");
-        assert_eq!(
-            Path::new(BUNDLED_CORE).strip_prefix("Resources").ok(),
-            Some(Path::new(target))
-        );
+        #[cfg(target_os = "macos")]
+        let expected = Path::new(BUNDLED_CORE).strip_prefix("Resources").ok();
+        #[cfg(not(target_os = "macos"))]
+        let expected = Some(Path::new(BUNDLED_CORE));
+        assert_eq!(expected, Some(Path::new(target)));
     }
 
     #[test]

@@ -6,6 +6,7 @@ from one a running session wrote back by its refresh token: a fresh sign-in alwa
 new one, a written-back login carries one that is already known.
 
 [INPUT]
+- agylib._platform (POS: 跨平台 PTY 与进程原语)
 - agylib.accounts::AccountError, AccountStore, load_accounts, LOCK_TIMEOUT_SECONDS, parse_login
   (POS: 钥匙串槽位与账号仓库)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
@@ -24,17 +25,16 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import pty
+import queue
 import re
-import select
-import signal
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from agylib import roster
+from agylib import _platform, roster
 from agylib.accounts import (
     LOCK_TIMEOUT_SECONDS,
     AccountError,
@@ -55,7 +55,7 @@ _POLL_SECONDS = 0.3
 _STOP_GRACE_SECONDS = 3.0
 # The newline after the URL is what proves it has arrived whole.
 _URL = re.compile(r"https://accounts\.google\.com/\S+(?=\s)")
-_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+_ANSI = re.compile(r"\x1b(?:\][^\x07]*\x07|\[[0-9;?]*[ -/]*[@-~])")
 
 Emit = Callable[[Mapping[str, object]], None]
 Command = Mapping[str, object]
@@ -79,12 +79,10 @@ class Added:
 class _CommandLines:
     """JSON commands, one per line, from the app; end of input means the app is gone."""
 
-    def __init__(self, fd: int) -> None:
-        self._fd = fd
+    def __init__(self) -> None:
         self._pending = b""
 
-    def read(self) -> list[Command]:
-        chunk = os.read(self._fd, 4096)
+    def feed(self, chunk: bytes) -> list[Command]:
         if not chunk:
             return [{"cmd": "cancel"}]
         *lines, self._pending = (self._pending + chunk).split(b"\n")
@@ -104,31 +102,6 @@ def _grant_of(raw: str | None) -> str:
         return parse_login(raw).refresh_token
     except AccountError:
         return ""
-
-
-def _reaped(pid: int) -> bool:
-    try:
-        done, _status = os.waitpid(pid, os.WNOHANG)
-    except ChildProcessError:
-        return True
-    return done == pid
-
-
-def _signal_group(pid: int, signum: int) -> None:
-    # macOS answers EPERM, not ESRCH, for a group whose only member is an unreaped zombie.
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(pid, signum)
-
-
-def _stop(pid: int) -> None:
-    """End agy's whole process group, whatever it left behind: asked politely, then for good."""
-    _signal_group(pid, signal.SIGTERM)
-    deadline = time.monotonic() + _STOP_GRACE_SECONDS
-    while not _reaped(pid) and time.monotonic() < deadline:
-        time.sleep(0.05)
-    _signal_group(pid, signal.SIGKILL)
-    with contextlib.suppress(ChildProcessError):
-        os.waitpid(pid, 0)
 
 
 class AccountAdder:
@@ -152,7 +125,7 @@ class AccountAdder:
     ) -> None:
         self._store = store
         self._emit = emit
-        self._commands = _CommandLines(command_fd)
+        self._commands = _CommandLines()
         self._command_fd = command_fd
         self._agy_bin = agy_bin
         self._gemini_dir = gemini_dir
@@ -199,50 +172,79 @@ class AccountAdder:
     def _sign_in(self, known: set[str]) -> Added:
         prepare_quota_dir()
         with tempfile.TemporaryDirectory(prefix="agy-add-") as scratch:
-            env = {
-                **os.environ,
-                "TERM": "xterm-256color",
-                "PATH": os.pathsep.join([str(install_open_stub()), os.environ.get("PATH", "")]),
-                OAUTH_MARKER_ENV: str(Path(scratch) / "browser-requested"),
-            }
+            env = _platform.agy_spawn_env(
+                {
+                    **os.environ,
+                    "TERM": "xterm-256color",
+                    "PATH": os.pathsep.join([str(install_open_stub()), os.environ.get("PATH", "")]),
+                    OAUTH_MARKER_ENV: str(Path(scratch) / "browser-requested"),
+                }
+            )
             argv = [str(self._agy_bin), "--gemini_dir", str(self._gemini_dir), "-p", "/usage"]
-            pid, master = pty.fork()
-            if pid == 0:  # pragma: no cover - the child process image is replaced
-                try:
-                    os.execve(self._agy_bin, argv, env)
-                finally:
-                    os._exit(127)
+            session = _platform.spawn_pty(self._agy_bin, argv, env)
             try:
-                return self._await_login(pid, master, known)
+                return self._await_login(session, known)
             finally:
-                os.close(master)
-                _stop(pid)
+                session.stop(_STOP_GRACE_SECONDS)
 
-    def _await_login(self, pid: int, master: int, known: set[str]) -> Added:
+    def _await_login(self, session: _platform.PtySession, known: set[str]) -> Added:
+        events: queue.Queue[tuple[str, bytes]] = queue.Queue()
+        stop_reading = threading.Event()
+
+        def pump_commands() -> None:
+            while not stop_reading.is_set():
+                if not _platform.wait_fd_readable(self._command_fd, 0.1):
+                    continue
+                try:
+                    chunk = os.read(self._command_fd, 4096)
+                except OSError:
+                    chunk = b""
+                events.put(("cmd", chunk))
+                if not chunk:
+                    return
+
+        def pump_pty() -> None:
+            while not stop_reading.is_set():
+                chunk = session.read(4096)
+                if not chunk and stop_reading.is_set():
+                    return
+                events.put(("pty", chunk))
+                if not chunk:
+                    return
+
+        cmd_thread = threading.Thread(target=pump_commands, daemon=True)
+        pty_thread = threading.Thread(target=pump_pty, daemon=True)
+        cmd_thread.start()
+        pty_thread.start()
+
         deadline = time.monotonic() + self._attempt_seconds
         printed = ""
         agy_open = True
-        while time.monotonic() < deadline:
-            watching = [self._command_fd, *([master] if agy_open else [])]
-            ready, _, _ = select.select(watching, [], [], _POLL_SECONDS)
-            if master in ready:
+        try:
+            while time.monotonic() < deadline:
+                remaining = max(0.01, min(_POLL_SECONDS, deadline - time.monotonic()))
                 try:
-                    chunk = os.read(master, 4096)
-                except OSError:
-                    chunk = b""
-                if chunk:
-                    printed += _ANSI.sub("", chunk.decode(errors="replace"))
-                    self._announce_url(printed, deadline)
+                    kind, chunk = events.get(timeout=remaining)
+                except queue.Empty:
+                    pass
                 else:
-                    agy_open = False
-            if self._command_fd in ready:
-                for command in self._commands.read():
-                    self._apply(command, master)
-            if (raw := self._store.slot_raw()) is not None:
-                return self._accept(raw, known)
-            if not agy_open:
-                raise AddAccountError("授权没有完成，请重新添加")
-        raise AddAccountError("授权超时，请重新添加")
+                    if kind == "pty":
+                        if chunk:
+                            printed += _ANSI.sub("", chunk.decode("utf-8", errors="replace"))
+                            self._announce_url(printed, deadline)
+                        else:
+                            agy_open = False
+                    elif kind == "cmd":
+                        for command in self._commands.feed(chunk):
+                            self._apply(command, session)
+                if (raw := self._store.slot_raw()) is not None:
+                    return self._accept(raw, known)
+                if not agy_open:
+                    raise AddAccountError("授权没有完成，请重新添加")
+            raise AddAccountError("授权超时，请重新添加")
+        finally:
+            stop_reading.set()
+            cmd_thread.join(timeout=0.3)
 
     def _announce_url(self, printed: str, deadline: float) -> None:
         if not self._url_sent and (found := _URL.search(printed)):
@@ -251,12 +253,12 @@ class AccountAdder:
             self._emit({"event": "url", "url": found.group(0), "expires_in": expires_in})
 
     @staticmethod
-    def _apply(command: Command, master: int) -> None:
+    def _apply(command: Command, session: _platform.PtySession) -> None:
         kind, value = command.get("cmd"), command.get("value")
         if kind == "cancel":
             raise AddAccountCancelledError("已取消")
         if kind == "code" and isinstance(value, str) and value.strip():
-            os.write(master, value.strip().encode() + b"\r")
+            session.write(value.strip().encode() + b"\r")
 
     def _accept(self, raw: str, known: set[str]) -> Added:
         try:
@@ -273,11 +275,7 @@ class AccountAdder:
 
 
 def recover_slot(store: AccountStore, owner_file: Path = SLOT_OWNER_FILE) -> bool:
-    """Put the previous login back when a sign-in attempt died with the slot empty.
-
-    True when a login was restored. An attempt still running holds the lock, so this waits
-    for it and then finds nothing to do.
-    """
+    """Put the previous login back when a sign-in attempt died with the slot empty."""
     if not owner_file.exists():
         return False
     with store.locked():

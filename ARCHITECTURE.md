@@ -4,9 +4,9 @@
 
 `agy Manager` (`agy-tools`) lets a single user operate multiple Google accounts with the Antigravity CLI (`agy`): when the active account runs out of quota, it automatically switches accounts and resumes the conversation, while also allowing sessions to be pinned to a specific account or model. It consists of three layers:
 
-- **Desktop App** (`desktop`): A React frontend communicates with a Rust shell via Tauri commands and events; the shell launches the Python core inside a PTY, so the terminal in each window is literally `agy` itself.
-- **Python Core** (`agylib`, entrypoints in `bin`): Account & quota management, per-account model catalogs, session supervision and account switching, and hooks — using only the Python standard library.
-- **Official `agy` CLI & macOS Keychain**: `agy` reads its active login from a single macOS Keychain slot on startup; switching accounts simply swaps another account's saved Keychain backup into that slot.
+- **Desktop App** (`desktop`): A React frontend communicates with a Rust shell via Tauri commands and events; the shell launches the Python core inside a PTY (ConPTY on Windows, `openpty` on macOS), so the terminal in each window is literally `agy` itself.
+- **Python Core** (`agylib`, entrypoints in `bin`, native hook binary in `native/agy-hook`): Account & quota management, per-account model catalogs, session supervision and account switching, and hooks — using only the Python standard library and isolated OS backends in `agylib/_platform`.
+- **Official `agy` CLI & OS Credential Slot**: `agy` reads its active login from a single credential slot (`gemini` / `antigravity` in macOS Keychain, or `gemini:antigravity` raw JSON in Windows Credential Manager); switching accounts simply swaps another account's saved backup into that slot.
 
 The exact same core also backs the standalone CLI commands: `agy-auto` (session supervisor), `agyq` (quota matrix overview), `agy-who`, and `agy-use` (inspect and switch the active login).
 
@@ -35,7 +35,7 @@ flowchart TB
 | `tests` | Python tests, fixtures, and golden files | [_ARCH.md](tests/_ARCH.md) |
 | `desktop` | Desktop app build & lint configuration | [_ARCH.md](desktop/_ARCH.md) |
 | `desktop/src` | Frontend | [_ARCH.md](desktop/src/_ARCH.md) |
-| `desktop/src/domain` | Pure domain rules (quotas, model catalogs, sessions, formatting) | [_ARCH.md](desktop/src/domain/_ARCH.md) |
+| `desktop/src/domain` | Pure domain rules (quotas, model catalogs, sessions, proxies, formatting) | [_ARCH.md](desktop/src/domain/_ARCH.md) |
 | `desktop/src/state` | Zustand stores, user commands, backend wiring, local preferences | [_ARCH.md](desktop/src/state/_ARCH.md) |
 | `desktop/src/bridge` | Frontend-to-backend bridge interface, Tauri & mock implementations | [_ARCH.md](desktop/src/bridge/_ARCH.md) |
 | `desktop/src/components` | UI components (`dialogs` modals, `ui` shared primitives) | [_ARCH.md](desktop/src/components/_ARCH.md) |
@@ -45,10 +45,11 @@ flowchart TB
 ## Key Data Flows
 
 - **Account Inventory**: Window → `bridge.accounts` → Rust `commands::accounts` → `agy-core accounts` → `inventory.snapshot` (email, rotation membership, subscription tier, region code, default model, quota, available models, plus Google `verify_url` when `ineligible`) → Frontend `Account`.
-- **Quota Refresh**: `bridge.startRefresh(force, email?)` → Rust `stream` runs `agy-core refresh [--email]` forwarding JSONL progress lines as events → Frontend `accounts.handleRefresh`. The core supports full or single-account probing (passing `retain_accounts` to preserve cached quotas/models for other accounts) while passively collecting tier, region code, and model tags via `cloud_relay`; results are flushed per account and single-account refresh spinners stay scoped to the target card.
-- **Sessions**: `bridge.createSession` → Rust `sessions` spawns `agy-core launch` inside a PTY → the core chooses the starting account, confirms login, and runs `agy` under supervision; raw terminal bytes stream over a Tauri channel straight to xterm, while session status changes are written atomically to a state file watched by the shell.
+- **Quota Refresh**: `bridge.startRefresh(force, email?)` → Rust `stream` applies `AppProxy` env and runs `agy-core refresh [--email]`, forwarding JSONL progress lines as events → Frontend `accounts.handleRefresh`. The core supports full or single-account probing (passing `retain_accounts` to preserve cached quotas/models for other accounts) while passively collecting tier, region code, and model tags via `cloud_relay` (loopback excluded via `NO_PROXY`); results are flushed per account and single-account refresh spinners stay scoped to the target card.
+- **Sessions**: `bridge.createSession` → Rust `sessions` injects optional per-session proxy env (`proxy::env_with_proxy` setting upper/lowercase HTTP/HTTPS/ALL proxy vars plus loopback exclusions) and spawns `agy-core launch` inside a PTY → the core chooses the starting account, confirms login, and runs `agy` under supervision; raw terminal bytes stream over a Tauri channel straight to xterm, while session status changes are written atomically to a state file watched by the shell.
 - **Quota Exhaustion**: `agy`'s Stop hook forwards event payloads to the supervisor; the supervisor selects the next eligible account, swaps the Keychain slot, and restarts `agy` with the same `--conversation=<id>`. Details in [ACCOUNT_ROTATION_SYSTEM.md](agylib/ACCOUNT_ROTATION_SYSTEM.md); account/model compatibility in [MODEL_CATALOG_SYSTEM.md](agylib/MODEL_CATALOG_SYSTEM.md).
-- **Add Account**: `bridge.startAddAccount` → `agy-core add-account` drives `agy`'s built-in Google OAuth login; auth URLs and outcomes arrive as events, and auth codes go back via `submitAuthCode`.
+- **Add Account**: `bridge.startAddAccount` → Rust `stream` applies `AppProxy` env and runs `agy-core add-account`, driving `agy`'s built-in Google OAuth login; auth URLs and outcomes arrive as events, and auth codes go back via `submitAuthCode`.
+- **Default Proxy & Updates**: `bridge.setDefaultProxy` validates and updates Rust `AppProxy` state (synced at boot from `state/prefs` `defaultProxy`), used across `start_refresh`, `start_add_account`, and `updater` (`check` / `prepare` via `/usr/bin/curl`).
 
 ## Data & Files
 
@@ -59,13 +60,13 @@ flowchart TB
 | `~/.cache/agy-tools/` | Quota cache, model catalog, slot lock, slot owner record, event files, launch logs, journal, hook verification record, unguarded reminder marker, probe stubs | `agylib` |
 | `~/.cache/agy-tools/app/` | Per-session status JSON files | `agylib.session_status`, Rust shell `status` |
 | `~/.gemini/config/hooks.json` | `agy` hook config (`agy-auto` entry) | `agylib.hooks` |
-| WebView `localStorage` (prefix `agy.`) | Last launch selections, account colors, sidebar width, account collapse/compact flags, terminal theme & font size | Frontend `state/prefs` |
+| WebView `localStorage` (prefix `agy.`) | Last launch selections, default & recent proxies, account colors, sidebar width, account collapse/compact flags, terminal theme & font size | Frontend `state/prefs` |
 
 ## Core Dependencies
 
-- Runtime: macOS, Python 3.10+, official `agy` (`~/.local/bin/agy`), system `security` CLI (Keychain access).
-- Python core: Python standard library only.
-- Rust shell: Tauri 2 (dialog & opener plugins), `portable-pty`, `serde_json`, `libc`.
+- Runtime: macOS 12+ (`security` Keychain CLI, Python 3.10+) or Windows 10/11 (WinCred API, bundled portable CPython 3.12 + `agy-hook.exe`), plus the official `agy` CLI.
+- Python core: Python standard library only (`agylib/_platform` isolates POSIX & Win32 ctypes/APIs).
+- Rust shell: Tauri 2 (dialog & opener plugins), `portable-pty`, `serde_json`, `sha2`, `libc` (macOS), `windows-sys` (Windows).
 - Frontend: React 19, zustand, xterm.js, Vite, and Vitest.
 
 ## Architectural Constraints

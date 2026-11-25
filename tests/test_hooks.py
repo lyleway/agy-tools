@@ -100,13 +100,21 @@ class HookConfigTest(unittest.TestCase):
     def test_the_entry_covers_stop_and_the_guard_and_each_command_fails_open(self) -> None:
         entry = hooks.hook_entry()
         self.assertEqual(sorted(entry), ["PreInvocation", "Stop"])
-        for event, script in (("Stop", "agy-auto-hook"), ("PreInvocation", "agy-auto-guard")):
-            with self.subTest(event=event):
-                command = json.dumps(entry[event])
-                self.assertIn(f"[ -x ~/.local/bin/{script} ]", command)
-                self.assertIn("|| echo '{}'", command)
+        if sys.platform == "win32":
+            for event, subcmd in (("Stop", "stop"), ("PreInvocation", "guard")):
+                with self.subTest(event=event):
+                    command = json.dumps(entry[event])
+                    self.assertIn(f'agy-hook.exe\\" {subcmd}', command)
+                    self.assertIn("else (echo {})", command)
+        else:
+            for event, script in (("Stop", "agy-auto-hook"), ("PreInvocation", "agy-auto-guard")):
+                with self.subTest(event=event):
+                    command = json.dumps(entry[event])
+                    self.assertIn(f"[ -x ~/.local/bin/{script} ]", command)
+                    self.assertIn("|| echo '{}'", command)
 
 
+@unittest.skipIf(sys.platform == "win32", "POSIX shell hook script")
 class HookScriptTest(unittest.TestCase):
     def _run(self, payload: str, events_file: Path | None) -> subprocess.CompletedProcess[str]:
         env = {k: v for k, v in os.environ.items() if k != hooks.EVENTS_ENV}
@@ -144,6 +152,7 @@ class HookScriptTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip().splitlines()[-1], "{}")
 
 
+@unittest.skipIf(sys.platform == "win32", "POSIX shell guard script")
 class GuardScriptTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

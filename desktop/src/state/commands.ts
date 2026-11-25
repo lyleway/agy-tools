@@ -3,14 +3,15 @@
  *
  * [INPUT]
  * - bridge::getBridge, MenuAction (POS: 后端桥入口)
+ * - domain/proxy::parseProxyInput (POS: 网络代理规则)
  * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
- * - state/prefs::saveLaunch (POS: 本地偏好)
+ * - state/prefs::saveDefaultProxy, saveLaunch (POS: 本地偏好)
  * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
  * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
  * [OUTPUT]
  * - openNewSession / openAccounts / openAbout / requestCloseSession / requestQuit: 打开对话框
- * - startSession / resumeSession: 启动、续接会话
+ * - startSession / resumeSession / applyDefaultProxy: 启动、续接会话与保存默认代理
  * - downloadUpdate / requestApplyUpdate / applyUpdateNow: 应用内下载并重启更新
  * - handleMenu: 响应菜单
  * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认与版本更新。
@@ -18,9 +19,10 @@
 
 import { getBridge } from '../bridge';
 import type { MenuAction } from '../bridge';
+import { parseProxyInput } from '../domain/proxy';
 import type { Session } from '../domain/types';
 import { useAccounts } from './accounts';
-import { saveLaunch } from './prefs';
+import { saveDefaultProxy, saveLaunch } from './prefs';
 import { isAlive, useSessions } from './sessions';
 import type { StartOptions } from './sessions';
 import { errorMessage, useUi } from './ui';
@@ -96,11 +98,21 @@ export function requestApplyUpdate(): void {
   void applyUpdateNow();
 }
 
+/** Validates, syncs to the backend, and remembers the default proxy for non-session tasks. */
+export async function applyDefaultProxy(rawProxy: string): Promise<string> {
+  const parsed = parseProxyInput(rawProxy);
+  if (!parsed.ok) throw new Error(parsed.error);
+  const applied = await getBridge().setDefaultProxy(parsed.value);
+  saveDefaultProxy(applied);
+  useUi.getState().setDefaultProxy(applied);
+  return applied;
+}
+
 /** Starts a session and remembers the choice for next time. */
 export async function startSession(options: StartOptions): Promise<void> {
   try {
     await useSessions.getState().start(options);
-    saveLaunch(options);
+    saveLaunch({ ...options, proxy: options.proxy ?? '' });
   } catch (error) {
     useUi.getState().notify(errorMessage(error), 'error');
     throw error;
@@ -115,6 +127,7 @@ export async function resumeSession(session: Session, account: string): Promise<
     model: session.model,
     cwd: session.cwd,
     resume: conversation,
+    ...(session.proxy ? { proxy: session.proxy } : {}),
   });
   useSessions.getState().close(session.id);
 }

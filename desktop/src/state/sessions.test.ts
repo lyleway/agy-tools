@@ -267,7 +267,7 @@ describe('account changes of an auto-rotating session', () => {
 
   it('persists sessions with a conversation id and restores them on relaunch as ended', async () => {
     installBridge();
-    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    const id = await useSessions.getState().start({ ...AUTO_OPTIONS, proxy: 'http://127.0.0.1:7890' });
     const blank = await useSessions.getState().start(PINNED_OPTIONS);
     useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), title: '重构认证' });
     expect(blank).not.toBe(id);
@@ -281,6 +281,7 @@ describe('account changes of an auto-rotating session', () => {
     expect(sessions()[0]).toMatchObject({
       id,
       title: '重构认证',
+      proxy: 'http://127.0.0.1:7890',
       exitCode: null,
       status: { conversation_id: 'c1', account: 'alice@gmail.com' },
     });

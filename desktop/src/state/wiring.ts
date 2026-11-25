@@ -4,14 +4,15 @@
  * [INPUT]
  * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
  * - domain/quota::AUTO_REFRESH_COOLDOWN_MS (POS: 额度读取与自动选号)
- * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS (POS: 更新检查周期)
+ * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS (POS: 更新检查)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
+ * - state/prefs::loadDefaultProxy (POS: 本地偏好)
  * - state/sessions::useSessions (POS: 会话状态)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
  * - connect / boot / checkForUpdate / startQuotaTimer / startUpdateTimer / repairHook: 订阅、启动、定时器、修复钩子
- * [POS] 后端接线。连接应用与后端：订阅事件、启动检查、额度定时刷新、更新检查与钩子修复。
+ * [POS] 后端接线。连接应用与后端：订阅事件、启动检查与默认代理同步、额度定时刷新、更新检查与钩子修复。
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
@@ -19,6 +20,7 @@ import { AUTO_REFRESH_COOLDOWN_MS } from '../domain/quota';
 import { UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from './accounts';
 import { handleMenu, requestQuit } from './commands';
+import { loadDefaultProxy } from './prefs';
 import { useSessions } from './sessions';
 import { errorMessage, useUi } from './ui';
 
@@ -59,6 +61,9 @@ export async function boot(bridge: Bridge): Promise<void> {
     ui.setHookProblem(health.hook_problem !== null);
     if (health.recovered_login) ui.notify('已恢复上次被中断的账号登录', 'info');
     ui.setHome(await bridge.defaultDirectory());
+    const savedProxy = loadDefaultProxy();
+    const appliedProxy = await bridge.setDefaultProxy(savedProxy).catch(() => savedProxy);
+    ui.setDefaultProxy(appliedProxy);
     await useAccounts.getState().load();
     useSessions.getState().restoreSaved();
     ui.setBoot({ phase: 'ready' });

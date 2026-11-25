@@ -6,6 +6,7 @@
  * - domain/catalog::modelName (POS: 账号模型清单判定)
  * - domain/format::localPart, tildePath (POS: 文案格式化)
  * - domain/palette::colorOf (POS: 账号配色)
+ * - domain/proxy::maskProxyCredentials, proxyLabel (POS: 网络代理规则)
  * - domain/session::currentAccount, isRotating (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -13,14 +14,16 @@
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - SessionHeader: 会话标题栏
- * [POS] 会话标题栏。当前会话的标题栏：标题、目录、所用账号与模型，以及关闭按钮。
+ * [POS] 会话标题栏。当前会话的标题栏：标题、目录、所用账号与模型、脱敏代理标签，以及关闭按钮。
  */
 
 import { modelName } from '../domain/catalog';
 import { localPart, tildePath } from '../domain/format';
+import { maskProxyCredentials, proxyLabel } from '../domain/proxy';
 import { currentAccount, isRotating } from '../domain/session';
 import type { Session } from '../domain/types';
 import { colorOf } from '../domain/palette';
+import { modShortcut } from '../platform/env';
 import { useAccounts } from '../state/accounts';
 import { requestCloseSession } from '../state/commands';
 import { useUi } from '../state/ui';
@@ -63,6 +66,7 @@ function AccountChip({ session }: { session: Session }) {
             preset: {
               cwd: session.cwd,
               model: session.model,
+              proxy: session.proxy ?? '',
               resume: { conversationId, replaces: session.id, unlockModel: true },
             },
           });
@@ -137,6 +141,12 @@ export function SessionHeader({
       <div className="session-header__chips">
         <AccountChip session={session} />
         <span className="chip">{session.model === '' ? '默认模型' : (modelLabel ?? session.model)}</span>
+        {session.proxy && (
+          <span className="chip" title={`会话代理：${maskProxyCredentials(session.proxy)}`}>
+            <Icon name="globe" size={12} />
+            {proxyLabel(session.proxy)}
+          </span>
+        )}
         {onCycleAppearance && (
           <button
             type="button"
@@ -153,7 +163,7 @@ export function SessionHeader({
           variant="ghost"
           small
           aria-label="关闭会话"
-          title="关闭会话 ⌘W"
+          title={`关闭会话 ${modShortcut('W')}`}
           icon={<Icon name="x" />}
           onClick={() => {
             requestCloseSession(session.id);

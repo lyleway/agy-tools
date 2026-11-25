@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import time
 import unittest
@@ -87,7 +88,8 @@ class QueryUsageTest(unittest.TestCase):
         self._run("report")
         record = self._record()
         stub_dir = str(self.root / "bin")
-        self.assertEqual(record["open"], stub_dir + "/open")
+        stub_name = "rundll32.exe" if sys.platform == "win32" else "open"
+        self.assertEqual(Path(str(record["open"])), Path(stub_dir) / stub_name)
         self.assertEqual(record["path"], stub_dir + os.pathsep + os.environ["PATH"])
 
     def test_browser_login_fallback_fails_the_probe_at_once_and_kills_agy(self) -> None:
@@ -126,15 +128,25 @@ class QueryUsageTest(unittest.TestCase):
         self.assertNotEqual(result.stderr, "")
 
     def test_stub_is_executable_and_repaired_when_damaged(self) -> None:
-        stub = self.root / "bin" / "open"
+        stub_name = "rundll32.exe" if sys.platform == "win32" else "open"
+        stub = self.root / "bin" / stub_name
         self._run("report")
         self.assertTrue(os.access(stub, os.X_OK))
-        for damage in (lambda: stub.write_text("#!/bin/sh\nexit 1\n"), lambda: stub.chmod(0o644)):
-            damage()
+        if sys.platform == "win32":
+            expected = stub.read_bytes()
+            stub.write_bytes(b"damaged")
             self._run("report")
-            self.assertEqual(stub.read_text(encoding="utf-8"), probe._OPEN_STUB)
-            self.assertTrue(os.access(stub, os.X_OK))
-        self.assertEqual([p.name for p in stub.parent.iterdir()], ["open"])
+            self.assertEqual(stub.read_bytes(), expected)
+        else:
+            for damage in (
+                lambda: stub.write_text("#!/bin/sh\nexit 1\n"),
+                lambda: stub.chmod(0o644),
+            ):
+                damage()
+                self._run("report")
+                self.assertEqual(stub.read_text(encoding="utf-8"), probe._OPEN_STUB)
+                self.assertTrue(os.access(stub, os.X_OK))
+        self.assertEqual([p.name for p in stub.parent.iterdir()], [stub_name])
 
     def test_the_models_are_asked_for_with_the_same_precautions(self) -> None:
         result = self._run("report", models=True)
@@ -143,7 +155,8 @@ class QueryUsageTest(unittest.TestCase):
         record = self._record()
         self.assertEqual(record["argv"], ["--gemini_dir", str(self.root / "gemini"), "models"])
         self.assertEqual(record["term"], "dumb")
-        self.assertEqual(record["open"], str(self.root / "bin") + "/open")
+        stub_name = "rundll32.exe" if sys.platform == "win32" else "open"
+        self.assertEqual(Path(str(record["open"])), self.root / "bin" / stub_name)
 
     def test_browser_login_fallback_ends_a_model_query_at_once_too(self) -> None:
         started = time.monotonic()

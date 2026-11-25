@@ -115,7 +115,7 @@ describe('resumeSession', () => {
     const bridge = installBridge();
     const stop = connect(bridge);
     const create = vi.spyOn(bridge, 'createSession');
-    const id = await useSessions.getState().start(OPTIONS);
+    const id = await useSessions.getState().start({ ...OPTIONS, proxy: 'socks5://127.0.0.1:1080' });
     await vi.advanceTimersByTimeAsync(1000);
     const session = sessions()[0] as Session;
     const conversation = session.status?.conversation_id ?? '';
@@ -124,10 +124,16 @@ describe('resumeSession', () => {
     await resumeSession(session, 'carol@gmail.com');
 
     expect(create).toHaveBeenLastCalledWith(
-      expect.objectContaining({ account: 'carol@gmail.com', cwd: '/Users/me/demo', resume: conversation }),
+      expect.objectContaining({
+        account: 'carol@gmail.com',
+        cwd: '/Users/me/demo',
+        resume: conversation,
+        proxy: 'socks5://127.0.0.1:1080',
+      }),
       expect.any(Function),
     );
     expect(sessions().map((item) => item.account)).toEqual(['carol@gmail.com']);
+    expect(sessions().map((item) => item.proxy)).toEqual(['socks5://127.0.0.1:1080']);
     expect(sessions().some((item) => item.id === id)).toBe(false);
     stop();
   });

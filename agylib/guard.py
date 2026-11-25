@@ -33,6 +33,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from agylib import _platform
 from agylib.argv import should_supervise
 from agylib.journal import Journal
 from agylib.paths import GUARD_DIR
@@ -79,19 +80,28 @@ def _ps_row(pid: int, timeout: float) -> tuple[int, str, str, tuple[str, ...]] |
     return int(fields[0]), fields[1], " ".join(fields[2:command_at]), tuple(fields[command_at:])
 
 
+def _lookup_row(pid: int, timeout: float) -> tuple[int, str, str, tuple[str, ...]] | None:
+    if sys.platform == "win32":
+        row = _platform.ps_ancestor_row(pid, timeout)
+        if row is None:
+            return None
+        return row.ppid, row.tty, row.started, row.argv
+    return _ps_row(pid, timeout)
+
+
 def find_agy(start_pid: int) -> AgyProcess | None:
     """The agy process that ran the hook: the nearest ancestor of `start_pid` named agy."""
     pid = start_pid
     deadline = time.monotonic() + _LOCATE_BUDGET_SECONDS
     for _ in range(_MAX_HOPS):
         remaining = deadline - time.monotonic()
-        row = _ps_row(pid, remaining) if remaining > 0 else None
+        row = _lookup_row(pid, remaining) if remaining > 0 else None
         if row is None:
             return None
         parent, tty, started, argv = row
-        if Path(argv[0]).name == "agy":
+        if argv and Path(argv[0]).name.lower() in ("agy", "agy.exe"):
             return AgyProcess(pid, started, tty != _NO_TERMINAL, argv[1:])
-        if parent <= 1:
+        if parent <= 1 or parent == pid:
             return None
         pid = parent
     return None

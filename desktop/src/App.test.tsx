@@ -149,9 +149,10 @@ describe('sessions', () => {
     expect(bob).toHaveAttribute('aria-current', 'true');
     expect(alice).toHaveAttribute('aria-current', 'false');
 
-    await user.keyboard('{Meta>}2{/Meta}');
+    const mod = /mac/i.test(navigator.platform) ? 'Meta' : 'Control';
+    await user.keyboard(`{${mod}>}2{/${mod}}`);
     expect(alice).toHaveAttribute('aria-current', 'true');
-    await user.keyboard('{Meta>}1{/Meta}');
+    await user.keyboard(`{${mod}>}1{/${mod}}`);
     expect(bob).toHaveAttribute('aria-current', 'true');
   });
 
@@ -195,6 +196,36 @@ describe('sessions', () => {
     expect(await screen.findByText('登录的账号与所选账号不一致，已取消启动')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '关闭' }));
     expect(useSessions.getState().sessions).toEqual([]);
+  });
+
+  it('shows masked proxy chip in session header and keeps proxy when switching accounts', async () => {
+    const { bridge, user } = launch();
+    const [open] = await screen.findAllByRole('button', { name: /新建会话/ });
+    await user.click(open as HTMLElement);
+    const dialog = await screen.findByRole('dialog', { name: '新建会话' });
+    await user.type(within(dialog).getByRole('textbox', { name: '代理（可选）' }), 'socks5://u:p@127.0.0.1:1080');
+    await user.click(within(dialog).getByRole('button', { name: '开始会话' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    await untilRunning();
+
+    expect(screen.getByText('socks5://127.0.0.1:1080')).toBeInTheDocument();
+    expect(screen.queryByText(/u:p/)).not.toBeInTheDocument();
+
+    const create = vi.spyOn(bridge, 'createSession');
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: /自动轮换/ }));
+    const switchDialog = await screen.findByRole('dialog', { name: '换个账号继续' });
+    expect(within(switchDialog).getByRole('textbox', { name: '代理（可选）' })).toHaveValue(
+      'socks5://u:p@127.0.0.1:1080',
+    );
+    await user.click(within(switchDialog).getByRole('button', { name: '继续对话' }));
+    await waitFor(() => {
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ proxy: 'socks5://u:p@127.0.0.1:1080' }),
+        expect.any(Function),
+      );
+    });
   });
 
   it('continues the conversation of a session that has ended', async () => {
@@ -269,13 +300,14 @@ describe('sessions', () => {
     expect(screen.getByRole('button', { name: '终端外观：柔白（点击切换）' })).toBeInTheDocument();
     expect(term.theme?.background).toBe('#fafbfe');
 
-    // Font size shortcuts Cmd+= / Cmd+- / Cmd+0
-    fireEvent.keyDown(window, { key: '=', metaKey: true });
+    // Font size shortcuts Cmd+= / Cmd+- / Cmd+0 (or Ctrl+= / Ctrl+- / Ctrl+0 on Windows)
+    const mod = /mac/i.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
+    fireEvent.keyDown(window, { key: '=', ...mod });
     expect(term.fontSize).toBe(14);
-    fireEvent.keyDown(window, { key: '-', metaKey: true });
+    fireEvent.keyDown(window, { key: '-', ...mod });
     expect(term.fontSize).toBe(13);
-    fireEvent.keyDown(window, { key: '=', metaKey: true });
-    fireEvent.keyDown(window, { key: '0', metaKey: true });
+    fireEvent.keyDown(window, { key: '=', ...mod });
+    fireEvent.keyDown(window, { key: '0', ...mod });
     expect(term.fontSize).toBe(13);
 
     // Refocuses active terminal when a modal dialog closes

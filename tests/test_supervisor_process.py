@@ -19,7 +19,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from unittest import mock
 
-from agylib import proctree
+from agylib import _platform, proctree
 from agylib.accounts import SLOT_ACCOUNT, SLOT_SERVICE, AccountError, AccountStore
 from agylib.selection import Choice
 from tests.scenario import CONVERSATION, Scenario, quota_event
@@ -258,15 +258,16 @@ class SignalTest(unittest.TestCase):
         self.assertTrue(record.exists(), "fake agy did not start")
         return proc, record
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX SIGTERM signal delivery")
     def test_sigterm_reaches_agy_and_does_not_trigger_a_relaunch(self) -> None:
         proc, record = self._start([{}, {}])
         agy_pid = json.loads(record.read_text(encoding="utf-8").splitlines()[0])["pid"]
         proc.send_signal(signal.SIGTERM)
         self.assertEqual(proc.wait(10), 0)
         self.assertEqual(len(record.read_text(encoding="utf-8").splitlines()), 1)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(agy_pid, 0)
+        self.assertEqual(_platform.live_pids([agy_pid]), set())
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX SIGTERM signal delivery")
     def test_helpers_left_behind_by_an_agy_told_to_quit_are_reaped(self) -> None:
         proc, record = self._start([{"helpers": 1}])
         helpers = json.loads(record.read_text(encoding="utf-8").splitlines()[0])["helper_pids"]
@@ -276,7 +277,10 @@ class SignalTest(unittest.TestCase):
         self.assertEqual(proc.wait(10), 0)
         self.assertEqual(survivors(helpers), [])
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX SIGTERM/SIGKILL escalation")
     def test_an_agy_killed_at_shutdown_takes_its_helpers_with_it(self) -> None:
+        if sys.platform == "win32":
+            return
         proc, record = self._start([{"ignore_term": True, "helpers": 1}])
         entry = json.loads(record.read_text(encoding="utf-8").splitlines()[0])
         helpers = [entry["pid"], *entry["helper_pids"]]
@@ -286,6 +290,7 @@ class SignalTest(unittest.TestCase):
         self.assertEqual(proc.wait(15), 128 + signal.SIGKILL)
         self.assertEqual(survivors(helpers), [])
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX SIGINT console forwarding")
     def test_ctrl_c_does_not_take_the_supervisor_down(self) -> None:
         proc, _ = self._start([{}])
         proc.send_signal(signal.SIGINT)

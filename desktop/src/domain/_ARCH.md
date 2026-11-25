@@ -4,7 +4,7 @@
 
 ## Overview
 
-Pure functions and types for quota & health semantics, per-account model catalogs, New Session candidates & model options, session phase states, Gemini 4 Neon/Carbon capability detection, and display formatting.
+Pure functions and types for quota & health semantics, per-account model catalogs, New Session candidates & model options, proxy URL validation & credential masking, session phase states, Gemini 4 Neon/Carbon capability detection, and display formatting.
 Zero dependency on React or the backend, enabling isolated unit testing.
 
 ## File Inventory
@@ -21,6 +21,8 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `modelChoices.ts` | Core | Computes eligible candidate accounts and per-family model choices with supporting account counts. | ✅ |
 | `palette.test.ts` | Test | Account color assignment and persistence parsing tests. | — |
 | `palette.ts` | Helper | Deterministic per-account color palette assignments consistent across sessions and quota bars. | ✅ |
+| `proxy.test.ts` | Test | Proxy URL validation, scheme normalization, and credential masking tests. | — |
+| `proxy.ts` | Core | Pure proxy address validation/normalization (`http`/`https`/`socks5`/`socks5h`) and credential-safe UI label formatting. | ✅ |
 | `quota.test.ts` | Test | Quota calculation, health classification, auto-pick scoring, and refresh gating tests. | — |
 | `quota.ts` | Core | Health/stale semantics, refresh cooldown/due checks, and auto-rotation account picking matching the core's rules. | ✅ |
 | `region.test.ts` | Test | Region restriction mapping, country check URLs, and egress IP mark tests. | — |
@@ -29,7 +31,7 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `session.ts` | Core | Session lifecycle semantics mapping process/status payloads into UI phase, execution animation state, title, and errors. | ✅ |
 | `tier.test.ts` | Test | Subscription tier parsing tests (`Ultra` / `Pro` / `Free`). | — |
 | `tier.ts` | Core | Normalizes Cloud Code tier metadata into display badges and labels. | ✅ |
-| `types.ts` | Core | Canonical domain interfaces (`Account`, `Quota`, `Model`, `Session`, `Health`) matching `agy-core` JSON payloads. | ✅ |
+| `types.ts` | Core | Canonical domain interfaces (`Account`, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
 
 ## Module Dependencies
 

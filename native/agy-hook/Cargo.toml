@@ -1,0 +1,16 @@
+[package]
+name = "agy-hook"
+version = "1.0.2"
+edition = "2021"
+rust-version = "1.77"
+publish = false
+
+[[bin]]
+name = "agy-hook"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true
+panic = "abort"

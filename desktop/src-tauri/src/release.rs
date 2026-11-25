@@ -16,10 +16,12 @@ pub struct UpdateInfo {
     pub sha256: Option<String>,
 }
 
-fn expected_asset_name(arch: &str) -> Option<&'static str> {
-    match arch {
-        "aarch64" => Some("Agy-Manager-macOS-arm64.tar.gz"),
-        "x86_64" => Some("Agy-Manager-macOS-x64.tar.gz"),
+fn expected_asset_name(os: &str, arch: &str) -> Option<&'static str> {
+    match (os, arch) {
+        ("macos", "aarch64") => Some("Agy-Manager-macOS-arm64.tar.gz"),
+        ("macos", "x86_64") => Some("Agy-Manager-macOS-x64.tar.gz"),
+        ("windows", "x86_64") => Some("Agy-Manager-Windows-x64-setup.exe"),
+        ("windows", "aarch64") => Some("Agy-Manager-Windows-arm64-setup.exe"),
         _ => None,
     }
 }
@@ -58,7 +60,12 @@ fn extract_sha256(asset: &Value) -> Option<String> {
     }
 }
 
-pub fn parse_release(current_version: &str, arch: &str, bytes: &[u8]) -> Option<UpdateInfo> {
+pub fn parse_release(
+    current_version: &str,
+    os: &str,
+    arch: &str,
+    bytes: &[u8],
+) -> Option<UpdateInfo> {
     let root: Value = serde_json::from_slice(bytes).ok()?;
     if root.get("draft").and_then(Value::as_bool) == Some(true)
         || root.get("prerelease").and_then(Value::as_bool) == Some(true)
@@ -75,7 +82,7 @@ pub fn parse_release(current_version: &str, arch: &str, bytes: &[u8]) -> Option<
         return None;
     }
 
-    let wanted_asset = expected_asset_name(arch);
+    let wanted_asset = expected_asset_name(os, arch);
     let mut download_url = None;
     let mut sha256 = None;
     if let (Some(target_name), Some(assets)) = (wanted_asset, root.get("assets")?.as_array()) {
@@ -119,6 +126,11 @@ mod tests {
                 {
                     "name": "Agy-Manager-macOS-x64.tar.gz",
                     "browser_download_url": "https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-x64.tar.gz"
+                },
+                {
+                    "name": "Agy-Manager-Windows-x64-setup.exe",
+                    "browser_download_url": "https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-Windows-x64-setup.exe",
+                    "digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
                 }
             ])
         } else {
@@ -136,7 +148,7 @@ mod tests {
 
     #[test]
     fn selects_architecture_asset_and_sha256_for_newer_release() {
-        let arm = parse_release("1.0.1", "aarch64", &sample_release_json("v1.0.2", true))
+        let arm = parse_release("1.0.1", "macos", "aarch64", &sample_release_json("v1.0.2", true))
             .expect("should detect update for arm64");
         assert_eq!(arm.version, "1.0.2");
         assert_eq!(
@@ -148,26 +160,37 @@ mod tests {
             Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
         );
 
-        let x64 = parse_release("1.0.1", "x86_64", &sample_release_json("v1.0.2", true))
+        let x64 = parse_release("1.0.1", "macos", "x86_64", &sample_release_json("v1.0.2", true))
             .expect("should detect update for x64");
         assert_eq!(
             x64.download_url.as_deref(),
             Some("https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-x64.tar.gz")
         );
         assert_eq!(x64.sha256, None);
+
+        let win = parse_release("1.0.1", "windows", "x86_64", &sample_release_json("v1.0.2", true))
+            .expect("should detect update for windows x64");
+        assert_eq!(
+            win.download_url.as_deref(),
+            Some("https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-Windows-x64-setup.exe")
+        );
+        assert_eq!(
+            win.sha256.as_deref(),
+            Some("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210")
+        );
     }
 
     #[test]
     fn ignores_same_or_older_releases_and_missing_assets_still_surface_url() {
         assert_eq!(
-            parse_release("1.0.2", "aarch64", &sample_release_json("v1.0.2", true)),
+            parse_release("1.0.2", "macos", "aarch64", &sample_release_json("v1.0.2", true)),
             None
         );
         assert_eq!(
-            parse_release("1.1.0", "aarch64", &sample_release_json("v1.0.2", true)),
+            parse_release("1.1.0", "macos", "aarch64", &sample_release_json("v1.0.2", true)),
             None
         );
-        let no_asset = parse_release("1.0.1", "aarch64", &sample_release_json("v1.0.2", false))
+        let no_asset = parse_release("1.0.1", "macos", "aarch64", &sample_release_json("v1.0.2", false))
             .expect("missing asset still yields release url fallback");
         assert_eq!(no_asset.download_url, None);
     }

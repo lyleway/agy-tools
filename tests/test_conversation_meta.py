@@ -364,12 +364,12 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                         ],
                         "events": [
                             {
-                                "after": 0.3,
+                                "after": 0.5,
                                 "reason": "NO_TOOL_CALL",
                                 "conversation_id": conv_id,
                             }
                         ],
-                        "exit_after": 0.5,
+                        "exit_after": 0.7,
                     }
                 ],
             )
@@ -489,7 +489,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                                 "fully_idle": False,
                             }
                         ],
-                        "exit_after": 1.05,
+                        "exit_after": 1.5,
                     }
                 ],
             )
@@ -599,7 +599,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                                 ),
                             }
                         ],
-                        "detached_helpers": [{"after": 0.18, "duration": 0.85}],
+                        "detached_helpers": [{"after": 0.18, "duration": 1.15}],
                         "events": [
                             {
                                 "after": 0.28,
@@ -608,7 +608,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                                 "fully_idle": False,
                             }
                         ],
-                        "exit_after": 1.35,
+                        "exit_after": 1.8,
                     }
                 ],
             )

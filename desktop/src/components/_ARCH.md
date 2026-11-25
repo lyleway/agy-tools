@@ -18,8 +18,8 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `DialogHost.tsx` | Core | Modal stack renderer isolating interaction to the topmost dialog. | ✅ |
 | `EmptyStage.tsx` | Helper | Empty workspace onboarding guiding the user to add an account or start a new session. | ✅ |
 | `HookBanner.tsx` | Helper | Banner alerting when `agy-auto` hooks are missing with a one-click enable action. | ✅ |
-| `SessionBanner.tsx` | Core | Contextual session banner shown on quota exhaustion, startup failure, or completion with quick recovery actions (switch account, retry, continue). | ✅ |
-| `SessionHeader.tsx` | Core | Active session header displaying title, live state badge, directory, clickable mid-session account switcher chip, model name, theme switcher, and close action. | ✅ |
+| `SessionBanner.tsx` | Core | Contextual session banner shown on quota exhaustion, connection errors, startup failure, or completion with quick recovery actions preserving session proxy across switch/reconnect/retry. | ✅ |
+| `SessionHeader.tsx` | Core | Active session header displaying title, live state badge, directory, clickable mid-session account switcher chip, model name, credential-masked proxy chip, theme switcher, and close action. | ✅ |
 | `SessionList.tsx` | Core | Sidebar session list with account avatar, session title, active badge, working directory, rotation mode, switching, and closing. | ✅ |
 | `SessionStateBadge.tsx` | Core | Active execution badge rendering animated three-bar wave indicators solely while executing or switching accounts (omitted during setup, idle prompt wait, or exit). | ✅ |
 | `Sidebar.tsx` | Core | Left navigation sidebar with New Session action, session list, account summary panel, version/about footer, and draggable resize splitter. | ✅ |
@@ -29,7 +29,7 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `TerminalContextMenu.tsx` | Helper | Terminal context menu providing copy, paste, select-all, find, and clear actions. | ✅ |
 | `TerminalSearchBar.tsx` | Helper | Floating search bar inside the terminal supporting match navigation and `Esc` focus return. | ✅ |
 | `TrayPopover.test.tsx` | Test | Menu bar tray popover tests covering slot display, collapsible cards, per-card refresh, verify links, and cooldown-gated auto-refresh. | — |
-| `TrayPopover.tsx` | Core | macOS menu bar tray popover displaying active Keychain slot, tiers, rotation badges, collapsible quota cards, single-account refresh, update jump action, and open-window actions. | ✅ |
+| `TrayPopover.tsx` | Core | macOS menu bar tray popover syncing persisted default proxy on open and displaying active Keychain slot, tiers, rotation badges, collapsible quota cards, single-account refresh, update jump action, and open-window actions. | ✅ |
 | `UpdateBanner.test.tsx` | Test | In-app updater banner tests covering one-click download, idle vs active-session restart confirmation, and failure retry fallback. | — |
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases and driving one-click download, verification, and safe restart updates. | ✅ |
 | `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, About, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |

@@ -18,6 +18,7 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITheme } from '@xterm/xterm';
+import { isMacOS } from '../platform/env';
 import type { Grid } from './geometry';
 import { findBufferMatches, type SearchMatch } from './search';
 import {
@@ -62,7 +63,7 @@ export class ManagedTerminal {
       cursorInactiveStyle: 'outline',
       minimumContrastRatio: 3,
       scrollback: 10_000,
-      macOptionIsMeta: true,
+      macOptionIsMeta: isMacOS(),
       allowProposedApi: true,
     });
     this.terminal.loadAddon(this.fitAddon);
@@ -71,6 +72,28 @@ export class ManagedTerminal {
         io.openLink(url);
       }),
     );
+    this.terminal.attachCustomKeyEventHandler((event) => {
+      // On Windows, let Ctrl+C copy when text is selected, otherwise preserve SIGINT (\x03).
+      if (
+        !isMacOS() &&
+        event.type === 'keydown' &&
+        event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 'c' &&
+        this.terminal.hasSelection()
+      ) {
+        try {
+          void navigator.clipboard.writeText(this.terminal.getSelection());
+        } catch {
+          // Clipboard may be unavailable outside the desktop WebView.
+        }
+        this.terminal.clearSelection();
+        return false;
+      }
+      return true;
+    });
     this.terminal.onData((data) => {
       io.send(data);
     });

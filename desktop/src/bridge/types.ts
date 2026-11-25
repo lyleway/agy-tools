@@ -3,11 +3,12 @@
  * the Rust backend; a simulated one backs browser previews and tests.
  *
  * [INPUT]
- * - domain/types::AccountsSnapshot, Health, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * [OUTPUT]
- * - Bridge: 后端桥接口
+ * - Bridge: 后端桥接口（含默认代理与会话代理控制）
  * - RefreshEvent / AddAccountEvent / MenuAction / Unsubscribe: 事件与订阅类型
- * [POS] 后端桥接口。前端对后端的全部要求：命令、流式事件与订阅；真实桥与模拟桥都实现它。
+ * [POS] 后端桥接口。前端对后端的全部要求：命令、默认代理控制、流式事件与订阅；真实桥与模拟桥都实现它。
  */
 
 import type {
@@ -61,6 +62,7 @@ export interface Bridge {
   defaultDirectory: () => Promise<string>;
   pickDirectory: (start: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;
+  setDefaultProxy: (proxy: string) => Promise<string>;
 
   /** Progress arrives through `onRefresh`; the promise settles once the run has started. */
   startRefresh: (force: boolean, email?: string) => Promise<void>;

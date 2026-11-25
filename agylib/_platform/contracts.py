@@ -1,0 +1,70 @@
+"""Typed interfaces shared across macOS and Windows platform backends.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- Keychain / FileLockBackend / PtySession: 平台能力抽象协议
+- AppPaths / HookCommands / ProcessRow: 跨平台路径、钩子命令与进程信息结构
+[POS] 平台契约。统一封装钥匙串、文件锁、伪终端、进程树等平台原语的类型签名。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO, Protocol
+
+
+class Keychain(Protocol):
+    """Stores the active login slot and one backup per account."""
+
+    def read(self, service: str, account: str) -> str | None: ...
+
+    def write(self, service: str, account: str, secret: str) -> None: ...
+
+    def delete(self, service: str, account: str) -> None: ...
+
+
+class FileLockBackend(Protocol):
+    """Cross-process file lock supporting shared and exclusive non-blocking locks."""
+
+    def try_lock(self, handle: IO[str], *, exclusive: bool) -> bool: ...
+
+    def unlock(self, handle: IO[str]) -> None: ...
+
+
+class PtySession(Protocol):
+    """Child process running inside an interactive pseudo-terminal."""
+
+    def read(self, size: int = 4096) -> bytes: ...
+
+    def write(self, data: bytes) -> None: ...
+
+    def close(self) -> None: ...
+
+    def stop(self, grace_seconds: float) -> None: ...
+
+
+@dataclass(frozen=True)
+class AppPaths:
+    sparkle_dir: Path
+    agy_bin: Path
+    hook_bin: Path
+    guard_bin: Path
+    real_gemini_dir: Path
+    state_dir: Path
+    runtime_temp_dir: Path | None = None
+
+
+@dataclass(frozen=True)
+class HookCommands:
+    stop: str
+    guard: str
+
+
+@dataclass(frozen=True)
+class ProcessRow:
+    pid: int
+    ppid: int
+    tty: str
+    started: str
+    argv: tuple[str, ...]

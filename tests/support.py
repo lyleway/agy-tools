@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import base64
-import contextlib
 import json
 import os
-import signal
 import tempfile
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from agylib import _platform
 from agylib.accounts import BACKUP_SERVICE, SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal, Notifier
@@ -161,17 +160,12 @@ def make_supervisor(
 
 
 def process_exists(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
+    return pid in _platform.live_pids([pid])
 
 
 def kill_quietly(pid: int) -> None:
     """Test cleanup for processes a failing test may have left running."""
-    with contextlib.suppress(ProcessLookupError):
-        os.kill(pid, signal.SIGKILL)
+    _platform.reap([pid], 0.05)
 
 
 def survivors(pids: list[int], seconds: float = 5.0) -> list[int]:

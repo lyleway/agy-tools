@@ -20,7 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from agylib import hooks
+from agylib import _platform, hooks
 from agylib.accounts import RotationPool, load_rotation_pool
 
 _PS_COMMAND = ["ps", "-axo", "pid=,ppid=,tty=,command="]
@@ -28,10 +28,15 @@ _PS_TIMEOUT_SECONDS = 10
 _NO_TERMINAL = "??"
 # The supervisor is a Python script: its name is the script's, right after the interpreter.
 _SUPERVISOR_ARGV_WINDOW = 3
-_REOPEN_HINT = (
+_REOPEN_HINT_DARWIN = (
     "未监管的会话需要重新打开: 在新的终端标签页（或先执行 source ~/.zshrc）里用 agy 启动，"
     "原会话用 agy --conversation=<会话 ID> 续接。"
 )
+_REOPEN_HINT_WIN32 = (
+    "未监管的会话需要重新打开: 在新终端里用 agy-auto 启动，"
+    "原会话用 agy --conversation=<会话 ID> 续接。"
+)
+_REOPEN_HINT = _REOPEN_HINT_WIN32 if sys.platform == "win32" else _REOPEN_HINT_DARWIN
 
 
 @dataclass(frozen=True)
@@ -62,7 +67,8 @@ def parse_processes(table: str) -> dict[int, Process]:
 
 
 def _named(token: str, name: str) -> bool:
-    return Path(token).name == name
+    stem = Path(token).name.lower()
+    return stem in (name, f"{name}.exe")
 
 
 def find_sessions(processes: Mapping[int, Process]) -> list[Session]:
@@ -71,7 +77,8 @@ def find_sessions(processes: Mapping[int, Process]) -> list[Session]:
     for process in sorted(processes.values(), key=lambda p: p.pid):
         # The background updater and other helpers run without a terminal.
         if (
-            not _named(process.argv[0], "agy")
+            not process.argv
+            or not _named(process.argv[0], "agy")
             or process.tty == _NO_TERMINAL
             or "--bg-updater" in process.argv
         ):
@@ -110,18 +117,28 @@ def render(sessions: Sequence[Session], pool: RotationPool, hook_problem: str | 
     return "\n".join(lines)
 
 
+def _live_processes() -> dict[int, Process]:
+    if sys.platform == "win32":
+        return {
+            row.pid: Process(row.pid, row.ppid, row.tty, row.argv)
+            for row in _platform.ps_status_rows(_PS_TIMEOUT_SECONDS).values()
+        }
+    table = subprocess.run(
+        _PS_COMMAND,
+        capture_output=True,
+        text=True,
+        timeout=_PS_TIMEOUT_SECONDS,
+        check=True,
+    ).stdout
+    return parse_processes(table)
+
+
 def run() -> int:
     try:
-        table = subprocess.run(
-            _PS_COMMAND,
-            capture_output=True,
-            text=True,
-            timeout=_PS_TIMEOUT_SECONDS,
-            check=True,
-        ).stdout
+        processes = _live_processes()
     except (OSError, subprocess.SubprocessError) as exc:
         print(f"agy-auto: 无法列出进程: {exc}", file=sys.stderr)
         return 1
-    sessions = find_sessions(parse_processes(table))
+    sessions = find_sessions(processes)
     print(render(sessions, load_rotation_pool(), hooks.problem()))
     return 0

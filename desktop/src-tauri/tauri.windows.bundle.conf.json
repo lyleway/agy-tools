@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "../../native/agy-hook/target/release/agy-hook.exe": "core/bin/agy-hook.exe",
+      "build/win-python": "core/python"
+    }
+  }
+}

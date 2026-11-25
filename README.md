@@ -1,9 +1,9 @@
 # agy-tools (Agy Manager)
 
-A macOS multi-account desktop manager and quota monitor for the official Antigravity CLI (`agy`).
+A cross-platform (**macOS & Windows**) multi-account desktop manager and quota monitor for the official Antigravity CLI (`agy`).
 
 > **100% Native Official `agy` CLI — Zero Extra Prompts, Zero Token Overhead, No API Spoofing**  
-> Every session runs the official `agy` binary directly inside a real PTY terminal, **reusing your existing `agy` CLI and client configuration** (settings, MCP servers, skills, rules, and conversation history). **No injected system prompts, no extra wrapper toolkits, and zero extra token overhead** (unlike generic ACP clients or wrappers that may inject additional prompts and tool schemas). **No reverse-engineered APIs, no protocol spoofing, and not even ACP** — running a session here is 100% identical to using Antigravity CLI directly in your own terminal. Account switching only swaps your already-authenticated login backup in the macOS Keychain slot between runs, while quota and tier metadata are observed passively via a read-only local loopback relay.
+> Every session runs the official `agy` binary directly inside a real PTY / ConPTY terminal, **reusing your existing `agy` CLI and client configuration** (settings, MCP servers, skills, rules, and conversation history). **No injected system prompts, no extra wrapper toolkits, and zero extra token overhead** (unlike generic ACP clients or wrappers that may inject additional prompts and tool schemas). **No reverse-engineered APIs, no protocol spoofing, and not even ACP** — running a session here is 100% identical to using Antigravity CLI directly in your own terminal. Account switching only swaps your already-authenticated login backup in the OS credential slot (macOS Keychain or Windows Credential Manager) between runs, while quota and tier metadata are observed passively via a read-only local loopback relay.
 
 ## Preview
 
@@ -15,7 +15,9 @@ A macOS multi-account desktop manager and quota monitor for the official Antigra
 
 ![macOS Menu Bar Tray Popover](assets/preview-tray.png)
 
-## One-Line Install (macOS)
+## One-Line Install (macOS & Windows)
+
+### macOS
 
 Requires macOS 12+, Python 3.10+, and the official `agy` CLI installed (`~/.local/bin/agy`).
 
@@ -30,6 +32,19 @@ This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & 
 > curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash -s -- --build
 > ```
 
+### Windows
+
+Requires Windows 10/11 (x64 or ARM64) and the official `agy` CLI (`%LOCALAPPDATA%\agy\bin\agy.exe`). Portable Python and `agy-hook.exe` are bundled in the installer.
+
+```powershell
+irm https://raw.githubusercontent.com/lyleway/agy-tools/main/install.ps1 | iex
+```
+
+> **Build from source** (from repo root with `pnpm`, `cargo`, and `cargo-tauri`):
+> ```powershell
+> .\install.ps1 -Build
+> ```
+
 ## Features
 
 - **Subscription Tiers & Quota Overview**: Monitor 5-hour and weekly quota windows across Gemini and Claude/GPT model families, reset countdowns, **Ultra / Pro / Free** membership badges, current egress IP region codes (`US`, `TW`, `JP`, etc.), and per-account model catalogs (highlighting `Leaving Soon` and `New` models).
@@ -37,6 +52,7 @@ This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & 
 - **Seamless Account Rotation & Per-Session Account Selection**: Pick **Auto-rotation** or pin any **specific account** directly in the New Session dialog (with live Gemini/Claude quotas, tiers, and Gemini 4 Neon/Carbon support badges). For rotating sessions, automatically detects quota exhaustion via official `agy` Stop hooks, selects the next eligible account with the highest remaining quota that supports the session's model, and resumes the exact same `conversation_id`.
 - **Instant Account Switch**: Click the active account chip in the session header to switch accounts mid-conversation (automatically falls back to the target account's default model if the original model is unsupported).
 - **macOS Menu Bar Tray**: Click the status bar icon anytime to view the active slot, per-account tiers/quotas, auto-rotation status, collapsible cards, single-account or full quota refresh, or bring back the main window.
+- **Per-Session & Default Network Proxy**: Start individual sessions behind an `http://`, `https://`, `socks5://`, or `socks5h://` proxy right from the New Session dialog (with recent chips and credential masking), and configure an optional app default proxy for quota refreshes, Google sign-in, and in-app updates—no system-wide TUN mode required.
 - **Clean Native Workspace**: Built with Tauri v2, React 19, and xterm.js. Multi-session tabs with `⌘1…⌘9` shortcuts, terminal search, dark/light theme toggle, and a collapsible single-line account summary bar.
 
 ## Why Native PTY + Supervisor (vs. ACP Clients)

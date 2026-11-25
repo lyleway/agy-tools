@@ -12,6 +12,7 @@
  */
 
 import { useAccounts } from '../state/accounts';
+import { modShortcut } from '../platform/env';
 import { openAccounts, openNewSession } from '../state/commands';
 import { useUi } from '../state/ui';
 import { BrandMark } from './ui/BrandMark';
@@ -32,7 +33,7 @@ export function EmptyStage() {
             <Button variant="primary" icon={<Icon name="plus" />} onClick={() => {
               openNewSession();
             }}>
-              新建会话 <kbd className="empty-stage__kbd">⌘N</kbd>
+              新建会话 <kbd className="empty-stage__kbd">{modShortcut('N')}</kbd>
             </Button>
             <Button onClick={openAccounts}>管理账号</Button>
           </div>

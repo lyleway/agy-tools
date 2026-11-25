@@ -11,11 +11,11 @@ Data-level integration tests validating Tauri capability permissions and window 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `capabilities.rs` | Test | Parses `capabilities/default.json` to ensure URL opener scopes and window capabilities remain properly constrained. | — |
-| `window.rs` | Test | Parses `tauri.conf.json` to ensure window properties (such as `acceptFirstMouse` / focus-click behavior) match expectations. | — |
+| `window.rs` | Test | Parses `tauri.macos.conf.json` to ensure macOS window properties (such as `acceptFirstMouse` / focus-click behavior) match expectations. | — |
 
 ## Module Dependencies
 
 - Depends on: None
 - Used by: None
 - External libraries: `serde_json`
-- Notes: Inspects `capabilities/default.json` and `tauri.conf.json` directly as JSON data without coupling to Rust `src` internals.
+- Notes: Inspects `capabilities/default.json` and `tauri.macos.conf.json` directly as JSON data without coupling to Rust `src` internals.

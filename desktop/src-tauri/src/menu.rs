@@ -39,6 +39,7 @@ fn item<R: Runtime>(
     MenuItem::with_id(app, id, text, true, Some(accelerator))
 }
 
+#[cfg(target_os = "macos")]
 fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     let about = about_metadata_with_icon(app.default_window_icon().cloned());
     SubmenuBuilder::new(app, APP_NAME)
@@ -51,6 +52,23 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         .show_all_with_text("全部显示")
         .separator()
         .item(&item(app, "quit", "退出 Agy 管家", "CmdOrCtrl+Q")?)
+        .build()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn file_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+    SubmenuBuilder::new(app, "文件")
+        .item(&item(app, "accounts", "账号管理…", "CmdOrCtrl+,")?)
+        .separator()
+        .item(&item(app, "quit", "退出 Agy 管家", "CmdOrCtrl+Q")?)
+        .build()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn help_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+    let about = about_metadata_with_icon(app.default_window_icon().cloned());
+    SubmenuBuilder::new(app, "帮助")
+        .about_with_text("关于 Agy 管家", Some(about))
         .build()
 }
 
@@ -87,13 +105,14 @@ fn edit_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
 }
 
 fn view_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
-    SubmenuBuilder::new(app, "显示")
-        .item(&item(app, "refresh-quota", "刷新额度", "CmdOrCtrl+R")?)
-        .separator()
-        .fullscreen_with_text("进入全屏")
-        .build()
+    let builder = SubmenuBuilder::new(app, "显示")
+        .item(&item(app, "refresh-quota", "刷新额度", "CmdOrCtrl+R")?);
+    #[cfg(target_os = "macos")]
+    let builder = builder.separator().fullscreen_with_text("进入全屏");
+    builder.build()
 }
 
+#[cfg(target_os = "macos")]
 fn window_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     SubmenuBuilder::new(app, "窗口")
         .minimize_with_text("最小化")
@@ -102,7 +121,8 @@ fn window_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
 }
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-    Menu::with_items(
+    #[cfg(target_os = "macos")]
+    return Menu::with_items(
         app,
         &[
             &app_menu(app)?,
@@ -111,7 +131,18 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &view_menu(app)?,
             &window_menu(app)?,
         ],
-    )
+    );
+    #[cfg(not(target_os = "macos"))]
+    return Menu::with_items(
+        app,
+        &[
+            &file_menu(app)?,
+            &session_menu(app)?,
+            &edit_menu(app)?,
+            &view_menu(app)?,
+            &help_menu(app)?,
+        ],
+    );
 }
 
 #[cfg(test)]

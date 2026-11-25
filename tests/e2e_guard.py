@@ -12,7 +12,6 @@ no quota is spent.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import os
 import select
 import signal
@@ -20,10 +19,12 @@ import struct
 import subprocess
 import sys
 import tempfile
-import termios
 import time
 from pathlib import Path
 from typing import NamedTuple
+
+if sys.platform != "win32":
+    pass
 
 from agylib import fakecloud, hooks, selftest
 from agylib.paths import AGY_BIN, GUARD_BIN
@@ -64,6 +65,11 @@ def _take_controlling_terminal() -> None:
     A terminal tab gives agy one. Without it `ps` shows no tty, which the guard rightly
     reads as a headless run. (The harness is single-threaded apart from the fake server.)
     """
+    if sys.platform == "win32":
+        return
+    import fcntl
+    import termios
+
     os.setsid()
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
@@ -76,6 +82,11 @@ def run_on_terminal(
     second_message: bool = False,
 ) -> Run:
     """Run agy on a pty until it ends or has shown the quota error (and been given time)."""
+    if sys.platform == "win32":
+        raise RuntimeError("e2e_guard requires POSIX pty")
+    import fcntl
+    import termios
+
     master, slave = os.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
     command = [str(AGY_BIN), "--gemini_dir", str(sandbox.gemini_dir)]
@@ -112,8 +123,9 @@ def run_on_terminal(
             if not second_message or generate_calls(cloud) >= 2:
                 settled_at = settled_at or now
                 if now - settled_at > SETTLE_SECONDS:
-                    with contextlib.suppress(ProcessLookupError, PermissionError):
-                        os.killpg(proc.pid, signal.SIGTERM)
+                    if sys.platform != "win32":
+                        with contextlib.suppress(ProcessLookupError, PermissionError):
+                            os.killpg(proc.pid, signal.SIGTERM)
                     stopping_at = now
         if proc.poll() is None:
             proc.kill()
@@ -121,8 +133,9 @@ def run_on_terminal(
         transcript += _drain(master, 0.2)
     finally:
         # Anything agy left in its group (it has no helpers in the sandbox, but be sure).
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(proc.pid, signal.SIGKILL)
+        if sys.platform != "win32":
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(proc.pid, signal.SIGKILL)
         os.close(master)
     return Run(transcript, generate_calls(cloud), exit_code)
 

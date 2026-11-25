@@ -54,7 +54,7 @@
 | `test_guard.py` | Test | `guard` hook notification throttling and non-blocking guarantees. | — |
 | `test_hooks.py` | Test | Hook installation, inspection, removal, and shell wrapper scripts. | — |
 | `test_journal.py` | Test | Rotation audit logging and best-effort macOS desktop notifications. | — |
-| `test_keychain_real.py` | Test | Temporary keychain verification of `MacKeychain` using the real macOS `security` tool. | — |
+| `test_keychain_real.py` | Test | Temporary credential store verification of `MacKeychain` (`security`) and `WinCredKeychain` (Windows Credential Manager). | — |
 | `test_launch.py` | Test | Session startup account selection, authentication confirmation, and slot restoration. | — |
 | `test_package.py` | Test | Minimum Python version enforcement on `agylib` package import. | — |
 | `test_probe.py` | Test | `query_usage` and `query_models` tests against scripted fake `agy` binaries. | — |

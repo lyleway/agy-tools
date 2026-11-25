@@ -29,7 +29,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from agylib import fakecloud, hooks
+from agylib import _platform, fakecloud, hooks
 from agylib.accounts import AccountStore
 from agylib.events import StopEvent, Verdict, classify, parse_event, reset_hint
 from agylib.paths import AGY_BIN, HOOK_BIN, REAL_GEMINI_DIR, STATE_DIR, VERIFIED_FILE
@@ -74,7 +74,9 @@ def run_print(
     sandbox: Sandbox, cloud_url: str, events_file: Path, prompt: str, *extra: str
 ) -> subprocess.CompletedProcess[str]:
     """One non-interactive agy run against the fake server, hook events to `events_file`."""
-    env = {**os.environ, "CLOUD_CODE_URL": cloud_url, hooks.EVENTS_ENV: str(events_file)}
+    env = _platform.agy_spawn_env(
+        {**os.environ, "CLOUD_CODE_URL": cloud_url, hooks.EVENTS_ENV: str(events_file)}
+    )
     cmd = [
         str(AGY_BIN),
         "--gemini_dir",

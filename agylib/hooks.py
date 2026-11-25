@@ -1,10 +1,7 @@
 """The agy lifecycle hooks agy-auto installs: Stop events for the supervisor, a guard warning.
 
-agy runs each hook as `sh -c` with the event payload on stdin. The Stop hook appends the
-payload to the file named by AGY_AUTO_EVENTS, which only a supervising agy-auto sets. The
-PreInvocation hook warns, once, in an agy that no agy-auto supervises.
-
 [INPUT]
+- agylib._platform (POS: 平台钩子命令与二进制安装)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.paths::HOOK_BIN, HOOKS_FILE (POS: 文件路径常量)
 [OUTPUT]
@@ -19,6 +16,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from agylib import _platform
 from agylib.errors import UserFacingError
 from agylib.paths import HOOK_BIN, HOOKS_FILE
 
@@ -29,9 +27,6 @@ EVENTS_ENV = "AGY_AUTO_EVENTS"
 # account, too few accounts to rotate): that session needs no warning.
 PASSTHROUGH_ENV = "AGY_AUTO_PASSTHROUGH"
 HOOK_TIMEOUT_SECONDS = 10
-# Fail open: a missing script must never break agy, so fall back to an empty reply.
-_HOOK_COMMAND = "[ -x ~/.local/bin/agy-auto-hook ] && ~/.local/bin/agy-auto-hook || echo '{}'"
-_GUARD_COMMAND = "[ -x ~/.local/bin/agy-auto-guard ] && ~/.local/bin/agy-auto-guard || echo '{}'"
 
 
 class HookConfigError(UserFacingError):
@@ -39,10 +34,12 @@ class HookConfigError(UserFacingError):
 
 
 def hook_entry() -> dict[str, object]:
+    commands = _platform.hook_commands()
+
     def handler(command: str) -> list[dict[str, object]]:
         return [{"type": "command", "command": command, "timeout": HOOK_TIMEOUT_SECONDS}]
 
-    return {"Stop": handler(_HOOK_COMMAND), "PreInvocation": handler(_GUARD_COMMAND)}
+    return {"Stop": handler(commands.stop), "PreInvocation": handler(commands.guard)}
 
 
 def _read(path: Path) -> dict[str, object]:
@@ -70,8 +67,9 @@ def _write(path: Path, data: dict[str, object]) -> None:
     temp.replace(path)
 
 
-def install(path: Path = HOOKS_FILE) -> bool:
+def install(path: Path = HOOKS_FILE, hook_bin: Path = HOOK_BIN) -> bool:
     """Add (or refresh) the agy-auto hook, keeping other hooks. True if the file changed."""
+    _platform.ensure_hook_installed(hook_bin)
     data = _read(path)
     if data.get(HOOK_NAME) == hook_entry():
         return False

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -67,12 +68,12 @@ class RenderTest(unittest.TestCase):
         self.assertIn("2 个，其中 1 个未受监管", text)
         self.assertIn("pid 2100  ttys001  ✗ 未监管", text)
         self.assertIn("pid 3100  ttys002  ✓ 受 agy-auto (pid 3000) 监管", text)
-        self.assertIn("source ~/.zshrc", text)
+        self.assertIn("--conversation=<会话 ID>", text)
 
     def test_when_everything_is_covered_nothing_needs_reopening(self) -> None:
         text = render([Session(3100, "ttys002", 3000)], POOL, None)
         self.assertIn("其中 0 个未受监管", text)
-        self.assertNotIn("source ~/.zshrc", text)
+        self.assertNotIn("--conversation=<会话 ID>", text)
 
     def test_hook_problems_and_a_too_small_pool_are_reported(self) -> None:
         text = render([], RotationPool(["a@x.com"], frozenset()), "未安装 agy 钩子")
@@ -82,6 +83,7 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("手动账号", text)
 
 
+@unittest.skipIf(sys.platform == "win32", "POSIX ps table runner")
 class RunTest(unittest.TestCase):
     def run_status(self, result: object) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()

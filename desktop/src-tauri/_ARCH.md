@@ -21,7 +21,10 @@ Tauri application shell managing native windows, menus, tray icon, capabilities,
 | `icons/icon.icns` | Asset | macOS `.icns` bundle icon. | — |
 | `icons/icon.ico` | Asset | `.ico` icon asset. | — |
 | `icons/icon.png` | Asset | Master PNG icon asset. | — |
-| `tauri.conf.json` | Config | Window geometry, CSP/security rules, tray icon metadata, and bundled Python core resources (`bin/agy-core`, `agylib/*.py`). | — |
+| `tauri.conf.json` | Config | Base window geometry, CSP/security rules, tray icon metadata, and bundled Python core resources (`bin/agy-core`, `agylib/*.py`, `agylib/_platform/*.py`). | — |
+| `tauri.macos.conf.json` | Config | macOS bundle overrides (`Overlay` titlebar, `acceptFirstMouse`, `macOSPrivateApi`, `.app` target). | — |
+| `tauri.windows.bundle.conf.json` | Config | Release Windows NSIS extra resources bundling `agy-hook.exe` and staged portable `python/` runtime. | — |
+| `tauri.windows.conf.json` | Config | Windows NSIS per-user installer configuration (`installMode: "currentUser"`, `nsis` target). | — |
 | `src/` | Submodule | `src` — Rust source code implementing Tauri commands, core subprocess bridge, streaming JSONL tasks, PTY sessions, and tray wiring. | [_ARCH.md](src/_ARCH.md) |
 | `tests/` | Submodule | `tests` — Rust integration tests validating capability permissions and window config as structured data. | [_ARCH.md](tests/_ARCH.md) |
 

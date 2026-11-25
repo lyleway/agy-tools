@@ -17,6 +17,7 @@
 import { folderName, localPart } from '../domain/format';
 import { currentAccount, isRotating, modeLabel, statePresentation } from '../domain/session';
 import type { Session } from '../domain/types';
+import { modShortcut } from '../platform/env';
 import { requestCloseSession } from '../state/commands';
 import { useSessions } from '../state/sessions';
 import { SessionStateBadge } from './SessionStateBadge';
@@ -70,7 +71,7 @@ function SessionItem({
             {session.unread && <span className="session-item__unread" title="后台有新动态" />}
             {showShortcut && index < 9 && (
               <kbd className="session-item__kbd" aria-hidden="true">
-                ⌘{index + 1}
+                {modShortcut(String(index + 1))}
               </kbd>
             )}
           </span>

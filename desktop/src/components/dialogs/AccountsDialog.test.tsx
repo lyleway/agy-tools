@@ -311,4 +311,26 @@ describe('AccountsDialog', () => {
 
     expect(useUi.getState().dialogs).toEqual([]);
   });
+
+  it('allows setting, updating, and clearing the default proxy for refreshes and sign-in', async () => {
+    const { bridge, user } = await openDialog();
+    const setDefault = vi.spyOn(bridge, 'setDefaultProxy');
+
+    expect(screen.getByText('跟随系统环境')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '设置代理' }));
+    await user.type(screen.getByRole('textbox', { name: '默认代理' }), 'socks5h://alice:secret@127.0.0.1:1080');
+    await user.click(screen.getByRole('button', { name: '应用' }));
+
+    await waitFor(() => {
+      expect(setDefault).toHaveBeenCalledWith('socks5h://alice:secret@127.0.0.1:1080');
+    });
+    expect(screen.getByText('socks5h://127.0.0.1:1080')).toBeInTheDocument();
+    expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '清除' }));
+    await waitFor(() => {
+      expect(setDefault).toHaveBeenCalledWith('');
+    });
+    expect(screen.getByText('跟随系统环境')).toBeInTheDocument();
+  });
 });

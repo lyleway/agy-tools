@@ -23,7 +23,7 @@ import sys
 from collections.abc import Sequence
 from typing import NoReturn
 
-from agylib import hooks, selftest, status
+from agylib import _platform, guard, hooks, selftest, status
 from agylib.accounts import AccountStore, load_rotation_pool
 from agylib.argv import should_supervise
 from agylib.catalog import ModelCatalog
@@ -42,9 +42,9 @@ def _exec_agy(args: Sequence[str]) -> NoReturn:
     The environment says so, so the guard hook does not warn about a session left alone
     on purpose.
     """
-    agy = str(AGY_BIN)
+    env = _platform.agy_spawn_env({**os.environ, hooks.PASSTHROUGH_ENV: "1"})
     try:
-        os.execve(agy, [agy, *args], {**os.environ, hooks.PASSTHROUGH_ENV: "1"})
+        _platform.exec_or_run(AGY_BIN, args, env)
     except OSError as exc:
         print(f"agy-auto: 无法启动 {AGY_BIN}: {exc}", file=sys.stderr)
         sys.exit(127)
@@ -114,4 +114,6 @@ def main(argv: Sequence[str]) -> int:
         return selftest.run()
     if command == "--status":
         return status.run()
+    if command == "--guard":
+        return guard.run()
     return _launch(argv)

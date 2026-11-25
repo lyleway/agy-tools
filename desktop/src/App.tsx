@@ -28,6 +28,7 @@ import { DialogHost } from './components/DialogHost';
 import { Sidebar } from './components/Sidebar';
 import { Stage } from './components/Stage';
 import { Toasts } from './components/ui/Toasts';
+import { isMacOS, isPrimaryMod } from './platform/env';
 import { repairSwappedClicks } from './platform/swappedClicks';
 import {
   clampSidebarWidth,
@@ -52,14 +53,14 @@ import {
 
 const APPEARANCE_ORDER: readonly TerminalAppearance[] = ['auto', 'dark', 'light'];
 
-/** ⌘1 … ⌘9 jump to the n-th session; ⌘+/⌘-/⌘0 adjust terminal font size. */
+/** Mod+1 … Mod+9 jump to the n-th session; Mod++/Mod+-/Mod+0 adjust terminal font size. */
 function useShortcuts(
   fontSize: number,
   onFontSizeChange: (next: number) => void,
 ): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.altKey) return;
+      if (!isPrimaryMod(event)) return;
       if (!event.shiftKey && /^[1-9]$/.test(event.key)) {
         const { sessions, activate } = useSessions.getState();
         const target = sessions[Number(event.key) - 1];
@@ -170,7 +171,10 @@ export function App() {
   if (state.phase !== 'ready') return <BootScreen state={state} />;
   return (
     <>
-      <div className="app" style={{ '--sidebar-width': `${String(sidebarWidth)}px` } as CSSProperties}>
+      <div
+        className={isMacOS() ? 'app' : 'app app--windows'}
+        style={{ '--sidebar-width': `${String(sidebarWidth)}px` } as CSSProperties}
+      >
         <Sidebar
           width={sidebarWidth}
           onResize={(next) => {

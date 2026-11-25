@@ -67,10 +67,11 @@ fn position_under_tray<R: Runtime>(
     let icon_pos = rect.position.to_physical::<f64>(scale);
     let icon_size = rect.size.to_physical::<f64>(scale);
     let win_w = POPOVER_WIDTH * scale;
+    let win_h = POPOVER_HEIGHT * scale;
     let margin = (6.0 * scale).round() as i32;
 
     let mut x = (icon_pos.x + icon_size.width / 2.0 - win_w / 2.0).round() as i32;
-    let y = (icon_pos.y + icon_size.height).round() as i32 + margin;
+    let mut y = (icon_pos.y + icon_size.height).round() as i32 + margin;
 
     if let Ok(Some(monitor)) = window.current_monitor() {
         let m_pos = monitor.position();
@@ -79,6 +80,18 @@ fn position_under_tray<R: Runtime>(
         let min_x = m_pos.x + margin;
         if max_x >= min_x {
             x = x.clamp(min_x, max_x);
+        }
+        // Bottom taskbars (standard on Windows) need the popover above the tray icon.
+        let midpoint_y = m_pos.y as f64 + m_size.height as f64 / 2.0;
+        if icon_pos.y + icon_size.height / 2.0 > midpoint_y {
+            let above = (icon_pos.y - win_h).round() as i32 - margin;
+            let min_y = m_pos.y + margin;
+            let max_y = m_pos.y + m_size.height as i32 - win_h.round() as i32 - margin;
+            y = if max_y >= min_y {
+                above.clamp(min_y, max_y)
+            } else {
+                above.max(min_y)
+            };
         }
     }
     let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
@@ -120,7 +133,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
 
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
-        .icon_as_template(true)
+        .icon_as_template(cfg!(target_os = "macos"))
         .tooltip("Agy 管家")
         .menu(&menu)
         .show_menu_on_left_click(false)

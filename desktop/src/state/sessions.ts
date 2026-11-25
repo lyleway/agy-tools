@@ -47,6 +47,8 @@ export interface StartOptions {
   cwd: string;
   /** Conversation to reopen; empty or absent for a new one. */
   resume?: string;
+  /** Optional proxy URL for this session. */
+  proxy?: string;
 }
 
 interface SessionsState {
@@ -86,6 +88,7 @@ const persistSessions = (sessions: readonly Session[]): void => {
       cwd: session.cwd,
       account: session.account,
       model: session.model,
+      ...(session.proxy ? { proxy: session.proxy } : {}),
       conversationId,
       lastAccount: currentAccount(session),
     });
@@ -130,10 +133,14 @@ export const useSessions = create<SessionsState>()((set, get) => {
         { fontSize, theme },
       );
       let id: string;
+      const proxy = options.proxy ?? '';
       try {
-        id = await bridge.createSession({ ...options, resume: options.resume ?? '', ...grid }, (bytes) => {
-          terminal.write(bytes);
-        });
+        id = await bridge.createSession(
+          { ...options, resume: options.resume ?? '', proxy, ...grid },
+          (bytes) => {
+            terminal.write(bytes);
+          },
+        );
       } catch (error) {
         terminal.dispose();
         throw error;
@@ -150,6 +157,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
             cwd: options.cwd,
             account: options.account,
             model: options.model,
+            ...(proxy !== '' ? { proxy } : {}),
             status: null,
           },
         ],
@@ -259,6 +267,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
         cwd: item.cwd,
         account: item.account,
         model: item.model,
+        ...(item.proxy ? { proxy: item.proxy } : {}),
         exitCode: null,
         status: {
           mode: item.account === AUTO ? 'auto' : 'pinned',

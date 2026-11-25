@@ -6,10 +6,11 @@
  * - domain/palette::ColorAssignments (POS: 账号配色)
  * - domain/types::AUTO (POS: 领域类型)
  * [OUTPUT]
- * - loadLaunch / saveLaunch: 上次启动的目录与账号
+ * - loadLaunch / saveLaunch: 上次启动的目录、账号、模型与代理
+ * - loadDefaultProxy / saveDefaultProxy: 应用默认代理
  * - loadColors / saveColors: 账号颜色
  * - LaunchPrefs: 启动偏好类型
- * [POS] 本地偏好。用 localStorage 记住上次的启动选择与账号颜色；读不出来就用默认值，绝不阻止
+ * [POS] 本地偏好。用 localStorage 记住上次的启动选择、默认代理与账号颜色；读不出来就用默认值，绝不阻止
  *       应用启动。
  */
 
@@ -23,6 +24,15 @@ import {
 
 const PREFIX = 'agy.';
 const MAX_RECENT = 6;
+const MAX_RECENT_PROXIES = 4;
+
+function hasKey(key: string): boolean {
+  try {
+    return localStorage.getItem(PREFIX + key) !== null;
+  } catch {
+    return false;
+  }
+}
 
 function read<T>(key: string, accepts: (value: unknown) => value is T, fallback: T): T {
   try {
@@ -93,11 +103,32 @@ export const saveTerminalFontSize = (size: number): void => {
   write('terminalFontSize', clampTerminalFontSize(size));
 };
 
+export const loadDefaultProxy = (): string => read('defaultProxy', isString, '');
+
+export const saveDefaultProxy = (proxy: string): void => {
+  const prevDefault = loadDefaultProxy();
+  write('defaultProxy', proxy);
+  if (!hasKey('proxy') || read('proxy', isString, '') === prevDefault) {
+    write('proxy', proxy);
+  }
+  if (proxy !== '') rememberRecentProxy(proxy);
+};
+
+function rememberRecentProxy(proxy: string): void {
+  const recent = [
+    proxy,
+    ...read('recentProxies', isStringArray, []).filter((item) => item !== proxy),
+  ];
+  write('recentProxies', recent.slice(0, MAX_RECENT_PROXIES));
+}
+
 export interface LaunchPrefs {
   cwd: string;
   recent: string[];
   account: string;
   model: string;
+  proxy: string;
+  recentProxies: string[];
 }
 
 export function loadLaunch(): LaunchPrefs {
@@ -106,15 +137,26 @@ export function loadLaunch(): LaunchPrefs {
     recent: read('recent', isStringArray, []),
     account: read('account', isString, AUTO),
     model: read('model', isString, ''),
+    proxy: hasKey('proxy') ? read('proxy', isString, '') : loadDefaultProxy(),
+    recentProxies: read('recentProxies', isStringArray, []),
   };
 }
 
-export function saveLaunch(choice: { cwd: string; account: string; model: string }): void {
+export function saveLaunch(choice: {
+  cwd: string;
+  account: string;
+  model: string;
+  proxy?: string;
+}): void {
   const recent = [choice.cwd, ...read('recent', isStringArray, []).filter((dir) => dir !== choice.cwd)];
   write('cwd', choice.cwd);
   write('recent', recent.slice(0, MAX_RECENT));
   write('account', choice.account);
   write('model', choice.model);
+  if (choice.proxy !== undefined) {
+    write('proxy', choice.proxy);
+    if (choice.proxy !== '') rememberRecentProxy(choice.proxy);
+  }
 }
 
 export const loadColors = (): ColorAssignments => read('colors', isColorMap, {});
@@ -128,6 +170,7 @@ export interface SavedSession {
   cwd: string;
   account: string;
   model: string;
+  proxy?: string;
   conversationId: string;
   lastAccount: string;
 }
@@ -143,6 +186,7 @@ function isSavedSession(value: unknown): value is SavedSession {
     isString(item.cwd) &&
     isString(item.account) &&
     isString(item.model) &&
+    (item.proxy === undefined || isString(item.proxy)) &&
     isString(item.conversationId) &&
     item.conversationId !== '' &&
     isString(item.lastAccount)

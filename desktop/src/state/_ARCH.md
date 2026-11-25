@@ -13,15 +13,15 @@ Stores call `bridge` for backend actions and delegate business rules to `domain`
 | --- | --- | --- | --- |
 | `accounts.test.ts` | Test | Account store tests covering loading, rotation toggling, removal, country page launch, and active/yield-gated quota refreshes. | — |
 | `accounts.ts` | Core | Accounts Zustand store managing snapshot, account colors, window-focus gating, and full or single-account refresh orchestration. | ✅ |
-| `commands.test.ts` | Test | User command tests for launch, close, quit, resume, and menu actions. | — |
-| `commands.ts` | Core | Unified action handlers triggered by menus, shortcuts, and buttons (new/resume/close session, in-app updates, dialogs, quit confirmation). | ✅ |
-| `prefs.ts` | Helper | Safe `localStorage` persistence for launch choices, account colors, sidebar width, collapse/compact flags, session tabs, and terminal appearance; corrupt values fall back cleanly. | ✅ |
-| `sessions.test.ts` | Test | Session store tests for startup, terminal linking, switching, persistence, restart restoration, and auto-rotation updates. | — |
-| `sessions.ts` | Core | Sessions Zustand store managing active tab list, startup, restoration on reload, backend status/exit events, and terminal lifecycle. | ✅ |
-| `ui.ts` | Core | UI Zustand store tracking modal stack, toast queue, startup readiness, and workspace stage dimensions. | ✅ |
+| `commands.test.ts` | Test | User command tests for launch, close, quit, resume, default proxy updates, and menu actions. | — |
+| `commands.ts` | Core | Unified action handlers triggered by menus, shortcuts, and buttons (new/resume/close session, default proxy sync, in-app updates, dialogs, quit confirmation). | ✅ |
+| `prefs.ts` | Helper | Safe `localStorage` persistence for launch choices, default & recent proxies, account colors, sidebar width, collapse/compact flags, session tabs, and terminal appearance; corrupt values fall back cleanly. | ✅ |
+| `sessions.test.ts` | Test | Session store tests for startup, terminal linking, switching, session proxy propagation, persistence, restart restoration, and auto-rotation updates. | — |
+| `sessions.ts` | Core | Sessions Zustand store managing active tab list, startup, per-session proxy propagation, restoration on reload, backend status/exit events, and terminal lifecycle. | ✅ |
+| `ui.ts` | Core | UI Zustand store tracking modal stack, toast queue, default proxy, startup readiness, and workspace stage dimensions. | ✅ |
 | `useNow.ts` | Helper | Periodic clock hook keeping relative timestamps and reset countdowns live. | ✅ |
-| `wiring.test.ts` | Test | Integration tests for startup health checks, hook auto-fix, event listeners, refresh timers, and periodic/focus update checks. | — |
-| `wiring.ts` | Core | Connects frontend stores to backend event streams, initial checks, foreground refresh/update timers, and hook repairs. | ✅ |
+| `wiring.test.ts` | Test | Integration tests for startup health checks, default proxy boot sync, hook auto-fix, event listeners, refresh timers, and periodic/focus update checks. | — |
+| `wiring.ts` | Core | Connects frontend stores to backend event streams, initial checks, boot default proxy sync, foreground refresh/update timers, and hook repairs. | ✅ |
 
 ## Module Dependencies
 

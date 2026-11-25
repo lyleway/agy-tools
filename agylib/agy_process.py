@@ -5,6 +5,7 @@ behind: MCP servers that were still starting, and everything under an agy that h
 killed. Their pids are noted while agy runs, since once agy exits they cannot be traced.
 
 [INPUT]
+- agylib._platform (POS: 平台环境变量约定)
 - agylib.events::EventTail (POS: Stop 事件解析)
 - agylib.hooks::EVENTS_ENV (POS: agy 钩子配置)
 - agylib.proctree (POS: 进程树工具)
@@ -20,11 +21,12 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from agylib import proctree, terminal
+from agylib import _platform, proctree, terminal
 from agylib.events import EventTail
 from agylib.hooks import EVENTS_ENV
 from agylib.supervisor_settings import Settings
@@ -66,7 +68,7 @@ class AgyProcess:
         self._events_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         events_path = self._events_dir / f"{os.getpid()}-{self._launches}.jsonl"
         events_path.touch(mode=0o600)
-        env = {**os.environ, EVENTS_ENV: str(events_path)}
+        env = _platform.agy_spawn_env({**os.environ, EVENTS_ENV: str(events_path)})
         child = subprocess.Popen([str(self._agy_bin), *args], env=env)
         self._launch = Launch(child, EventTail(events_path), events_path)
 
@@ -87,7 +89,10 @@ class AgyProcess:
         """Pass a termination signal on to agy, if it still runs."""
         if self._launch is not None and self._launch.child.poll() is None:
             self._note_helpers(self._launch.child)
-            self._launch.child.send_signal(signum)
+            if sys.platform == "win32":
+                self._launch.child.terminate()
+            else:
+                self._launch.child.send_signal(signum)
 
     def discard_events(self) -> None:
         if self._launch is not None:
@@ -98,11 +103,7 @@ class AgyProcess:
         self._helpers.update(proctree.descendants(child.pid))
 
     def _wait_for_exit(self, child: subprocess.Popen[bytes]) -> int:
-        """agy's exit status; an agy still running after the timeout is killed.
-
-        Either way the helpers noted beforehand are reaped: agy leaves behind any MCP
-        server that was still starting, and everything under an agy that had to be killed.
-        """
+        """agy's exit status; an agy still running after the timeout is killed."""
         try:
             code = child.wait(timeout=self._settings.terminate_timeout_seconds)
         except subprocess.TimeoutExpired:

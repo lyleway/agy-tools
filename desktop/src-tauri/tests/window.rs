@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::path::Path;
 
 fn main_window() -> Value {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.macos.conf.json");
     let text = std::fs::read_to_string(path).expect("config file is readable");
     let config: Value = serde_json::from_str(&text).expect("config file is valid JSON");
     config["app"]["windows"]

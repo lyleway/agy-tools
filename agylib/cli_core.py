@@ -41,7 +41,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agylib import hooks, inventory, roster
+from agylib import guard, hooks, inventory, roster
 from agylib.accounts import (
     AccountError,
     AccountStore,
@@ -140,8 +140,12 @@ def _health(_args: argparse.Namespace, env: Environment) -> int:
 
 
 def _install_hook(_args: argparse.Namespace, env: Environment) -> int:
-    _emit({"changed": hooks.install(env.hooks_file)})
+    _emit({"changed": hooks.install(env.hooks_file, hook_bin=env.hook_bin)})
     return 0
+
+
+def _guard(_args: argparse.Namespace, _env: Environment) -> int:
+    return guard.run()
 
 
 def _accounts(_args: argparse.Namespace, env: Environment) -> int:
@@ -303,6 +307,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("health").set_defaults(run=_health)
     commands.add_parser("install-hook").set_defaults(run=_install_hook)
+    commands.add_parser("guard").set_defaults(run=_guard)
     commands.add_parser("accounts").set_defaults(run=_accounts)
     conversations = commands.add_parser("conversations")
     conversations.add_argument("--limit", type=int, default=20)

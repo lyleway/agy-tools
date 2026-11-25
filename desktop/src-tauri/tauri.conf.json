@@ -20,9 +20,6 @@
         "minWidth": 980,
         "minHeight": 620,
         "center": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "acceptFirstMouse": true,
         "dragDropEnabled": false
       }
     ],
@@ -32,16 +29,12 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
     "category": "DeveloperTool",
     "resources": {
       "../../bin/agy-core": "core/bin/agy-core",
-      "../../agylib/*.py": "core/agylib/"
+      "../../agylib/*.py": "core/agylib/",
+      "../../agylib/_platform/*.py": "core/agylib/_platform/"
     },
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "macOS": {
-      "minimumSystemVersion": "12.0",
-      "signingIdentity": "-"
-    }
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

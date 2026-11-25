@@ -298,7 +298,9 @@ class RefreshTest(RefreshHarness):
         self.assertEqual([self._status(cache, e) for e in ACCOUNTS], [("ok", 0)] * 3)
 
     def test_termination_signals_raise_during_probing_and_are_restored_after(self) -> None:
-        before = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGHUP)}
+        from agylib import _platform
+
+        before = {sig: signal.getsignal(sig) for sig in _platform.termination_signals()}
         during: dict[str, object] = {}
 
         def query(abort: AbortCheck | None = None) -> AgyResult:

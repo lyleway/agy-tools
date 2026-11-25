@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { modShortcut } from '../platform/env';
 
 export type TerminalMenuAction = 'copy' | 'paste' | 'select-all' | 'find' | 'clear';
 
@@ -72,12 +73,12 @@ export function TerminalContextMenu({
       aria-label="终端操作"
       style={{ left: x, top: y }}
     >
-      {item('copy', '复制', '⌘C', !hasSelection)}
-      {item('paste', '粘贴', '⌘V')}
-      {item('select-all', '全选', '⌘A')}
+      {item('copy', '复制', modShortcut('C'), !hasSelection)}
+      {item('paste', '粘贴', modShortcut('V'))}
+      {item('select-all', '全选', modShortcut('A'))}
       <div className="term-menu__sep" role="separator" />
-      {item('find', '查找', '⌘F')}
-      {item('clear', '清屏', '⌘K')}
+      {item('find', '查找', modShortcut('F'))}
+      {item('clear', '清屏', modShortcut('K'))}
     </div>
   );
 }

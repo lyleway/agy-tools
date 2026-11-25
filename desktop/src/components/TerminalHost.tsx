@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { localPart } from '../domain/format';
 import { isRotating, phaseOf } from '../domain/session';
 import type { Session } from '../domain/types';
+import { isPrimaryMod } from '../platform/env';
 import { useUi } from '../state/ui';
 import { terminalOf } from '../terminal/managed';
 import { TerminalContextMenu, type TerminalMenuAction } from './TerminalContextMenu';
@@ -86,7 +87,7 @@ export function TerminalHost({
   useEffect(() => {
     if (!active || hasDialog) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (!isPrimaryMod(event) || event.shiftKey) return;
       const key = event.key.toLowerCase();
       if (key === 'f') {
         event.preventDefault();

@@ -62,7 +62,18 @@ class ProcessTestCase(unittest.TestCase):
 
 class DescendantsTest(ProcessTestCase):
     def test_lists_grandchildren_before_their_parents(self) -> None:
-        shell = self.spawn(["sh", "-c", "sleep 1000 & sleep 1000 & wait"])
+        if sys.platform == "win32":
+            cmd = [
+                sys.executable,
+                "-c",
+                "import subprocess, sys, time; "
+                "p1 = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(100)']); "
+                "p2 = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(100)']); "
+                "time.sleep(100)",
+            ]
+        else:
+            cmd = ["sh", "-c", "sleep 1000 & sleep 1000 & wait"]
+        shell = self.spawn(cmd)
         self.assertTrue(wait_until(lambda: len(proctree.descendants(shell.pid)) == 2))
         sleepers = proctree.descendants(shell.pid)
         for sleeper in sleepers:
@@ -76,8 +87,11 @@ class DescendantsTest(ProcessTestCase):
         self.assertNotIn(other.pid, proctree.descendants(parent.pid))
         self.assertEqual(proctree.descendants(parent.pid), [])
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX ps helper missing case")
     def test_a_missing_ps_means_no_descendants(self) -> None:
-        with mock.patch("agylib.proctree.subprocess.run", side_effect=FileNotFoundError("ps")):
+        with mock.patch(
+            "agylib._platform.darwin.subprocess.run", side_effect=FileNotFoundError("ps")
+        ):
             self.assertEqual(proctree.descendants(os.getpid()), [])
 
     def test_detached_children_ignores_same_pgid_and_tracks_live_sessions(self) -> None:
@@ -108,10 +122,16 @@ class ReapTest(ProcessTestCase):
         started = time.monotonic()
         proctree.reap([proc.pid], grace_seconds=5)
         waiter.join(5)
-        self.assertEqual(proc.returncode, -signal.SIGTERM)
+        if sys.platform == "win32":
+            self.assertIsNotNone(proc.returncode)
+        else:
+            self.assertEqual(proc.returncode, -signal.SIGTERM)
         self.assertLess(time.monotonic() - started, 2)
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX SIG_IGN / SIGKILL semantics")
     def test_processes_ignoring_sigterm_are_killed_after_the_grace_period(self) -> None:
+        if sys.platform == "win32":
+            return
         proc = self.spawn(STUBBORN)
         assert proc.stdout is not None
         self.assertEqual(proc.stdout.readline().strip(), "ready")
@@ -121,7 +141,8 @@ class ReapTest(ProcessTestCase):
         self.assertEqual(proc.returncode, -signal.SIGKILL)
 
     def test_pids_that_are_already_gone_are_ignored(self) -> None:
-        proc = self.spawn(["true"])
+        cmd = [sys.executable, "-c", "pass"] if sys.platform == "win32" else ["true"]
+        proc = self.spawn(cmd)
         proc.wait()
         proctree.reap([proc.pid, 2**30], grace_seconds=0.1)
 

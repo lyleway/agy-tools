@@ -65,20 +65,28 @@ class EntryPointTest(TempDirTestCase):
 
 
 class BundleLayoutTest(unittest.TestCase):
-    """The desktop app ships `agylib/*.py` and `bin/agy-core` inside its bundle."""
+    """The desktop app ships `agylib` (with subpackages) and `bin/agy-core` inside its bundle."""
 
     def test_the_package_has_no_subpackages_the_bundle_would_leave_out(self) -> None:
-        nested = [
+        config = SCRIPT.parent.parent / "desktop/src-tauri/tauri.conf.json"
+        resources = json.loads(config.read_text(encoding="utf-8"))["bundle"]["resources"]
+        nested = {
             path.name
             for path in SCRIPT.parent.parent.joinpath("agylib").iterdir()
             if path.is_dir() and path.name != "__pycache__"
-        ]
-        self.assertEqual(nested, [])
+        }
+        covered = {
+            subdir
+            for subdir in nested
+            if f"../../agylib/{subdir}/*.py" in resources
+        }
+        self.assertEqual(nested, covered)
 
     def test_the_bundle_configuration_ships_the_package_sources(self) -> None:
         config = SCRIPT.parent.parent / "desktop/src-tauri/tauri.conf.json"
         resources = json.loads(config.read_text(encoding="utf-8"))["bundle"]["resources"]
         self.assertEqual(resources.get("../../agylib/*.py"), "core/agylib/")
+        self.assertEqual(resources.get("../../agylib/_platform/*.py"), "core/agylib/_platform/")
 
 
 if __name__ == "__main__":

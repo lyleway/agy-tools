@@ -14,6 +14,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CURRENT_VERSION } from '../domain/updateCheck';
+import { modShortcut } from '../platform/env';
 import { openAbout, openNewSession } from '../state/commands';
 import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN } from '../state/prefs';
 import { AccountsPanel } from './AccountsPanel';
@@ -65,7 +66,7 @@ export function Sidebar({ width = SIDEBAR_WIDTH_DEFAULT, onResize, onResizeEnd }
           }}
         >
           新建会话
-          <kbd className="sidebar__shortcut">⌘N</kbd>
+          <kbd className="sidebar__shortcut">{modShortcut('N')}</kbd>
         </Button>
       </div>
       <SessionList />

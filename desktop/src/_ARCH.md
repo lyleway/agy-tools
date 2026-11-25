@@ -12,11 +12,11 @@ UI layers communicate with the backend exclusively through `bridge` (Tauri bridg
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `App.test.tsx` | Test | Application lifecycle, sessions, menu actions, window behavior, and click handling. | — |
-| `App.tsx` | Core | Root application component routing startup state vs. main workspace (sidebar, stage, dialogs, toasts), wiring backend events, quota timers, `⌘1…⌘9` tab shortcuts, and macOS trackpad click fixes. | ✅ |
+| `App.tsx` | Core | Root application component routing startup state vs. main workspace (sidebar, stage, dialogs, toasts), wiring backend events, quota timers, platform `⌘`/`Ctrl` `1…9` tab shortcuts, adaptive titlebar spacing, and macOS trackpad click fixes. | ✅ |
 | `main.tsx` | Helper | Frontend entrypoint loading ordered stylesheets and mounting `<App />` or `<TrayPopover />` into `#root`. | ✅ |
 | `bridge/` | Submodule | `bridge` — Backend bridge: sole boundary to backend via `types`, Tauri implementation (`tauri`), and browser mock (`mock`, `mock-data`). | [_ARCH.md](bridge/_ARCH.md) |
 | `components/` | Submodule | `components` — UI views for sidebar, stage, and sessions, with modals under `dialogs` and shared primitives under `ui`. | [_ARCH.md](components/_ARCH.md) |
-| `domain/` | Submodule | `domain` — Pure domain rules: quota & health calculation, model catalogs, New Session candidates & model choices, session phase semantics, Gemini 4 Neon/Carbon detection, and formatting. | [_ARCH.md](domain/_ARCH.md) |
+| `domain/` | Submodule | `domain` — Pure domain rules: quota & health calculation, model catalogs, New Session candidates & model choices, proxy validation & credential masking, session phase semantics, Gemini 4 Neon/Carbon detection, and formatting. | [_ARCH.md](domain/_ARCH.md) |
 | `platform/` | Submodule | `platform` — Platform fixes compensating for macOS trackpad out-of-order mouseup/mousedown events. | [_ARCH.md](platform/_ARCH.md) |
 | `state/` | Submodule | `state` — Zustand state stores (`ui`, `accounts`, `sessions`), user commands, backend event wiring, and local preferences. | [_ARCH.md](state/_ARCH.md) |
 | `styles/` | Submodule | `styles` — Ordered global CSS layers: design tokens and base layout, shared controls, and feature panels. | [_ARCH.md](styles/_ARCH.md) |

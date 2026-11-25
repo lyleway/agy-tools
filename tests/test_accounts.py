@@ -51,6 +51,20 @@ class ParseLoginTest(unittest.TestCase):
         login = parse_login(make_token("a@x.com"))
         self.assertEqual((login.email, login.auth_method), ("a@x.com", "oauth"))
 
+    def test_reads_raw_json_slot_without_base64_prefix(self) -> None:
+        raw = json.dumps(
+            {
+                "id_token_email": "win@x.com",
+                "auth_method": "consumer",
+                "token": {"refresh_token": "rt-win"},
+            }
+        )
+        login = parse_login(raw)
+        self.assertEqual(
+            (login.email, login.auth_method, login.refresh_token),
+            ("win@x.com", "consumer", "rt-win"),
+        )
+
     def test_missing_method_is_empty(self) -> None:
         payload = base64.b64encode(json.dumps({"id_token_email": "a@x.com"}).encode()).decode()
         self.assertEqual(parse_login(payload).auth_method, "")
@@ -247,7 +261,7 @@ class MacKeychainRefusalTest(unittest.TestCase):
 
     def refusing(self) -> AbstractContextManager[mock.MagicMock]:
         done = subprocess.CompletedProcess(["security"], 36, "", f"security: {self.REASON} s3cret")
-        return mock.patch("agylib.accounts.subprocess.run", return_value=done)
+        return mock.patch("agylib._platform.darwin.subprocess.run", return_value=done)
 
     def test_a_refused_write(self) -> None:
         with self.refusing(), self.assertRaises(AccountError) as caught:

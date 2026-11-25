@@ -7,6 +7,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -148,6 +149,7 @@ def ps_row(parent: int, tty: str, command: str) -> subprocess.CompletedProcess[s
     )
 
 
+@unittest.skipIf(sys.platform == "win32", "POSIX ps ancestor lookup")
 class FindAgyTest(unittest.TestCase):
     def find(self, tree: Mapping[int, Ps], start: int) -> AgyProcess | None:
         gone = subprocess.CompletedProcess(["ps"], 1, stdout="")

@@ -1,7 +1,8 @@
 /**
  * [INPUT]
  * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
- * - domain/types::AccountsSnapshot, Health, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * [OUTPUT]
  * - tauriBridge: 真实后端桥
  * [POS] Tauri 后端桥。把桥接口映射到 Tauri 的命令与事件，失败统一成用户能读懂的句子。
@@ -39,6 +40,7 @@ interface Commands {
   set_rotation: { args: { email: string; enabled: boolean }; result: undefined };
   remove_account: { args: { email: string }; result: undefined };
   default_directory: { args: undefined; result: string };
+  set_default_proxy: { args: { proxy: string }; result: string };
   start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
   start_add_account: { args: undefined; result: undefined };
   submit_auth_code: { args: { code: string }; result: undefined };
@@ -123,6 +125,7 @@ export const tauriBridge: Bridge = {
     return typeof chosen === 'string' ? chosen : null;
   },
   openUrl: (url) => openUrl(url),
+  setDefaultProxy: (proxy) => call('set_default_proxy', { proxy }),
 
   startRefresh: (force, email) => call('start_refresh', { force, email: email ?? null }),
   startAddAccount: () => call('start_add_account'),

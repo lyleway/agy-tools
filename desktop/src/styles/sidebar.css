@@ -40,6 +40,9 @@
   height: 46px;
   flex: none;
 }
+.app--windows .sidebar__titlebar {
+  height: 14px;
+}
 .sidebar__new {
   padding: 0 14px 10px;
 }

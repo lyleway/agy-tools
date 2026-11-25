@@ -1,29 +1,32 @@
 """Filesystem locations shared by every agy tool.
 
-[INPUT] 无项目内依赖
+[INPUT]
+- agylib._platform::app_paths (POS: 平台路径解析)
 [OUTPUT]
 - 路径常量: ACCOUNTS_FILE、QUOTA_CACHE、MODELS_CACHE、STATE_DIR 等
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
 
-from pathlib import Path
+from __future__ import annotations
 
-_HOME = Path.home()
+from agylib._platform import app_paths
 
-SPARKLE_DIR = _HOME / "Library/Application Support/sparkle"
+_PATHS = app_paths()
+
+SPARKLE_DIR = _PATHS.sparkle_dir
 ACCOUNTS_FILE = SPARKLE_DIR / "agy-accounts.txt"
 # Accounts listed here (one e-mail per line) are only ever used when chosen by hand.
 MANUAL_ONLY_FILE = SPARKLE_DIR / "agy-manual-only.txt"
 QUOTA_GEMINI_DIR = SPARKLE_DIR / "agy-quota"
 
-AGY_BIN = _HOME / ".local/bin/agy"
-HOOK_BIN = _HOME / ".local/bin/agy-auto-hook"
-GUARD_BIN = _HOME / ".local/bin/agy-auto-guard"
-REAL_GEMINI_DIR = _HOME / ".gemini"
+AGY_BIN = _PATHS.agy_bin
+HOOK_BIN = _PATHS.hook_bin
+GUARD_BIN = _PATHS.guard_bin
+REAL_GEMINI_DIR = _PATHS.real_gemini_dir
 CLI_DATA_DIR = REAL_GEMINI_DIR / "antigravity-cli"
 HOOKS_FILE = REAL_GEMINI_DIR / "config/hooks.json"
 
-STATE_DIR = _HOME / ".cache/agy-tools"
+STATE_DIR = _PATHS.state_dir
 PROBE_BIN_DIR = STATE_DIR / "probe-bin"
 LOCK_FILE = STATE_DIR / "slot.lock"
 QUOTA_CACHE = STATE_DIR / "quota_cache.json"

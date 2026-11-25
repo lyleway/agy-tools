@@ -7,6 +7,7 @@
 // [POS] 带期限的子进程。运行子进程直到结束或超时（超时即杀掉），收集标准输出与错误输出，
 //       不等待仍握着管道的后台进程。
 
+use crate::platform;
 use std::io::{self, Read};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -52,6 +53,7 @@ fn collect<R: Read + Send + 'static>(mut pipe: R) -> (Shared, JoinHandle<()>) {
 /// Output is gathered on the side and not waited for indefinitely: a login shell may leave
 /// background processes holding its pipes open long after it has exited.
 pub fn run(command: &mut Command, timeout: Duration) -> io::Result<Output> {
+    platform::hide_console_window(command);
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -92,33 +94,47 @@ mod tests {
     use super::*;
 
     fn shell(script: &str) -> Command {
-        let mut command = Command::new("/bin/sh");
-        command.args(["-c", script]);
-        command
+        #[cfg(windows)]
+        {
+            let mut command = Command::new("cmd.exe");
+            command.args(["/d", "/c", script]);
+            command
+        }
+        #[cfg(not(windows))]
+        {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", script]);
+            command
+        }
     }
 
     #[test]
     fn captures_output_and_status() {
-        let output = run(
-            &mut shell("printf out; printf err >&2; exit 3"),
-            Duration::from_secs(5),
-        )
-        .expect("runs");
+        #[cfg(windows)]
+        let script = "echo out& echo err 1>&2& exit /b 3";
+        #[cfg(not(windows))]
+        let script = "printf out; printf err >&2; exit 3";
+        let output = run(&mut shell(script), Duration::from_secs(5)).expect("runs");
         assert_eq!(output.status.code(), Some(3));
-        assert_eq!(output.stdout, b"out");
-        assert_eq!(output.stderr, b"err");
+        assert!(String::from_utf8_lossy(&output.stdout).trim() == "out");
+        assert!(String::from_utf8_lossy(&output.stderr).trim() == "err");
     }
 
     #[test]
     fn kills_a_process_that_overstays() {
         let started = Instant::now();
-        let error = run(&mut shell("sleep 30"), Duration::from_millis(200))
+        #[cfg(windows)]
+        let script = "ping -n 30 127.0.0.1 >nul";
+        #[cfg(not(windows))]
+        let script = "sleep 30";
+        let error = run(&mut shell(script), Duration::from_millis(200))
             .err()
             .expect("fails");
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 
+    #[cfg(unix)]
     #[test]
     fn does_not_wait_for_background_processes_holding_the_pipe() {
         let started = Instant::now();

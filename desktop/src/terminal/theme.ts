@@ -11,7 +11,8 @@ import type { ITheme } from '@xterm/xterm';
 
 export type TerminalAppearance = 'auto' | 'dark' | 'light';
 
-export const TERMINAL_FONT = '"SF Mono", "JetBrains Mono", Menlo, Monaco, "PingFang SC", monospace';
+export const TERMINAL_FONT =
+  '"SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Monaco, Consolas, "PingFang SC", "Microsoft YaHei", monospace';
 export const TERMINAL_FONT_SIZE = 13;
 export const TERMINAL_FONT_SIZE_MIN = 11;
 export const TERMINAL_FONT_SIZE_MAX = 20;

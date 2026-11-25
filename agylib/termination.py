@@ -1,9 +1,10 @@
 """Making termination signals run `finally` blocks.
 
-[INPUT] 无项目内依赖
+[INPUT]
+- agylib._platform (POS: 平台信号列表)
 [OUTPUT]
 - exit_on_termination: 上下文管理器，信号转为 SystemExit
-[POS] 终止信号处理。让 SIGTERM 与 SIGHUP 触发 finally，避免槽位停在被借用的登录上。
+[POS] 终止信号处理。让终止信号触发 finally，避免槽位停在被借用的登录上。
 """
 
 from __future__ import annotations
@@ -14,16 +15,14 @@ import threading
 from collections.abc import Iterator
 from types import FrameType
 
-_TERMINATION_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
+from agylib import _platform
+
+_TERMINATION_SIGNALS = _platform.termination_signals()
 
 
 @contextlib.contextmanager
 def exit_on_termination() -> Iterator[None]:
-    """Make SIGTERM and SIGHUP raise SystemExit so `finally` blocks run.
-
-    By default Python ends the process on the spot, which would leave the keychain slot
-    holding whichever login was being worked on.
-    """
+    """Make platform termination signals raise SystemExit so `finally` blocks run."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return

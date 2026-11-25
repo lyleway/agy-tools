@@ -107,8 +107,9 @@ describe('TerminalHost', () => {
 
     expect(container.querySelector('.terminal-host__frame')).toHaveClass('is-light');
 
-    // Cmd+F opens search bar and selects match.
-    fireEvent.keyDown(window, { key: 'f', metaKey: true });
+    // Cmd+F (or Ctrl+F on Windows) opens search bar and selects match.
+    const mod = /mac/i.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
+    fireEvent.keyDown(window, { key: 'f', ...mod });
     const searchInput = await screen.findByRole('textbox', { name: '查找关键字' });
     await user.type(searchInput, 'error');
     expect(screen.getByText('2/2')).toBeInTheDocument();
@@ -137,8 +138,8 @@ describe('TerminalHost', () => {
     await user.click(screen.getByRole('menuitem', { name: /清屏/ }));
     expect(shown.cleared).toBe(1);
 
-    // Cmd+K clears terminal.
-    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    // Cmd+K (or Ctrl+K on Windows) clears terminal.
+    fireEvent.keyDown(window, { key: 'k', ...( /mac/i.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true } ) });
     expect(shown.cleared).toBe(2);
   });
 });
