@@ -1,63 +1,46 @@
-"""Child process of the termination tests: a refresh whose first probe never finishes.
-
-usage: python -m tests.refresh_child <dir> <fake-query|fake-agy>
-
-The keychain lives in <dir>/keychain.json. With `fake-query` the probe itself is stuck and
-<dir>/probing appears once it starts; with `fake-agy` the real probe runs against the scripted
-agy of tests/fake_usage_agy.py, which hangs and leaves its record in <dir>/record.json.
-"""
+"""Child process of the termination tests: a refresh whose first probe never finishes."""
 
 from __future__ import annotations
 
-import contextlib
-import os
 import sys
-import time
+import threading
 from pathlib import Path
 from unittest import mock
 
-from agylib import probe, refresh
+from agylib import refresh
 from agylib.accounts import AccountStore
-from agylib.probe import AbortCheck, AgyResult
-from tests.support import ACCOUNTS, FAKE_USAGE_AGY, FileKeychain
+from agylib.cloud_probe import CloudProbeResult
+from agylib.quota import AccountQuota
+from agylib.termination import exit_on_termination
+from tests.support import ACCOUNTS, FileKeychain
 
 
 def main() -> None:
-    tmp, mode = Path(sys.argv[1]), sys.argv[2]
+    tmp = Path(sys.argv[1])
     store = AccountStore(FileKeychain(tmp / "keychain.json"), tmp / "slot.lock")
+    stop_stuck = threading.Event()
 
-    def stuck(abort: AbortCheck | None = None) -> AgyResult:
+    def stuck(
+        _raw: str, *, need_models: bool = True, **_kwargs: object
+    ) -> CloudProbeResult:
+        _ = need_models
         (tmp / "probing").touch()
-        time.sleep(60)
-        return AgyResult(0, "", "")
+        stop_stuck.wait(60)
+        return CloudProbeResult(quota=AccountQuota("ok"))
 
-    with contextlib.ExitStack() as stack:
-        if mode == "fake-query":
-            stack.enter_context(mock.patch.object(refresh, "query_usage", side_effect=stuck))
-        else:
-            stack.enter_context(
-                mock.patch.dict(
-                    os.environ,
-                    {
-                        "FAKE_USAGE_MODE": "hang",
-                        "FAKE_USAGE_HELPER": "1",
-                        "FAKE_USAGE_RECORD": str(tmp / "record.json"),
-                    },
-                )
+    with (
+        exit_on_termination(),
+        mock.patch.object(refresh, "probe_account", side_effect=stuck),
+    ):
+        try:
+            refresh.refresh_stale(
+                store,
+                ACCOUNTS,
+                cache_path=tmp / "cache.json",
+                catalog_path=tmp / "models.json",
             )
-            for name, value in (
-                ("AGY_BIN", FAKE_USAGE_AGY),
-                ("QUOTA_GEMINI_DIR", tmp / "gemini"),
-                ("REAL_GEMINI_DIR", tmp / "real-gemini"),
-                ("PROBE_BIN_DIR", tmp / "bin"),
-            ):
-                stack.enter_context(mock.patch.object(probe, name, value))
-        refresh.refresh_stale(
-            store,
-            ACCOUNTS,
-            cache_path=tmp / "cache.json",
-            catalog_path=tmp / "models.json",
-        )
+        finally:
+            stop_stuck.set()
 
 
 if __name__ == "__main__":

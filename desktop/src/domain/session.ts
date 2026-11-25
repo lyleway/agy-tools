@@ -84,3 +84,15 @@ export function connectionProblemOf(session: Session): ConnectionProblem | null 
   }
   return problem;
 }
+
+export function effectiveModelOf(session: Session): string {
+  return session.status?.model || session.model;
+}
+
+export function effectivePermissionModeOf(session: Session): string {
+  return session.status?.permission_mode || session.permissionMode || 'default';
+}
+
+export function effectiveThoughtLevelOf(session: Session): string {
+  return session.status?.thought_level || session.thoughtLevel || '';
+}

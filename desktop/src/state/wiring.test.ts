@@ -6,8 +6,6 @@ import { useSessions } from './sessions';
 import { useUi } from './ui';
 import { boot, checkForUpdate, connect, repairHook, startQuotaTimer, startUpdateTimer } from './wiring';
 
-vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
-
 const HEALTHY = { agy_installed: true, hook_problem: null, recovered_login: false };
 const bootState = () => useUi.getState().boot;
 const toasts = () => useUi.getState().toasts.map((toast) => toast.message);
@@ -96,9 +94,9 @@ describe('connect', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(useSessions.getState().sessions[0]?.status?.state).toBe('running');
 
-    bridge.writeSession(id, '/exhaust\r');
+    await bridge.sendAcpCommand(id, { cmd: 'prompt', turn_id: 't1', text: '/exhaust', attachments: [] });
     expect(useSessions.getState().sessions[0]?.status?.state).toBe('exhausted');
-    bridge.writeSession(id, '/exit\r');
+    await bridge.sendAcpCommand(id, { cmd: 'prompt', turn_id: 't2', text: '/exit', attachments: [] });
     expect(useSessions.getState().sessions[0]?.exitCode).toBe(0);
     stop();
   });

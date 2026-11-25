@@ -11,13 +11,14 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from agylib import _platform
-from agylib.accounts import BACKUP_SERVICE, SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
+from agylib.accounts import BACKUP_SERVICE, AccountStore
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal, Notifier
 from agylib.launch import Anchor
 from agylib.session_status import SessionStatus
 from agylib.supervisor import Picker, Supervisor
 from agylib.supervisor_settings import Settings
+from agylib.token_slot import FileTokenSlot
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FAKE_AGY = Path(__file__).parent / "fake_agy.py"
@@ -35,10 +36,19 @@ TEST_SETTINGS = Settings(
 )
 
 
-def make_token(email: str, access: str = "access") -> str:
-    """A slot value shaped like the one agy stores."""
-    payload = {
-        "token": {"access_token": access, "refresh_token": "refresh"},
+def make_token(
+    email: str,
+    access: str = "access",
+    *,
+    refresh: str = "refresh",
+    expiry: str = "",
+) -> str:
+    """A backup/login credential payload shaped like the one agy stores."""
+    token: dict[str, object] = {"access_token": access, "refresh_token": refresh}
+    if expiry:
+        token["expiry"] = expiry
+    payload: dict[str, object] = {
+        "token": token,
         "auth_method": "oauth",
         "id_token_email": email,
     }
@@ -46,8 +56,18 @@ def make_token(email: str, access: str = "access") -> str:
     return "go-keyring-base64:" + encoded
 
 
+def seed_store(store: AccountStore, emails: list[str], live: str = "") -> AccountStore:
+    """Seed backups for `emails` and initialize the isolated CLI file slot with `live`."""
+    for email in emails:
+        store.write_backup(email, make_token(email, access="backup"))
+    if live:
+        with store.locked():
+            store.write_slot(make_token(live, access="backup"))
+    return store
+
+
 class FakeKeychain:
-    """In-memory keychain; `corrupt_writes` simulates a lossy backend."""
+    """In-memory keychain for per-account backups (`corrupt_writes` simulates a lossy backend)."""
 
     def __init__(self, corrupt_writes: bool = False) -> None:
         self.items: dict[tuple[str, str], str] = {}
@@ -64,15 +84,18 @@ class FakeKeychain:
     def delete(self, service: str, account: str) -> None:
         self.items.pop((service, account), None)
 
-    def seed(self, emails: list[str], live: str) -> None:
-        """Backups for every account; `live` is the account currently in the slot."""
+    def seed(self, emails: list[str], live: str = "", *, slot_dir: Path | None = None) -> None:
+        """Backups for every account, optionally writing the CLI file slot in `slot_dir`."""
         for email in emails:
             self.items[(BACKUP_SERVICE, email)] = make_token(email, access="backup")
-        self.items[(SLOT_SERVICE, SLOT_ACCOUNT)] = make_token(live, access="live")
+        if live and slot_dir is not None:
+            FileTokenSlot(slot_dir / "antigravity-oauth-token").write(
+                make_token(live, access="backup")
+            )
 
 
 class FileKeychain:
-    """Keychain backed by a JSON file, so a child process (the fake agy) shares it."""
+    """Keychain backed by a JSON file, plus sibling CLI `antigravity-oauth-token` slot on seed."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -84,11 +107,7 @@ class FileKeychain:
         return items
 
     def _save(self, items: dict[str, str]) -> None:
-        """Replace the file in one step, so a reader never sees it half written.
-
-        Each call stages its own file: writers in different processes that shared one staging
-        name would truncate it under each other and move each other's file away.
-        """
+        """Replace the file in one step, so a reader never sees it half written."""
         handle, staged = tempfile.mkstemp(dir=self._path.parent, suffix=".tmp")
         with os.fdopen(handle, "w", encoding="utf-8") as stream:
             json.dump(items, stream)
@@ -107,17 +126,21 @@ class FileKeychain:
         if items.pop(f"{service}|{account}", None) is not None:
             self._save(items)
 
-    def seed(self, emails: list[str], live: str) -> None:
+    def seed(self, emails: list[str], live: str = "") -> None:
         for email in emails:
             self.write(BACKUP_SERVICE, email, make_token(email, access="backup"))
-        self.write(SLOT_SERVICE, SLOT_ACCOUNT, make_token(live, access="live"))
+        if live:
+            FileTokenSlot(self._path.parent / "antigravity-oauth-token").write(
+                make_token(live, access="backup")
+            )
 
 
 def write_plan(tmp: Path, launches: list[dict[str, object]]) -> Path:
-    """Fake-agy plan file; the record and the keychain live next to it."""
+    """Fake-agy plan file; the record, keychain, and CLI token file live next to it."""
     plan = {
         "record": str(tmp / "record.jsonl"),
         "keychain": str(tmp / "keychain.json"),
+        "slot_file": str(tmp / "antigravity-oauth-token"),
         "launches": launches,
     }
     path = tmp / "plan.json"

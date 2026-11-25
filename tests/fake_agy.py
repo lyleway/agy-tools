@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TypedDict
 
@@ -68,62 +69,68 @@ class Step(TypedDict, total=False):
     adopt_email: str  # instead, store a login another session wrote back (known refresh token)
 
 
-def save_keychain(path: Path, items: dict[str, str]) -> None:
-    """Replace the keychain file in one step.
+def _active_slot_path(argv: list[str], plan: Mapping[str, object]) -> Path:
+    """Resolve the CLI OAuth token file path (`--gemini_dir` override or default plan slot_file)."""
+    for position, token in enumerate(argv):
+        if token == "--gemini_dir" and position + 1 < len(argv):
+            return Path(argv[position + 1]) / "antigravity-cli" / "antigravity-oauth-token"
+        if token.startswith("--gemini_dir="):
+            gdir = token.removeprefix("--gemini_dir=")
+            return Path(gdir) / "antigravity-cli" / "antigravity-oauth-token"
+    return Path(str(plan["slot_file"]))
 
-    The test process polls the file while this one writes it; writing in place would let it
-    read the file after it is truncated and before it is filled.
-    """
+
+def save_slot(path: Path, raw: str) -> None:
+    """Replace the token file in one atomic step."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     handle, staged = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
-        json.dump(items, stream)
+        stream.write(raw)
     Path(staged).replace(path)
 
 
-def slot_email(keychain_file: str) -> str:
-    """Account in the fake keychain's live slot (mirrors how agy reads it at startup)."""
-    items = json.loads(Path(keychain_file).read_text(encoding="utf-8"))
-    body = items["gemini|antigravity"].removeprefix("go-keyring-base64:")
-    return str(json.loads(base64.b64decode(body))["id_token_email"])
+def _decode_slot_payload(raw: str) -> dict[str, object]:
+    if raw.startswith("{"):
+        data: dict[str, object] = json.loads(raw)
+        return data
+    body = raw.removeprefix("go-keyring-base64:")
+    parsed: dict[str, object] = json.loads(base64.b64decode(body))
+    return parsed
 
 
-def write_back(keychain_file: str) -> None:
-    """Replace the slot's access token, like agy storing the token it just refreshed."""
-    path = Path(keychain_file)
-    items = json.loads(path.read_text(encoding="utf-8"))
-    prefix = "go-keyring-base64:"
-    payload = json.loads(base64.b64decode(items["gemini|antigravity"].removeprefix(prefix)))
-    payload["token"]["access_token"] = "refreshed"
-    items["gemini|antigravity"] = prefix + base64.b64encode(json.dumps(payload).encode()).decode()
-    save_keychain(path, items)
+def slot_email(slot_file: Path) -> str:
+    """Account in the fake agy CLI token file."""
+    return str(_decode_slot_payload(slot_file.read_text(encoding="utf-8"))["id_token_email"])
 
 
-def slot_is_empty(keychain_file: str) -> bool:
-    path = Path(keychain_file)
-    items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    return "gemini|antigravity" not in items
+def write_back(slot_file: Path) -> None:
+    """Replace the slot's access token in-place, like agy storing the token it just refreshed."""
+    payload = _decode_slot_payload(slot_file.read_text(encoding="utf-8"))
+    token = payload["token"]
+    assert isinstance(token, dict)
+    token["access_token"] = "refreshed"
+    save_slot(slot_file, json.dumps(payload, separators=(",", ":")))
 
 
-def store_login(keychain_file: str, email: str, refresh: str) -> None:
-    path = Path(keychain_file)
-    items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+def slot_is_empty(slot_file: Path) -> bool:
+    return not slot_file.is_file() or not slot_file.read_text(encoding="utf-8").strip()
+
+
+def store_login(slot_file: Path, email: str, refresh: str) -> None:
     payload = {
         "token": {"access_token": "new-login", "refresh_token": refresh},
         "auth_method": "consumer",
         "id_token_email": email,
     }
-    encoded = base64.b64encode(json.dumps(payload).encode()).decode()
-    items["gemini|antigravity"] = "go-keyring-base64:" + encoded
-    save_keychain(path, items)
+    save_slot(slot_file, json.dumps(payload, separators=(",", ":")))
 
 
-def sign_in(step: Step, plan: dict[str, object]) -> None:
+def sign_in(step: Step, plan: dict[str, object], slot_file: Path) -> None:
     """What agy does with an empty slot: print the sign-in prompt, then wait for a login."""
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     entry = {"argv": sys.argv[1:], "slot": None, "pid": os.getpid(), "t": time.time()}
     with Path(str(plan["record"])).open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry) + "\n")
-    keychain = str(plan["keychain"])
     print(
         "Authentication required. Please visit the URL to log in:\n"
         "  https://accounts.google.com/o/oauth2/auth?client_id=x&state=y\n\n"
@@ -132,15 +139,15 @@ def sign_in(step: Step, plan: dict[str, object]) -> None:
         flush=True,
     )
     if "adopt_email" in step:
-        store_login(keychain, step["adopt_email"], "refresh")
+        store_login(slot_file, step["adopt_email"], "refresh")
         sys.exit(0)
     if "login_auto_after" in step:
         time.sleep(step["login_auto_after"])
-        store_login(keychain, step["login_email"], step.get("login_refresh", "fresh"))
+        store_login(slot_file, step["login_email"], step.get("login_refresh", "fresh"))
         sys.exit(0)
     code = sys.stdin.readline().strip()
     if code and code == step.get("login_code"):
-        store_login(keychain, step["login_email"], step.get("login_refresh", "fresh"))
+        store_login(slot_file, step["login_email"], step.get("login_refresh", "fresh"))
         sys.exit(0)
     print("OAuth: token exchange failed", flush=True)
     sys.exit(1)
@@ -170,14 +177,23 @@ def deliver(event: Event) -> None:
 
 
 def main() -> None:
-    started = time.monotonic()
     plan = json.loads(Path(os.environ["FAKE_AGY_PLAN"]).read_text(encoding="utf-8"))
     record = Path(plan["record"])
     index = len(record.read_text(encoding="utf-8").splitlines()) if record.exists() else 0
     launches: list[Step] = plan["launches"]
     step: Step = launches[index] if index < len(launches) else {"exit_after": 0.1}
-    if slot_is_empty(plan["keychain"]):
-        sign_in(step, plan)
+    slot_file = _active_slot_path(sys.argv[1:], plan)
+    if slot_is_empty(slot_file):
+        sign_in(step, plan, slot_file)
+
+    if len(sys.argv) > 1 and sys.argv[1] == "acp":
+        try:
+            from tests.fake_acp import run_fake_acp
+        except ModuleNotFoundError:
+            from fake_acp import run_fake_acp  # type: ignore[import-not-found,no-redef]
+
+        run_fake_acp(dict(step), plan, slot_email(slot_file))
+        return
 
     # Handlers first: the record line is the tests' "ready" signal, so a signal sent right
     # after it must already find the handler in place.
@@ -192,7 +208,7 @@ def main() -> None:
     entry = {
         "argv": sys.argv[1:],
         "cwd": str(Path.cwd()),
-        "slot": slot_email(plan["keychain"]),
+        "slot": slot_email(slot_file),
         "events_env": events_env,
         "events_mode": Path(events_env).stat().st_mode & 0o777 if events_env else None,
         "pid": os.getpid(),
@@ -204,7 +220,7 @@ def main() -> None:
 
     log_file = log_file_of(sys.argv[1:])
     if step.get("write_back"):
-        write_back(plan["keychain"])
+        write_back(slot_file)
     if log_file is not None and not step.get("skip_sign_in_log"):
         account = step.get("signed_in_as", str(entry["slot"]))
         log_file.write_text(f"OAuth: authenticated successfully as {account}\n", encoding="utf-8")
@@ -212,6 +228,7 @@ def main() -> None:
     if "remove_wrapper" in step:
         Path(step["remove_wrapper"]).unlink()
 
+    started = time.monotonic()
     events_to_run = sorted(step.get("events", []), key=lambda item: item["after"])
     logs_to_run = (
         sorted(step.get("log_lines", []), key=lambda item: item["after"])
@@ -233,12 +250,17 @@ def main() -> None:
                 handle.write(f"{log_item['line']}\n")
         elif kind == 1:
             helper_item: DetachedHelper = payload  # type: ignore[assignment]
+            detached_flag = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+            new_group_flag = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            creationflags = (detached_flag | new_group_flag) if sys.platform == "win32" else 0
             detached_procs.append(
                 subprocess.Popen(
                     [sys.executable, "-c", f"import time; time.sleep({helper_item['duration']})"],
-                    start_new_session=True,
+                    start_new_session=(start_new := sys.platform != "win32"),
+                    creationflags=creationflags,
                 )
             )
+            del start_new
         elif kind == 2:
             deliver(payload)  # type: ignore[arg-type]
 

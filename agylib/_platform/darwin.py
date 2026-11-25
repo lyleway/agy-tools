@@ -2,7 +2,7 @@
 
 [INPUT]
 - agylib._platform.contracts (POS: 平台契约)
-- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.errors::AccountError (POS: 账户 / Keychain 相关错误)
 [OUTPUT]
 - MacKeychain / PosixFileLock / PosixPtySession 与 macOS 路径、进程、通知原语
 [POS] macOS 平台后端。封装 security CLI、fcntl.flock、pty.fork、ps/killpg 与 osascript。
@@ -25,7 +25,7 @@ from typing import IO, NoReturn
 
 from agylib._platform.contracts import AppPaths, HookCommands, ProcessRow
 from agylib._platform.darwin_pty import PosixPtySession, spawn_pty, wait_fd_readable
-from agylib.errors import UserFacingError
+from agylib.errors import AccountError
 
 __all__ = [
     "MacKeychain",
@@ -33,6 +33,7 @@ __all__ = [
     "PosixPtySession",
     "agy_spawn_env",
     "app_paths",
+    "command_for",
     "descendants",
     "desktop_notification",
     "detached_children",
@@ -110,7 +111,7 @@ class MacKeychain:
             return proc.stdout.strip()
         if proc.returncode == _SECURITY_ITEM_NOT_FOUND:
             return None
-        raise UserFacingError(
+        raise AccountError(
             "读取登录信息失败，请先解锁钥匙串后再试",
             f"keychain read failed: {proc.stderr.strip()}",
         )
@@ -118,7 +119,7 @@ class MacKeychain:
     def write(self, service: str, account: str, secret: str) -> None:
         target = self._target or ""
         if not all(_SAFE_TEXT.fullmatch(t) for t in (service, account, secret, target or "-")):
-            raise UserFacingError(
+            raise AccountError(
                 "登录信息里有无法保存的字符，请重新添加这个账号",
                 "refused a keychain write: text outside the safe set",
             )
@@ -127,7 +128,7 @@ class MacKeychain:
             ["security", "-i"], input=command, capture_output=True, text=True, check=False
         )
         if proc.returncode != 0 or proc.stderr.strip():
-            raise UserFacingError(
+            raise AccountError(
                 "没能保存登录信息，请确认钥匙串已解锁后再试",
                 f"keychain write failed: {proc.stderr.replace(secret, '***').strip()}",
             )
@@ -138,7 +139,7 @@ class MacKeychain:
             cmd.append(self._target)
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if proc.returncode not in (0, _SECURITY_ITEM_NOT_FOUND):
-            raise UserFacingError(
+            raise AccountError(
                 "没能清除登录信息，请确认钥匙串已解锁后再试",
                 f"keychain delete failed: {proc.stderr.strip()}",
             )
@@ -175,11 +176,11 @@ def format_slot_for_wire(raw: str) -> str:
 def _live_ps_rows() -> list[tuple[int, int, int]]:
     try:
         table = subprocess.run(
-            ["ps", "-axo", "pid=,ppid=,pgid=,stat="],
+            ["ps", "-xo", "pid=,ppid=,pgid=,stat="],
             capture_output=True,
             text=True,
             check=False,
-            timeout=1.0,
+            timeout=15.0,
         ).stdout
     except (OSError, subprocess.SubprocessError):
         return []
@@ -225,17 +226,38 @@ def detached_children(parent: int) -> set[int]:
     }
 
 
+def _ps_alive_pids(pids: list[int]) -> set[int]:
+    try:
+        table = subprocess.run(
+            ["ps", "-o", "pid=,stat=", "-p", ",".join(str(pid) for pid in pids)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5.0,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    alive: set[int] = set()
+    for line in table.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[0].isdigit() and not fields[1].startswith("Z"):
+            alive.add(int(fields[0]))
+    return alive
+
+
 def live_pids(pids: Iterable[int]) -> set[int]:
-    wanted = {pid for pid in pids if pid > 0}
+    wanted = [pid for pid in dict.fromkeys(pids) if pid > 0 and _alive(pid)]
     if not wanted:
         return set()
-    return {pid for pid, _, _ in _live_ps_rows() if pid in wanted}
+    if sys.platform == "win32":
+        return set(wanted)
+    return _ps_alive_pids(wanted)
 
 
 def _alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, OverflowError):
         return False
     except PermissionError:
         return True
@@ -338,6 +360,10 @@ def desktop_notification(message: str, title: str) -> None:
         )
 
 
+def command_for(binary: Path, args: Sequence[str]) -> list[str]:
+    return [str(binary), *args]
+
+
 def exec_or_run(binary: Path, args: Sequence[str], env: Mapping[str, str]) -> NoReturn:
     executable = str(binary)
     os.execve(executable, [executable, *args], dict(env))
@@ -368,7 +394,10 @@ def install_browser_stub(probe_bin_dir: Path, oauth_marker_env: str) -> Path:
 
 
 def agy_spawn_env(base: Mapping[str, str]) -> dict[str, str]:
-    return dict(base)
+    """Force spawned `agy` processes to read the isolated CLI file token slot."""
+    env = dict(base)
+    env.setdefault("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1")
+    return env
 
 
 def kill_process_tree(proc: subprocess.Popen[str]) -> None:

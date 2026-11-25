@@ -108,14 +108,16 @@ class SpokenLinesTest(unittest.TestCase):
         status = s.status()
         self.assertEqual(status["state"], "failed")
         self.assertNotIn("Errno", str(status["message"]))
-        self.assertIn("Errno", s.journal())
+        self.assertNotIn("WinError", str(status["message"]))
+        journal = s.journal()
+        self.assertTrue("Errno" in journal or "WinError" in journal, journal)
 
 
 class PinnedSessionTest(unittest.TestCase):
     def test_an_exhausted_quota_is_reported_and_not_worked_around(self) -> None:
         s = Scenario(
             self,
-            [{"events": [quota_event()], "exit_after": 0.8, "exit_code": 7}],
+            [{"events": [quota_event()], "exit_after": 1.3, "exit_code": 7}],
             [Choice(C, 90)],
             anchor=B,
             pinned=True,
@@ -132,14 +134,14 @@ class PinnedSessionTest(unittest.TestCase):
 
     def test_a_turn_that_goes_through_clears_the_exhausted_state(self) -> None:
         events = [quota_event(0.1), {"after": 0.4, "reason": "NO_TOOL_CALL"}]
-        s = Scenario(self, [{"events": events, "exit_after": 0.9}], anchor=B, pinned=True)
+        s = Scenario(self, [{"events": events, "exit_after": 1.4}], anchor=B, pinned=True)
         s.run()
         self.assertEqual(s.status()["state"], "running")
 
     def test_repeated_errors_inside_the_cooldown_keep_the_state_without_new_alerts(self) -> None:
         s = Scenario(
             self,
-            [{"events": [quota_event(0.1), quota_event(0.5)], "exit_after": 1.0}],
+            [{"events": [quota_event(0.15), quota_event(0.65)], "exit_after": 1.6}],
             anchor=B,
             pinned=True,
         )

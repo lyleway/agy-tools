@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from unittest import mock
 
-from agylib.accounts import SLOT_ACCOUNT, SLOT_SERVICE, AccountStore
+from agylib.accounts import AccountStore
 from agylib.catalog import ModelCatalog
 from agylib.launch import Anchor
 from agylib.selection import Choice, Family
@@ -71,7 +71,7 @@ class Scenario:
         self.pick_pools: list[list[str]] = []
         self.status_file = self.tmp / "status.json"
         self.log_file = self.tmp / "agy.log"
-        self.wrapper = self.tmp / "agy"
+        self.wrapper = self.tmp / ("agy.py" if sys.platform == "win32" else "agy")
         if agy_wrapper:
             self._write_wrapper()
         self.supervisor, self.store, self.keychain = make_supervisor(
@@ -92,9 +92,17 @@ class Scenario:
 
     def _write_wrapper(self) -> None:
         """A deletable `agy` executable, to simulate the binary vanishing mid-session."""
-        script = f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_AGY}" "$@"\n'
-        self.wrapper.write_text(script, encoding="utf-8")
-        self.wrapper.chmod(0o755)
+        if sys.platform == "win32":
+            script = (
+                "import subprocess, sys\n"
+                f"sys.exit(subprocess.run([{sys.executable!r}, {str(FAKE_AGY)!r}, "
+                "*sys.argv[1:]], check=False).returncode)\n"
+            )
+            self.wrapper.write_text(script, encoding="utf-8")
+        else:
+            script = f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_AGY}" "$@"\n'
+            self.wrapper.write_text(script, encoding="utf-8")
+            self.wrapper.chmod(0o755)
 
     def _pick(
         self, store: AccountStore, accounts: Sequence[str], current: str, family: Family | None
@@ -148,4 +156,4 @@ class Scenario:
         return self.store.current_email()
 
     def slot_raw(self) -> str | None:
-        return self.keychain.read(SLOT_SERVICE, SLOT_ACCOUNT)
+        return self.store.slot_raw()

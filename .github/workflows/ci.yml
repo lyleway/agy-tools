@@ -33,11 +33,12 @@ jobs:
       - name: Ruff check
         run: ruff check agylib/ tests/ bin/
       - name: Mypy check (host + win32)
+        shell: bash
         run: |
           mypy agylib/ tests/
           mypy --platform win32 agylib/ tests/
       - name: Run Python tests
-        run: pytest -q
+        run: pytest --tb=short -q
 
   desktop:
     strategy:
@@ -58,12 +59,14 @@ jobs:
       - name: Install desktop dependencies
         run: pnpm -C desktop install --frozen-lockfile
       - name: Typecheck, lint, and test
+        shell: bash
         run: |
           pnpm -C desktop run typecheck
           pnpm -C desktop run lint
           pnpm -C desktop test
       - uses: dtolnay/rust-toolchain@stable
       - name: Test and lint Rust shell
+        shell: bash
         run: |
           cargo test --manifest-path desktop/src-tauri/Cargo.toml
           cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
@@ -88,11 +91,20 @@ jobs:
           cache-dependency-path: desktop/pnpm-lock.yaml
       - name: Install desktop dependencies
         run: pnpm -C desktop install --frozen-lockfile
-      - name: Build Windows NSIS installer and verify bundled core
+      - name: Install cargo-tauri
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli
+      - name: Build Windows NSIS installer
+        working-directory: desktop
+        shell: pwsh
+        run: cargo tauri build --bundles nsis --config src-tauri/tauri.windows.bundle.conf.json
+      - name: Verify installer and bundled Python core
         shell: pwsh
         run: |
-          pnpm -C desktop tauri build --bundles nsis --config src-tauri/tauri.windows.bundle.conf.json
           $Exe = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           if (-not $Exe) { throw "Missing NSIS setup executable" }
           Write-Host "Built installer: $($Exe.FullName) ($($Exe.Length) bytes)"
+          $env:PYTHONUTF8 = "1"
           & desktop/src-tauri/build/win-python/python.exe bin/agy-core --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -1,45 +1,53 @@
 // [INPUT]
+// - acp_sessions::Sessions (POS: ACP 会话管理)
 // - commands (POS: 窗口命令)
 // - core (POS: Python 核心调用)
 // - menu::build (POS: 原生菜单栏)
 // - proc (POS: 带期限的子进程)
 // - proxy::AppProxy (POS: 网络代理支持)
-// - pty (POS: 伪终端子进程)
-// - sessions::Sessions (POS: 终端会话管理)
 // - shell_env::home (POS: 登录 shell 环境)
-// - status::directory, remove_stale (POS: 会话状态文件)
 // - stream::Streams (POS: 流式核心命令)
 // - updater::Updater (POS: 应用内更新器)
 // [OUTPUT]
 // - run: 启动 Tauri 应用
-// [POS] 应用装配。注册插件、窗口命令与菜单；还有会话在运行时，关窗或退出先请窗口确认；
-//       退出时收尾会话与流式任务，启动时清理过期的状态文件。
+// [POS] 应用装配。注册插件、ACP 会话与命令、原生菜单与拖拽转发；还有会话在运行时，
+//       关窗或退出先请窗口确认，退出时优雅关闭所有子进程。
 
+mod acp_sessions;
 mod commands;
 mod core;
 mod menu;
 mod platform;
 mod proc;
 mod proxy;
-mod pty;
 mod release;
-mod sessions;
 mod shell_env;
-mod status;
 mod stream;
 mod tray;
 mod updater;
 mod updater_ops;
 
+use acp_sessions::Sessions;
 use proxy::AppProxy;
-use sessions::Sessions;
+use serde_json::json;
 use stream::Streams;
-use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{DragDropEvent, Emitter, Manager, RunEvent, WindowEvent};
 use updater::Updater;
 
 /// Asks the window to confirm before sessions that are still running are ended.
 fn ask_before_closing(app: &tauri::AppHandle) {
     let _ = app.emit("close-requested", ());
+}
+
+fn emit_file_drag(window: &tauri::Window, drag_event: &DragDropEvent) {
+    let payload = match drag_event {
+        DragDropEvent::Enter { paths, .. } => json!({ "kind": "enter", "paths": paths }),
+        DragDropEvent::Over { .. } => json!({ "kind": "over" }),
+        DragDropEvent::Leave => json!({ "kind": "leave" }),
+        DragDropEvent::Drop { paths, .. } => json!({ "kind": "drop", "paths": paths }),
+        _ => return,
+    };
+    let _ = window.app_handle().emit("file-drag", payload);
 }
 
 pub fn run() {
@@ -58,19 +66,23 @@ pub fn run() {
             if tray::handle_window_event(window, event) {
                 return;
             }
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let app = window.app_handle();
-                if app.state::<Sessions>().running() > 0 {
-                    api.prevent_close();
-                    ask_before_closing(app);
+            match event {
+                WindowEvent::DragDrop(drag_event) => emit_file_drag(window, drag_event),
+                WindowEvent::CloseRequested { api, .. } => {
+                    let app = window.app_handle();
+                    if app.state::<Sessions>().running() > 0 {
+                        api.prevent_close();
+                        ask_before_closing(app);
+                    }
                 }
+                _ => {}
             }
         })
         .setup(|app| {
             tray::build(app.handle())?;
-            // Resolving the login-shell environment takes a moment; do it before it is needed.
+            // Resolve login-shell env once off the UI thread before the first session starts.
             std::thread::spawn(|| {
-                status::remove_stale(&status::directory(shell_env::get()));
+                let _ = shell_env::get();
             });
             Ok(())
         })
@@ -88,10 +100,11 @@ pub fn run() {
             commands::submit_auth_code,
             commands::cancel_add_account,
             commands::create_session,
-            commands::write_session,
-            commands::resize_session,
+            commands::send_acp_command,
             commands::close_session,
             commands::running_sessions,
+            commands::notify_desktop,
+            commands::read_image_preview,
             commands::quit_app,
             commands::update_tray,
             commands::show_main,

@@ -1,176 +1,174 @@
 /**
  * [INPUT]
- * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
- * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
+ * - bridge/types (POS: 后端桥接口与事件类型)
+ * - domain/acp::AcpCommand, AcpEvent (POS: ACP 命令与事件类型)
+ * - domain/types::AccountsSnapshot, Health, RecentConversation (POS: 领域类型)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * [OUTPUT]
- * - tauriBridge: 真实后端桥
- * [POS] Tauri 后端桥。把桥接口映射到 Tauri 的命令与事件，失败统一成用户能读懂的句子。
+ * - createTauriBridge: 连接真实 Rust 后端的桥实例
+ * [POS] Tauri 后端桥。通过 invoke、Channel 和 listen 与 Rust 后端通信，是应用在窗口里运行时的唯一后端实现。
  */
 
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type {
-  AccountsSnapshot,
-  Health,
-  RecentConversation,
-  SessionRequest,
-  SessionStatus,
-} from '../domain/types';
+import type { AcpCommand, AcpEvent } from '../domain/acp';
+import type { AccountsSnapshot, Health, RecentConversation } from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import type {
   AddAccountEvent,
   Bridge,
+  FileDragEvent,
   MenuAction,
   RefreshEvent,
   TraySummary,
   Unsubscribe,
 } from './types';
 
-const GENERIC_FAILURE = '操作没有成功，请再试一次';
-
-/** Every backend command with the arguments it takes and the answer it gives. */
 interface Commands {
   health: { args: undefined; result: Health };
-  install_hook: { args: undefined; result: undefined };
+  install_hook: { args: undefined; result: { changed: boolean } };
   accounts: { args: undefined; result: AccountsSnapshot };
-  conversations: { args: undefined; result: { conversations: RecentConversation[] } };
-  set_rotation: { args: { email: string; enabled: boolean }; result: undefined };
+  conversations: { args: { limit?: number }; result: { conversations: RecentConversation[] } };
+  set_rotation: { args: { email: string; inRotation: boolean }; result: undefined };
   remove_account: { args: { email: string }; result: undefined };
   default_directory: { args: undefined; result: string };
   set_default_proxy: { args: { proxy: string }; result: string };
-  start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
+  start_refresh: { args: { force: boolean; email?: string }; result: boolean };
   start_add_account: { args: undefined; result: undefined };
   submit_auth_code: { args: { code: string }; result: undefined };
   cancel_add_account: { args: undefined; result: undefined };
   create_session: {
-    args: { request: SessionRequest; onData: Channel<ArrayBuffer | number[]> };
+    args: {
+      request: {
+        account: string;
+        model: string | null;
+        mode: string | null;
+        thoughtLevel: string | null;
+        cwd: string;
+        loadId: string | null;
+        resumeId: string | null;
+        proxyUrl: string | null;
+      };
+      onEvent: Channel<AcpEvent>;
+    };
     result: string;
   };
-  write_session: { args: { id: string; data: string }; result: undefined };
-  resize_session: { args: { id: string; cols: number; rows: number }; result: undefined };
+  send_acp_command: { args: { id: string; command: AcpCommand }; result: undefined };
   close_session: { args: { id: string }; result: undefined };
   running_sessions: { args: undefined; result: number };
+  notify_desktop: { args: { title: string; body: string }; result: undefined };
+  read_image_preview: { args: { path: string }; result: string };
   quit_app: { args: undefined; result: undefined };
-  show_main: { args: undefined; result: undefined };
   update_tray: { args: { summary: TraySummary }; result: undefined };
+  show_main: { args: undefined; result: undefined };
   check_update: { args: undefined; result: ReleaseUpdate | null };
   prepare_update: { args: { info: ReleaseUpdate }; result: string };
   apply_update: { args: undefined; result: undefined };
 }
 
-type CallArgs<K extends keyof Commands> = Commands[K]['args'] extends undefined
-  ? []
-  : [args: Commands[K]['args']];
+type CommandName = keyof Commands;
 
-/** Backend failures are already sentences for the user. */
-async function call<K extends keyof Commands>(
+function call<K extends CommandName>(
   command: K,
-  ...args: CallArgs<K>
+  ...args: Commands[K]['args'] extends undefined ? [] : [Commands[K]['args']]
 ): Promise<Commands[K]['result']> {
-  try {
-    return await invoke<Commands[K]['result']>(command, args[0]);
-  } catch (error) {
-    const message = typeof error === 'string' && error !== '' ? error : GENERIC_FAILURE;
-    throw new Error(message, { cause: error });
-  }
+  return invoke<Commands[K]['result']>(command, args[0]).catch((reason: unknown) => {
+    throw new Error(typeof reason === 'string' ? reason : '操作没有成功，请再试一次');
+  });
 }
 
-/** Input, resizes and closes of a session that has just ended are not worth reporting. */
-function ignore(): void {
-  // Nothing to do: the session is already gone.
-}
-
-/** Every event the backend emits, with its payload. */
-interface Events {
+type EventPayloads = {
   refresh: RefreshEvent;
   'add-account': AddAccountEvent;
-  'session-status': { id: string; status: SessionStatus };
-  'session-exit': { id: string; code: number | null };
+  'file-drag': FileDragEvent;
+  'tray-sync': unknown;
   menu: MenuAction;
-  'close-requested': null;
-  'tray-sync': null;
-}
+  'close-requested': unknown;
+};
 
-function subscribe<K extends keyof Events>(
-  name: K,
-  handler: (payload: Events[K]) => void,
+function subscribe<K extends keyof EventPayloads>(
+  event: K,
+  handler: (payload: EventPayloads[K]) => void,
 ): Unsubscribe {
-  const ready = listen<Events[K]>(name, (event) => {
-    handler(event.payload);
+  let cancelled = false;
+  let detach: Unsubscribe | undefined;
+  void listen<EventPayloads[K]>(event, (received) => {
+    handler(received.payload);
+  }).then((unlisten) => {
+    if (cancelled) unlisten();
+    else detach = unlisten;
   });
   return () => {
-    void ready.then((unlisten) => {
-      unlisten();
-    });
+    cancelled = true;
+    detach?.();
   };
 }
 
-function toBytes(message: ArrayBuffer | number[]): Uint8Array {
-  return message instanceof ArrayBuffer ? new Uint8Array(message) : Uint8Array.from(message);
+function ignore(): undefined {
+  return undefined;
 }
 
-export const tauriBridge: Bridge = {
-  health: () => call('health'),
-  installHook: () => call('install_hook'),
-  accounts: () => call('accounts'),
-  conversations: async () => (await call('conversations')).conversations,
-  setRotation: (email, enabled) => call('set_rotation', { email, enabled }),
-  removeAccount: (email) => call('remove_account', { email }),
-  defaultDirectory: () => call('default_directory'),
-  pickDirectory: async (start) => {
-    const chosen = await open({ directory: true, multiple: false, defaultPath: start });
-    return typeof chosen === 'string' ? chosen : null;
-  },
-  openUrl: (url) => openUrl(url),
-  setDefaultProxy: (proxy) => call('set_default_proxy', { proxy }),
+export function createTauriBridge(): Bridge {
+  return {
+    health: () => call('health'),
+    installHook: () => call('install_hook'),
+    accounts: () => call('accounts'),
+    conversations: (limit) => call('conversations', { limit }).then((res) => res.conversations),
+    setRotation: (email, inRotation) => call('set_rotation', { email, inRotation }),
+    removeAccount: (email) => call('remove_account', { email }),
+    defaultDirectory: () => call('default_directory'),
+    pickDirectory: (defaultPath) => open({ directory: true, defaultPath }),
+    pickFiles: (defaultPath) => open({ multiple: true, defaultPath }),
+    openUrl: (url) => openUrl(url),
+    setDefaultProxy: (proxy) => call('set_default_proxy', { proxy }),
 
-  startRefresh: (force, email) => call('start_refresh', { force, email: email ?? null }),
-  startAddAccount: () => call('start_add_account'),
-  submitAuthCode: (code) => call('submit_auth_code', { code }),
-  cancelAddAccount: () => call('cancel_add_account'),
+    startRefresh: (force, email) => call('start_refresh', { force, email }),
+    startAddAccount: () => call('start_add_account'),
+    submitAuthCode: (code) => call('submit_auth_code', { code }),
+    cancelAddAccount: () => call('cancel_add_account'),
 
-  createSession: (request, onOutput) => {
-    const channel = new Channel<ArrayBuffer | number[]>();
-    channel.onmessage = (message) => {
-      onOutput(toBytes(message));
-    };
-    return call('create_session', { request, onData: channel });
-  },
-  writeSession: (id, data) => {
-    void call('write_session', { id, data }).catch(ignore);
-  },
-  resizeSession: (id, cols, rows) => {
-    void call('resize_session', { id, cols, rows }).catch(ignore);
-  },
-  closeSession: (id) => {
-    void call('close_session', { id }).catch(ignore);
-  },
-  runningSessions: () => call('running_sessions'),
-  quit: () => call('quit_app'),
-  showMain: () => call('show_main'),
-  updateTray: (summary) => call('update_tray', { summary }),
-  checkUpdate: () => call('check_update'),
-  prepareUpdate: (info) => call('prepare_update', { info }),
-  applyUpdate: () => call('apply_update'),
+    createSession: (request, onEvent) => {
+      const channel = new Channel<AcpEvent>();
+      channel.onmessage = onEvent;
+      return call('create_session', {
+        request: {
+          account: request.account,
+          model: request.model || null,
+          mode: request.mode || null,
+          thoughtLevel: request.thought_level || null,
+          cwd: request.cwd,
+          loadId: request.load_id || null,
+          resumeId: request.resume_id || null,
+          proxyUrl: request.proxy ?? null,
+        },
+        onEvent: channel,
+      });
+    },
+    sendAcpCommand: (id, command) => call('send_acp_command', { id, command }),
+    closeSession: (id) => {
+      void call('close_session', { id }).catch(ignore);
+    },
+    runningSessions: () => call('running_sessions'),
+    notifyDesktop: (title, body) => {
+      void call('notify_desktop', { title, body }).catch(ignore);
+    },
+    readImagePreview: (path) => call('read_image_preview', { path }),
+    quit: () => call('quit_app'),
+    updateTray: (summary) => call('update_tray', { summary }),
+    showMain: () => call('show_main'),
+    checkUpdate: () => call('check_update'),
+    prepareUpdate: (info) => call('prepare_update', { info }),
+    applyUpdate: () => call('apply_update'),
 
-  onRefresh: (handler) => subscribe('refresh', handler),
-  onTraySync: (handler) => subscribe('tray-sync', () => {
-    handler();
-  }),
-  onAddAccount: (handler) => subscribe('add-account', handler),
-  onSessionStatus: (handler) =>
-    subscribe('session-status', ({ id, status }) => {
-      handler(id, status);
-    }),
-  onSessionExit: (handler) =>
-    subscribe('session-exit', ({ id, code }) => {
-      handler(id, code);
-    }),
-  onMenu: (handler) => subscribe('menu', handler),
-  onCloseRequested: (handler) => subscribe('close-requested', () => {
-      handler();
-    }),
-};
+    onRefresh: (handler) => subscribe('refresh', handler),
+    onAddAccount: (handler) => subscribe('add-account', handler),
+    onFileDrag: (handler) => subscribe('file-drag', handler),
+    onTraySync: (handler) => subscribe('tray-sync', handler),
+    onMenu: (handler) => subscribe('menu', handler),
+    onCloseRequested: (handler) => subscribe('close-requested', handler),
+  };
+}
+
+export const tauriBridge = createTauriBridge();

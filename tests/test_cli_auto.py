@@ -8,6 +8,7 @@ import unittest
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NoReturn
 from unittest import mock
 
 from agylib import cli_auto
@@ -15,7 +16,7 @@ from agylib.hooks import PASSTHROUGH_ENV, HookConfigError
 from agylib.paths import ACCOUNTS_FILE, AGY_BIN, EVENTS_DIR, MANUAL_ONLY_FILE
 
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
-Execve = Callable[[str, list[str], Mapping[str, str]], None]
+Execve = Callable[[Path, Sequence[str], Mapping[str, str]], NoReturn]
 
 
 class ExecError(Exception):
@@ -26,8 +27,8 @@ class ExecError(Exception):
         self.path, self.argv, self.env = path, argv, env
 
 
-def fake_execve(path: str, argv: list[str], env: Mapping[str, str]) -> None:
-    raise ExecError(path, argv, env)
+def fake_execve(binary: Path, args: Sequence[str], env: Mapping[str, str]) -> NoReturn:
+    raise ExecError(str(binary), [str(binary), *args], env)
 
 
 class Terminal(io.StringIO):
@@ -84,7 +85,7 @@ def session(
     with (
         mock.patch("agylib.accounts.load_accounts", side_effect=listed),
         mock.patch("agylib.cli_auto.Supervisor", supervisor or refused_supervisor()),
-        mock.patch("agylib.cli_auto.os.execve", execve),
+        mock.patch("agylib.cli_auto._platform.exec_or_run", execve),
         mock.patch("sys.stdin", Terminal(stdin_tty)),
         contextlib.redirect_stdout(out),
         contextlib.redirect_stderr(err),

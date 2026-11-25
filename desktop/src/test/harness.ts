@@ -4,7 +4,6 @@ import type { MockBridge, MockOptions } from '../bridge/mock';
 import { useAccounts } from '../state/accounts';
 import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
-import { forgetTerminals } from './fakeTerminal';
 
 let installed: MockBridge | undefined;
 
@@ -21,7 +20,6 @@ export function resetApp(): void {
   installed?.controls.dispose();
   installed = undefined;
   localStorage.clear();
-  forgetTerminals();
   useUi.setState(useUi.getInitialState(), true);
   useAccounts.setState(useAccounts.getInitialState(), true);
   useSessions.setState(useSessions.getInitialState(), true);

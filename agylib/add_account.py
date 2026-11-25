@@ -1,23 +1,24 @@
-"""Adding an account: agy runs its own Google sign-in against an emptied keychain slot.
+"""Adding an account: agy runs Google sign-in inside an isolated temporary `--gemini_dir`.
 
-While agy waits for the browser it also polls the slot, so the slot stays empty, and locked,
-for the whole attempt (agy itself gives up after 60 s). A login that shows up is told apart
-from one a running session wrote back by its refresh token: a fresh sign-in always gets a
-new one, a written-back login carries one that is already known.
+No active CLI slot is ever cleared or locked during browser authentication, so ongoing
+sessions keep running uninterrupted. Once `agy` writes the temporary file token, the new
+credential is stored in `gemini-agy-backup` and the active CLI slot is touched only if none
+existed yet.
 
 [INPUT]
 - agylib._platform (POS: 跨平台 PTY 与进程原语)
-- agylib.accounts::AccountError, AccountStore, load_accounts, LOCK_TIMEOUT_SECONDS, parse_login
-  (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountError, AccountStore, LOCK_TIMEOUT_SECONDS, parse_login
+  (POS: 账号与槽位仓库)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
-- agylib.paths::ACCOUNTS_FILE, AGY_BIN, QUOTA_GEMINI_DIR, SLOT_OWNER_FILE (POS: 文件路径常量)
-- agylib.probe::install_open_stub, OAUTH_MARKER_ENV, prepare_quota_dir (POS: agy 探测运行)
+- agylib.paths::ACCOUNTS_FILE, AGY_BIN (POS: 文件路径常量)
+- agylib.probe::install_open_stub, OAUTH_MARKER_ENV (POS: agy 探测运行)
 - agylib.roster (POS: 账号名单编辑)
 - agylib.termination::exit_on_termination (POS: 终止信号处理)
+- agylib.token_slot::FileTokenSlot (POS: 独立 CLI 文件槽位存储)
 [OUTPUT]
-- AccountAdder: 驱动一次登录并回报登录链接与结果
-- recover_slot: 登录中途被打断时把槽位还给原账号
-[POS] 添加账号流程。借 agy 自带的 Google 登录往清空的槽位里登录，取得新账号后写入备份与账号列表。
+- AccountAdder: 在临时配置目录中驱动一次隔离登录并保存账号
+- Added / AddAccountError / AddAccountCancelledError
+[POS] 添加账号流程。在临时 `--gemini_dir` 中运行 `agy` 登录，零锁零清理不影响当前会话。
 """
 
 from __future__ import annotations
@@ -39,19 +40,19 @@ from agylib.accounts import (
     LOCK_TIMEOUT_SECONDS,
     AccountError,
     AccountStore,
-    load_accounts,
     parse_login,
 )
 from agylib.errors import UserFacingError
-from agylib.paths import ACCOUNTS_FILE, AGY_BIN, QUOTA_GEMINI_DIR, SLOT_OWNER_FILE
-from agylib.probe import OAUTH_MARKER_ENV, install_open_stub, prepare_quota_dir
+from agylib.paths import ACCOUNTS_FILE, AGY_BIN
+from agylib.probe import OAUTH_MARKER_ENV, install_open_stub
 from agylib.termination import exit_on_termination
+from agylib.token_slot import FileTokenSlot, ensure_keyring_bypass_marker
 
 # agy gives up on its own after 60 s ("timeout 60s" under the link); the margin covers its start-up.
 ATTEMPT_SECONDS = 75.0
 SIGN_IN_SECONDS = 60
 
-_POLL_SECONDS = 0.3
+_POLL_SECONDS = 0.25
 _STOP_GRACE_SECONDS = 3.0
 # The newline after the URL is what proves it has arrived whole.
 _URL = re.compile(r"https://accounts\.google\.com/\S+(?=\s)")
@@ -95,20 +96,8 @@ class _CommandLines:
         return commands
 
 
-def _grant_of(raw: str | None) -> str:
-    if raw is None:
-        return ""
-    try:
-        return parse_login(raw).refresh_token
-    except AccountError:
-        return ""
-
-
 class AccountAdder:
-    """One sign-in attempt. `emit` reports progress as events; `command_fd` carries the app's
-    commands: {"cmd": "code", "value": "..."} pastes the authorization code into agy,
-    {"cmd": "cancel"} stops the attempt.
-    """
+    """One isolated sign-in attempt inside an ephemeral `--gemini_dir`."""
 
     def __init__(
         self,
@@ -117,9 +106,7 @@ class AccountAdder:
         command_fd: int,
         *,
         agy_bin: Path = AGY_BIN,
-        gemini_dir: Path = QUOTA_GEMINI_DIR,
         accounts_file: Path = ACCOUNTS_FILE,
-        owner_file: Path = SLOT_OWNER_FILE,
         attempt_seconds: float = ATTEMPT_SECONDS,
         lock_timeout: float = LOCK_TIMEOUT_SECONDS,
     ) -> None:
@@ -128,66 +115,40 @@ class AccountAdder:
         self._commands = _CommandLines()
         self._command_fd = command_fd
         self._agy_bin = agy_bin
-        self._gemini_dir = gemini_dir
         self._accounts_file = accounts_file
-        self._owner_file = owner_file
         self._attempt_seconds = attempt_seconds
         self._lock_timeout = lock_timeout
         self._url_sent = False
 
     def run(self) -> Added:
-        with (
-            exit_on_termination(),
-            self._store.locked(
-                self._lock_timeout, on_wait=lambda: self._emit({"event": "waiting"})
-            ),
-        ):
-            original = self._store.slot_raw()
-            known = {_grant_of(original)} | {
-                _grant_of(self._store.backup_raw(email))
-                for email in load_accounts(self._accounts_file)
-            }
-            self._remember_owner(original)
-            try:
-                self._store.clear_slot()
-                return self._sign_in(known - {""})
-            finally:
-                self._hand_back(original)
+        with exit_on_termination():
+            return self._sign_in()
 
-    def _remember_owner(self, original: str | None) -> None:
-        """Name the login to restore should this process die with the slot empty."""
-        if original is None:
-            return
-        with contextlib.suppress(AccountError, OSError):
-            email = parse_login(original).email
-            self._owner_file.parent.mkdir(parents=True, exist_ok=True)
-            self._owner_file.write_text(email, encoding="utf-8")
-
-    def _hand_back(self, original: str | None) -> None:
-        # Without a previous login the new one simply stays: agy has nothing else to use.
-        if original is not None and self._store.slot_raw() != original:
-            self._store.write_slot(original)
-        self._owner_file.unlink(missing_ok=True)
-
-    def _sign_in(self, known: set[str]) -> Added:
-        prepare_quota_dir()
+    def _sign_in(self) -> Added:
         with tempfile.TemporaryDirectory(prefix="agy-add-") as scratch:
+            scratch_dir = Path(scratch)
+            gemini_dir = scratch_dir / "gemini"
+            cli_dir = gemini_dir / "antigravity-cli"
+            cli_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            marker = cli_dir / "cache" / "antigravity-keyring-unavailable"
+            ensure_keyring_bypass_marker(marker)
+            temp_slot = FileTokenSlot(cli_dir / "antigravity-oauth-token")
             env = _platform.agy_spawn_env(
                 {
                     **os.environ,
                     "TERM": "xterm-256color",
                     "PATH": os.pathsep.join([str(install_open_stub()), os.environ.get("PATH", "")]),
-                    OAUTH_MARKER_ENV: str(Path(scratch) / "browser-requested"),
+                    OAUTH_MARKER_ENV: str(scratch_dir / "browser-requested"),
                 }
             )
-            argv = [str(self._agy_bin), "--gemini_dir", str(self._gemini_dir), "-p", "/usage"]
+            argv = [str(self._agy_bin), "--gemini_dir", str(gemini_dir), "-p", "/usage"]
             session = _platform.spawn_pty(self._agy_bin, argv, env)
             try:
-                return self._await_login(session, known)
+                return self._await_login(session, temp_slot)
             finally:
                 session.stop(_STOP_GRACE_SECONDS)
 
-    def _await_login(self, session: _platform.PtySession, known: set[str]) -> Added:
+    def _await_login(self, session: _platform.PtySession, temp_slot: FileTokenSlot) -> Added:
         events: queue.Queue[tuple[str, bytes]] = queue.Queue()
         stop_reading = threading.Event()
 
@@ -237,8 +198,8 @@ class AccountAdder:
                     elif kind == "cmd":
                         for command in self._commands.feed(chunk):
                             self._apply(command, session)
-                if (raw := self._store.slot_raw()) is not None:
-                    return self._accept(raw, known)
+                if (raw := _read_complete_token(temp_slot)) is not None:
+                    return self._accept(raw)
                 if not agy_open:
                     raise AddAccountError("授权没有完成，请重新添加")
             raise AddAccountError("授权超时，请重新添加")
@@ -260,31 +221,32 @@ class AccountAdder:
         if kind == "code" and isinstance(value, str) and value.strip():
             session.write(value.strip().encode() + b"\r")
 
-    def _accept(self, raw: str, known: set[str]) -> Added:
+    def _accept(self, raw: str) -> Added:
         try:
             login = parse_login(raw)
         except AccountError as exc:
             raise AddAccountError("无法识别登录信息，请重新添加", exc.for_journal()) from exc
         if login.email == "unknown":
             raise AddAccountError("无法识别账号邮箱，请重新添加")
-        if login.refresh_token in known:
-            raise AddAccountError("添加过程被正在运行的会话打断，请再试一次")
         self._store.write_backup(login.email, raw)
         is_new = roster.add_account(login.email, self._accounts_file)
+        if self._store.slot_raw() is None:
+            with self._store.locked(self._lock_timeout):
+                if self._store.slot_raw() is None:
+                    self._store.activate(login.email)
         return Added(login.email, is_new, login.auth_method)
 
 
-def recover_slot(store: AccountStore, owner_file: Path = SLOT_OWNER_FILE) -> bool:
-    """Put the previous login back when a sign-in attempt died with the slot empty."""
-    if not owner_file.exists():
-        return False
-    with store.locked():
-        try:
-            email = owner_file.read_text(encoding="utf-8").strip()
-        except OSError:
-            return False
-        restored = bool(email) and store.slot_raw() is None
-        if restored:
-            store.activate(email)
-        owner_file.unlink(missing_ok=True)
-        return restored
+def _read_complete_token(temp_slot: FileTokenSlot) -> str | None:
+    """Wait until `temp_slot` exists AND parses as a valid JSON credential payload."""
+    try:
+        raw = temp_slot.read()
+    except AccountError:
+        return None
+    if raw is None:
+        return None
+    try:
+        parse_login(raw)
+    except AccountError:
+        return None
+    return raw

@@ -5,8 +5,8 @@
 
 // [INPUT]
 // - core::run_json (POS: Python 核心调用)
+// - acp_sessions::{NewSession, Sessions, read_image_data_uri} (POS: ACP 会话管理)
 // - proxy::AppProxy (POS: 网络代理支持)
-// - sessions::NewSession, Sessions (POS: 终端会话管理)
 // - shell_env::home (POS: 登录 shell 环境)
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
@@ -14,20 +14,23 @@
 // - health / install_hook / accounts / set_rotation / remove_account: 转交核心的短命令
 // - set_default_proxy: 更新应用默认代理
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
-// - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
+// - create_session / send_acp_command / close_session / running_sessions: ACP 会话控制
+// - notify_desktop / read_image_preview: 系统通知与拖拽图片预览
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
 // - default_directory / quit_app: 用户主目录与退出应用
-// [POS] 窗口命令。窗口能让后端做的事：短命令转交核心，流式任务与终端会话交给各自的管理器；
+// [POS] 窗口命令。窗口能让后端做的事：短命令转交核心，流式任务与 ACP 会话交给各自的管理器；
 //       任何会等待进程或登录 shell 的工作都不占主线程，失败以用户能读懂的句子返回。
 
+use crate::acp_sessions::{read_image_data_uri, NewSession, Sessions};
 use crate::core;
+use crate::platform;
 use crate::proxy::AppProxy;
-use crate::sessions::{NewSession, Sessions};
 use crate::shell_env;
 use crate::stream::{Kind, Started, Streams};
 use crate::updater::{self, UpdateInfo, Updater};
 use serde_json::{json, Value};
-use tauri::ipc::{Channel, InvokeResponseBody};
+use std::path::PathBuf;
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 async fn blocking<T, F>(job: F) -> Result<T, String>
@@ -146,19 +149,18 @@ pub fn cancel_add_account(streams: State<'_, Streams>) {
 pub async fn create_session(
     app: AppHandle,
     request: NewSession,
-    on_data: Channel<InvokeResponseBody>,
+    on_event: Channel<Value>,
 ) -> Result<String, String> {
-    blocking(move || app.state::<Sessions>().create(&app, &request, on_data)).await
+    blocking(move || app.state::<Sessions>().create(&app, &request, on_event)).await
 }
 
 #[tauri::command]
-pub fn write_session(sessions: State<'_, Sessions>, id: String, data: String) {
-    sessions.write(&id, &data);
-}
-
-#[tauri::command]
-pub fn resize_session(sessions: State<'_, Sessions>, id: String, cols: u16, rows: u16) {
-    sessions.resize(&id, cols, rows);
+pub fn send_acp_command(
+    sessions: State<'_, Sessions>,
+    id: String,
+    command: Value,
+) -> Result<(), String> {
+    sessions.send(&id, &command)
 }
 
 #[tauri::command]
@@ -169,6 +171,16 @@ pub fn close_session(sessions: State<'_, Sessions>, id: String) {
 #[tauri::command]
 pub fn running_sessions(sessions: State<'_, Sessions>) -> usize {
     sessions.running()
+}
+
+#[tauri::command]
+pub fn notify_desktop(title: String, body: String) {
+    platform::notify(&title, &body);
+}
+
+#[tauri::command]
+pub async fn read_image_preview(path: PathBuf) -> Result<String, String> {
+    blocking(move || read_image_data_uri(&path)).await
 }
 
 #[tauri::command]

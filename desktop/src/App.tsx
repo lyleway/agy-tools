@@ -7,18 +7,14 @@
  * - components/Stage::Stage (POS: 舞台)
  * - components/ui/Toasts::Toasts (POS: 轻提示列表)
  * - platform/swappedClicks::repairSwappedClicks (POS: 触控板点击修复)
- * - state/prefs::clampSidebarWidth, loadSidebarWidth, loadTerminalAppearance,
- *   loadTerminalFontSize, saveSidebarWidth, saveTerminalAppearance, saveTerminalFontSize (POS: 本地偏好)
+ * - state/prefs::clampSidebarWidth, loadSidebarWidth, saveSidebarWidth (POS: 侧栏偏好)
  * - state/sessions::useSessions (POS: 会话状态)
- * - state/ui::useUi (POS: 界面状态)
- * - state/wiring::boot, connect, startQuotaTimer (POS: 后端接线)
- * - terminal/managed::setAllTerminalsFontSize, setAllTerminalsTheme, terminalOf (POS: 托管终端)
- * - terminal/theme::clampTerminalFontSize, resolveTerminalTheme, systemPrefersDark,
- *   TERMINAL_FONT_SIZE, TerminalAppearance (POS: 终端外观)
+ * - state/ui::useUi (POS: 界面外观、字号与对话框状态)
+ * - state/wiring::boot, connect, startQuotaTimer, startUpdateTimer (POS: 后端接线)
  * [OUTPUT]
  * - App: 应用根组件
  * [POS] 应用根组件。按启动状态显示启动画面或主界面（侧栏、舞台、对话框、提示条），并接上后端事件、
- *       额度定时器、⌘1…⌘9 会话快捷键、终端字号/外观控制与弹窗关闭回焦。
+ *       额度与更新定时器、⌘1…⌘9 会话快捷键、聊天字号/外观控制与弹窗关闭回焦。
  */
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -30,34 +26,18 @@ import { Stage } from './components/Stage';
 import { Toasts } from './components/ui/Toasts';
 import { isMacOS, isPrimaryMod } from './platform/env';
 import { repairSwappedClicks } from './platform/swappedClicks';
-import {
-  clampSidebarWidth,
-  loadSidebarWidth,
-  loadTerminalAppearance,
-  loadTerminalFontSize,
-  saveSidebarWidth,
-  saveTerminalAppearance,
-  saveTerminalFontSize,
-} from './state/prefs';
+import { clampSidebarWidth, loadSidebarWidth, saveSidebarWidth } from './state/prefs';
 import { useSessions } from './state/sessions';
 import { useUi } from './state/ui';
 import { boot, connect, startQuotaTimer, startUpdateTimer } from './state/wiring';
-import { setAllTerminalsFontSize, setAllTerminalsTheme, terminalOf } from './terminal/managed';
-import {
-  clampTerminalFontSize,
-  resolveTerminalTheme,
-  systemPrefersDark,
-  TERMINAL_FONT_SIZE,
-  type TerminalAppearance,
-} from './terminal/theme';
 
-const APPEARANCE_ORDER: readonly TerminalAppearance[] = ['auto', 'dark', 'light'];
+function readSystemDark(): boolean {
+  if (typeof window.matchMedia !== 'function') return true;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
 
-/** Mod+1 … Mod+9 jump to the n-th session; Mod++/Mod+-/Mod+0 adjust terminal font size. */
-function useShortcuts(
-  fontSize: number,
-  onFontSizeChange: (next: number) => void,
-): void {
+/** Mod+1 … Mod+9 jump to the n-th session; Mod++/Mod+-/Mod+0 scale chat font size. */
+function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isPrimaryMod(event)) return;
@@ -70,32 +50,33 @@ function useShortcuts(
         }
         return;
       }
-      if (useUi.getState().dialogs.length > 0 || useSessions.getState().activeId === null) return;
+      const ui = useUi.getState();
+      if (ui.dialogs.length > 0 || useSessions.getState().activeId === null) return;
       if (event.key === '=' || event.key === '+') {
         event.preventDefault();
-        onFontSizeChange(clampTerminalFontSize(fontSize + 1));
+        ui.stepChatFontSize(1);
       } else if (event.key === '-' && !event.shiftKey) {
         event.preventDefault();
-        onFontSizeChange(clampTerminalFontSize(fontSize - 1));
+        ui.stepChatFontSize(-1);
       } else if (event.key === '0' && !event.shiftKey) {
         event.preventDefault();
-        onFontSizeChange(TERMINAL_FONT_SIZE);
+        ui.resetChatFontSize();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [fontSize, onFontSizeChange]);
+  }, []);
 }
 
 function useSystemPrefersDark(): boolean {
-  const [dark, setDark] = useState(systemPrefersDark);
+  const [dark, setDark] = useState(readSystemDark);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
     const query = window.matchMedia('(prefers-color-scheme: dark)');
     const update = () => {
-      setDark(systemPrefersDark());
+      setDark(readSystemDark());
     };
     query.addEventListener('change', update);
     return () => {
@@ -105,13 +86,15 @@ function useSystemPrefersDark(): boolean {
   return dark;
 }
 
-function useRefocusTerminalOnDialogClose(): void {
+function useRefocusComposerOnDialogClose(): void {
   const dialogCount = useUi((state) => state.dialogs.length);
   const previousCount = useRef(dialogCount);
   useEffect(() => {
     if (previousCount.current > 0 && dialogCount === 0) {
-      const activeId = useSessions.getState().activeId;
-      if (activeId) terminalOf(activeId)?.focus();
+      const composer = document.querySelector<HTMLTextAreaElement>(
+        '.chat-workspace.is-active .composer-textarea',
+      );
+      if (composer && !composer.disabled) composer.focus();
     }
     previousCount.current = dialogCount;
   }, [dialogCount]);
@@ -141,31 +124,26 @@ function useBackend(): void {
 
 export function App() {
   const state = useUi((ui) => ui.boot);
+  const appearance = useUi((ui) => ui.appearance);
+  const chatFontSize = useUi((ui) => ui.chatFontSize);
+  const cycleAppearance = useUi((ui) => ui.cycleAppearance);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
-  const [appearance, setAppearance] = useState(loadTerminalAppearance);
-  const [fontSize, setFontSize] = useState(loadTerminalFontSize);
   const systemDark = useSystemPrefersDark();
-  const { theme, isDark } = resolveTerminalTheme(appearance, systemDark);
+  const isDark = appearance === 'dark' || (appearance === 'auto' && systemDark);
 
   useEffect(() => {
-    setAllTerminalsTheme(theme);
-  }, [theme]);
+    const root = document.documentElement;
+    if (appearance === 'auto') delete root.dataset.appearance;
+    else root.dataset.appearance = appearance;
+  }, [appearance]);
 
-  const applyFontSize = (next: number) => {
-    setFontSize(next);
-    saveTerminalFontSize(next);
-    setAllTerminalsFontSize(next);
-  };
-
-  const cycleAppearance = () => {
-    const next = APPEARANCE_ORDER[(APPEARANCE_ORDER.indexOf(appearance) + 1) % APPEARANCE_ORDER.length] ?? 'auto';
-    setAppearance(next);
-    saveTerminalAppearance(next);
-  };
+  useEffect(() => {
+    document.documentElement.style.setProperty('--chat-font-size', `${String(chatFontSize)}px`);
+  }, [chatFontSize]);
 
   useBackend();
-  useShortcuts(fontSize, applyFontSize);
-  useRefocusTerminalOnDialogClose();
+  useShortcuts();
+  useRefocusComposerOnDialogClose();
   useSwappedClickRepair();
 
   if (state.phase !== 'ready') return <BootScreen state={state} />;
@@ -186,11 +164,7 @@ export function App() {
             saveSidebarWidth(clamped);
           }}
         />
-        <Stage
-          terminalAppearance={appearance}
-          terminalIsDark={isDark}
-          onCycleTerminalAppearance={cycleAppearance}
-        />
+        <Stage appearance={appearance} isDark={isDark} onCycleAppearance={cycleAppearance} />
       </div>
       <DialogHost />
       <Toasts />

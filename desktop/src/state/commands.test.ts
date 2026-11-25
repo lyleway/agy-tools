@@ -14,8 +14,6 @@ import { useSessions } from './sessions';
 import { useUi } from './ui';
 import { connect } from './wiring';
 
-vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
-
 const OPTIONS = { account: 'auto', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' };
 const dialogs = () => useUi.getState().dialogs;
 const sessions = () => useSessions.getState().sessions;
@@ -68,7 +66,7 @@ describe('requestCloseSession', () => {
     const bridge = installBridge();
     const stop = connect(bridge);
     const id = await useSessions.getState().start(OPTIONS);
-    bridge.writeSession(id, '/exit\r');
+    await bridge.sendAcpCommand(id, { cmd: 'prompt', turn_id: 't-exit', text: '/exit', attachments: [] });
 
     requestCloseSession(id);
 
@@ -111,7 +109,7 @@ describe('requestQuit', () => {
 });
 
 describe('resumeSession', () => {
-  it('reopens the conversation on another account and retires the old session', async () => {
+  it('switches live ready sessions in-place and supports force-restarting with load_id and proxy', async () => {
     const bridge = installBridge();
     const stop = connect(bridge);
     const create = vi.spyOn(bridge, 'createSession');
@@ -122,12 +120,18 @@ describe('resumeSession', () => {
     expect(conversation).not.toBe('');
 
     await resumeSession(session, 'carol@gmail.com');
+    expect(bridge.controls.sentCommands.get(id)).toEqual([
+      { cmd: 'set_mode', mode: 'pinned' },
+      { cmd: 'switch_account', account: 'carol@gmail.com' },
+    ]);
+    expect(create).toHaveBeenCalledTimes(1);
 
+    await resumeSession(session, 'carol@gmail.com', true);
     expect(create).toHaveBeenLastCalledWith(
       expect.objectContaining({
         account: 'carol@gmail.com',
         cwd: '/Users/me/demo',
-        resume: conversation,
+        load_id: conversation,
         proxy: 'socks5://127.0.0.1:1080',
       }),
       expect.any(Function),

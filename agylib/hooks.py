@@ -19,6 +19,7 @@ from pathlib import Path
 from agylib import _platform
 from agylib.errors import UserFacingError
 from agylib.paths import HOOK_BIN, HOOKS_FILE
+from agylib.token_slot import ensure_keyring_bypass_marker, remove_keyring_bypass_marker
 
 HOOK_NAME = "agy-auto"
 # Set by a supervising agy-auto: its agy reports quota errors through this file.
@@ -67,9 +68,16 @@ def _write(path: Path, data: dict[str, object]) -> None:
     temp.replace(path)
 
 
-def install(path: Path = HOOKS_FILE, hook_bin: Path = HOOK_BIN) -> bool:
+def install(
+    path: Path = HOOKS_FILE,
+    hook_bin: Path = HOOK_BIN,
+    *,
+    marker_path: Path | None = None,
+) -> bool:
     """Add (or refresh) the agy-auto hook, keeping other hooks. True if the file changed."""
     _platform.ensure_hook_installed(hook_bin)
+    if marker_path is not None:
+        ensure_keyring_bypass_marker(marker_path)
     data = _read(path)
     if data.get(HOOK_NAME) == hook_entry():
         return False
@@ -78,8 +86,10 @@ def install(path: Path = HOOKS_FILE, hook_bin: Path = HOOK_BIN) -> bool:
     return True
 
 
-def uninstall(path: Path = HOOKS_FILE) -> bool:
+def uninstall(path: Path = HOOKS_FILE, *, marker_path: Path | None = None) -> bool:
     """Remove only the agy-auto hook. True if the file changed."""
+    if marker_path is not None:
+        remove_keyring_bypass_marker(marker_path)
     data = _read(path)
     if HOOK_NAME not in data:
         return False

@@ -71,6 +71,15 @@ def _named(token: str, name: str) -> bool:
     return stem in (name, f"{name}.exe")
 
 
+def _is_supervisor(argv: tuple[str, ...]) -> bool:
+    tokens = argv[:_SUPERVISOR_ARGV_WINDOW]
+    if any(_named(token, "agy-auto") for token in tokens):
+        return True
+    return any(_named(token, "agy-core") for token in tokens) and any(
+        token in ("launch", "acp-session") for token in argv[: _SUPERVISOR_ARGV_WINDOW + 2]
+    )
+
+
 def find_sessions(processes: Mapping[int, Process]) -> list[Session]:
     """The agy processes a user sits in front of, each with the agy-auto above it, if any."""
     sessions: list[Session] = []
@@ -84,9 +93,7 @@ def find_sessions(processes: Mapping[int, Process]) -> list[Session]:
         ):
             continue
         parent = processes.get(process.parent)
-        supervised = parent is not None and any(
-            _named(token, "agy-auto") for token in parent.argv[:_SUPERVISOR_ARGV_WINDOW]
-        )
+        supervised = parent is not None and _is_supervisor(parent.argv)
         sessions.append(
             Session(process.pid, process.tty, parent.pid if parent and supervised else None)
         )

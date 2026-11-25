@@ -9,8 +9,6 @@ import { useUi } from '../state/ui';
 import { installBridge, resetApp } from '../test/harness';
 import { SessionBanner } from './SessionBanner';
 
-vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
-
 function runningSession(statusOverrides: Partial<SessionStatus> = {}): Session {
   return {
     id: 's-1',
@@ -18,6 +16,18 @@ function runningSession(statusOverrides: Partial<SessionStatus> = {}): Session {
     cwd: '/Users/me/demo',
     account: 'auto',
     model: 'gemini-4-neon-high',
+    thoughtLevel: '',
+    permissionMode: 'default',
+    availableModels: [],
+    thoughtLevels: [],
+    availableModes: [],
+    slashCommands: [],
+    ready: true,
+    replaying: false,
+    timeline: [],
+    pendingPermissions: [],
+    pendingElicitations: [],
+    draft: { text: '', attachments: [] },
     status: {
       mode: 'auto',
       model: 'gemini-4-neon-high',
@@ -73,12 +83,12 @@ describe('SessionBanner connectionProblem', () => {
     const user = userEvent.setup();
 
     render(<SessionBanner session={session} />);
-    expect(screen.getByText(/Eligibility Check/)).toBeInTheDocument();
+    expect(screen.getByText(/网络连接异常/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '重连恢复' }));
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ resume: 'conv-42' }),
+        expect.objectContaining({ load_id: 'conv-42' }),
         expect.any(Function),
       );
     });
@@ -104,7 +114,7 @@ describe('SessionBanner connectionProblem', () => {
     await user.click(screen.getByRole('button', { name: '重连恢复' }));
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ resume: 'conv-42', proxy: 'http://127.0.0.1:7890' }),
+        expect.objectContaining({ load_id: 'conv-42', proxy: 'http://127.0.0.1:7890' }),
         expect.any(Function),
       );
     });

@@ -109,7 +109,7 @@ def run_agy(
     """Run agy with `args` in the private probe directory, as whichever account is in the slot."""
     prepare_quota_dir()
     stub_dir = install_open_stub()
-    cmd = [str(AGY_BIN), "--gemini_dir", str(QUOTA_GEMINI_DIR), *args]
+    cmd = _platform.command_for(AGY_BIN, ["--gemini_dir", str(QUOTA_GEMINI_DIR), *args])
     relay_ctx = relay_for() if capture_meta else contextlib.nullcontext(None)
     with tempfile.TemporaryDirectory(prefix="agyq-") as scratch, relay_ctx as relay:
         marker = Path(scratch) / "oauth-prompt"

@@ -7,27 +7,28 @@
  * - domain/format::localPart, tildePath (POS: 文案格式化)
  * - domain/palette::colorOf (POS: 账号配色)
  * - domain/proxy::maskProxyCredentials, proxyLabel (POS: 网络代理规则)
- * - domain/session::currentAccount, isRotating (POS: 会话状态语义)
+ * - domain/session::currentAccount, effectiveModelOf, isRotating (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::requestCloseSession (POS: 用户命令)
+ * - state/prefs::UiAppearance (POS: 界面外观枚举)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - SessionHeader: 会话标题栏
- * [POS] 会话标题栏。当前会话的标题栏：标题、目录、所用账号与模型、脱敏代理标签，以及关闭按钮。
+ * [POS] 会话标题栏。当前会话的标题栏：标题、目录、所用账号与实时模型、脱敏代理标签、外观切换与关闭按钮。
  */
 
 import { modelName } from '../domain/catalog';
 import { localPart, tildePath } from '../domain/format';
 import { maskProxyCredentials, proxyLabel } from '../domain/proxy';
-import { currentAccount, isRotating } from '../domain/session';
+import { currentAccount, effectiveModelOf, isRotating } from '../domain/session';
 import type { Session } from '../domain/types';
 import { colorOf } from '../domain/palette';
 import { modShortcut } from '../platform/env';
 import { useAccounts } from '../state/accounts';
 import { requestCloseSession } from '../state/commands';
+import type { UiAppearance } from '../state/prefs';
 import { useUi } from '../state/ui';
-import type { TerminalAppearance } from '../terminal/theme';
 import { SessionStateBadge } from './SessionStateBadge';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
@@ -59,13 +60,13 @@ function AccountChip({ session }: { session: Session }) {
       <button
         type="button"
         className="chip chip--button"
-        title="换个账号继续（将重开终端）"
+        title="切换账号或轮换模式"
         onClick={() => {
           openDialog({
             kind: 'new-session',
             preset: {
               cwd: session.cwd,
-              model: session.model,
+              model: effectiveModelOf(session),
               proxy: session.proxy ?? '',
               resume: { conversationId, replaces: session.id, unlockModel: true },
             },
@@ -89,10 +90,10 @@ function AccountChip({ session }: { session: Session }) {
   );
 }
 
-const APPEARANCE_LABEL: Record<TerminalAppearance, { text: string; hint: string }> = {
-  auto: { text: '自动', hint: '终端外观：跟随系统（点击切换）' },
-  dark: { text: '暗夜', hint: '终端外观：暗夜（点击切换）' },
-  light: { text: '柔白', hint: '终端外观：柔白（点击切换）' },
+const APPEARANCE_LABEL: Record<UiAppearance, { text: string; hint: string }> = {
+  auto: { text: '自动', hint: '界面外观：跟随系统（点击切换）' },
+  dark: { text: '暗夜', hint: '界面外观：暗夜（点击切换）' },
+  light: { text: '柔白', hint: '界面外观：柔白（点击切换）' },
 };
 
 export function SessionHeader({
@@ -102,13 +103,14 @@ export function SessionHeader({
   onCycleAppearance,
 }: {
   session: Session;
-  appearance?: TerminalAppearance;
+  appearance?: UiAppearance;
   isDark?: boolean;
   onCycleAppearance?: () => void;
 }) {
   const home = useUi((state) => state.home);
   const notify = useUi((state) => state.notify);
-  const modelLabel = useAccounts((state) => modelName(state.snapshot?.accounts ?? [], session.model));
+  const activeModel = effectiveModelOf(session);
+  const modelLabel = useAccounts((state) => modelName(state.snapshot?.accounts ?? [], activeModel));
   const themeMeta = APPEARANCE_LABEL[appearance];
   const copyPath = () => {
     void navigator.clipboard
@@ -140,7 +142,7 @@ export function SessionHeader({
       </div>
       <div className="session-header__chips">
         <AccountChip session={session} />
-        <span className="chip">{session.model === '' ? '默认模型' : (modelLabel ?? session.model)}</span>
+        <span className="chip">{activeModel === '' ? '默认模型' : (modelLabel ?? activeModel)}</span>
         {session.proxy && (
           <span className="chip" title={`会话代理：${maskProxyCredentials(session.proxy)}`}>
             <Icon name="globe" size={12} />

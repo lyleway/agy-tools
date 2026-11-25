@@ -34,13 +34,20 @@ import { modelName } from '../../domain/catalog';
 import { canStartOn, isOffered, modelChoices, startCandidates } from '../../domain/modelChoices';
 import { parseProxyInput } from '../../domain/proxy';
 import { autoPick, familyOf } from '../../domain/quota';
-import { currentAccount } from '../../domain/session';
+import {
+  connectionProblemOf,
+  currentAccount,
+  effectiveModelOf,
+  effectivePermissionModeOf,
+  effectiveThoughtLevelOf,
+  isRotating,
+} from '../../domain/session';
 import { AUTO } from '../../domain/types';
 import type { Account, Family, RecentConversation } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { applyDefaultProxy, startSession } from '../../state/commands';
 import { loadDefaultProxy, loadLaunch } from '../../state/prefs';
-import { useSessions } from '../../state/sessions';
+import { isAlive, useSessions } from '../../state/sessions';
 import { errorMessage, useUi } from '../../state/ui';
 import type { SessionPreset } from '../../state/ui';
 import { useNow } from '../../state/useNow';
@@ -173,7 +180,7 @@ function NewSessionForm({
   const [note, setNote] = useState('');
   const [starting, setStarting] = useState(false);
   const [conversations, setConversations] = useState<RecentConversation[]>([]);
-  const [mode, setMode] = useState<'new' | 'history'>('new');
+  const [mode, setMode] = useState<'new' | 'history'>(preset?.tab ?? 'new');
   const [pickedConversation, setPickedConversation] = useState<RecentConversation | null>(null);
 
   useEffect(() => {
@@ -182,13 +189,18 @@ function NewSessionForm({
     void getBridge()
       .conversations()
       .then((items) => {
-        if (!cancelled) setConversations(items);
+        if (cancelled) return;
+        setConversations(items);
+        if (preset?.tab === 'history' && items[0]) {
+          setPickedConversation((prev) => prev ?? items[0] ?? null);
+          if (!preset.cwd && items[0].cwd !== '') setCwd(items[0].cwd);
+        }
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [resume]);
+  }, [resume, preset?.tab, preset?.cwd]);
 
   const choices = modelChoices(startCandidates(accounts, account));
   // What was chosen stops counting once the accounts no longer offer it (their lists changed).
@@ -256,11 +268,37 @@ function NewSessionForm({
       }
     }
     try {
+      const liveSwitchEligible =
+        resume !== undefined &&
+        replaced !== undefined &&
+        isAlive(replaced) &&
+        replaced.ready &&
+        normalizedProxy === (replaced.proxy ?? '') &&
+        connectionProblemOf(replaced) !== 'network' &&
+        (account !== currentAccount(replaced) || (account === AUTO) !== isRotating(replaced));
+
+      if (liveSwitchEligible) {
+        const sessions = useSessions.getState();
+        sessions.setAutoRotation(replaced.id, account === AUTO);
+        sessions.switchAccount(replaced.id, account);
+        if (model !== '' && model !== effectiveModelOf(replaced)) {
+          sessions.setConfig(replaced.id, 'model', model);
+        }
+        close();
+        return;
+      }
+
       await startSession({
         account,
         model,
+        ...(replaced
+          ? {
+              mode: effectivePermissionModeOf(replaced),
+              thought_level: effectiveThoughtLevelOf(replaced),
+            }
+          : {}),
         cwd: expandHome(cwd.trim(), home),
-        resume: resume?.conversationId ?? (mode === 'history' ? pickedConversation?.conversation_id : undefined),
+        load_id: resume?.conversationId ?? (mode === 'history' ? pickedConversation?.conversation_id : undefined),
         ...(normalizedProxy !== '' ? { proxy: normalizedProxy } : {}),
       });
       if (resume) useSessions.getState().close(resume.replaces);

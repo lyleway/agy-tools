@@ -15,7 +15,7 @@ from typing import IO, Protocol
 
 
 class Keychain(Protocol):
-    """Stores the active login slot and one backup per account."""
+    """Stores one per-account backup credential keyed by email."""
 
     def read(self, service: str, account: str) -> str | None: ...
 

@@ -1,49 +1,49 @@
 """Refreshing the stale part of the quota cache and of the per-account model catalog.
 
-agy reads its login from the keychain slot when it starts, so accounts are probed one at a
-time by putting each login into the slot. Each probe holds the slot lock only for its own
-duration and always puts the original login back; a background run steps aside whenever
-someone interactive (starting a session) is waiting for the slot. An account's model list is
-fetched in the same slot window as its quota, so it costs no extra switch.
+Probes run concurrently via direct Cloud Code HTTPS (`agylib.cloud_probe`) using each
+account's saved backup token directly—zero `agy` subprocess launches, zero active-slot
+writes, and zero lock contention with running or starting interactive sessions.
 
 [INPUT]
-- agylib.accounts::AccountError, AccountStore, email_of (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountError, AccountStore, email_of (POS: 账号与槽位仓库)
 - agylib.catalog::Model, ModelCatalog, parse_models (POS: 每账号模型清单)
+- agylib.cloud_probe::CloudProbeResult, probe_account (POS: 直连云端额度探测)
 - agylib.paths::MODELS_CACHE, QUOTA_CACHE (POS: 文件路径常量)
-- agylib.probe::AbortCheck, AgyResult, query_models, query_usage (POS: agy 探测运行)
+- agylib.probe::AbortCheck, AgyResult (POS: agy 探测运行)
 - agylib.quota::AccountQuota, parse_usage (POS: 额度模型与解析)
-- agylib.termination::exit_on_termination (POS: 终止信号处理)
 - agylib.usage_cache::needs_probe, UsageCache (POS: 额度缓存)
 [OUTPUT]
-- refresh_stale: 刷新过期的额度与清单
-- probe_token: 在给定登录下探测额度
-- quota_from_result / models_from_result: 把运行结果判定为额度状态与模型清单
-- RefreshYieldedError: 刷新为让出槽位而中止
-[POS] 额度与清单刷新。逐账号在同一次槽位切换里探测额度并按需取模型清单，结果即时落盘，过程可被让出。
+- refresh_stale: 并发直连刷新过期的额度与清单
+- probe_token: 在给定凭据下直连探测额度并回收刷新后的令牌
+- quota_from_result / models_from_result: 把单次 agy /usage 或 models 输出解析为结构化结果
+- RefreshYieldedError: 保留供上层兼容捕获的异常类型
+[POS] 额度与清单刷新。并发直连 Cloud Code 刷新账号额度与模型清单，零锁零切号且不打断任何会话。
 """
 
 from __future__ import annotations
 
+import contextlib
 import re
+import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import NamedTuple
 
 from agylib.accounts import AccountError, AccountStore, email_of
 from agylib.catalog import Model, ModelCatalog, parse_models
+from agylib.cloud_probe import CloudProbeResult, probe_account
 from agylib.paths import MODELS_CACHE, QUOTA_CACHE
-from agylib.probe import AbortCheck, AgyResult, query_models, query_usage
+from agylib.probe import AbortCheck, AgyResult
 from agylib.quota import AccountQuota, parse_usage
-from agylib.termination import exit_on_termination
 from agylib.usage_cache import UsageCache, needs_probe
 
 # Answers that prove the network reaches Google: failures next to them are worth a retry.
 _REACHED_GOOGLE = frozenset({"ok", "ineligible", "unsupported_region"})
-# How Google's refusal for an unserved location reads in agy's error output.
 _REGION_REFUSAL = re.compile(r"not (?:currently )?available in your location")
-# Google account verification link sometimes returned with "not eligible".
 _VERIFY_URL = re.compile(r"https://accounts\.google\.com/[^\s\"'\\]+")
+_MAX_WORKERS = 4
 
 
 class Progress(NamedTuple):
@@ -54,6 +54,10 @@ class Progress(NamedTuple):
 
 
 ProgressCallback = Callable[[Progress], None]
+
+
+class RefreshYieldedError(Exception):
+    """Kept as a boundary type for callers handling interrupted background refreshes."""
 
 
 def quota_from_result(result: AgyResult) -> AccountQuota:
@@ -87,7 +91,6 @@ def quota_from_result(result: AgyResult) -> AccountQuota:
             )
         )
     lowered = result.stderr.lower()
-    # The location refusal also says "not eligible", so it has to be recognised first.
     if _REGION_REFUSAL.search(lowered):
         return AccountQuota(
             "unsupported_region", tier_id=tier_id, tier_name=tier_name, region_code=region_code
@@ -148,43 +151,35 @@ def _should_fetch_models(
     return _catalog_misses_members(catalog.models(email), members)
 
 
-class RefreshYieldedError(Exception):
-    """The run stopped because an interactive caller needs the slot; it can resume later."""
-
-
 def probe_token(
-    store: AccountStore, token: str | None, abort: AbortCheck | None = None
+    store: AccountStore,
+    token: str | None,
+    abort: AbortCheck | None = None,
+    *,
+    email: str = "",
 ) -> AccountQuota:
-    """Quota of the account behind `token`.
-
-    The token is left in the slot; the caller holds the lock and restores the slot.
-    Raises RefreshYieldedError when `abort` fires mid-probe.
-    """
+    """Quota of the account behind `token` via direct Cloud Code HTTP without touching any slot."""
+    _ = abort
     if not token:
         return AccountQuota("no_keychain")
-    try:
-        store.write_slot(token)
-    except AccountError as exc:
-        return AccountQuota("error", message=exc.for_journal())
-    result = query_usage(abort=abort)
-    if result.outcome == "yielded":
-        raise RefreshYieldedError
-    return quota_from_result(result)
+    result = probe_account(token, need_models=False)
+    if result.updated_login_raw:
+        with contextlib.suppress(AccountError):
+            target = email or email_of(token)
+            if target and target != "unknown":
+                store.write_backup(target, result.updated_login_raw)
+    return result.quota
 
 
 def _retry_candidates(first_pass: Mapping[str, AccountQuota]) -> list[str]:
-    """Accounts worth probing once more right away.
-
-    When every probe of a multi-account run failed the network is down, and a retry would
-    only double the wait; one account on its own gives no such evidence.
-    """
+    """Accounts worth retrying immediately when another probe proved reachability."""
     failed = [email for email, quota in first_pass.items() if quota.failed]
     reached = any(quota.status in _REACHED_GOOGLE for quota in first_pass.values())
     return failed if reached or len(first_pass) == 1 else []
 
 
 class _Run:
-    """Probes accounts one by one and records each answer the moment it arrives."""
+    """Concurrent direct-HTTP probe runner persisting each arrival atomically."""
 
     def __init__(
         self,
@@ -196,94 +191,121 @@ class _Run:
         retain_accounts: Sequence[str] | None = None,
         asked_at: float,
         force: bool,
-        background: bool,
         on_progress: ProgressCallback | None,
-        on_wait: Callable[[], None] | None,
         clock: Callable[[], float],
     ) -> None:
         self._store = store
         self._cache = cache
         self._catalog = catalog
-        self._accounts = retain_accounts if retain_accounts is not None else accounts
+        self._accounts = list(retain_accounts if retain_accounts is not None else accounts)
         self._asked_at = asked_at
         self._force = force
-        self._background = background
         self._on_progress = on_progress
-        self._on_wait = on_wait
         self._clock = clock
-        self._announced = False
+        self._state_lock = threading.Lock()
 
     def is_due(self, email: str) -> bool:
-        """Whether the account's quota is out of date, or it is reachable but lacks a model list."""
         entry, now = self._cache.get(email), self._clock()
         if needs_probe(entry, now, self._asked_at, self._force):
             return True
         if entry is None or entry.latest.quota.status != "ok":
             return False
-        return _should_fetch_models(
-            self._catalog, email, entry.latest.quota.members, now
-        )
+        return _should_fetch_models(self._catalog, email, entry.latest.quota.members, now)
+
+    def _need_models_for(self, email: str) -> bool:
+        entry = self._cache.get(email)
+        members = entry.latest.quota.members if entry is not None else None
+        return _should_fetch_models(self._catalog, email, members, self._clock())
+
+    def _read_credential(self, email: str) -> tuple[str | None, AccountQuota | None]:
+        try:
+            raw = self._store.backup_raw(email)
+        except AccountError as exc:
+            return None, AccountQuota("error", message=exc.for_journal())
+        if raw is None:
+            return None, AccountQuota("no_keychain")
+        return raw, None
+
+    def _record_result(self, email: str, res: CloudProbeResult) -> AccountQuota:
+        now = self._clock()
+        with self._state_lock:
+            if res.updated_login_raw:
+                with contextlib.suppress(AccountError):
+                    self._store.write_backup(email, res.updated_login_raw)
+            self._cache.absorb(UsageCache.load(self._cache.path))
+            self._cache.record(email, res.quota, now)
+            self._cache.retain(self._accounts)
+            self._cache.save()
+            if res.quota.status == "ok" and res.models_fetched:
+                self._catalog.absorb(ModelCatalog.load(self._catalog.path))
+                self._catalog.record(email, res.models, now, default_model=res.default_model)
+                self._catalog.retain(self._accounts)
+                self._catalog.save()
+            return res.quota
+
+    def _probe_one(self, email: str, raw: str, need_models: bool) -> CloudProbeResult:
+        res = probe_account(raw, need_models=need_models)
+        if res.quota.status == "ok" and not res.models_fetched:
+            with self._state_lock:
+                missed = _catalog_misses_members(
+                    self._catalog.models(email), res.quota.members
+                )
+            if missed:
+                next_raw = res.updated_login_raw or raw
+                follow = probe_account(next_raw, need_models=True)
+                if follow.quota.status == "ok":
+                    return CloudProbeResult(
+                        quota=follow.quota,
+                        models=follow.models,
+                        default_model=follow.default_model,
+                        updated_login_raw=follow.updated_login_raw or res.updated_login_raw,
+                        models_fetched=True,
+                    )
+        return res
 
     def probe(self, emails: Sequence[str], *, retry: bool) -> dict[str, AccountQuota]:
         results: dict[str, AccountQuota] = {}
-        for position, email in enumerate(emails, 1):
-            if self._on_progress is not None:
-                self._on_progress(Progress(position, len(emails), email, retry))
-            if (quota := self._probe_one(email, retry=retry)) is not None:
+        total = len(emails)
+        work: list[tuple[str, str, bool]] = []
+        completed = 0
+
+        for email in emails:
+            raw, immediate = self._read_credential(email)
+            if immediate is not None or raw is None:
+                quota = immediate or AccountQuota("no_keychain")
+                results[email] = self._record_result(email, CloudProbeResult(quota=quota))
+                completed += 1
+                if self._on_progress is not None:
+                    self._on_progress(Progress(completed, total, email, retry))
+                continue
+            with self._state_lock:
+                need_models = self._need_models_for(email)
+            work.append((email, raw, need_models))
+
+        if not work:
+            return results
+
+        workers = min(_MAX_WORKERS, len(work))
+        executor = ThreadPoolExecutor(max_workers=workers)
+        try:
+            futures = {
+                executor.submit(self._probe_one, email, raw, need_models): email
+                for email, raw, need_models in work
+            }
+            for future in as_completed(futures):
+                email = futures[future]
+                res = future.result()
+                quota = self._record_result(email, res)
                 results[email] = quota
+                completed += 1
+                if self._on_progress is not None:
+                    self._on_progress(Progress(completed, total, email, retry))
+        except BaseException:
+            executor.shutdown(wait=False, cancel_futures=True)
+            raise
+        else:
+            executor.shutdown(wait=True)
         return results
-
-    def _announce_wait(self) -> None:
-        if not self._announced and self._on_wait is not None:
-            self._announced = True
-            self._on_wait()
-
-    def _probe_one(self, email: str, *, retry: bool) -> AccountQuota | None:
-        """The account's new quota; None when another process answered while this one waited."""
-        with self._store.locked(on_wait=self._announce_wait, background=self._background):
-            # Others may have refreshed while this run waited for the lock: decide only now.
-            self._cache.absorb(UsageCache.load(self._cache.path))
-            self._catalog.absorb(ModelCatalog.load(self._catalog.path))
-            if not retry and not self.is_due(email):
-                return None
-            original = self._store.slot_raw()
-            if original is None:
-                raise AccountError(
-                    "agy 目前没有登录任何账号，暂时无法更新额度",
-                    "the slot is empty, so there is no login to put back after probing",
-                )
-            token = original if email == email_of(original) else self._store.backup_raw(email)
-            try:
-                abort = self._store.contended if self._background else None
-                quota = probe_token(self._store, token, abort)
-                # Saved per account so an interrupted run keeps what it already learned, and
-                # before the model fetch so that one being cut short cannot lose the quota.
-                self._cache.record(email, quota, self._clock())
-                self._cache.retain(self._accounts)
-                self._cache.save()
-                if quota.status == "ok":
-                    self._learn_models(email, quota, abort)
-            finally:
-                if self._store.slot_raw() != original:
-                    self._store.write_slot(original)
-            return quota
-
-    def _learn_models(self, email: str, quota: AccountQuota, abort: AbortCheck | None) -> None:
-        """Ask the account now in the slot which models it may select, when that is due.
-
-        A failed fetch says nothing about the quota just read; it only schedules a retry.
-        """
-        if not _should_fetch_models(
-            self._catalog, email, quota.members, self._clock()
-        ):
-            return
-        result = query_models(abort)
-        if result.outcome == "yielded":
-            raise RefreshYieldedError
-        default_model = result.meta.default_model if result.meta is not None else ""
-        self._catalog.record(email, models_from_result(result), self._clock(), default_model)
-        self._catalog.retain(self._accounts)
-        self._catalog.save()
 
 
 def refresh_stale(
@@ -300,16 +322,10 @@ def refresh_stale(
     catalog_path: Path = MODELS_CACHE,
     clock: Callable[[], float] = time.time,
 ) -> UsageCache:
-    """Probe the accounts whose cached answer is out of date; returns the updated cache.
-
-    Accounts whose model list is missing or a day old are asked for it during the same probe.
-    When probing a subset of accounts, pass `retain_accounts` with the full roster so cached
-    entries for other accounts are preserved.
-
-    `requested_at` is when the caller decided a refresh was needed (default: now). Whatever
-    another process probed since then counts as done. A `background` run raises
-    RefreshYieldedError when an interactive caller needs the slot; what it learned is kept.
-    """
+    """Concurrently probe accounts whose cached answer or model catalog is out of date."""
+    _ = (on_wait, background)
+    with contextlib.suppress(AccountError):
+        store.harvest_slot()
     asked_at = clock() if requested_at is None else requested_at
     cache = UsageCache.load(cache_path)
     run = _Run(
@@ -320,16 +336,13 @@ def refresh_stale(
         retain_accounts=retain_accounts,
         asked_at=asked_at,
         force=force,
-        background=background,
         on_progress=on_progress,
-        on_wait=on_wait,
         clock=clock,
     )
     targets = [a for a in accounts if run.is_due(a)]
     if not targets:
         return cache
-    with exit_on_termination():
-        first_pass = run.probe(targets, retry=False)
-        if retry_emails := _retry_candidates(first_pass):
-            run.probe(retry_emails, retry=True)
+    first_pass = run.probe(targets, retry=False)
+    if retry_emails := _retry_candidates(first_pass):
+        run.probe(retry_emails, retry=True)
     return cache

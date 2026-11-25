@@ -5,7 +5,7 @@ import { afterEach, vi } from 'vitest';
 /** jsdom cannot draw; text measuring then falls back to its defaults, as it would without a canvas. */
 vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 
-/** jsdom has no media queries; xterm asks for one (the older listener API included) to follow the pixel ratio. */
+/** jsdom has no media queries; keep matchMedia stubbed cleanly for UI tests. */
 const idleMediaQuery = (query: string): Record<string, unknown> => ({
   matches: false,
   media: query,

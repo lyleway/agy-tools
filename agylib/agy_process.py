@@ -49,6 +49,7 @@ class AgyProcess:
         self._launch: Launch | None = None
         self._launches = 0
         self._helpers: set[int] = set()
+        self._forwarded_stop = False
 
     @property
     def started(self) -> bool:
@@ -65,11 +66,12 @@ class AgyProcess:
     def spawn(self, args: Sequence[str]) -> None:
         self.discard_events()
         self._launches += 1
+        self._forwarded_stop = False
         self._events_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         events_path = self._events_dir / f"{os.getpid()}-{self._launches}.jsonl"
         events_path.touch(mode=0o600)
         env = _platform.agy_spawn_env({**os.environ, EVENTS_ENV: str(events_path)})
-        child = subprocess.Popen([str(self._agy_bin), *args], env=env)
+        child = subprocess.Popen(_platform.command_for(self._agy_bin, args), env=env)
         self._launch = Launch(child, EventTail(events_path), events_path)
 
     def stop(self) -> None:
@@ -83,6 +85,8 @@ class AgyProcess:
 
     def exit_code(self) -> int:
         code = self._wait_for_exit(self.current().child)
+        if sys.platform == "win32" and self._forwarded_stop and code == 1:
+            return 0
         return 128 - code if code < 0 else code
 
     def forward(self, signum: int) -> None:
@@ -90,6 +94,7 @@ class AgyProcess:
         if self._launch is not None and self._launch.child.poll() is None:
             self._note_helpers(self._launch.child)
             if sys.platform == "win32":
+                self._forwarded_stop = True
                 self._launch.child.terminate()
             else:
                 self._launch.child.send_signal(signum)

@@ -14,6 +14,7 @@ from __future__ import annotations
 import enum
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -110,18 +111,26 @@ class EventTail:
     def __init__(self, path: Path) -> None:
         self._path = path
         self._offset = 0
+        self._pending: list[StopEvent] = []
+
+    def requeue(self, events: Sequence[StopEvent]) -> None:
+        """Preserve unconsumed events ahead of future reads after an early handler exit."""
+        if events:
+            self._pending = [*events, *self._pending]
 
     def poll(self) -> list[StopEvent]:
+        buffered = self._pending
+        self._pending = []
         try:
             with self._path.open("rb") as handle:
                 handle.seek(self._offset)
                 chunk = handle.read()
         except OSError:
-            return []
+            return buffered
         # A line still being written has no newline yet; leave it for the next poll.
         complete = chunk.rfind(b"\n") + 1
         self._offset += complete
         parsed = (
             parse_event(line) for line in chunk[:complete].decode("utf-8", "replace").splitlines()
         )
-        return [event for event in parsed if event is not None]
+        return [*buffered, *(event for event in parsed if event is not None)]

@@ -4,10 +4,9 @@
 
 ## Overview
 
-Pure Python standard-library core managing Keychain slots and quotas, per-account model catalogs, session supervision and account switching, hooks, and CLI commands.
-Both terminal entrypoints (`bin`) and the desktop app run on top of it; the desktop app communicates exclusively through `agy-core` JSON outputs and line-delimited JSON events.
-Cross-module designs are documented in the two architecture guides below:
-[MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md) (Per-Account Model Catalog) and [ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md) (Account Rotation).
+Pure Python standard-library core managing Keychain slots and quotas, per-account model catalogs, native `agy acp` session supervision (`acp_*`), terminal CLI supervision (`supervisor` for `agy-auto`), hooks, and `agy-core` RPC/streaming commands.
+Both terminal entrypoints (`bin`) and the desktop app run on top of it; the desktop app communicates exclusively through `agy-core` JSON outputs and structured NDJSON ACP sessions (`acp-session`).
+Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md) and [ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md).
 
 ## File Inventory
 
@@ -17,43 +16,53 @@ Cross-module designs are documented in the two architecture guides below:
 | `MODEL_CATALOG_SYSTEM.md` | Doc | Per-account model catalog design: data sources, cache cadence, and selection rules across launch, handoff, and UI. | — |
 | `__init__.py` | Helper | Package entrypoint; validates Python minimum version on import with a clear error message. | ✅ |
 | `_platform/` | Submodule | Platform abstraction (`contracts`, `darwin`, `darwin_pty`, `win32`, `win32_cred`, `win32_proc`, `win32_conpty`) isolating OS Keychain/WinCred, flock/LockFileEx, PTY/ConPTY, signals/process trees, and paths. | — |
-| `accounts.py` | Core | Keychain slot and account store: active `agy` slot, per-account login backups, roster/pool loading, and cross-process slot lock. | ✅ |
-| `add_account.py` | Core | Account onboarding flow: clears a temporary slot to drive `agy`'s built-in Google OAuth login and saves backup + roster entries. | ✅ |
-| `agy_process.py` | Core | `agy` subprocess wrapper: starts `agy` with event files, stops gracefully, and reaps child helper processes. | ✅ |
+| `accounts.py` | Core | Isolated CLI file slot (`FileTokenSlot`), encrypted Keychain/WinCred backups (`gemini-agy-backup`), Day-1 migration, fresher token harvesting, roster/pool loading, and cross-process slot lock. | ✅ |
+| `acp_client.py` | Core | Cross-platform JSON-RPC 2.0 stdio client driving `agy acp --stdio` with concurrent request routing, server request callbacks, stderr draining, and process-tree reaper cleanup. | ✅ |
+| `acp_commands.py` | Core | NDJSON stdin command parser & dispatcher for `prompt`, `cancel`, `set_config`, `permission_reply`, `elicitation_reply`, `switch_account`, `set_mode`, `list_files`, and `shutdown`. | ✅ |
+| `acp_runtime.py` | Core | `agy acp` handshake & session setup (`initialize`, `session/new`, `session/load`, `session/resume`), per-spawn truncated event files, config option sync, and ACP event mapping. | ✅ |
+| `acp_session_helpers.py` | Helper | Pure ACP helpers: config state normalization, quota 429 tail chunk detection, multimodal content block builder, and bounded workspace `@` file listing. | ✅ |
+| `acp_supervisor.py` | Core | Desktop ACP session supervisor orchestrating Keychain slot locking, immediate `ready` emission, credential grace settlement, and live worker serialization. | ✅ |
+| `acp_turn.py` | Core | Prompt execution loop with mid-turn 429 detection, trailing quota chunk suppression count, circuit breaking, and seamless `session/resume` account rotation. | ✅ |
+| `add_account.py` | Core | Zero-interference account onboarding: runs `agy --gemini_dir <temp>` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and keyring bypass marker to drive Google OAuth login and save backup + roster without locking/clearing active slots. | ✅ |
+| `agy_process.py` | Core | `agy` PTY subprocess wrapper for CLI `agy-auto`: starts `agy` with event files, stops gracefully, and reaps child helper processes. | ✅ |
 | `argv.py` | Core | CLI argument inspection and construction of `--conversation` / `--model` resume arguments. | ✅ |
 | `backoff.py` | Core | Failure backoff curve shared across quota probing and catalog fetching to limit Keychain slot lock contention. | ✅ |
 | `catalog.py` | Core | Per-account model catalog persistence, fetch timestamps, and consecutive failure tracking (`agy models`). | ✅ |
 | `cli_account.py` | Helper | CLI account commands: `agy-who` and `agy-use` to print or switch the active `agy` login. | ✅ |
 | `cli_auto.py` | Core | `agy-auto` CLI entrypoint: decides supervision eligibility and handles hook installation, `--selftest`, and `--status`. | ✅ |
-| `cli_core.py` | Core | `agy-core` CLI entrypoint backing the desktop app: single-JSON short commands, streaming JSONL tasks, and supervised `launch`. | ✅ |
+| `cli_core.py` | Core | `agy-core` CLI entrypoint backing the desktop app: single-JSON short commands, streaming JSONL tasks (`refresh`, `add-account`), and stdio `acp-session`. | ✅ |
 | `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
+| `cloud_parse.py` | Core | Pure parsers mapping Cloud Code `v1internal` JSON responses into normalized quotas and available model lists. | ✅ |
+| `cloud_probe.py` | Core | Direct Cloud Code quota/capability HTTPS prober reusing each account's saved refresh token without spawning `agy`. | ✅ |
 | `cloud_relay.py` | Core | Read-only local loopback relay during `agy` probes, passively extracting subscription tier, region code, and model tags. | ✅ |
-| `conversation_meta.py` | Core | Conversation metadata reader extracting conversation IDs, titles, run status, and structured 401/network errors from `agy` logs and summaries. | ✅ |
+| `cloud_transport.py` | Helper | Loopback urllib / OS `curl` HTTPS transport and runtime OAuth client resolution from env overrides or local `agy` binary. | ✅ |
+| `conversation_meta.py` | Core | Conversation metadata reader listing recent conversations, IDs, titles, and structured 401/network errors from `agy` logs and SQLite summaries. | ✅ |
 | `errors.py` | Helper | User-facing error base class separating readable UI/CLI copy from internal log details. | ✅ |
 | `events.py` | Core | Stop hook event parser classifying quota exhaustion and auth/network failures via incremental line tailing. | ✅ |
 | `fakecloud.py` | Helper | Local stub Cloud Code server returning quota exhaustion on model calls for hook contract self-testing. | ✅ |
 | `guard.py` | Core | Unsupervised session warning emitter ensuring minimal startup latency and non-blocking execution. | ✅ |
-| `hooks.py` | Core | Installs, checks, and uninstalls `agy-auto`'s `Stop` and `PreInvocation` entries in `~/.gemini/config/hooks.json`. | ✅ |
+| `hooks.py` | Core | Installs, checks, and uninstalls `agy-auto`'s `Stop` and `PreInvocation` entries in `~/.gemini/config/hooks.json` and maintains `cache/antigravity-keyring-unavailable`. | ✅ |
 | `inventory.py` | Core | Builds desktop account inventory snapshots combining login presence, rotation state, tier, region, quotas, and model catalogs. | ✅ |
 | `journal.py` | Helper | Best-effort rotation audit logger and macOS desktop notification dispatcher. | ✅ |
-| `launch.py` | Core | Session startup orchestrator selecting initial account, verifying authenticated email from logs, and restoring the Keychain slot. | ✅ |
-| `paths.py` | Helper | Canonical filesystem paths for caches, locks, rosters, logs, and binaries shared across tools. | ✅ |
+| `launch.py` | Core | Account selector, startup log authentication verifier (`signed_in_as`), and slot restoration helpers shared by CLI and ACP supervisors. | ✅ |
+| `paths.py` | Helper | Canonical filesystem paths for CLI token files, keyring-bypass markers, caches, locks, rosters, logs, and binaries shared across tools. | ✅ |
 | `probe.py` | Core | Isolated `agy` probing runner capturing quotas/models, intercepting browser OAuth prompts, and supporting background yielding. | ✅ |
-| `proctree.py` | Helper | Process tree inspection and cleanup ensuring stopped `agy` runs leave no orphan helper processes and detecting live detached background script children. | ✅ |
+| `proctree.py` | Helper | Process tree inspection and cleanup ensuring stopped `agy` runs leave no orphan helper processes and detecting live detached children. | ✅ |
 | `quota.py` | Core | Quota domain structures and parser for `agy /usage` reports. | ✅ |
-| `refresh.py` | Core | Sequential quota & model refresh coordinator flushing per-account updates immediately and yielding on slot contention. | ✅ |
+| `refresh.py` | Core | Concurrent (`ThreadPoolExecutor`) direct-HTTP quota & model refresh coordinator harvesting fresher CLI tokens, updating refreshed Keychain backups, and flushing per-account updates with zero `agy` spawns or `slot.lock` contention. | ✅ |
 | `render.py` | Helper | Terminal renderer producing color/plain single-account and multi-account quota matrix views. | ✅ |
 | `roster.py` | Helper | Atomic roster and manual-only list editors (`accounts.txt` / `manual_only.txt`). | ✅ |
 | `selection.py` | Core | Account selection engine filtering capable candidates, skipping refused accounts, and ranking by family quota. | ✅ |
 | `selftest.py` | Helper | End-to-end hook contract verifier running real `agy` against `fakecloud`. | ✅ |
-| `session_status.py` | Core | Atomic JSON writer tracking per-session phase, model, account, and status messages for the desktop app. | ✅ |
-| `status.py` | Helper | Process inspector behind `agy-auto --status` distinguishing supervised and plain `agy` processes. | ✅ |
-| `supervisor.py` | Core | Session supervisor driving execution, quota exhaustion handoffs, pinned vs. auto policies, circuit breaking, and slot restoration. | ✅ |
+| `session_status.py` | Core | Atomic status helpers shared by CLI supervision. | ✅ |
+| `status.py` | Helper | Process inspector behind `agy-auto --status` distinguishing supervised (`agy-auto`, `agy-core launch`, `agy-core acp-session`) and plain `agy` processes. | ✅ |
+| `supervisor.py` | Core | CLI `agy-auto` supervisor driving PTY execution, quota exhaustion handoffs, pinned vs. auto policies, circuit breaking, and slot restoration. | ✅ |
 | `supervisor_messages.py` | Helper | User-facing terminal/status notices emitted when quota is exhausted or switching occurs. | ✅ |
 | `supervisor_settings.py` | Helper | Timing thresholds and retry parameters for supervised sessions. | ✅ |
 | `terminal.py` | Helper | Terminal TTY restoration helpers guarding against crashed `agy` runs leaving raw mode active. | ✅ |
 | `termination.py` | Helper | Signal handlers turning `SIGTERM` / `SIGHUP` into clean unwinds so borrowed Keychain slots are never left behind. | ✅ |
-| `turn_tracker.py` | Core | Tracks conversation ID, title, turn busy/idle state, detached background scripts, and connection diagnostics for supervised sessions. | ✅ |
+| `token_slot.py` | Helper | Atomic `0600` CLI file slot backend (`FileTokenSlot` / `MemoryTokenSlot`), login payload codecs (`format_file_slot` / `format_backup_payload` / `token_signature`), and keyring-bypass marker management. | ✅ |
+| `turn_tracker.py` | Core | Tracks conversation ID, title, turn busy/idle state, detached background scripts, and connection diagnostics for CLI `agy-auto`. | ✅ |
 | `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs, consecutive failure backoffs, and stale fallback views. | ✅ |
 
 ## Module Dependencies
@@ -61,11 +70,3 @@ Cross-module designs are documented in the two architecture guides below:
 - Depends on: None
 - Used by: [`bin`](../bin/_ARCH.md), [`tests`](../tests/_ARCH.md)
 - External libraries: None (Python standard library only)
-
-## Session Activity Truth Model & Bug Registry
-
-Live session activity (`busy` vs `idle` in `session_status.py`) must combine three orthogonal signals because `agy`'s SQLite summary cache (`conversation_summaries.db`) is eventually consistent:
-
-1. **Startup / Resume Isolation**: Persisted `status = CASCADE_RUN_STATUS_RUNNING` and `not_fully_idle = 1` rows from crashed or killed runs remain stale on disk. Startup UI phase `starting` must stay `stopped` in `statePresentation`, and `Supervisor` rejects initial DB `RUNNING`/`not_fully_idle=1` until this launch sees a real turn start.
-2. **Instant Turn Start Without DB Blocking**: `ConversationLogTail` matches `Forwarding user message to conversation`, `Sending user message to conversation`, and `:streamGenerateContent` (avoiding local `/help` commands and idle `GetConversationDetail (active=false)`), immediately lighting `busy` even when SQLite lags on `IDLE`, emits `CASCADE_RUN_STATUS_BUSY`, or hits transient read locks.
-3. **Detached Background Scripts (`fullyIdle: false`)**: When `agy` pauses a model turn with `StopEvent(fullyIdle: false)` while a long script continues in the background, `agy` can reset SQLite `not_fully_idle` back to `0` before the script finishes. `Supervisor` baselines startup detached children (`proctree.detached_children`) and tracks new `PPID == agy.pid && PGID != agy_pgid` children spawned before `fullyIdle: false` (`proctree.live_pids`), excluding MCP servers that share `agy`'s process group.

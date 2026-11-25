@@ -28,7 +28,14 @@ from agylib.accounts import AccountStore, load_rotation_pool
 from agylib.argv import should_supervise
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal
-from agylib.paths import AGY_BIN, EVENTS_DIR, GUARD_BIN, HOOK_BIN, HOOKS_FILE
+from agylib.paths import (
+    AGY_BIN,
+    EVENTS_DIR,
+    GUARD_BIN,
+    HOOK_BIN,
+    HOOKS_FILE,
+    KEYRING_UNAVAILABLE_MARKER,
+)
 from agylib.selection import pick_account
 from agylib.supervisor import Supervisor
 
@@ -52,7 +59,7 @@ def _exec_agy(args: Sequence[str]) -> NoReturn:
 
 def _install_hook() -> int:
     try:
-        changed = hooks.install()
+        changed = hooks.install(marker_path=KEYRING_UNAVAILABLE_MARKER)
     except hooks.HookConfigError as exc:
         print(exc.for_journal(), file=sys.stderr)
         return 1
@@ -65,7 +72,7 @@ def _install_hook() -> int:
 
 def _uninstall_hook() -> int:
     try:
-        changed = hooks.uninstall()
+        changed = hooks.uninstall(marker_path=KEYRING_UNAVAILABLE_MARKER)
     except hooks.HookConfigError as exc:
         print(exc.for_journal(), file=sys.stderr)
         return 1

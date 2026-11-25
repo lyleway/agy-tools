@@ -6,8 +6,6 @@ import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
 import { installBridge, resetApp } from '../test/harness';
 
-vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
-
 const RELEASE = {
   version: '1.0.2',
   url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',

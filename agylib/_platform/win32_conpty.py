@@ -32,6 +32,7 @@ _PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016
 _PSEUDOCONSOLE_INHERIT_CURSOR = 0x00000001
 _PSEUDOCONSOLE_RESIZE_QUIRK = 0x00000002
 _PSEUDOCONSOLE_WIN32_INPUT_MODE = 0x00000004
+_INFINITE = 0xFFFFFFFF
 _INVALID_HANDLE = ctypes.c_void_p(-1 & (2**64 - 1)).value
 
 
@@ -177,9 +178,29 @@ class WinPtySession(PtySession):
         self._process = process_handle
         self._pid = pid
         self._chunks: queue.Queue[bytes] = queue.Queue()
+        self._lock = threading.Lock()
+        self._hpc_closed = False
         self._closed = False
         self._reader = threading.Thread(target=self._pump_output, daemon=True)
+        self._watcher = threading.Thread(target=self._watch_exit, daemon=True)
         self._reader.start()
+        self._watcher.start()
+
+    def _close_pseudoconsole(self) -> None:
+        if sys.platform != "win32":
+            return
+        with self._lock:
+            if self._hpc_closed:
+                return
+            self._hpc_closed = True
+            _con_k32().ClosePseudoConsole(self._hpc)
+
+    def _watch_exit(self) -> None:
+        if sys.platform != "win32":
+            return
+        _con_k32().WaitForSingleObject(self._process, _INFINITE)
+        # Closing the pseudo console once the child exits unblocks ReadFile with EOF after draining.
+        self._close_pseudoconsole()
 
     def _pump_output(self) -> None:
         if sys.platform != "win32":
@@ -210,24 +231,29 @@ class WinPtySession(PtySession):
         _con_k32().WriteFile(self._in_w, buf, len(data), ctypes.byref(written), None)
 
     def close(self) -> None:
-        if sys.platform != "win32" or self._closed:
+        if sys.platform != "win32":
             return
-        self._closed = True
-        k32 = _con_k32()
-        k32.ClosePseudoConsole(self._hpc)
-        k32.CloseHandle(self._in_w)
-        k32.CloseHandle(self._out_r)
-        k32.CloseHandle(self._process)
+        self._close_pseudoconsole()
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            k32 = _con_k32()
+            k32.CloseHandle(self._in_w)
+            k32.CloseHandle(self._out_r)
+            k32.CloseHandle(self._process)
 
     def stop(self, grace_seconds: float) -> None:
         if sys.platform != "win32":
             return
         if not self._closed:
             k32 = _con_k32()
-            # Terminate the child first before tearing down the pseudo console pipes.
             k32.TerminateProcess(self._process, 1)
             k32.WaitForSingleObject(self._process, int(grace_seconds * 1000))
+            self._watcher.join(timeout=0.5)
             self.close()
+        else:
+            self._watcher.join(timeout=0.5)
         self._reader.join(timeout=1.0)
 
 
@@ -290,7 +316,13 @@ def spawn_pty(binary: Path, argv: Sequence[str], env: Mapping[str, str]) -> PtyS
         si.lpAttributeList = ctypes.addressof(attr_buf)
         pi = _ProcessInformation()
 
-        cmdline = subprocess.list2cmdline([str(binary), *argv[1:]]) if argv else str(binary)
+        tail = list(argv[1:]) if argv else []
+        cmd_parts = (
+            [sys.executable, str(binary), *tail]
+            if binary.suffix.lower() == ".py" and binary.is_file()
+            else [str(binary), *tail]
+        )
+        cmdline = subprocess.list2cmdline(cmd_parts)
         env_buf = _unicode_env_block(env)
         ok = k32.CreateProcessW(
             None,

@@ -52,6 +52,13 @@ class FindSessionsTest(unittest.TestCase):
         table = "10 1 ttys001 python3 -u /x/agy-auto\n11 10 ttys001 /x/agy\n"
         self.assertEqual(find_sessions(parse_processes(table)), [Session(11, "ttys001", 10)])
 
+    def test_agy_core_launch_session_is_also_recognized_as_supervised(self) -> None:
+        table = (
+            "20 1 ttys005 /usr/bin/python3 /app/bin/agy-core launch --account a@x.com\n"
+            "21 20 ttys005 /usr/local/bin/agy\n"
+        )
+        self.assertEqual(find_sessions(parse_processes(table)), [Session(21, "ttys005", 20)])
+
     def test_an_orphaned_session_is_not_supervised(self) -> None:
         table = "11 999 ttys001 agy\n"
         self.assertEqual(find_sessions(parse_processes(table)), [Session(11, "ttys001", None)])

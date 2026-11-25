@@ -131,7 +131,8 @@ class AccountsCommandTest(CoreCommandTest):
         self.assertNotIn("groups", self.result("accounts"))
 
     def test_no_slot_login_is_reported_as_none(self) -> None:
-        self.keychain.delete("gemini", "antigravity")
+        with self.env.store.locked():
+            self.env.store.clear_slot()
         self.assertIsNone(self.result("accounts")["slot_email"])
 
 
