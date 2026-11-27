@@ -6,6 +6,7 @@ live in OS Keychain / Credential Manager service `gemini-agy-backup` keyed by em
 
 [INPUT]
 - agylib._platform (POS: 平台凭据与文件锁)
+- agylib.app_login::APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE (POS: app 登录项位置，这里只读)
 - agylib.paths::ACCOUNTS_FILE, CLI_OAUTH_TOKEN_FILE, KEYRING_UNAVAILABLE_MARKER, LOCK_FILE,
   MANUAL_ONLY_FILE (POS: 文件路径常量)
 - agylib.token_slot (POS: CLI 文件槽位读写与登录载荷解析)
@@ -31,6 +32,7 @@ from typing import IO
 from agylib._platform import DefaultFileLock, DefaultKeychain, FileLockBackend, Keychain
 from agylib._platform.darwin import MacKeychain
 from agylib._platform.win32_cred import WinCredKeychain
+from agylib.app_login import APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE
 from agylib.paths import (
     ACCOUNTS_FILE,
     CLI_MIGRATED_FLAG,
@@ -52,8 +54,6 @@ from agylib.token_slot import (
 )
 
 BACKUP_SERVICE = "gemini-agy-backup"
-_LEGACY_SLOT_SERVICE = "gemini"
-_LEGACY_SLOT_ACCOUNT = "antigravity"
 
 LOCK_TIMEOUT_SECONDS = 30.0
 _LOCK_POLL_SECONDS = 0.05
@@ -150,7 +150,7 @@ class AccountStore:
     def _migrate_initial_slot(self) -> str | None:
         """One-time Day-1 migration seeding the CLI file slot without touching IDE Keychain."""
         with contextlib.suppress(AccountError):
-            legacy = self._keychain.read(_LEGACY_SLOT_SERVICE, _LEGACY_SLOT_ACCOUNT)
+            legacy = self._keychain.read(APP_LOGIN_SERVICE, APP_LOGIN_ACCOUNT)
             if legacy:
                 return legacy
         for email in load_accounts(self._accounts_file):

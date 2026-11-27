@@ -12,6 +12,7 @@
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `__init__.py` | Helper | Package guard setting `probe.AGY_BIN` to a nonexistent path and redirecting `cloud_probe` URLs to loopback so tests never reach real `agy` or external endpoints. | — |
+| `acp_harness.py` | Helper | `AcpSessionTestCase`: runs one `AcpSupervisor` session against the fake `agy`, driven over a stdin pipe, optionally with the Antigravity app signed in. | — |
 | `core_command.py` | Helper | Isolated temporary filesystem & Keychain test harness shared by `agy-core` CLI tests. | — |
 | `e2e_guard.py` | Manual | End-to-end check for the `guard` hook against real `agy`: `python -m tests.e2e_guard`. | — |
 | `e2e_tui.py` | Manual | End-to-end PTY check for `agy-auto` against real `agy`: `python -m tests.e2e_tui`. | — |
@@ -37,11 +38,13 @@
 | `refresh_harness.py` | Helper | Shared setup for `refresh_stale` tests with scripted responses, fake Keychain, and temp cache. | — |
 | `scenario.py` | Helper | Supervisor test harness pairing scripted fake `agy` runs with scripted account pickers. | — |
 | `supervisor_harness.py` | Helper | Subprocess entrypoint running `Supervisor` on fake `agy` for OS signal tests. | — |
-| `support.py` | Helper | Shared test doubles: in-memory/file Keychains, JWT token builders, supervisor factories, and liveness checks. | — |
+| `support.py` | Helper | Shared test doubles: in-memory/file Keychains, JWT token builders, app sign-in helpers, supervisor factories, and liveness checks. | — |
 | `test_accounts.py` | Test | Isolated CLI file slot (`FileTokenSlot`), Keychain backup, token harvesting, roster, rotation pool, locks, and macOS Keychain validation tests. | — |
+| `test_acp_app_login.py` | Test | What a desktop (ACP) session does to the app's login: only automatic handoffs inside the rotation carry over; pinned sessions and manual switches never touch it. | — |
 | `test_acp_client.py` | Test | Stdio JSON-RPC client tests covering concurrent requests, server requests, timeouts, stderr collection, and process cleanup. | — |
 | `test_acp_supervisor.py` | Test | ACP supervisor tests for handshake, multimodal prompts, config switches, 429 suppression, mid-turn rotation, permission/elicitation routing, and `@` file listing. | — |
 | `test_add_account.py` | Test | Account onboarding tests against isolated temporary `--gemini_dir` OAuth flows without locking/clearing live slots. | — |
+| `test_app_login.py` | Test | `AppLoginSync` guards, the single-writer guard over `agylib`, and terminal-session switches (rotation, outside-rotation, no-account-left, pinned). | — |
 | `test_argv.py` | Test | Supervised CLI eligibility filtering and `--conversation` / `--model` resume argument builders. | — |
 | `test_backoff.py` | Test | Failure backoff curve timing, doubling caps, and failure counting. | — |
 | `test_catalog.py` | Test | `ModelCatalog` parsing, per-account capability checks, failure backoff, and JSON persistence. | — |

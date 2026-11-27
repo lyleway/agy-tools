@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
-import os
 import queue
 import threading
 import time
@@ -13,27 +11,11 @@ from collections.abc import Callable
 from unittest import mock
 
 from agylib import acp_runtime, proctree
-from agylib.accounts import AccountStore
-from agylib.acp_supervisor import AcpSupervisor
-from agylib.acp_turn import Picker
 from agylib.catalog import Model, ModelCatalog
-from agylib.journal import Journal
 from agylib.launch import LaunchError
-from agylib.selection import Choice, pick_account
-from tests.support import (
-    ACCOUNTS,
-    FAKE_AGY,
-    TEST_SETTINGS,
-    FileKeychain,
-    kill_quietly,
-    write_plan,
-)
-from tests.tmpdir import TempDirTestCase
-
-A, B, C = ACCOUNTS
-SendFn = Callable[[dict[str, object]], None]
-WaitDoneFn = Callable[[int], None]
-DriveFn = Callable[[SendFn, list[dict[str, object]], WaitDoneFn, threading.Condition], None]
+from agylib.selection import Choice
+from tests.acp_harness import A, AcpSessionTestCase, B, C, SendFn, WaitDoneFn
+from tests.support import kill_quietly
 
 
 def _chunk_texts(events: list[dict[str, object]]) -> str:
@@ -50,114 +32,7 @@ def _chunk_texts(events: list[dict[str, object]]) -> str:
     return "".join(parts)
 
 
-class AcpSupervisorTest(TempDirTestCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.workdir = self.tmp / "project"
-        self.workdir.mkdir()
-        self.keychain = FileKeychain(self.tmp / "keychain.json")
-        self.keychain.seed(ACCOUNTS, live=A)
-        self.store = AccountStore(self.keychain, self.tmp / "slot.lock")
-        self.journal = Journal(self.tmp / "journal.log", lambda _m: None)
-        self.events_dir = self.tmp / "events"
-        self.log_file = self.tmp / "acp.log"
-
-    def _run_session(
-        self,
-        steps: list[dict[str, object]],
-        *,
-        initial_account: str = A,
-        pinned: bool = False,
-        initial_model: str = "",
-        initial_mode: str = "",
-        load_id: str = "",
-        grace_seconds: float = 0.05,
-        pool: list[str] | None = None,
-        catalog: ModelCatalog | None = None,
-        pick_fn: Picker | None = None,
-        drive: DriveFn | None = None,
-    ) -> tuple[int, list[dict[str, object]]]:
-        plan = write_plan(self.tmp, steps)
-        events: list[dict[str, object]] = []
-        ready_seen = threading.Event()
-        turn_done_count = 0
-        cond = threading.Condition()
-
-        read_fd, write_fd = os.pipe()
-        self.addCleanup(self._safe_close, read_fd)
-        self.addCleanup(self._safe_close, write_fd)
-        stdin_stream = os.fdopen(read_fd, "r", encoding="utf-8")
-        writer = os.fdopen(write_fd, "w", encoding="utf-8")
-        self.addCleanup(stdin_stream.close)
-        self.addCleanup(writer.close)
-
-        def emit(payload: dict[str, object]) -> None:
-            nonlocal turn_done_count
-            with cond:
-                events.append(payload)
-                if payload.get("event") == "ready":
-                    ready_seen.set()
-                if payload.get("event") == "turn_done":
-                    turn_done_count += 1
-                cond.notify_all()
-
-        def send(cmd: dict[str, object]) -> None:
-            writer.write(json.dumps(cmd, ensure_ascii=False) + "\n")
-            writer.flush()
-
-        def wait_turn_done(expected: int) -> None:
-            deadline = time.monotonic() + 15.0
-            with cond:
-                while turn_done_count < expected:
-                    rem = deadline - time.monotonic()
-                    if rem <= 0:
-                        raise TimeoutError(f"timed out waiting for turn_done #{expected}: {events}")
-                    cond.wait(rem)
-
-        settings = TEST_SETTINGS.__class__(
-            **{**TEST_SETTINGS.__dict__, "credential_grace_seconds": grace_seconds}
-        )
-        supervisor = AcpSupervisor(
-            agy_bin=FAKE_AGY,
-            store=self.store,
-            pool=lambda: list(pool if pool is not None else ACCOUNTS),
-            all_accounts=lambda: list(ACCOUNTS),
-            pick=pick_fn or pick_account,
-            catalog=lambda: catalog or ModelCatalog(),
-            journal=self.journal,
-            events_dir=self.events_dir,
-            log_file=self.log_file,
-            cwd=self.workdir,
-            initial_account=initial_account,
-            pinned=pinned,
-            initial_model=initial_model,
-            initial_mode=initial_mode,
-            load_id=load_id,
-            emit=emit,
-            stdin_stream=stdin_stream,
-            settings=settings,
-        )
-
-        def driver() -> None:
-            assert ready_seen.wait(timeout=15.0), f"never became ready: {events}"
-            try:
-                if drive is not None:
-                    drive(send, events, wait_turn_done, cond)
-            finally:
-                send({"cmd": "shutdown"})
-
-        t = threading.Thread(target=driver, daemon=True)
-        with mock.patch.dict(os.environ, {"FAKE_AGY_PLAN": str(plan)}):
-            t.start()
-            code = supervisor.run()
-            t.join(timeout=10.0)
-        return code, events
-
-    @staticmethod
-    def _safe_close(fd: int) -> None:
-        with contextlib.suppress(OSError):
-            os.close(fd)
-
+class AcpSupervisorTest(AcpSessionTestCase):
     def test_ready_fires_before_slow_grace_and_restores_slot_on_exit(self) -> None:
         ready_at: list[float] = []
 
@@ -165,7 +40,7 @@ class AcpSupervisorTest(TempDirTestCase):
             ready_at.append(time.monotonic())
 
         t0 = time.monotonic()
-        code, events = self._run_session([{}], initial_account=B, grace_seconds=0.8, drive=drive)
+        code, events = self.run_session([{}], initial_account=B, grace_seconds=0.8, drive=drive)
         self.assertEqual(code, 0)
         self.assertLess(ready_at[0] - t0, 0.5)
         self.assertEqual(self.store.current_email(), A)
@@ -182,7 +57,7 @@ class AcpSupervisorTest(TempDirTestCase):
                 },
             ]
         }
-        code, events = self._run_session(
+        code, events = self.run_session(
             [step], initial_model="gemini-4-neon-high", initial_mode="auto", load_id="hist-123"
         )
         self.assertEqual(code, 0)
@@ -221,7 +96,7 @@ class AcpSupervisorTest(TempDirTestCase):
             send({"cmd": "prompt", "turn_id": "t1", "text": "build feature"})
             wait_done(2)
 
-        code, events = self._run_session(
+        code, events = self.run_session(
             [step1, step2],
             initial_account=A,
             pinned=False,
@@ -257,7 +132,7 @@ class AcpSupervisorTest(TempDirTestCase):
             send({"cmd": "prompt", "turn_id": "t1", "text": "hi"})
             wait_done(1)
 
-        code, events = self._run_session([step], initial_account=B, pinned=True, drive=drive)
+        code, events = self.run_session([step], initial_account=B, pinned=True, drive=drive)
         self.assertEqual(code, 0)
         self.assertTrue(any(e.get("state") == "exhausted" for e in events))
         lines = (self.tmp / "record.jsonl").read_text(encoding="utf-8").splitlines()
@@ -314,7 +189,7 @@ class AcpSupervisorTest(TempDirTestCase):
         catalog = ModelCatalog()
         catalog.record(A, [Model("gemini-3.8-flash-high", "Flash")], 0.0)
         catalog.record(C, [Model("gemini-3.8-flash-high", "Flash")], 0.0)
-        code, events = self._run_session(
+        code, events = self.run_session(
             [step1, step2], initial_account=A, catalog=catalog, drive=drive
         )
         self.assertEqual(code, 0)
@@ -349,7 +224,7 @@ class AcpSupervisorTest(TempDirTestCase):
             send({"cmd": "prompt", "turn_id": "t1", "text": "loop"})
             wait_done(6)
 
-        code, events = self._run_session(steps, initial_account=A, pick_fn=next_choice, drive=drive)
+        code, events = self.run_session(steps, initial_account=A, pick_fn=next_choice, drive=drive)
         self.assertEqual(code, 0)
         exhausted = [e for e in events if e.get("state") == "exhausted"]
         self.assertTrue(exhausted)
@@ -410,7 +285,7 @@ class AcpSupervisorTest(TempDirTestCase):
             )
             wait_done(2)
 
-        code, events = self._run_session([step], initial_account=A, drive=drive)
+        code, events = self.run_session([step], initial_account=A, drive=drive)
         self.assertEqual(code, 0)
         dones = [e for e in events if e.get("event") == "turn_done"]
         self.assertEqual([d["stop_reason"] for d in dones], ["cancelled", "end_turn"])
@@ -439,7 +314,7 @@ class AcpSupervisorTest(TempDirTestCase):
                     self.assertTrue(cond.wait(15.0))
 
         with mock.patch("agylib.acp_supervisor.spawn_and_handshake", side_effect=fail_second):
-            code, events = self._run_session([{}], initial_account=A, drive=drive)
+            code, events = self.run_session([{}], initial_account=A, drive=drive)
         self.assertEqual(code, 0)
         failed = [e for e in events if e.get("state") == "failed"][-1]
         self.assertEqual(failed["account"], A)
@@ -452,7 +327,7 @@ class AcpSupervisorTest(TempDirTestCase):
 
         t0 = time.monotonic()
         # `live=A` matches `initial_account=A`: supervisor should not sleep `grace_seconds=0.8`.
-        code, _events = self._run_session([{}], initial_account=A, grace_seconds=0.8, drive=drive)
+        code, _events = self.run_session([{}], initial_account=A, grace_seconds=0.8, drive=drive)
         self.assertEqual(code, 0)
         self.assertLess(time.monotonic() - t0, 0.7)
 

@@ -26,6 +26,7 @@ class CoreCommandTest(TempDirTestCase):
         self.keychain = keychain
         self.env = Environment(
             store=AccountStore(keychain, self.tmp / "slot.lock"),
+            app_keychain=keychain,
             accounts_file=self.tmp / "accounts.txt",
             manual_only_file=self.tmp / "manual-only.txt",
             cache_path=self.tmp / "quota.json",

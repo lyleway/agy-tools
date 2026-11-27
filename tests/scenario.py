@@ -23,7 +23,14 @@ from agylib.launch import Anchor
 from agylib.selection import Choice, Family
 from agylib.session_status import SessionStatus
 from agylib.supervisor_settings import Settings
-from tests.support import ACCOUNTS, FAKE_AGY, TEST_SETTINGS, make_supervisor, write_plan
+from tests.support import (
+    ACCOUNTS,
+    FAKE_AGY,
+    TEST_SETTINGS,
+    app_login_of,
+    make_supervisor,
+    write_plan,
+)
 
 CONVERSATION = "conv-0001-aaaa"
 QUOTA = (
@@ -57,6 +64,7 @@ class Scenario:
         pinned: bool = False,
         say: Callable[[str], None] | None = None,
         catalog: Callable[[], ModelCatalog] = ModelCatalog,
+        app_account: str = "",
     ) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="agy-sup-"))
         test.addCleanup(shutil.rmtree, self.tmp, True)
@@ -88,6 +96,7 @@ class Scenario:
             else None,
             say,
             catalog,
+            app_account,
         )
 
     def _write_wrapper(self) -> None:
@@ -157,3 +166,6 @@ class Scenario:
 
     def slot_raw(self) -> str | None:
         return self.store.slot_raw()
+
+    def app_login_raw(self) -> str | None:
+        return app_login_of(self.keychain)

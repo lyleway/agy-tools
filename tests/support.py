@@ -12,6 +12,7 @@ from pathlib import Path
 
 from agylib import _platform
 from agylib.accounts import BACKUP_SERVICE, AccountStore
+from agylib.app_login import APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE, AppLoginSync
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal, Notifier
 from agylib.launch import Anchor
@@ -54,6 +55,18 @@ def make_token(
     }
     encoded = base64.b64encode(json.dumps(payload).encode()).decode()
     return "go-keyring-base64:" + encoded
+
+
+def sign_in_app(keychain: _platform.Keychain, email: str) -> str:
+    """Sign the Antigravity app in as `email` in `keychain`; returns the login it now holds."""
+    login = make_token(email, access="app")
+    keychain.write(APP_LOGIN_SERVICE, APP_LOGIN_ACCOUNT, login)
+    return login
+
+
+def app_login_of(keychain: _platform.Keychain) -> str | None:
+    """The login the Antigravity app currently holds in `keychain`."""
+    return keychain.read(APP_LOGIN_SERVICE, APP_LOGIN_ACCOUNT)
 
 
 def seed_store(store: AccountStore, emails: list[str], live: str = "") -> AccountStore:
@@ -160,11 +173,20 @@ def make_supervisor(
     status: SessionStatus | None = None,
     say: Callable[[str], None] | None = None,
     catalog: Callable[[], ModelCatalog] = ModelCatalog,
+    app_account: str = "",
 ) -> tuple[Supervisor, AccountStore, FileKeychain]:
-    """A supervisor wired to the fake agy and a keychain shared with it through a file."""
+    """A supervisor wired to the fake agy and a keychain shared with it through a file.
+
+    A non-empty `app_account` signs the Antigravity app in as it and lets the supervisor carry
+    automatic switches over to the app; otherwise the supervisor has no access to the app.
+    """
     keychain = FileKeychain(tmp / "keychain.json")
     keychain.seed(ACCOUNTS, live="a@x.com")
     store = AccountStore(keychain, tmp / "slot.lock")
+    app_login: AppLoginSync | None = None
+    if app_account:
+        sign_in_app(keychain, app_account)
+        app_login = AppLoginSync(keychain, store.backup_raw)
     supervisor = Supervisor(
         agy_bin=agy_bin,
         store=store,
@@ -178,6 +200,7 @@ def make_supervisor(
         pinned=pinned,
         status=status,
         say=say,
+        app_login=app_login,
     )
     return supervisor, store, keychain
 

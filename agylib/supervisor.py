@@ -11,6 +11,7 @@ an exhausted quota is reported, never worked around.
 [INPUT]
 - agylib.accounts::AccountError, AccountStore (POS: 钥匙串槽位与账号仓库)
 - agylib.agy_process::AgyProcess (POS: agy 子进程)
+- agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.argv::resume_args (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.events::classify, StopEvent, Verdict (POS: Stop 事件解析)
@@ -40,6 +41,7 @@ from types import FrameType
 from agylib import _platform
 from agylib.accounts import AccountError, AccountStore
 from agylib.agy_process import AgyProcess, Launch
+from agylib.app_login import AppLoginSync
 from agylib.argv import resume_args
 from agylib.catalog import ModelCatalog
 from agylib.events import StopEvent, Verdict, classify
@@ -78,6 +80,7 @@ class Supervisor:
         say: Callable[[str], None] | None = None,
         app_data_dir: Path | None = None,
         initial_conversation_id: str = "",
+        app_login: AppLoginSync | None = None,
     ) -> None:
         """`pool` is asked afresh at every switch, so changes to it apply to running sessions.
 
@@ -88,6 +91,9 @@ class Supervisor:
         keeps the session on it. `status` receives the session's state for the desktop app.
         `say` takes each line meant for the terminal the supervisor shares with agy (stderr
         by default); the app passes one that prints nothing, as its banner says it instead.
+
+        `app_login` carries each automatic switch over to the Antigravity app's login (see
+        `AppLoginSync`); without it the app's login is never touched.
         """
         self._say = say or _print_to_terminal
         self._store = store
@@ -95,6 +101,7 @@ class Supervisor:
         self._anchor = anchor
         self._pinned = pinned
         self._status = status
+        self._app_login = app_login
         self._pick = pick
         self._catalog = catalog
         self._journal = journal
@@ -321,6 +328,7 @@ class Supervisor:
                     )
                     self._agy.spawn(resumed)
                     self._relaunched_at = time.monotonic()
+                    self._follow_app_login(exhausted, choice.email)
                     if self._status is not None:
                         self._tracker.snapshot_startup_detached(self._agy.current())
                     time.sleep(self._settings.credential_grace_seconds)
@@ -331,6 +339,10 @@ class Supervisor:
     def _announce(self, message: str) -> None:
         self._journal.record(message)
         self._say(f"[agy-auto] {message}")
+
+    def _follow_app_login(self, previous: str, chosen: str) -> None:
+        if self._app_login is not None:
+            self._journal.record(self._app_login.follow(previous, chosen, self._pool()))
 
     def _give_up(self, reason: str, detail: str = "") -> None:
         self._cooldown_until = time.monotonic() + self._settings.give_up_cooldown_seconds

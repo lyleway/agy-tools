@@ -25,6 +25,7 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `acp_turn.py` | Core | Prompt execution loop with mid-turn 429 detection, trailing quota chunk suppression count, circuit breaking, and seamless `session/resume` account rotation. | ✅ |
 | `add_account.py` | Core | Zero-interference account onboarding: runs `agy --gemini_dir <temp>` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and keyring bypass marker to drive Google OAuth login and save backup + roster without locking/clearing active slots. | ✅ |
 | `agy_process.py` | Core | `agy` PTY subprocess wrapper for CLI `agy-auto`: starts `agy` with event files, stops gracefully, and reaps child helper processes. | ✅ |
+| `app_login.py` | Core | `AppLoginSync`: the only writer of the Antigravity app's login (`gemini/antigravity`); after an automatic switch it moves the app to the chosen account only when both accounts are in the rotation list, the app is still on the exhausted one, and the value is unchanged and read back identical. | ✅ |
 | `argv.py` | Core | CLI argument inspection and construction of `--conversation` / `--model` resume arguments. | ✅ |
 | `backoff.py` | Core | Failure backoff curve shared across quota probing and catalog fetching to limit Keychain slot lock contention. | ✅ |
 | `catalog.py` | Core | Per-account model catalog persistence, fetch timestamps, and consecutive failure tracking (`agy models`). | ✅ |

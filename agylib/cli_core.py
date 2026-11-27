@@ -10,6 +10,7 @@ object per line; `acp-session` also reads JSON command objects from stdin to dri
 - agylib.acp_supervisor::AcpSupervisor (POS: ACP 会话监管器)
 - agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError (POS:
   添加账号流程)
+- agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.conversation_meta::SummaryReader (POS: 对话元数据只读查询)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
@@ -43,6 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from agylib import guard, hooks, inventory, roster
+from agylib._platform import DefaultKeychain, Keychain
 from agylib.accounts import (
     AccountStore,
     load_accounts,
@@ -54,6 +56,7 @@ from agylib.add_account import (
     AddAccountCancelledError,
     AddAccountError,
 )
+from agylib.app_login import AppLoginSync
 from agylib.catalog import ModelCatalog
 from agylib.conversation_meta import SummaryReader
 from agylib.errors import UserFacingError
@@ -87,6 +90,8 @@ class Environment:
     """Everything the commands touch outside their own arguments (injected by tests)."""
 
     store: AccountStore = field(default_factory=AccountStore)
+    # The credential store holding the Antigravity app's login (see `AppLoginSync`).
+    app_keychain: Keychain = field(default_factory=DefaultKeychain)
     accounts_file: Path = ACCOUNTS_FILE
     manual_only_file: Path = MANUAL_ONLY_FILE
     cache_path: Path = QUOTA_CACHE
@@ -304,6 +309,7 @@ def _acp_session(args: argparse.Namespace, env: Environment) -> int:
         resume_id=args.resume,
         load_id=args.load,
         emit=_emit,
+        app_login=AppLoginSync(env.app_keychain, env.store.backup_raw),
     )
     return supervisor.run()
 

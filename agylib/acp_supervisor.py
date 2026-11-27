@@ -7,6 +7,7 @@
 - agylib.acp_runtime (POS: 启动握手、日志初始化、事件整理与反向请求)
 - agylib.acp_session_helpers (POS: ACP 配置与多模态块)
 - agylib.acp_turn (POS: 回合执行、429 抑制与自动换号)
+- agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.conversation_meta::ConversationLogTail (POS: 连接异常日志监听)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
@@ -26,6 +27,7 @@ import json
 import queue
 import threading
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Literal, TextIO
 
@@ -56,6 +58,7 @@ from agylib.acp_turn import (
     drain_turn_signals,
     execute_prompt_loop,
 )
+from agylib.app_login import AppLoginSync
 from agylib.catalog import ModelCatalog
 from agylib.conversation_meta import ConversationLogTail
 from agylib.errors import UserFacingError
@@ -99,6 +102,7 @@ class AcpSupervisor:
         emit: EmitFn | None = None,
         stdin_stream: TextIO | None = None,
         settings: Settings | None = None,
+        app_login: AppLoginSync | None = None,
     ) -> None:
         self._agy_bin = agy_bin
         self.store = store
@@ -107,6 +111,7 @@ class AcpSupervisor:
         self._pick = pick
         self._catalog = catalog
         self.journal = journal
+        self.app_login = app_login
         self._events_dir = events_dir
         self._log_file = log_file
         self.cwd = cwd
@@ -237,10 +242,12 @@ class AcpSupervisor:
         with supervisor_signal_guard(self.request_shutdown):
             try:
                 self.emit_status("starting")
-                self._boot_thread = threading.Thread(target=self._boot_with_lock, name="acp-boot", daemon=True)
+                self._boot_thread = threading.Thread(
+                    target=self._boot_with_lock, name="acp-boot", daemon=True
+                )
                 self._worker_thread = threading.Thread(
                     target=run_worker_loop,
-                    args=(self.stop_event, self._queue, self, lambda tid, b: execute_prompt_loop(self, tid, b)),
+                    args=(self.stop_event, self._queue, self, partial(execute_prompt_loop, self)),
                     name="acp-worker",
                     daemon=True,
                 )
@@ -252,7 +259,7 @@ class AcpSupervisor:
                     self._queue.put(None)
                     return _EXIT_NOT_STARTED
                 read_stdin_loop(
-                    self.stop_event, self._stdin, lambda line: dispatch_stdin_line(self, self._queue, line)
+                    self.stop_event, self._stdin, partial(dispatch_stdin_line, self, self._queue)
                 )
                 return 0
             finally:
@@ -289,10 +296,7 @@ class AcpSupervisor:
     def _boot_with_lock(self) -> None:
         try:
             self._open_session_on(
-                self._account,
-                resume_id=self._resume_id,
-                load_id=self._load_id,
-                initial_boot=True,
+                self._account, resume_id=self._resume_id, load_id=self._load_id, initial_boot=True
             )
         except UserFacingError as exc:
             self._fail_boot(str(exc), exc.for_journal())

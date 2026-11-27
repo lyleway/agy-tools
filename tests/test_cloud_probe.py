@@ -430,7 +430,9 @@ class CloudProbeHttpTest(unittest.TestCase):
                 cached = cloud_oauth.extract_oauth_clients_from_binary(blob, cache_path=cache_file)
             self.assertEqual(cached[0], (id2.decode(), sec2.decode()))
 
-    def test_oauth_invalid_grant_tries_next_distinct_client_and_401_retries_quota_step(self) -> None:
+    def test_oauth_invalid_grant_tries_next_distinct_client_and_401_retries_quota_step(
+        self,
+    ) -> None:
         future_exp = (datetime.now(timezone.utc) + timedelta(minutes=30)).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         )
@@ -454,7 +456,10 @@ class CloudProbeHttpTest(unittest.TestCase):
             if url.endswith(":retrieveUserQuotaSummary"):
                 return HttpResponse(
                     200,
-                    b'{"groups":[{"displayName":"Gemini Models","buckets":[{"window":"5h","remainingFraction":0.8,"resetTime":"r"}]}]}',
+                    (
+                        b'{"groups":[{"displayName":"Gemini Models","buckets":'
+                        b'[{"window":"5h","remainingFraction":0.8,"resetTime":"r"}]}]}'
+                    ),
                 )
             if url.endswith(":fetchUserInfo"):
                 return HttpResponse(200, b'{"regionCode": "SG"}')

@@ -2,6 +2,7 @@
 
 [INPUT]
 - agylib.accounts::AccountStore, load_rotation_pool (POS: 钥匙串槽位与账号仓库)
+- agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.hooks (POS: agy 钩子配置)
@@ -25,6 +26,7 @@ from typing import NoReturn
 
 from agylib import _platform, guard, hooks, selftest, status
 from agylib.accounts import AccountStore, load_rotation_pool
+from agylib.app_login import AppLoginSync
 from agylib.argv import should_supervise
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal
@@ -85,14 +87,16 @@ def _launch(args: Sequence[str]) -> int:
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     if len(pool.accounts) < 2 or not should_supervise(args, interactive):
         _exec_agy(args)
+    store = AccountStore()
     supervisor = Supervisor(
         agy_bin=AGY_BIN,
-        store=AccountStore(),
+        store=store,
         pool=lambda: load_rotation_pool().accounts,
         pick=pick_account,
         catalog=ModelCatalog.load,
         journal=Journal(),
         events_dir=EVENTS_DIR,
+        app_login=AppLoginSync(_platform.DefaultKeychain(), store.backup_raw),
     )
     # A manual-only account is neither rotated to nor away from: the user chose it, so a
     # session on it is plain agy. The slot is read once other tools have finished switching

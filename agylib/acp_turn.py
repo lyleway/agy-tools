@@ -3,6 +3,7 @@
 [INPUT]
 - agylib.accounts::AccountStore (POS: 钥匙串槽位)
 - agylib.acp_client::AcpClient, AcpRpcError, JsonDict (POS: ACP stdio 客户端)
+- agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.conversation_meta::ConversationLogTail (POS: 连接异常日志)
 - agylib.errors::UserFacingError (POS: 用户可读异常)
@@ -25,6 +26,7 @@ from typing import Literal, Protocol
 
 from agylib.accounts import AccountStore
 from agylib.acp_client import AcpClient, AcpRpcError, JsonDict
+from agylib.app_login import AppLoginSync
 from agylib.catalog import ModelCatalog
 from agylib.conversation_meta import ConversationLogTail
 from agylib.errors import UserFacingError
@@ -97,6 +99,11 @@ class TurnHost(Protocol):
     def store(self) -> AccountStore: ...
     @property
     def journal(self) -> Journal: ...
+    @property
+    def app_login(self) -> AppLoginSync | None:
+        """Follows an automatic switch in the Antigravity app; None leaves the app alone."""
+        ...
+
     def continue_prompt_text(self) -> str: ...
     def resume_on(self, email: str, session_id: str) -> None: ...
 
@@ -258,6 +265,8 @@ def execute_prompt_loop(host: TurnHost, turn_id: str, initial_blocks: list[JsonD
             host.emit_status("failed", str(exc))
             return
         host.emit_status("running", "")
+        if host.app_login is not None:
+            host.journal.record(host.app_login.follow(account, choice.email, pool))
         current_turn_id = f"{turn_id}-cont-{consecutive_switches}"
         current_blocks = [{"type": "text", "text": host.continue_prompt_text()}]
         auto_continued = True
