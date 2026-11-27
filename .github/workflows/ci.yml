@@ -1,13 +1,32 @@
 name: CI
 
+# Private repo on GitHub Free quota: avoid 10x macOS billing on routine pushes to main.
+# Run on PRs, release tags, or on-demand manual dispatch.
 on:
   push:
-    branches: [main, master]
+    tags:
+      - 'v*'
   pull_request:
+  workflow_dispatch:
+    inputs:
+      run_python:
+        description: 'Run Python checks and tests (macos-latest)'
+        type: boolean
+        default: true
+      run_desktop:
+        description: 'Run Desktop checks and Rust clippy (macos-latest)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   python:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_python }}
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,7 +42,9 @@ jobs:
         run: pytest -q
 
   desktop:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_desktop }}
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
