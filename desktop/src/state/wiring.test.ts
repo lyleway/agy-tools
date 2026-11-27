@@ -6,6 +6,8 @@ import { useSessions } from './sessions';
 import { useUi } from './ui';
 import { boot, checkForUpdate, connect, repairHook, startQuotaTimer, startUpdateTimer } from './wiring';
 
+vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
+
 const HEALTHY = { agy_installed: true, hook_problem: null };
 const bootState = () => useUi.getState().boot;
 const toasts = () => useUi.getState().toasts.map((toast) => toast.message);
@@ -52,7 +54,7 @@ describe('boot', () => {
     expect(bootState()).toEqual({ phase: 'blocked', title: '无法启动', detail: '读取账号失败' });
   });
 
-  it('flags a broken hook cleanly on boot', async () => {
+  it('flags a broken hook', async () => {
     const bridge = installBridge({ health: { ...HEALTHY, hook_problem: 'missing' } });
 
     await boot(bridge);
@@ -94,9 +96,9 @@ describe('connect', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(useSessions.getState().sessions[0]?.status?.state).toBe('running');
 
-    await bridge.sendAcpCommand(id, { cmd: 'prompt', turn_id: 't1', text: '/exhaust', attachments: [] });
+    bridge.writeSession(id, '/exhaust\r');
     expect(useSessions.getState().sessions[0]?.status?.state).toBe('exhausted');
-    await bridge.sendAcpCommand(id, { cmd: 'prompt', turn_id: 't2', text: '/exit', attachments: [] });
+    bridge.writeSession(id, '/exit\r');
     expect(useSessions.getState().sessions[0]?.exitCode).toBe(0);
     stop();
   });

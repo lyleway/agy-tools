@@ -29,8 +29,11 @@ export function connect(bridge: Bridge): Unsubscribe {
     bridge.onRefresh((event) => {
       useAccounts.getState().handleRefresh(event);
     }),
-    bridge.onFileDrag((event) => {
-      useUi.getState().setFileDragOver(event.kind === 'enter' || event.kind === 'over');
+    bridge.onSessionStatus((id, status) => {
+      useSessions.getState().applyStatus(id, status);
+    }),
+    bridge.onSessionExit((id, code) => {
+      useSessions.getState().applyExit(id, code);
     }),
     bridge.onMenu(handleMenu),
     bridge.onCloseRequested(requestQuit),

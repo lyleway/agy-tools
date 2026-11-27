@@ -4,50 +4,66 @@
  * - components/HookBanner::HookBanner (POS: 钩子横幅)
  * - components/SessionBanner::SessionBanner (POS: 会话提示条)
  * - components/SessionHeader::SessionHeader (POS: 会话标题栏)
- * - components/UpdateBanner::UpdateBanner (POS: 更新提示条)
- * - components/chat/ChatWorkspace::ChatWorkspace (POS: 原生对话工作区)
- * - state/prefs::UiAppearance (POS: 界面外观枚举)
+ * - components/TerminalHost::TerminalHost (POS: 终端视图)
  * - state/sessions::useSessions (POS: 会话状态)
+ * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - Stage: 主区域
- * [POS] 舞台。右侧主区域：钩子与更新横幅、当前会话标题与状态提示，以及原生对话工作区；空时显示引导。
+ * [POS] 舞台。右侧主区域：钩子横幅、当前会话的标题与提示，以及全部会话的终端（仅当前可见）；
+ *       空时显示引导。
  */
 
-import type { UiAppearance } from '../state/prefs';
+import { useEffect, useRef } from 'react';
 import { useSessions } from '../state/sessions';
-import { ChatWorkspace } from './chat/ChatWorkspace';
+import { useUi } from '../state/ui';
+import type { TerminalAppearance } from '../terminal/theme';
 import { EmptyStage } from './EmptyStage';
 import { HookBanner } from './HookBanner';
 import { SessionBanner } from './SessionBanner';
 import { SessionHeader } from './SessionHeader';
+import { TerminalHost } from './TerminalHost';
 import { UpdateBanner } from './UpdateBanner';
 
 interface StageProps {
-  appearance?: UiAppearance;
-  isDark?: boolean;
-  onCycleAppearance?: () => void;
+  terminalAppearance?: TerminalAppearance;
+  terminalIsDark?: boolean;
+  onCycleTerminalAppearance?: () => void;
 }
 
 export function Stage({
-  appearance = 'auto',
-  isDark = true,
-  onCycleAppearance,
+  terminalAppearance = 'auto',
+  terminalIsDark = true,
+  onCycleTerminalAppearance,
 }: StageProps) {
   const sessions = useSessions((state) => state.sessions);
   const activeId = useSessions((state) => state.activeId);
+  const setStage = useUi((state) => state.setStage);
+  const stage = useRef<HTMLElement>(null);
   const active = sessions.find((session) => session.id === activeId);
 
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setStage({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [setStage]);
+
   return (
-    <main className="stage">
+    <main className="stage" ref={stage}>
       <HookBanner />
       <UpdateBanner />
       {active ? (
         <>
           <SessionHeader
             session={active}
-            appearance={appearance}
-            isDark={isDark}
-            onCycleAppearance={onCycleAppearance}
+            appearance={terminalAppearance}
+            isDark={terminalIsDark}
+            onCycleAppearance={onCycleTerminalAppearance}
           />
           <SessionBanner session={active} />
         </>
@@ -57,7 +73,12 @@ export function Stage({
       <div className="stage__body">
         {sessions.length === 0 && <EmptyStage />}
         {sessions.map((session) => (
-          <ChatWorkspace key={session.id} session={session} active={session.id === activeId} />
+          <TerminalHost
+            key={session.id}
+            session={session}
+            active={session.id === activeId}
+            isDark={terminalIsDark}
+          />
         ))}
       </div>
     </main>

@@ -50,7 +50,7 @@
 | `test_catalog.py` | Test | `ModelCatalog` parsing, per-account capability checks, failure backoff, and JSON persistence. | — |
 | `test_cli_accounts.py` | Test | `agy-core accounts` snapshot schema and inventory aggregation. | — |
 | `test_cli_auto.py` | Test | `agy-auto` entrypoint supervision routing, passthrough, and hook management commands. | — |
-| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests in isolated environments and Keychains. | — |
+| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session and `acp-session`) in isolated environments and Keychains. | — |
 | `test_cli_quota.py` | Test | `agyq` CLI refresh, rendering, and exit behavior. | — |
 | `test_cloud_probe.py` | Test | Direct HTTPS probing and Cloud Code v1internal quota/models response parsing tests. | — |
 | `test_cloud_relay.py` | Test | `cloud_relay` passive metadata extraction and tier/region/tag/default-model caching flows. | — |

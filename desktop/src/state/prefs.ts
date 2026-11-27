@@ -1,32 +1,30 @@
 /**
- * What the app remembers between runs in `localStorage`. Corrupt or unknown entries fall back cleanly.
+ * What the app remembers between runs, kept in localStorage. Anything unreadable falls back
+ * to a default: a stale or damaged entry must never stop the app from starting.
  *
  * [INPUT]
  * - domain/palette::ColorAssignments (POS: 账号配色)
  * - domain/types::AUTO (POS: 领域类型)
  * [OUTPUT]
- * - loadLaunch / saveLaunch / loadDefaultProxy / saveDefaultProxy / loadColors / saveColors
- * - loadUiAppearance / saveUiAppearance / loadChatFontSize / saveChatFontSize
- * - loadSavedSessions / saveSavedSessions / UiAppearance / LaunchPrefs / SavedSession
- * [POS] 本地偏好。用 localStorage 记住上次启动选择、默认代理、界面外观与字号、账号颜色与历史标签页。
+ * - loadLaunch / saveLaunch: 上次启动的目录、账号、模型与代理
+ * - loadDefaultProxy / saveDefaultProxy: 应用默认代理
+ * - loadColors / saveColors: 账号颜色
+ * - LaunchPrefs: 启动偏好类型
+ * [POS] 本地偏好。用 localStorage 记住上次的启动选择、默认代理与账号颜色；读不出来就用默认值，绝不阻止
+ *       应用启动。
  */
 
 import type { ColorAssignments } from '../domain/palette';
 import { AUTO } from '../domain/types';
-
-export type UiAppearance = 'auto' | 'dark' | 'light';
-
-export const CHAT_FONT_SIZE_DEFAULT = 14;
-export const CHAT_FONT_SIZE_MIN = 12;
-export const CHAT_FONT_SIZE_MAX = 20;
+import {
+  clampTerminalFontSize,
+  TERMINAL_FONT_SIZE,
+  type TerminalAppearance,
+} from '../terminal/theme';
 
 const PREFIX = 'agy.';
 const MAX_RECENT = 6;
 const MAX_RECENT_PROXIES = 4;
-
-export function clampChatFontSize(size: number): number {
-  return Math.min(CHAT_FONT_SIZE_MAX, Math.max(CHAT_FONT_SIZE_MIN, Math.round(size)));
-}
 
 function hasKey(key: string): boolean {
   try {
@@ -51,7 +49,7 @@ function write(key: string, value: unknown): void {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value));
   } catch {
-    // Storage full or unavailable.
+    // Storage full or unavailable: the setting is simply not remembered.
   }
 }
 
@@ -90,19 +88,19 @@ export const saveAccountsCollapsed = (collapsed: boolean): void => {
   write('accountsCollapsed', collapsed);
 };
 
-const isUiAppearance = (value: unknown): value is UiAppearance =>
+const isTerminalAppearance = (value: unknown): value is TerminalAppearance =>
   value === 'auto' || value === 'dark' || value === 'light';
 
-export const loadUiAppearance = (): UiAppearance =>
-  read('uiAppearance', isUiAppearance, 'auto');
-export const saveUiAppearance = (appearance: UiAppearance): void => {
-  write('uiAppearance', appearance);
+export const loadTerminalAppearance = (): TerminalAppearance =>
+  read('terminalAppearance', isTerminalAppearance, 'auto');
+export const saveTerminalAppearance = (appearance: TerminalAppearance): void => {
+  write('terminalAppearance', appearance);
 };
 
-export const loadChatFontSize = (): number =>
-  clampChatFontSize(read('chatFontSize', isNumber, CHAT_FONT_SIZE_DEFAULT));
-export const saveChatFontSize = (size: number): void => {
-  write('chatFontSize', clampChatFontSize(size));
+export const loadTerminalFontSize = (): number =>
+  clampTerminalFontSize(read('terminalFontSize', isNumber, TERMINAL_FONT_SIZE));
+export const saveTerminalFontSize = (size: number): void => {
+  write('terminalFontSize', clampTerminalFontSize(size));
 };
 
 export const loadDefaultProxy = (): string => read('defaultProxy', isString, '');
@@ -172,8 +170,6 @@ export interface SavedSession {
   cwd: string;
   account: string;
   model: string;
-  thoughtLevel?: string;
-  permissionMode?: string;
   proxy?: string;
   conversationId: string;
   lastAccount: string;
@@ -190,8 +186,6 @@ function isSavedSession(value: unknown): value is SavedSession {
     isString(item.cwd) &&
     isString(item.account) &&
     isString(item.model) &&
-    (item.thoughtLevel === undefined || isString(item.thoughtLevel)) &&
-    (item.permissionMode === undefined || isString(item.permissionMode)) &&
     (item.proxy === undefined || isString(item.proxy)) &&
     isString(item.conversationId) &&
     item.conversationId !== '' &&

@@ -72,7 +72,7 @@ export function RecentConversationPicker({
                 }}
               >
                 <span className="recent-conv__icon">
-                  <Icon name="list" size={13} />
+                  <Icon name="terminal" size={13} />
                 </span>
                 <span className="recent-conv__text">
                   <span className="recent-conv__title">{item.title}</span>

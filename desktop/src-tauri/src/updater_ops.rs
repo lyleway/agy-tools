@@ -15,7 +15,6 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-#[cfg(not(windows))]
 use std::time::Duration;
 
 #[cfg(not(windows))]

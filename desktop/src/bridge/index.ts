@@ -14,7 +14,6 @@ import type { Bridge } from './types';
 export type {
   AddAccountEvent,
   Bridge,
-  FileDragEvent,
   MenuAction,
   RefreshEvent,
   Unsubscribe,

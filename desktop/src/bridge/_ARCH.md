@@ -4,7 +4,7 @@
 
 ## Overview
 
-Single backend gateway for the frontend: TypeScript contract (`types`), real Tauri implementation (`tauri`), and browser ACP simulation (`mock`, `mock-data`).
+Single backend gateway for the frontend: TypeScript contract (`types`), real Tauri implementation (`tauri`), and browser simulation (`mock`, `mock-data`).
 `index.ts` selects one active bridge: Tauri in the desktop app, or the mock bridge in a standalone browser.
 
 ## File Inventory
@@ -13,9 +13,9 @@ Single backend gateway for the frontend: TypeScript contract (`types`), real Tau
 | --- | --- | --- | --- |
 | `index.ts` | Core | Bridge selector returning the real Tauri bridge inside Tauri windows and the simulated bridge in browsers. | ✅ |
 | `mock-data.ts` | Helper | Sample snapshot, account, quota, and model catalog fixtures matching the Python core schema for mock previews and tests. | ✅ |
-| `mock.ts` | Helper | Simulated backend supporting account quotas, refresh events, onboarding, default proxy simulation, update simulation, and rich interactive ACP sessions (`/perm`, `/ask`, `/exhaust`, `/fail`, `/exit`, `@` file search, diffs, replay). | ✅ |
-| `tauri.ts` | Core | Tauri bridge mapping typed commands, ACP Channel events, OS drag-drop events, and image previews cleanly while normalizing failures into readable user messages. | ✅ |
-| `types.ts` | Core | Complete `Bridge` contract covering commands, ACP session creation/command dispatch, drag-drop events, notifications, and subscriptions implemented by both Tauri and mock bridges. | ✅ |
+| `mock.ts` | Helper | Simulated backend supporting account quotas, refresh events, account onboarding, default proxy simulation, update simulation, and scripted interactive sessions (`/exhaust`, `/fail`, `/exit`). | ✅ |
+| `tauri.ts` | Core | Tauri bridge mapping interface methods to Tauri commands/events and normalizing failures into readable user messages. | ✅ |
+| `types.ts` | Core | Complete `Bridge` contract covering commands, default proxy control, streaming events, and subscriptions implemented by both Tauri and mock bridges. | ✅ |
 
 ## Module Dependencies
 

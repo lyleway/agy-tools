@@ -2,11 +2,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import type { MockOptions } from './bridge/mock';
+import type { MockBridge, MockOptions } from './bridge/mock';
 import { account, sampleSnapshot } from './bridge/mock-data';
 import { useSessions } from './state/sessions';
 import { useUi } from './state/ui';
+import { created } from './test/fakeTerminal';
 import { installBridge, resetApp } from './test/harness';
+
+vi.mock('./terminal/managed', () => import('./test/fakeTerminal'));
 
 const SLOW = { timeout: 3000 };
 
@@ -16,10 +19,11 @@ function launch(options?: MockOptions) {
   return { bridge, user: userEvent.setup() };
 }
 
-/** Submits a prompt into the live session via the native ACP command flow. */
-async function play(id: string, text: string) {
+/** Types a command into the live session, as the user would in its terminal. */
+async function play(bridge: MockBridge, id: string, command: string) {
   await act(async () => {
-    await useSessions.getState().sendPrompt(id, text);
+    bridge.writeSession(id, `${command}\r`);
+    await Promise.resolve();
   });
 }
 
@@ -125,7 +129,7 @@ describe('sessions', () => {
 
     await startSession(user);
 
-    const item = await screen.findByRole('button', { name: /^me.*自动轮换/ });
+    const item = await screen.findByRole('button', { name: /^me\b.*自动轮换/ });
     expect(item).toHaveAttribute('aria-current', 'true');
     expect(screen.queryByRole('heading', { name: '开始一个新会话' })).not.toBeInTheDocument();
     expect(useSessions.getState().sessions).toHaveLength(1);
@@ -170,11 +174,11 @@ describe('sessions', () => {
   });
 
   it('stops a pinned session when its account runs out and offers to continue on another', async () => {
-    const { user } = launch();
+    const { bridge, user } = launch();
     await startSession(user, /bob\.work@gmail\.com/);
     await untilRunning();
 
-    await play(activeId(), '/exhaust');
+    await play(bridge, activeId(), '/exhaust');
 
     expect(await screen.findByText('bob.work@gmail.com 的额度已用完')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '换个账号继续' }));
@@ -183,18 +187,18 @@ describe('sessions', () => {
   });
 
   it('reports a session that could not start and lets the user close it', async () => {
-    const { user } = launch();
+    const { bridge, user } = launch();
     await startSession(user, /bob\.work@gmail\.com/);
     await untilRunning();
 
-    await play(activeId(), '/fail');
+    await play(bridge, activeId(), '/fail');
 
     expect(await screen.findByText('登录的账号与所选账号不一致，已取消启动')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '关闭' }));
     expect(useSessions.getState().sessions).toEqual([]);
   });
 
-  it('shows masked proxy chip in session header and keeps proxy while switching accounts', async () => {
+  it('shows masked proxy chip in session header and keeps proxy when switching accounts', async () => {
     const { bridge, user } = launch();
     const [open] = await screen.findAllByRole('button', { name: /新建会话/ });
     await user.click(open as HTMLElement);
@@ -205,25 +209,23 @@ describe('sessions', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
     await untilRunning();
-    const id = activeId();
 
     expect(screen.getByText('socks5://127.0.0.1:1080')).toBeInTheDocument();
     expect(screen.queryByText(/u:p/)).not.toBeInTheDocument();
 
+    const create = vi.spyOn(bridge, 'createSession');
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: /自动轮换/ }));
     const switchDialog = await screen.findByRole('dialog', { name: '换个账号继续' });
     expect(within(switchDialog).getByRole('textbox', { name: '代理（可选）' })).toHaveValue(
       'socks5://u:p@127.0.0.1:1080',
     );
-    await user.click(within(switchDialog).getByRole('radio', { name: /bob\.work@gmail\.com/ }));
     await user.click(within(switchDialog).getByRole('button', { name: '继续对话' }));
     await waitFor(() => {
-      expect(bridge.controls.sentCommands.get(id)).toContainEqual({
-        cmd: 'switch_account',
-        account: 'bob.work@gmail.com',
-      });
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ proxy: 'socks5://u:p@127.0.0.1:1080' }),
+        expect.any(Function),
+      );
     });
-    expect(screen.getByText('socks5://127.0.0.1:1080')).toBeInTheDocument();
   });
 
   it('continues the conversation of a session that has ended', async () => {
@@ -234,13 +236,13 @@ describe('sessions', () => {
     const conversation = useSessions.getState().sessions[0]?.status?.conversation_id ?? '';
     const create = vi.spyOn(bridge, 'createSession');
 
-    await play(first, '/exit');
+    await play(bridge, first, '/exit');
     expect(await screen.findByText('会话已结束')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '继续这个对话' }));
 
     await waitFor(() => {
       expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({ account: 'bob.work@gmail.com', load_id: conversation }),
+        expect.objectContaining({ account: 'bob.work@gmail.com', resume: conversation }),
         expect.any(Function),
       );
     });
@@ -251,7 +253,7 @@ describe('sessions', () => {
   });
 
   it('shows the conversation title and live running/stopped status in the sidebar', async () => {
-    const { user } = launch();
+    const { bridge, user } = launch();
     await startSession(user, /bob\.work@gmail\.com/);
     await untilRunning();
     const id = activeId();
@@ -259,15 +261,15 @@ describe('sessions', () => {
     const sidebar = within(screen.getByRole('complementary'));
     expect(sidebar.queryByRole('status', { name: '运行中' })).not.toBeInTheDocument();
 
-    await play(id, '优化侧栏状态展示');
-    expect(sidebar.getByRole('status', { name: '运行中' })).toBeInTheDocument();
+    await play(bridge, id, '优化侧栏状态展示');
     expect(await sidebar.findByText('优化侧栏状态展示')).toBeInTheDocument();
+    expect(sidebar.getByRole('status', { name: '运行中' })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(sidebar.queryByRole('status', { name: '运行中' })).not.toBeInTheDocument();
     });
 
-    await play(id, '/exit');
+    await play(bridge, id, '/exit');
     expect(await screen.findByText('会话已结束')).toBeInTheDocument();
     expect(sidebar.queryByRole('status', { name: '运行中' })).not.toBeInTheDocument();
     expect(sidebar.queryByText('已停止')).not.toBeInTheDocument();
@@ -284,38 +286,36 @@ describe('sessions', () => {
     expect(await screen.findByText('已复制工作目录路径')).toBeInTheDocument();
   });
 
-  it('cycles chat appearance, scales font size with shortcuts, and refocuses composer after closing dialogs', async () => {
+  it('cycles terminal appearance, scales font size with shortcuts, and refocuses after closing dialogs', async () => {
     const { user } = launch();
     await startSession(user);
-    await untilRunning();
+    const term = created[0];
+    expect(term).toBeDefined();
+    if (!term) return;
 
     // Cycle appearance: auto -> dark -> light -> auto
-    await user.click(screen.getByRole('button', { name: '界面外观：跟随系统（点击切换）' }));
-    expect(document.documentElement.dataset.appearance).toBe('dark');
-    expect(screen.getByRole('button', { name: '界面外观：暗夜（点击切换）' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '界面外观：暗夜（点击切换）' }));
-    expect(document.documentElement.dataset.appearance).toBe('light');
-    expect(screen.getByRole('button', { name: '界面外观：柔白（点击切换）' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '终端外观：跟随系统（点击切换）' }));
+    expect(screen.getByRole('button', { name: '终端外观：暗夜（点击切换）' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '终端外观：暗夜（点击切换）' }));
+    expect(screen.getByRole('button', { name: '终端外观：柔白（点击切换）' })).toBeInTheDocument();
+    expect(term.theme?.background).toBe('#fafbfe');
 
-    // Font size shortcuts Mod+= / Mod+- / Mod+0
+    // Font size shortcuts Cmd+= / Cmd+- / Cmd+0 (or Ctrl+= / Ctrl+- / Ctrl+0 on Windows)
     const mod = /mac/i.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
     fireEvent.keyDown(window, { key: '=', ...mod });
-    expect(document.documentElement.style.getPropertyValue('--chat-font-size')).toBe('15px');
+    expect(term.fontSize).toBe(14);
     fireEvent.keyDown(window, { key: '-', ...mod });
-    expect(document.documentElement.style.getPropertyValue('--chat-font-size')).toBe('14px');
-    fireEvent.keyDown(window, { key: '+', ...mod });
+    expect(term.fontSize).toBe(13);
+    fireEvent.keyDown(window, { key: '=', ...mod });
     fireEvent.keyDown(window, { key: '0', ...mod });
-    expect(document.documentElement.style.getPropertyValue('--chat-font-size')).toBe('14px');
+    expect(term.fontSize).toBe(13);
 
-    // Refocuses active composer textarea when a modal dialog closes
+    // Refocuses active terminal when a modal dialog closes
+    const focusBefore = term.focused;
     await user.click(screen.getByRole('button', { name: '管理' }));
     expect(await screen.findByRole('dialog', { name: '账号管理' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '完成' }));
-    await waitFor(() => {
-      expect(document.activeElement).toBe(
-        document.querySelector('.chat-workspace.is-active .composer-textarea'),
-      );
-    });
+    expect(term.focused).toBeGreaterThan(focusBefore);
   });
 });
 

@@ -187,8 +187,8 @@ mod tests {
     fn spawn(script: &str) -> (Child, ChildStdout) {
         #[cfg(windows)]
         let mut command = {
-            let mut c = Command::new("powershell.exe");
-            c.args(["-NoProfile", "-Command", script]);
+            let mut c = Command::new("cmd.exe");
+            c.args(["/d", "/c", script]);
             c
         };
         #[cfg(not(windows))]
@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn forwards_json_lines_then_reports_the_exit() {
         #[cfg(windows)]
-        let script = r#"Write-Output '{"event":"a"}'; Write-Output 'noise'; Write-Output '{"event":"b"}'; exit 4"#;
+        let script = r#"echo {"event":"a"}& echo noise& echo {"event":"b"}& exit /b 4"#;
         #[cfg(not(windows))]
         let script = r#"echo '{"event":"a"}'; echo noise; echo '{"event":"b"}'; exit 4"#;
         let (child, stdout) = spawn(script);

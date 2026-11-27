@@ -7,16 +7,12 @@
 // [OUTPUT]
 // - hide_console_window / detach_background: 子进程无窗与脱离控制终端配置
 // - signal_session / kill_process_tree / terminate_pid: 跨平台进程与进程树终止
-// - notify / resolve_env / curl_command: 桌面通知、环境继承与内置 curl 定位
-// [POS] 跨平台原生原语层。集中收口 macOS 与 Windows 在信号、进程树、注册表环境、通知与更新执行上的差异。
+// - status_dir / resolve_env / curl_command: 平台状态目录、环境继承与内置 curl 定位
+// [POS] 跨平台原生原语层。集中收口 macOS 与 Windows 在信号、进程树、注册表环境与更新执行上的差异。
 
 use std::collections::HashMap;
-#[cfg(windows)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-#[cfg(windows)]
-use std::process::Stdio;
 
 pub type EnvMap = HashMap<String, String>;
 
@@ -102,52 +98,26 @@ fn kill_pid_win32(pid: u32) {
     }
 }
 
-#[cfg(any(windows, test))]
-fn windows_toast_script(title: &str, body: &str) -> String {
-    let safe_title = title.replace('\'', "''").replace(['\r', '\n'], " ");
-    let safe_body = body.replace('\'', "''").replace(['\r', '\n'], " ");
-    format!(
-        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null; \
-         $xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02); \
-         $nodes = $xml.GetElementsByTagName('text'); \
-         $nodes.Item(0).AppendChild($xml.CreateTextNode('{safe_title}')) > $null; \
-         $nodes.Item(1).AppendChild($xml.CreateTextNode('{safe_body}')) > $null; \
-         $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
-         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Agy 管家').Show($toast)"
-    )
-}
-
-pub fn notify(title: &str, body: &str) {
-    #[cfg(target_os = "macos")]
-    {
-        let _ = Command::new("osascript")
-            .args([
-                "-e",
-                "on run argv",
-                "-e",
-                "display notification (item 2 of argv) with title (item 1 of argv)",
-                "-e",
-                "end run",
-                "--",
-                title,
-                body,
-            ])
-            .spawn();
-    }
+pub fn status_dir(env: &EnvMap) -> PathBuf {
     #[cfg(windows)]
     {
-        let script = windows_toast_script(title, body);
-        let mut cmd = Command::new("powershell.exe");
-        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        detach_background(&mut cmd);
-        let _ = cmd.spawn();
+        let local_app = env
+            .get("LOCALAPPDATA")
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                let home = env
+                    .get("USERPROFILE")
+                    .or_else(|| env.get("HOME"))
+                    .map_or(".", String::as_str);
+                Path::new(home).join("AppData").join("Local")
+            });
+        return local_app.join("agy-tools").join("cache").join("app");
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(windows))]
     {
-        let _ = (title, body);
+        let home = env.get("HOME").map_or("/", String::as_str);
+        Path::new(home).join(".cache/agy-tools/app")
     }
 }
 
@@ -287,16 +257,4 @@ pub fn python_not_windows_alias(path: &Path) -> bool {
     // Microsoft Store zero-byte reparse aliases sit under WindowsApps and open Store UI.
     let lowered = path.to_string_lossy().to_ascii_lowercase();
     !lowered.contains("\\microsoft\\windowsapps\\")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::windows_toast_script;
-
-    #[test]
-    fn windows_toast_script_escapes_quotes_and_newlines() {
-        let script = windows_toast_script("Agy's\n管家", "Done\r\nit's ok");
-        assert!(script.contains("CreateTextNode('Agy''s 管家')"));
-        assert!(script.contains("CreateTextNode('Done  it''s ok')"));
-    }
 }

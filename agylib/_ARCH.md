@@ -4,8 +4,8 @@
 
 ## Overview
 
-Pure Python standard-library core managing Keychain slots and quotas, per-account model catalogs, native `agy acp` session supervision (`acp_*`), terminal CLI supervision (`supervisor` for `agy-auto`), hooks, and `agy-core` RPC/streaming commands.
-Both terminal entrypoints (`bin`) and the desktop app run on top of it; the desktop app communicates exclusively through `agy-core` JSON outputs and structured NDJSON ACP sessions (`acp-session`).
+Pure Python standard-library core managing Keychain slots and quotas, per-account model catalogs, terminal session supervision (`supervisor`, behind desktop sessions and `agy-auto`), an `agy acp` session supervisor (`acp_*`, `acp-session`) that the desktop app does not use, hooks, and `agy-core` RPC/streaming commands.
+Both terminal entrypoints (`bin`) and the desktop app run on top of it; the desktop app communicates exclusively through `agy-core` JSON outputs and the `launch` terminal session.
 Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md) and [ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md).
 
 ## File Inventory
@@ -31,8 +31,10 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `catalog.py` | Core | Per-account model catalog persistence, fetch timestamps, and consecutive failure tracking (`agy models`). | ✅ |
 | `cli_account.py` | Helper | CLI account commands: `agy-who` and `agy-use` to print or switch the active `agy` login. | ✅ |
 | `cli_auto.py` | Core | `agy-auto` CLI entrypoint: decides supervision eligibility and handles hook installation, `--selftest`, and `--status`. | ✅ |
-| `cli_core.py` | Core | `agy-core` CLI entrypoint backing the desktop app: single-JSON short commands, streaming JSONL tasks (`refresh`, `add-account`), and stdio `acp-session`. | ✅ |
+| `cli_core.py` | Core | `agy-core` CLI entrypoint backing the desktop app: single-JSON short commands, streaming JSONL tasks (`refresh`, `add-account`), and command parsing for the session commands. | ✅ |
+| `cli_env.py` | Core | The injectable `Environment` (files, stores, keychains), the command handler type, JSON emission and journaling of user-facing errors shared by every `agy-core` command. | ✅ |
 | `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
+| `cli_sessions.py` | Core | The session commands of `agy-core`: `launch` (terminal session run by the desktop app, reporting through a status file) and `acp-session`; both pick the starting account and working directory, prune old launch logs, and hand over to a supervisor. | ✅ |
 | `cloud_oauth.py` | Helper | Cached runtime discovery and fingerprint-based binary scan of desktop OAuth client credentials. | ✅ |
 | `cloud_parse.py` | Core | Pure parsers mapping Cloud Code `v1internal` JSON responses into normalized quotas and available model lists. | ✅ |
 | `cloud_probe.py` | Core | Direct Cloud Code quota/capability HTTPS prober reusing each account's saved refresh token without spawning `agy`. | ✅ |

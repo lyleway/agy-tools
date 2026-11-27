@@ -5,6 +5,8 @@ import { App } from '../../App';
 import { CURRENT_VERSION } from '../../domain/updateCheck';
 import { installBridge, resetApp } from '../../test/harness';
 
+vi.mock('../../terminal/managed', () => import('../../test/fakeTerminal'));
+
 beforeEach(() => {
   resetApp();
 });

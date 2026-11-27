@@ -14,6 +14,8 @@ import { useSessions } from './sessions';
 import { useUi } from './ui';
 import { connect } from './wiring';
 
+vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
+
 const OPTIONS = { account: 'auto', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' };
 const dialogs = () => useUi.getState().dialogs;
 const sessions = () => useSessions.getState().sessions;
@@ -66,7 +68,7 @@ describe('requestCloseSession', () => {
     const bridge = installBridge();
     const stop = connect(bridge);
     const id = await useSessions.getState().start(OPTIONS);
-    await bridge.sendAcpCommand(id, { cmd: 'prompt', turn_id: 't-exit', text: '/exit', attachments: [] });
+    bridge.writeSession(id, '/exit\r');
 
     requestCloseSession(id);
 
@@ -109,7 +111,7 @@ describe('requestQuit', () => {
 });
 
 describe('resumeSession', () => {
-  it('switches live ready sessions in-place and supports force-restarting with load_id and proxy', async () => {
+  it('reopens the conversation on another account and retires the old session', async () => {
     const bridge = installBridge();
     const stop = connect(bridge);
     const create = vi.spyOn(bridge, 'createSession');
@@ -120,18 +122,12 @@ describe('resumeSession', () => {
     expect(conversation).not.toBe('');
 
     await resumeSession(session, 'carol@gmail.com');
-    expect(bridge.controls.sentCommands.get(id)).toEqual([
-      { cmd: 'set_mode', mode: 'pinned' },
-      { cmd: 'switch_account', account: 'carol@gmail.com' },
-    ]);
-    expect(create).toHaveBeenCalledTimes(1);
 
-    await resumeSession(session, 'carol@gmail.com', true);
     expect(create).toHaveBeenLastCalledWith(
       expect.objectContaining({
         account: 'carol@gmail.com',
         cwd: '/Users/me/demo',
-        load_id: conversation,
+        resume: conversation,
         proxy: 'socks5://127.0.0.1:1080',
       }),
       expect.any(Function),
@@ -139,27 +135,6 @@ describe('resumeSession', () => {
     expect(sessions().map((item) => item.account)).toEqual(['carol@gmail.com']);
     expect(sessions().map((item) => item.proxy)).toEqual(['socks5://127.0.0.1:1080']);
     expect(sessions().some((item) => item.id === id)).toBe(false);
-    stop();
-  });
-
-  it('toggles live session into auto mode without interrupting healthy active account, while exhausted auto triggers switch', async () => {
-    const bridge = installBridge();
-    const stop = connect(bridge);
-    const id = await useSessions.getState().start({ ...OPTIONS, account: 'alice@gmail.com' });
-    await vi.advanceTimersByTimeAsync(1000);
-    const healthy = sessions()[0] as Session;
-
-    await resumeSession(healthy, 'auto');
-    expect(bridge.controls.sentCommands.get(id)).toEqual([{ cmd: 'set_mode', mode: 'auto' }]);
-
-    await bridge.sendAcpCommand(id, { cmd: 'prompt', turn_id: 'ex', text: '/exhaust', attachments: [] });
-    const exhausted = sessions()[0] as Session;
-    bridge.controls.sentCommands.set(id, []);
-    await resumeSession(exhausted, 'auto');
-    expect(bridge.controls.sentCommands.get(id)).toEqual([
-      { cmd: 'set_mode', mode: 'auto' },
-      { cmd: 'switch_account', account: 'auto' },
-    ]);
     stop();
   });
 });

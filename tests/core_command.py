@@ -11,7 +11,7 @@ from unittest import mock
 
 from agylib import cli_core
 from agylib.accounts import AccountStore
-from agylib.cli_core import Environment
+from agylib.cli_env import Environment
 from tests.support import ACCOUNTS, FAKE_AGY, FileKeychain
 from tests.tmpdir import TempDirTestCase
 

@@ -1,24 +1,26 @@
 /**
+ * Everything the interface needs from outside the webview. The real implementation talks to
+ * the Rust backend; a simulated one backs browser previews and tests.
+ *
  * [INPUT]
- * - domain/acp::AcpCommand, AcpEvent (POS: ACP 命令与事件类型)
- * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest (POS: 领域类型)
+ * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * [OUTPUT]
- * - Bridge / TraySummary / FileDragEvent / Unsubscribe / AddAccountEvent / RefreshEvent / MenuAction: 前后端通信桥接口
- * [POS] 后端桥接口。规定前端能向桌面后端发起的全部调用与可订阅的全部事件，支持实时 Tauri 桥与模拟桥。
+ * - Bridge: 后端桥接口（含默认代理与会话代理控制）
+ * - RefreshEvent / AddAccountEvent / MenuAction / Unsubscribe: 事件与订阅类型
+ * [POS] 后端桥接口。前端对后端的全部要求：命令、默认代理控制、流式事件与订阅；真实桥与模拟桥都实现它。
  */
 
-import type { AcpCommand, AcpEvent } from '../domain/acp';
-import type { AccountsSnapshot, Health, RecentConversation, SessionRequest } from '../domain/types';
+import type {
+  AccountsSnapshot,
+  Health,
+  RecentConversation,
+  SessionRequest,
+  SessionStatus,
+} from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 
 export type Unsubscribe = () => void;
-
-export interface TraySummary {
-  slot_label: string;
-  lines: string[];
-  update_label?: string;
-}
 
 export type RefreshEvent =
   | { event: 'progress'; position: number; total: number; email: string }
@@ -30,67 +32,64 @@ export type AddAccountEvent =
   | { event: 'waiting' }
   | { event: 'url'; url: string; expires_in: number }
   | { event: 'added'; email: string; is_new: boolean; auth_method: string }
-  | { event: 'cancelled' }
   | { event: 'error'; message: string }
+  | { event: 'cancelled' }
   | { event: 'exit'; code: number | null };
 
-export type FileDragEvent =
-  | { kind: 'enter'; paths: string[] }
-  | { kind: 'over' }
-  | { kind: 'leave' }
-  | { kind: 'drop'; paths: string[] };
-
 export type MenuAction =
+  | 'accounts'
+  | 'quit'
   | 'new-session'
   | 'close-session'
   | 'previous-session'
   | 'next-session'
-  | 'accounts'
   | 'refresh-quota'
-  | 'open-update'
-  | 'quit';
+  | 'open-update';
+
+export interface TraySummary {
+  slot_label: string;
+  lines: string[];
+  update_label?: string;
+}
 
 export interface Bridge {
   health: () => Promise<Health>;
-  installHook: () => Promise<{ changed: boolean }>;
+  installHook: () => Promise<void>;
   accounts: () => Promise<AccountsSnapshot>;
-  conversations: (limit?: number) => Promise<RecentConversation[]>;
-  setRotation: (email: string, inRotation: boolean) => Promise<void>;
+  conversations: () => Promise<RecentConversation[]>;
+  setRotation: (email: string, enabled: boolean) => Promise<void>;
   removeAccount: (email: string) => Promise<void>;
   defaultDirectory: () => Promise<string>;
-  pickDirectory: (defaultPath?: string) => Promise<string | null>;
-  pickFiles: (defaultPath?: string) => Promise<string[] | null>;
+  pickDirectory: (start: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;
-  /** Validates `proxy`, updates backend default proxy and returns normalized URL (or `""`). */
   setDefaultProxy: (proxy: string) => Promise<string>;
 
-  startRefresh: (force: boolean, email?: string) => Promise<boolean>;
+  /** Progress arrives through `onRefresh`; the promise settles once the run has started. */
+  startRefresh: (force: boolean, email?: string) => Promise<void>;
+  /** Progress arrives through `onAddAccount`. */
   startAddAccount: () => Promise<void>;
   submitAuthCode: (code: string) => Promise<void>;
   cancelAddAccount: () => Promise<void>;
 
-  /** Starts a supervised `agy acp` session; streams normalized `AcpEvent` lines to `onEvent`. */
-  createSession: (request: SessionRequest, onEvent: (event: AcpEvent) => void) => Promise<string>;
-  sendAcpCommand: (id: string, command: AcpCommand) => Promise<void>;
+  /** Resolves with the session id once the terminal is running; `onOutput` gets its bytes. */
+  createSession: (request: SessionRequest, onOutput: (bytes: Uint8Array) => void) => Promise<string>;
+  writeSession: (id: string, data: string) => void;
+  resizeSession: (id: string, cols: number, rows: number) => void;
   closeSession: (id: string) => void;
   runningSessions: () => Promise<number>;
-  notifyDesktop: (title: string, body: string) => void;
-  readImagePreview: (path: string) => Promise<string>;
   quit: () => Promise<void>;
-  requestQuit?: () => Promise<void>;
+  showMain?: () => Promise<void>;
   updateTray: (summary: TraySummary) => Promise<void>;
-  showMain: () => Promise<void>;
-  /** Checks GitHub Releases for a newer desktop version; `null` when already current. */
   checkUpdate: () => Promise<ReleaseUpdate | null>;
-  /** Downloads and verifies the update archive, returning its version when staged. */
-  prepareUpdate: (update: ReleaseUpdate) => Promise<string>;
-  /** Spawns the helper that replaces the app bundle, shuts down children and exits. */
+  prepareUpdate: (info: ReleaseUpdate) => Promise<string>;
   applyUpdate: () => Promise<void>;
 
   onRefresh: (handler: (event: RefreshEvent) => void) => Unsubscribe;
-  onAddAccount: (handler: (event: AddAccountEvent) => void) => Unsubscribe;
-  onFileDrag: (handler: (event: FileDragEvent) => void) => Unsubscribe;
   onTraySync?: (handler: () => void) => Unsubscribe;
+  onAddAccount: (handler: (event: AddAccountEvent) => void) => Unsubscribe;
+  onSessionStatus: (handler: (id: string, status: SessionStatus) => void) => Unsubscribe;
+  onSessionExit: (handler: (id: string, code: number | null) => void) => Unsubscribe;
   onMenu: (handler: (action: MenuAction) => void) => Unsubscribe;
+  /** The window (or the app) was asked to close while sessions are still running. */
   onCloseRequested: (handler: () => void) => Unsubscribe;
 }

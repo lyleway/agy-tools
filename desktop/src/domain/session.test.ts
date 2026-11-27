@@ -11,27 +11,7 @@ import {
 import type { Session, SessionStatus } from './types';
 
 function session(overrides: Partial<Session> = {}): Session {
-  return {
-    id: 's1',
-    title: 'blog',
-    cwd: '/w/blog',
-    account: 'auto',
-    model: '',
-    thoughtLevel: '',
-    permissionMode: 'default',
-    availableModels: [],
-    thoughtLevels: [],
-    availableModes: [],
-    slashCommands: [],
-    status: null,
-    ready: true,
-    replaying: false,
-    timeline: [],
-    pendingPermissions: [],
-    pendingElicitations: [],
-    draft: { text: '', attachments: [] },
-    ...overrides,
-  };
+  return { id: 's1', title: 'blog', cwd: '/w/blog', account: 'auto', model: '', status: null, ...overrides };
 }
 
 function status(

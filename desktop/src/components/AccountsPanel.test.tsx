@@ -277,36 +277,29 @@ describe('AccountsPanel', () => {
     expect(within(row('alice')).getByRole('button')).not.toHaveClass('is-current');
     expect(screen.queryByLabelText('正在使用中')).not.toBeInTheDocument();
 
-    useSessions.getState().applyAcpEvent(id, {
-      event: 'ready',
-      session_id: 'c-1',
-      account: 'bob.work@gmail.com',
+    useSessions.getState().applyStatus(id, {
       mode: 'pinned',
       model: '',
-      thought_level: '',
-      permission_mode: 'default',
-      available_models: [],
-      thought_levels: [],
-      available_modes: [],
-      resumed: false,
-      loaded: false,
-    });
-    useSessions.getState().applyAcpEvent(id, {
-      event: 'turn_start',
-      session_id: 'c-1',
-      turn_id: 't-1',
-      auto_continued: false,
+      account: 'bob.work@gmail.com',
+      state: 'running',
+      activity: 'busy',
+      conversation_id: 'c-1',
+      message: '',
+      updated_at: Date.now() / 1000,
     });
     await waitFor(() => {
       expect(within(row('bob.work')).getByLabelText('正在使用中')).toBeInTheDocument();
     });
 
-    useSessions.getState().applyAcpEvent(id, {
-      event: 'turn_done',
-      session_id: 'c-1',
-      turn_id: 't-1',
-      stop_reason: 'end_turn',
-      suppress_quota_chunks: 0,
+    useSessions.getState().applyStatus(id, {
+      mode: 'pinned',
+      model: '',
+      account: 'bob.work@gmail.com',
+      state: 'running',
+      activity: 'idle',
+      conversation_id: 'c-1',
+      message: '',
+      updated_at: Date.now() / 1000,
     });
     await waitFor(() => {
       expect(screen.queryByLabelText('正在使用中')).not.toBeInTheDocument();

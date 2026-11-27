@@ -1,0 +1,75 @@
+"""What every agy-core command shares: the injectable environment and the way it answers.
+
+[INPUT]
+- agylib._platform::DefaultKeychain, Keychain (POS: 平台钥匙串)
+- agylib.accounts::AccountStore (POS: 账号与槽位仓库)
+- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.journal::Journal (POS: 切换日志与提醒)
+- agylib.paths::ACCOUNTS_FILE, AGY_BIN, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE,
+  JOURNAL_FILE, LAUNCH_LOG_DIR, MANUAL_ONLY_FILE, MODELS_CACHE, QUOTA_CACHE
+  (POS: 文件路径常量)
+[OUTPUT]
+- Environment: 各命令使用的文件与依赖，测试时可替换
+- Handler: 命令处理函数的类型
+- emit: 向桌面应用输出一行 JSON
+- log_error: 把面向用户错误的技术原因记入日志
+[POS] agy-core 命令的共用底座。让命令集与会话命令共享同一份环境与输出约定，互不依赖。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from agylib._platform import DefaultKeychain, Keychain
+from agylib.accounts import AccountStore
+from agylib.errors import UserFacingError
+from agylib.journal import Journal
+from agylib.paths import (
+    ACCOUNTS_FILE,
+    AGY_BIN,
+    CLI_DATA_DIR,
+    EVENTS_DIR,
+    HOOK_BIN,
+    HOOKS_FILE,
+    JOURNAL_FILE,
+    LAUNCH_LOG_DIR,
+    MANUAL_ONLY_FILE,
+    MODELS_CACHE,
+    QUOTA_CACHE,
+)
+
+
+@dataclass(frozen=True)
+class Environment:
+    """Everything the commands touch outside their own arguments (injected by tests)."""
+
+    store: AccountStore = field(default_factory=AccountStore)
+    # The credential store holding the Antigravity app's login (see `AppLoginSync`).
+    app_keychain: Keychain = field(default_factory=DefaultKeychain)
+    accounts_file: Path = ACCOUNTS_FILE
+    manual_only_file: Path = MANUAL_ONLY_FILE
+    cache_path: Path = QUOTA_CACHE
+    models_cache: Path = MODELS_CACHE
+    agy_bin: Path = AGY_BIN
+    events_dir: Path = EVENTS_DIR
+    launch_log_dir: Path = LAUNCH_LOG_DIR
+    journal_file: Path = JOURNAL_FILE
+    hooks_file: Path = HOOKS_FILE
+    hook_bin: Path = HOOK_BIN
+    cli_data_dir: Path | None = CLI_DATA_DIR
+
+
+Handler = Callable[[argparse.Namespace, Environment], int]
+
+
+def emit(data: Mapping[str, object]) -> None:
+    print(json.dumps(data, ensure_ascii=False), flush=True)
+
+
+def log_error(env: Environment, error: UserFacingError) -> None:
+    """The app shows only the plain message; the journal keeps the technical cause."""
+    Journal(env.journal_file).record(error.for_journal())
