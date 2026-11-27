@@ -1,7 +1,8 @@
 name: CI
 
 # Private repo on GitHub Free quota: avoid 10x macOS and 2x Windows billing on routine pushes to main.
-# Full matrix runs on PRs and release tags (v*); manual dispatch lets you target a single OS or skip NSIS packaging.
+# Full matrix runs on PRs and release tags (v*); manual dispatch lets you target a single OS, toggle the
+# python/desktop jobs, or skip NSIS packaging.
 on:
   push:
     tags:
@@ -17,6 +18,14 @@ on:
           - macos
           - all
         default: windows
+      run_python:
+        description: 'Run Python checks and tests'
+        type: boolean
+        default: true
+      run_desktop:
+        description: 'Run Desktop checks and Rust clippy'
+        type: boolean
+        default: true
       package_windows:
         description: 'Also build the Windows NSIS installer'
         type: boolean
@@ -28,6 +37,7 @@ concurrency:
 
 jobs:
   python:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_python }}
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +72,7 @@ jobs:
         run: pytest --tb=short -q
 
   desktop:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_desktop }}
     strategy:
       fail-fast: false
       matrix:
