@@ -2,20 +2,15 @@
 
 from __future__ import annotations
 
-import threading
 import unittest
 
 from agylib import refresh
-from agylib.accounts import AccountStore
 from agylib.catalog import CATALOG_TTL_SECONDS, ModelCatalog
 from agylib.probe import AgyResult
-from agylib.refresh import RefreshYieldedError
-from agylib.usage_cache import UsageCache
 from tests.probe_results import GOOD, LOCATION_REFUSAL, MODELS_OK, REAL_USAGE, STANDARD_LIST
 from tests.refresh_harness import NOW, STANDARD_MODELS, A, B, C, RefreshHarness
 from tests.support import ACCOUNTS
 
-# The ways `agy models` can end without giving a list.
 NO_LIST = {
     "timeout": AgyResult(-1, "", "查询超时", "timeout"),
     "browser login": AgyResult(-1, "", "login failed", "oauth_prompt"),
@@ -36,25 +31,24 @@ class FetchModelsTest(RefreshHarness):
     def _catalog(self) -> ModelCatalog:
         return ModelCatalog.load(self.catalog_path)
 
-    def test_the_list_is_fetched_in_the_slot_window_of_the_quota_probe(self) -> None:
+    def test_the_list_is_fetched_alongside_the_quota_probe_without_slot_writes(self) -> None:
         self._seed_catalog()
         self._refresh()
-        # One account at a time, quota then list, with that account's login in the slot.
-        expected = [(what, email) for email in ACCOUNTS for what in ("usage", "models")]
-        self.assertEqual(self.runs, expected)
         for email in ACCOUNTS:
+            self.assertEqual(self.runs.count(("usage", email)), 1)
+            self.assertEqual(self.runs.count(("models", email)), 1)
             self.assertEqual(self._catalog().models(email), STANDARD_MODELS)
         self.assertEqual(self.store.slot_raw(), self.live_raw)
 
     def test_fresh_lists_are_left_alone_even_when_the_quota_is_forced(self) -> None:
         self._refresh(force=True)
-        self.assertEqual((self.probed, self.listed), (ACCOUNTS, []))
+        self.assertEqual((set(self.probed), self.listed), (set(ACCOUNTS), []))
 
     def test_a_list_a_day_old_is_fetched_again(self) -> None:
         self.now = NOW + CATALOG_TTL_SECONDS
         self._seed_settled_quota(at=self.now - 5)
         self._refresh()
-        self.assertEqual((self.probed, self.listed), (ACCOUNTS, ACCOUNTS))
+        self.assertEqual((set(self.probed), set(self.listed)), (set(ACCOUNTS), set(ACCOUNTS)))
 
     def test_an_account_that_only_lacks_its_list_is_probed_for_it(self) -> None:
         self._seed_settled_quota()
@@ -100,15 +94,13 @@ class FetchModelsTest(RefreshHarness):
         self._seed_catalog(A, C)
         self.models_script[B] = [NO_LIST["timeout"]] * 10
         fetched_at: list[int] = []
-        for second in range(0, 930, 30):  # a refresh every half minute
+        for second in range(0, 930, 30):
             self.now = NOW + second
             before = self.listed.count(B)
             self._refresh()
             if self.listed.count(B) > before:
                 fetched_at.append(second)
-        # Each failure doubles the wait: 60, 120, 240, 480 seconds.
         self.assertEqual(fetched_at, [0, 60, 180, 420, 900])
-        # Probing B for its list never put its quota in doubt, nor touched the other accounts.
         self.assertEqual(self.probed.count(A) + self.probed.count(C), 0)
 
     def test_accounts_that_cannot_use_agy_are_neither_asked_nor_probed_again(self) -> None:
@@ -120,52 +112,11 @@ class FetchModelsTest(RefreshHarness):
         self._refresh()
         self.assertEqual(self.calls, [])
 
-    def test_a_cut_short_fetch_keeps_the_quota_that_was_just_read(self) -> None:
-        self._seed_catalog(B, C)
-        self.models_script[A] = [AgyResult(-1, "", "", "yielded")]
-        with self.assertRaises(RefreshYieldedError):
-            self._refresh()
-        self.assertEqual(self._status(UsageCache.load(self.cache_path), A), ("ok", 0))
-        self.assertIsNone(self._catalog().models(A))
-        self.assertEqual(self.store.slot_raw(), self.live_raw)
-
-    def test_only_a_background_run_can_be_told_to_stop_the_fetch(self) -> None:
-        self._seed_catalog()
-        self._refresh(accounts=[A])
-        self._seed_catalog()
-        self.now += 1
-        self._refresh(accounts=[A], background=True)
-        self.assertIsNone(self.model_aborts[0])
-        self.assertTrue(callable(self.model_aborts[1]))
-
     def test_lists_of_accounts_no_longer_configured_are_dropped(self) -> None:
         self._seed_catalog(B, C, "gone@x.com")
         self._refresh()
         self.assertIsNone(self._catalog().models("gone@x.com"))
         self.assertEqual(self._catalog().models(A), STANDARD_MODELS)
-
-    def test_a_list_learned_by_another_process_while_waiting_is_not_fetched_again(self) -> None:
-        self._seed_settled_quota()
-        self._seed_catalog()
-        other = AccountStore(self.keychain, self.lock_path)
-        waiting = threading.Event()
-        errors: list[BaseException] = []
-
-        def waiting_refresh() -> None:
-            try:
-                self._refresh(on_wait=waiting.set)
-            except BaseException as exc:  # a thread would otherwise swallow the failure
-                errors.append(exc)
-
-        worker = threading.Thread(target=waiting_refresh)
-        with other.locked():
-            worker.start()
-            self.assertTrue(waiting.wait(5), "the refresh never found the lock taken")
-            self.now = NOW + 2
-            self._seed_catalog(*ACCOUNTS, at=NOW + 1)
-        worker.join(10)
-        self.assertFalse(worker.is_alive())
-        self.assertEqual((errors, self.runs), ([], []))
 
 
 if __name__ == "__main__":

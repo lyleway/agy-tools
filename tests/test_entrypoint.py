@@ -22,8 +22,16 @@ def run_script(
     env = {key: value for key, value in os.environ.items() if key != "PYTHONDONTWRITEBYTECODE"}
     if home is not None:
         env["HOME"] = str(home)
+        env["USERPROFILE"] = str(home)
+        env["LOCALAPPDATA"] = str(home / "AppData" / "Local")
     return subprocess.run(
-        [python, str(SCRIPT), *args], capture_output=True, text=True, check=False, env=env
+        [python, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        env=env,
     )
 
 
@@ -45,7 +53,7 @@ class EntryPointTest(TempDirTestCase):
     def test_the_script_starts_and_explains_itself(self) -> None:
         done = run_script(sys.executable, "--help", home=self.tmp)
         self.assertEqual(done.returncode, 0)
-        for command in ("accounts", "refresh", "add-account", "launch", "rotation"):
+        for command in ("accounts", "refresh", "add-account", "acp-session", "rotation"):
             self.assertIn(command, done.stdout)
 
     def test_bytecode_is_cached_in_the_user_cache_not_the_install_location(self) -> None:

@@ -207,4 +207,50 @@ describe('refreshQuota', () => {
       expect(toasts()).toEqual(['已刷新全部账号额度']);
     });
   });
+
+  it('coalesces bursts of progress events into a single final reload without overlapping requests', async () => {
+    const bridge = installBridge();
+    const accountsSpy = vi.spyOn(bridge, 'accounts');
+    await useAccounts.getState().load();
+    accountsSpy.mockClear();
+
+    useAccounts.getState().handleRefresh({ event: 'progress', position: 1, total: 4, email: 'alice@gmail.com' });
+    useAccounts.getState().handleRefresh({ event: 'progress', position: 2, total: 4, email: 'bob.work@gmail.com' });
+    useAccounts.getState().handleRefresh({ event: 'progress', position: 3, total: 4, email: 'carol@gmail.com' });
+    // Debounce avoids launching parallel `agy-core accounts` processes per progress tick.
+    expect(accountsSpy).not.toHaveBeenCalled();
+
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    await vi.waitFor(() => {
+      expect(accountsSpy).toHaveBeenCalledTimes(1);
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(accountsSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues at most one trailing reload when an accounts reload is already in flight', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    let releaseFirst!: () => void;
+    const firstFlight = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const baseSnapshot = useAccounts.getState().snapshot;
+    if (!baseSnapshot) throw new Error('missing snapshot');
+    let calls = 0;
+    const accountsSpy = vi.spyOn(bridge, 'accounts').mockImplementation(async () => {
+      calls += 1;
+      if (calls === 1) await firstFlight;
+      return baseSnapshot;
+    });
+
+    const p1 = useAccounts.getState().reload();
+    const p2 = useAccounts.getState().reload();
+    const p3 = useAccounts.getState().reload();
+    expect(accountsSpy).toHaveBeenCalledTimes(1);
+
+    releaseFirst();
+    await Promise.all([p1, p2, p3]);
+    expect(accountsSpy).toHaveBeenCalledTimes(2);
+  });
 });

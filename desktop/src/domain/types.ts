@@ -8,6 +8,17 @@
  * [POS] 领域类型。账号、额度、模型、会话与健康检查的数据形状，与核心的 JSON 一致。
  */
 
+import type {
+  AcpConfigOptionValue,
+  AcpModeOption,
+  ComposerDraft,
+  ContextUsage,
+  PendingElicitation,
+  PendingPermission,
+  SlashCommand,
+  TimelineItem,
+} from './acp';
+
 export const AUTO = 'auto';
 
 export type Family = 'gemini' | 'claude';
@@ -80,7 +91,6 @@ export interface Model {
 export interface Health {
   agy_installed: boolean;
   hook_problem: string | null;
-  recovered_login: boolean;
 }
 
 export type SessionState = 'starting' | 'running' | 'switching' | 'exhausted' | 'failed';
@@ -90,6 +100,8 @@ export type ConnectionProblem = 'auth' | 'network';
 export interface SessionStatus {
   mode: 'pinned' | 'auto';
   model: string;
+  thought_level?: string;
+  permission_mode?: string;
   account: string;
   state: SessionState;
   conversation_id: string;
@@ -107,11 +119,25 @@ export interface Session {
   cwd: string;
   /** What was asked for: `auto` or an account's e-mail. */
   account: string;
-  /** A model id; empty for agy's default. */
+  /** Selected model id; empty for agy's default. */
   model: string;
+  thoughtLevel: string;
+  permissionMode: string;
+  availableModels: AcpConfigOptionValue[];
+  thoughtLevels: AcpConfigOptionValue[];
+  availableModes: AcpModeOption[];
+  slashCommands: SlashCommand[];
+  contextUsage?: ContextUsage;
   /** Optional proxy URL configured for this session. */
   proxy?: string;
   status: SessionStatus | null;
+  ready: boolean;
+  replaying: boolean;
+  activeTurnId?: string;
+  timeline: TimelineItem[];
+  pendingPermissions: PendingPermission[];
+  pendingElicitations: PendingElicitation[];
+  draft: ComposerDraft;
   /** Set once the process has ended; `null` when it left no exit code. */
   exitCode?: number | null;
   /** Set when a background session finishes a turn, stops, or needs attention. */
@@ -130,9 +156,10 @@ export interface RecentConversation {
 export interface SessionRequest {
   account: string;
   model: string;
+  mode?: string;
+  thought_level?: string;
   cwd: string;
-  resume: string;
-  proxy: string;
-  cols: number;
-  rows: number;
+  load_id?: string;
+  resume_id?: string;
+  proxy?: string;
 }

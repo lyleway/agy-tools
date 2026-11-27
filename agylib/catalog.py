@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,10 +108,15 @@ class ModelCatalog:
     """
 
     def __init__(
-        self, listings: Mapping[str, Listing] | None = None, path: Path = MODELS_CACHE
+        self,
+        listings: Mapping[str, Listing] | None = None,
+        path: Path = MODELS_CACHE,
+        *,
+        disk_stamp: tuple[int, int] | None = None,
     ) -> None:
         self._listings = dict(listings or {})
         self._path = path
+        self._disk_stamp = disk_stamp
 
     @classmethod
     def load(cls, path: Path = MODELS_CACHE) -> ModelCatalog:
@@ -119,6 +125,8 @@ class ModelCatalog:
         Listings that fail validation are dropped one by one, not the whole file.
         """
         try:
+            st = path.stat()
+            stamp: tuple[int, int] | None = (int(st.st_mtime_ns), int(st.st_size))
             content: object = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return cls(path=path)
@@ -129,7 +137,7 @@ class ModelCatalog:
                 listing = _listing_from_json(item)
                 if isinstance(email, str) and listing is not None:
                     listings[email] = listing
-        return cls(listings, path)
+        return cls(listings, path, disk_stamp=stamp)
 
     @property
     def path(self) -> Path:
@@ -186,6 +194,19 @@ class ModelCatalog:
             if mine is None or listing.at > mine.at:
                 self._listings[email] = listing
 
+    def absorb_disk_changes(self) -> None:
+        """Reload and merge external disk updates only if the file stat changed."""
+        try:
+            st = self._path.stat()
+            stamp = (int(st.st_mtime_ns), int(st.st_size))
+        except OSError:
+            return
+        if stamp == self._disk_stamp:
+            return
+        disk = ModelCatalog.load(self._path)
+        self.absorb(disk)
+        self._disk_stamp = disk._disk_stamp
+
     def retain(self, accounts: Iterable[str]) -> None:
         """Forget accounts that are no longer configured."""
         keep = set(accounts)
@@ -199,6 +220,8 @@ class ModelCatalog:
         payload = {"accounts": {e: _listing_to_json(item) for e, item in self._listings.items()}}
         with contextlib.suppress(OSError):
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            temp = self._path.with_suffix(".tmp")
+            temp = self._path.with_name(f".{self._path.name}.{os.getpid()}.tmp")
             temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             temp.replace(self._path)
+            st = self._path.stat()
+            self._disk_stamp = (int(st.st_mtime_ns), int(st.st_size))

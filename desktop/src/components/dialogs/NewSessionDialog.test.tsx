@@ -9,8 +9,6 @@ import { useUi } from '../../state/ui';
 import { resetApp } from '../../test/harness';
 import { modelBox, openDialog, prepare, radio, show, start } from '../../test/newSessionDialog';
 
-vi.mock('../../terminal/managed', () => import('../../test/fakeTerminal'));
-
 beforeEach(() => {
   resetApp();
 });
@@ -25,7 +23,7 @@ describe('NewSessionDialog', () => {
 
     await waitFor(() => {
       expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({ account: 'auto', model: '', cwd: '/Users/me', resume: '' }),
+        expect.objectContaining({ account: 'auto', model: '', cwd: '/Users/me', proxy: '' }),
         expect.any(Function),
       );
     });
@@ -273,7 +271,18 @@ describe('NewSessionDialog', () => {
     });
 
     it('keeps the folder and model, offers another account and replaces the old session', async () => {
-      const { user, create, replaced } = await openResume();
+      const bridge = await prepare();
+      const replaced = await useSessions
+        .getState()
+        .start({ account: 'bob.work@gmail.com', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' });
+      await act(async () => {
+        await bridge.sendAcpCommand(replaced, { cmd: 'prompt', turn_id: 'stop', text: '/exit' });
+      });
+      const { user, create } = show(bridge, {
+        cwd: '/Users/me/demo',
+        model: 'claude-sonnet-4-6',
+        resume: { conversationId: 'conv-9', replaces: replaced },
+      });
 
       expect(screen.getByRole('dialog', { name: '换个账号继续' })).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: '工作目录' })).toHaveAttribute('readonly');
@@ -288,7 +297,7 @@ describe('NewSessionDialog', () => {
         expect(create).toHaveBeenCalledWith(
           expect.objectContaining({
             account: 'carol@gmail.com',
-            resume: 'conv-9',
+            load_id: 'conv-9',
             cwd: '/Users/me/demo',
             model: 'claude-sonnet-4-6',
           }),
@@ -301,12 +310,64 @@ describe('NewSessionDialog', () => {
       expect(useSessions.getState().sessions).toHaveLength(1);
     });
 
+    it('switches account live in-place without spawning a new session when ACP is already ready', async () => {
+      const bridge = await prepare();
+      const replaced = await useSessions
+        .getState()
+        .start({ account: 'bob.work@gmail.com', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' });
+      await waitFor(() => {
+        expect(useSessions.getState().sessions.find((s) => s.id === replaced)?.ready).toBe(true);
+      });
+      const create = vi.spyOn(bridge, 'createSession');
+      const { user } = show(bridge, {
+        cwd: '/Users/me/demo',
+        model: 'claude-sonnet-4-6',
+        resume: { conversationId: 'conv-9', replaces: replaced },
+      });
+
+      await user.click(screen.getByRole('button', { name: '继续对话' }));
+
+      await waitFor(() => {
+        expect(bridge.controls.sentCommands.get(replaced)).toContainEqual({
+          cmd: 'switch_account',
+          account: 'carol@gmail.com',
+        });
+      });
+      expect(create).not.toHaveBeenCalled();
+      expect(useSessions.getState().sessions.map((s) => s.id)).toEqual([replaced]);
+    });
+
+    it('switches pinned healthy session to auto mode without emitting switch_account', async () => {
+      const bridge = await prepare();
+      const replaced = await useSessions
+        .getState()
+        .start({ account: 'bob.work@gmail.com', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' });
+      await waitFor(() => {
+        expect(useSessions.getState().sessions.find((s) => s.id === replaced)?.ready).toBe(true);
+      });
+      const { user } = show(bridge, {
+        cwd: '/Users/me/demo',
+        model: 'claude-sonnet-4-6',
+        resume: { conversationId: 'conv-9', replaces: replaced },
+      });
+
+      await user.click(screen.getByRole('radio', { name: /自动轮换/ }));
+      await user.click(screen.getByRole('button', { name: '继续对话' }));
+
+      await waitFor(() => {
+        expect(bridge.controls.sentCommands.get(replaced)).toEqual([{ cmd: 'set_mode', mode: 'auto' }]);
+      });
+    });
+
     it('keeps empty proxy when resuming a proxy-less session even if another session saved one', async () => {
       saveLaunch({ cwd: '/Users/me', account: AUTO, model: '', proxy: 'http://127.0.0.1:7890' });
       const bridge = await prepare();
       const replaced = await useSessions
         .getState()
         .start({ account: 'bob.work@gmail.com', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' });
+      await act(async () => {
+        await bridge.sendAcpCommand(replaced, { cmd: 'prompt', turn_id: 'stop', text: '/exit' });
+      });
       const { user, create } = show(bridge, {
         cwd: '/Users/me/demo',
         model: 'claude-sonnet-4-6',
@@ -321,7 +382,7 @@ describe('NewSessionDialog', () => {
 
       await waitFor(() => {
         expect(create).toHaveBeenCalledWith(
-          expect.objectContaining({ proxy: '', resume: 'conv-9' }),
+          expect.objectContaining({ proxy: '', load_id: 'conv-9' }),
           expect.any(Function),
         );
       });
@@ -363,7 +424,7 @@ describe('NewSessionDialog', () => {
       expect(create).toHaveBeenCalledWith(
         expect.objectContaining({
           cwd: '/Users/me/projects/api-gateway',
-          resume: 'conv-recent-2',
+          load_id: 'conv-recent-2',
         }),
         expect.any(Function),
       );

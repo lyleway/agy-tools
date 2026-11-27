@@ -24,14 +24,16 @@ HOOK_BIN = _PATHS.hook_bin
 GUARD_BIN = _PATHS.guard_bin
 REAL_GEMINI_DIR = _PATHS.real_gemini_dir
 CLI_DATA_DIR = REAL_GEMINI_DIR / "antigravity-cli"
+CLI_OAUTH_TOKEN_FILE = CLI_DATA_DIR / "antigravity-oauth-token"
+KEYRING_UNAVAILABLE_MARKER = CLI_DATA_DIR / "cache" / "antigravity-keyring-unavailable"
 HOOKS_FILE = REAL_GEMINI_DIR / "config/hooks.json"
 
 STATE_DIR = _PATHS.state_dir
+CLI_MIGRATED_FLAG = STATE_DIR / "cli-slot-migrated"
 PROBE_BIN_DIR = STATE_DIR / "probe-bin"
 LOCK_FILE = STATE_DIR / "slot.lock"
+OAUTH_CLIENTS_CACHE = STATE_DIR / "oauth_clients.json"
 QUOTA_CACHE = STATE_DIR / "quota_cache.json"
-# Names the account to put back if a sign-in attempt dies while the slot is empty.
-SLOT_OWNER_FILE = STATE_DIR / "slot-owner"
 EVENTS_DIR = STATE_DIR / "events"
 LAUNCH_LOG_DIR = STATE_DIR / "launch-logs"
 MODELS_CACHE = STATE_DIR / "models.json"

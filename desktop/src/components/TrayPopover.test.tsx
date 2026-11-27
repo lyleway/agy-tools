@@ -129,4 +129,20 @@ describe('TrayPopover', () => {
     await user.click(screen.getByRole('button', { name: `刷新 ${secondLocal}` }));
     expect(startRefresh).toHaveBeenCalledWith(true, second.email);
   });
+
+  it('requests quit confirmation safety check instead of bypassing running sessions', async () => {
+    const bridge = installBridge();
+    const requestQuit = vi.spyOn(bridge, 'requestQuit').mockResolvedValue(undefined);
+    const quit = vi.spyOn(bridge, 'quit');
+    const user = userEvent.setup();
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('槽位：alice')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: '退出' }));
+    expect(requestQuit).toHaveBeenCalledTimes(1);
+    expect(quit).not.toHaveBeenCalled();
+  });
 });

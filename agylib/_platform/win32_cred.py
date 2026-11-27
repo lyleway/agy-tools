@@ -4,7 +4,7 @@ Matches zalando/go-keyring's Windows layout (`TargetName = service + ":" + accou
 raw UTF-8 `CredentialBlob`, 2560-byte API limit).
 
 [INPUT]
-- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.errors::AccountError (POS: 面向用户的账号凭据错误)
 [OUTPUT]
 - WinCredKeychain: Windows 凭据管理器读写删除后端
 [POS] Windows 凭据后端。纯标准库 ctypes 调用 Advapi32.CredReadW/CredWriteW/CredDeleteW。
@@ -16,7 +16,7 @@ import ctypes
 import ctypes.wintypes as wt
 import sys
 
-from agylib.errors import UserFacingError
+from agylib.errors import AccountError
 
 CRED_TYPE_GENERIC = 1
 CRED_PERSIST_LOCAL_MACHINE = 2
@@ -89,7 +89,7 @@ class WinCredKeychain:
             err = _last_error()
             if err == _ERROR_NOT_FOUND:
                 return None
-            raise UserFacingError(
+            raise AccountError(
                 "读取 Windows 凭据失败，请确认当前账户有访问凭据管理器的权限",
                 f"CredReadW({target}) failed: winerror={err}",
             )
@@ -105,7 +105,7 @@ class WinCredKeychain:
             raise RuntimeError("WinCredKeychain is only available on Windows")
         payload = secret.encode("utf-8")
         if len(payload) > CRED_MAX_CREDENTIAL_BLOB_SIZE:
-            raise UserFacingError(
+            raise AccountError(
                 "登录信息过长，超出 Windows 凭据管理器限制",
                 f"credential blob {len(payload)} bytes exceeds {CRED_MAX_CREDENTIAL_BLOB_SIZE}",
             )
@@ -127,7 +127,7 @@ class WinCredKeychain:
         )
         if not self._advapi.CredWriteW(ctypes.byref(cred), 0):
             err = _last_error()
-            raise UserFacingError(
+            raise AccountError(
                 "没能保存登录信息到 Windows 凭据管理器",
                 f"CredWriteW({target}) failed: winerror={err}",
             )
@@ -139,7 +139,7 @@ class WinCredKeychain:
         if not self._advapi.CredDeleteW(target, CRED_TYPE_GENERIC, 0):
             err = _last_error()
             if err != _ERROR_NOT_FOUND:
-                raise UserFacingError(
+                raise AccountError(
                     "没能清除 Windows 凭据管理器中的登录信息",
                     f"CredDeleteW({target}) failed: winerror={err}",
                 )

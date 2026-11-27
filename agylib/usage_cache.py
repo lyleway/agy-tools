@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,10 +162,15 @@ class UsageCache:
     """
 
     def __init__(
-        self, entries: Mapping[str, Entry] | None = None, path: Path = QUOTA_CACHE
+        self,
+        entries: Mapping[str, Entry] | None = None,
+        path: Path = QUOTA_CACHE,
+        *,
+        disk_stamp: tuple[int, int] | None = None,
     ) -> None:
         self._entries = dict(entries or {})
         self._path = path
+        self._disk_stamp = disk_stamp
 
     @classmethod
     def load(cls, path: Path = QUOTA_CACHE) -> UsageCache:
@@ -173,6 +179,8 @@ class UsageCache:
         Entries that fail validation are dropped one by one, not the whole file.
         """
         try:
+            st = path.stat()
+            stamp: tuple[int, int] | None = (int(st.st_mtime_ns), int(st.st_size))
             content: object = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return cls(path=path)
@@ -191,7 +199,7 @@ class UsageCache:
                     ):
                         entry = Entry(entry.latest, entry.good, entry.failures, legacy=True)
                     entries[email] = entry
-        return cls(entries, path)
+        return cls(entries, path, disk_stamp=stamp)
 
     @property
     def path(self) -> Path:
@@ -206,6 +214,19 @@ class UsageCache:
             mine = self._entries.get(email)
             if mine is None or entry.latest.at > mine.latest.at:
                 self._entries[email] = entry
+
+    def absorb_disk_changes(self) -> None:
+        """Reload and merge external disk updates only if the file stat changed."""
+        try:
+            st = self._path.stat()
+            stamp = (int(st.st_mtime_ns), int(st.st_size))
+        except OSError:
+            return
+        if stamp == self._disk_stamp:
+            return
+        disk = UsageCache.load(self._path)
+        self.absorb(disk)
+        self._disk_stamp = disk._disk_stamp
 
     def record(self, email: str, quota: AccountQuota, at: float) -> None:
         self._entries[email] = advance(self._entries.get(email), quota, at)
@@ -227,9 +248,11 @@ class UsageCache:
             payload["version"] = CACHE_VERSION
         with contextlib.suppress(OSError):
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            temp = self._path.with_suffix(".tmp")
+            temp = self._path.with_name(f".{self._path.name}.{os.getpid()}.tmp")
             temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             temp.replace(self._path)
+            st = self._path.stat()
+            self._disk_stamp = (int(st.st_mtime_ns), int(st.st_size))
 
     def views(self, accounts: Sequence[str], now: float) -> dict[str, AccountView]:
         """Display state of each account; every one of them must have been probed."""

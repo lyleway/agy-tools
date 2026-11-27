@@ -6,7 +6,7 @@
  * - domain/types::AUTO, Session, SessionState (POS: 领域类型)
  * [OUTPUT]
  * - phaseOf / displayStateOf / statePresentation / sessionTitle / currentAccount / isRotating / modeLabel /
- *   connectionProblemOf
+ *   connectionProblemOf / needsLiveAccountSwitch
  * [POS] 会话状态语义。会话对用户呈现的状态：处于生命周期的哪一段、当前用的是哪个账号。
  */
 
@@ -83,4 +83,25 @@ export function connectionProblemOf(session: Session): ConnectionProblem | null 
     return null;
   }
   return problem;
+}
+
+export function effectiveModelOf(session: Session): string {
+  return session.status?.model || session.model;
+}
+
+export function effectivePermissionModeOf(session: Session): string {
+  return session.status?.permission_mode || session.permissionMode || 'default';
+}
+
+export function effectiveThoughtLevelOf(session: Session): string {
+  return session.status?.thought_level || session.thoughtLevel || '';
+}
+
+/** Whether applying `targetAccount` on a live session requires replacing the underlying account process. */
+export function needsLiveAccountSwitch(session: Session, targetAccount: string): boolean {
+  const active = currentAccount(session);
+  if (targetAccount === AUTO) {
+    return phaseOf(session) === 'exhausted' || connectionProblemOf(session) === 'auth' || active === '';
+  }
+  return targetAccount !== active;
 }

@@ -4,19 +4,18 @@
 
 ## Overview
 
-Vitest global setup, mock backend harness installation & reset utilities, headless terminal doubles, and shared helpers for New Session dialog tests.
+Vitest global setup, mock backend harness installation & reset utilities, and shared helpers for New Session dialog tests.
 
 ## File Inventory
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `fakeTerminal.ts` | Helper | In-memory `ManagedTerminal` test double capturing terminal writes and lifecycle events. | — |
 | `harness.ts` | Helper | Installs `createMockBridge` into the app and cleanly resets Zustand stores between tests. | — |
 | `newSessionDialog.tsx` | Helper | Shared rendering helpers and DOM queries used across New Session test suites. | — |
 | `setup.ts` | Helper | Global Vitest jsdom setup providing canvas, `matchMedia`, and `ResizeObserver` shims. | — |
 
 ## Module Dependencies
 
-- Depends on: [`desktop/src/bridge`](../bridge/_ARCH.md), [`desktop/src/components/dialogs`](../components/dialogs/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/terminal`](../terminal/_ARCH.md)
+- Depends on: [`desktop/src/bridge`](../bridge/_ARCH.md), [`desktop/src/components/dialogs`](../components/dialogs/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md)
 - Used by: None
 - External libraries: `@testing-library/react`, `@testing-library/user-event`, `vitest`

@@ -354,7 +354,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                     {
                         "log_lines": [
                             {
-                                "after": 0.12,
+                                "after": 0.25,
                                 "line": (
                                     "I1125 13:51:38.358599 1610 conversation_manager.go:1080] "
                                     f"Forwarding user message to conversation {conv_id} "
@@ -364,12 +364,12 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                         ],
                         "events": [
                             {
-                                "after": 0.5,
+                                "after": 1.4,
                                 "reason": "NO_TOOL_CALL",
                                 "conversation_id": conv_id,
                             }
                         ],
-                        "exit_after": 0.7,
+                        "exit_after": 1.8,
                     }
                 ],
             )
@@ -473,7 +473,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                     {
                         "log_lines": [
                             {
-                                "after": 0.1,
+                                "after": 0.35,
                                 "line": (
                                     "I1125 14:02:26.359 1656 conversation_manager.go:1080] "
                                     f"Forwarding user message to conversation {conv_id} "
@@ -483,13 +483,13 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                         ],
                         "events": [
                             {
-                                "after": 0.2,
+                                "after": 0.50,
                                 "reason": "NO_TOOL_CALL",
                                 "conversation_id": conv_id,
                                 "fully_idle": False,
                             }
                         ],
-                        "exit_after": 1.5,
+                        "exit_after": 2.4,
                     }
                 ],
             )
@@ -578,8 +578,8 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                     entry = (self.state, self.activity)
                     seen.append(entry)
                     if entry == ("running", "busy") and not timers:
-                        t1 = threading.Timer(0.30, clear_db_early)
-                        t2 = threading.Timer(0.50, sample_mid_script)
+                        t1 = threading.Timer(0.35, clear_db_early)
+                        t2 = threading.Timer(0.55, sample_mid_script)
                         timers.extend([t1, t2])
                         t1.start()
                         t2.start()
@@ -591,7 +591,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                     {
                         "log_lines": [
                             {
-                                "after": 0.12,
+                                "after": 0.45,
                                 "line": (
                                     "I1125 14:47:28.359 1656 conversation_manager.go:1080] "
                                     f"Forwarding user message to conversation {conv_id} "
@@ -599,16 +599,16 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                                 ),
                             }
                         ],
-                        "detached_helpers": [{"after": 0.18, "duration": 1.15}],
+                        "detached_helpers": [{"after": 0.55, "duration": 1.3}],
                         "events": [
                             {
-                                "after": 0.28,
+                                "after": 0.65,
                                 "reason": "NO_TOOL_CALL",
                                 "conversation_id": conv_id,
                                 "fully_idle": False,
                             }
                         ],
-                        "exit_after": 1.8,
+                        "exit_after": 2.2,
                     }
                 ],
             )
@@ -637,8 +637,8 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                     timer.cancel()
 
             self.assertEqual(code, 0)
-            # Even though DB cleared not_fully_idle=0 at 0.28s, the detached script is still
-            # alive at 0.50s, so activity stays busy until the script exits at ~0.77s.
+            # Even though DB cleared not_fully_idle=0 at +0.35s, the detached script is still
+            # alive at +0.55s (~1.00s), so activity stays busy until it exits at ~1.85s.
             self.assertEqual(busy_after_db_reset, ["busy"])
             self.assertEqual(
                 seen,

@@ -32,15 +32,6 @@ MODELS_TIMEOUT_SECONDS = 30
 OAUTH_MARKER_ENV = "AGYQ_OAUTH_MARKER"
 _POLL_SECONDS = 0.25
 
-# Expose macOS shell stub constant for Unix verification tests.
-_OPEN_STUB = (
-    "#!/bin/sh\n"
-    'case "$*" in\n'
-    f'  *accounts.google.com*) : > "${{{OAUTH_MARKER_ENV}}}" ;;\n'
-    "esac\n"
-    "exit 0\n"
-)
-
 # "yielded": the caller asked to stop early, so the probe says nothing about the account.
 Outcome = Literal["exited", "oauth_prompt", "timeout", "yielded"]
 AbortCheck = Callable[[], bool]
@@ -109,7 +100,7 @@ def run_agy(
     """Run agy with `args` in the private probe directory, as whichever account is in the slot."""
     prepare_quota_dir()
     stub_dir = install_open_stub()
-    cmd = [str(AGY_BIN), "--gemini_dir", str(QUOTA_GEMINI_DIR), *args]
+    cmd = _platform.command_for(AGY_BIN, ["--gemini_dir", str(QUOTA_GEMINI_DIR), *args])
     relay_ctx = relay_for() if capture_meta else contextlib.nullcontext(None)
     with tempfile.TemporaryDirectory(prefix="agyq-") as scratch, relay_ctx as relay:
         marker = Path(scratch) / "oauth-prompt"

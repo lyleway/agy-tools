@@ -15,7 +15,7 @@
  */
 
 import { localPart } from '../domain/format';
-import { connectionProblemOf, isRotating, phaseOf } from '../domain/session';
+import { connectionProblemOf, effectiveModelOf, isRotating, phaseOf } from '../domain/session';
 import type { Session } from '../domain/types';
 import { openAccounts, resumeSession } from '../state/commands';
 import { useSessions } from '../state/sessions';
@@ -35,8 +35,12 @@ function useContent(session: Session): BannerContent | null {
   const dismissConnectionProblem = useSessions((state) => state.dismissConnectionProblem);
   const status = session.status;
   const conversation = status?.conversation_id ?? '';
+  const activeModel = effectiveModelOf(session);
   const again = () => {
     void resumeSession(session, session.account).catch(() => undefined);
+  };
+  const reconnect = () => {
+    void resumeSession(session, session.account, true).catch(() => undefined);
   };
   switch (phaseOf(session)) {
     case 'exhausted':
@@ -57,7 +61,7 @@ function useContent(session: Session): BannerContent | null {
                     kind: 'new-session',
                     preset: {
                       cwd: session.cwd,
-                      model: session.model,
+                      model: activeModel,
                       proxy: session.proxy ?? '',
                       resume: { conversationId: conversation, replaces: session.id },
                     },
@@ -71,7 +75,7 @@ function useContent(session: Session): BannerContent | null {
         tone: 'low',
         text: status?.message || '会话没有启动成功',
         actions: [
-          { label: '重试', run: again },
+          { label: '重试', run: reconnect },
           { label: '关闭', run: () => { close(session.id); } },
         ],
       };
@@ -93,7 +97,7 @@ function useContent(session: Session): BannerContent | null {
       if (problem === 'auth') {
         return {
           tone: 'warn',
-          text: '当前终端登录凭证似乎已失效（401），可换个账号继续或重新登录',
+          text: '当前会话登录凭证似乎已失效（401），可换个账号继续或重新登录',
           actions: [
             ...(conversation !== ''
               ? [
@@ -104,7 +108,7 @@ function useContent(session: Session): BannerContent | null {
                         kind: 'new-session',
                         preset: {
                           cwd: session.cwd,
-                          model: session.model,
+                          model: activeModel,
                           proxy: session.proxy ?? '',
                           resume: { conversationId: conversation, replaces: session.id, unlockModel: true },
                         },
@@ -120,9 +124,9 @@ function useContent(session: Session): BannerContent | null {
       }
       return {
         tone: 'warn',
-        text: '当前终端网络连接异常（Eligibility Check 失败），可重连恢复当前对话',
+        text: '当前会话网络连接异常，可重连恢复当前对话',
         actions: [
-          { label: '重连恢复', run: again },
+          { label: '重连恢复', run: reconnect },
           { label: '忽略', run: dismiss },
         ],
       };

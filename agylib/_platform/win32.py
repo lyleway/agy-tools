@@ -44,12 +44,12 @@ __all__ = [
     "WinFileLock",
     "agy_spawn_env",
     "app_paths",
+    "command_for",
     "descendants",
     "desktop_notification",
     "detached_children",
     "ensure_hook_installed",
     "exec_or_run",
-    "format_slot_for_wire",
     "has_tty",
     "hook_commands",
     "install_browser_stub",
@@ -139,11 +139,6 @@ def ensure_hook_installed(hook_bin: Path) -> None:
     staged.replace(hook_bin)
 
 
-def format_slot_for_wire(raw: str) -> str:
-    """Windows `go-keyring` stores raw JSON UTF-8 bytes without `go-keyring-base64:`."""
-    return raw
-
-
 def has_tty(tty: str) -> bool:
     return tty != "??"
 
@@ -204,9 +199,15 @@ def desktop_notification(message: str, title: str) -> None:
         )
 
 
+def command_for(binary: Path, args: Sequence[str]) -> list[str]:
+    if binary.suffix.lower() == ".py" and binary.is_file():
+        return [sys.executable, str(binary), *args]
+    return [str(binary), *args]
+
+
 def exec_or_run(binary: Path, args: Sequence[str], env: Mapping[str, str]) -> NoReturn:
     # On Windows os.execve detaches into the background and drops console ownership; wait cleanly.
-    proc = subprocess.run([str(binary), *args], env=dict(env), check=False)
+    proc = subprocess.run(command_for(binary, args), env=dict(env), check=False)
     sys.exit(proc.returncode)
 
 
@@ -231,6 +232,7 @@ def install_browser_stub(probe_bin_dir: Path, _oauth_marker_env: str) -> Path:
 def agy_spawn_env(base: Mapping[str, str]) -> dict[str, str]:
     env = dict(base)
     env.setdefault("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
+    env.setdefault("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1")
     temp_dir = app_paths().runtime_temp_dir
     if temp_dir is not None:
         with contextlib.suppress(OSError):

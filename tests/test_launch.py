@@ -22,7 +22,8 @@ from agylib.launch import (
     wait_authenticated,
 )
 from agylib.quota import AccountQuota, Bucket
-from tests.support import ACCOUNTS, FakeKeychain, make_token
+from agylib.token_slot import format_file_slot
+from tests.support import ACCOUNTS, FakeKeychain, make_token, seed_store
 
 A, B, C = ACCOUNTS
 
@@ -183,8 +184,11 @@ class PutBackTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.keychain = FakeKeychain()
-        self.keychain.seed(ACCOUNTS, live=A)
-        self.store = AccountStore(self.keychain, Path(tmp.name) / "slot.lock")
+        self.store = seed_store(
+            AccountStore(self.keychain, Path(tmp.name) / "slot.lock"), ACCOUNTS, live=A
+        )
+        self.keychain.writes.clear()
+        self.keychain.writes.clear()
 
     def test_restores_the_slot_when_something_else_replaced_it(self) -> None:
         original = self.store.slot_raw()
@@ -193,6 +197,18 @@ class PutBackTest(unittest.TestCase):
             self.store.write_slot(make_token(B, access="refreshed"))
             put_back(self.store, original, settle=0.0)
         self.assertEqual(self.store.slot_raw(), original)
+
+    def test_harvests_refreshed_slot_token_before_putting_original_back(self) -> None:
+        original = self.store.slot_raw()
+        assert original is not None
+        with self.store.locked():
+            refreshed = make_token(B, access="fresh-from-agy", expiry="2026-11-26T00:00:00Z")
+            self.store.write_slot(refreshed)
+            put_back(self.store, original, settle=0.0)
+        self.assertEqual(self.store.slot_raw(), original)
+        backup = self.store.backup_raw(B)
+        assert backup is not None
+        self.assertIn("fresh-from-agy", format_file_slot(backup))
 
     def test_an_untouched_slot_is_not_rewritten(self) -> None:
         original = self.store.slot_raw()

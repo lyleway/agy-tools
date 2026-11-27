@@ -1,20 +1,21 @@
-"""refresh_stale: which accounts get probed, retries, persistence and slot safety."""
+"""refresh_stale: due filtering, lock-free concurrent probing, persistence, and backup sync."""
 
 from __future__ import annotations
 
 import json
 import shutil
-import signal
 import threading
 import unittest
 from unittest import mock
 
 from agylib import refresh
-from agylib.accounts import AccountError, AccountStore
+from agylib.accounts import BACKUP_SERVICE, AccountStore
 from agylib.backoff import RETRY_AFTER_SECONDS
-from agylib.probe import AbortCheck, AgyResult
+from agylib.cloud_probe import CloudProbeResult
+from agylib.probe import AgyResult
 from agylib.quota import AccountQuota
-from agylib.refresh import Progress, RefreshYieldedError
+from agylib.refresh import Progress
+from agylib.token_slot import format_backup_payload, format_file_slot
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
     REFUSAL_TTL_SECONDS,
@@ -23,21 +24,49 @@ from agylib.usage_cache import (
 )
 from tests.probe_results import GOOD, LOCATION_REFUSAL, LOGIN_PROMPT, TIMED_OUT
 from tests.refresh_harness import NOW, A, B, C, RefreshHarness
-from tests.support import ACCOUNTS, FakeKeychain, make_token
+from tests.support import ACCOUNTS, make_token
 
 
 class RefreshTest(RefreshHarness):
-    def test_probes_each_account_with_its_token_and_restores_the_slot(self) -> None:
+    def test_probes_each_account_via_backup_without_touching_live_slot(self) -> None:
         progress: list[Progress] = []
         self._refresh(on_progress=progress.append)
-        self.assertEqual(self.probed, ACCOUNTS)
-        # The live account is probed with the live token, the others with their backups.
-        self.assertEqual(self.calls[0][1], self.live_raw)
-        self.assertEqual(self.calls[1][1], make_token(B, access="backup"))
+        self.assertEqual(set(self.probed), set(ACCOUNTS))
+        for email, raw in self.calls:
+            self.assertEqual(raw, format_backup_payload(self.backup_token(email)))
         self.assertEqual(self.store.slot_raw(), self.live_raw)
-        self.assertEqual(
-            progress, [Progress(1, 3, A, False), Progress(2, 3, B, False), Progress(3, 3, C, False)]
+        self.assertEqual(self.keychain.writes, [])
+        self.assertEqual(len(progress), 3)
+        self.assertEqual([p.position for p in progress], [1, 2, 3])
+        self.assertEqual({p.total for p in progress}, {3})
+        self.assertEqual({p.email for p in progress}, set(ACCOUNTS))
+
+    def test_refreshed_access_tokens_from_cloud_probe_are_saved_to_backup(self) -> None:
+        fresh_raw = format_file_slot(
+            make_token(B, access="refreshed-access", expiry="2026-12-01T00:00:00Z")
         )
+        self.script[B] = [
+            CloudProbeResult(quota=refresh.quota_from_result(GOOD), updated_login_raw=fresh_raw)
+        ]
+        self._refresh([B])
+        stored = self.store.backup_raw(B)
+        assert stored is not None
+        self.assertIn("refreshed-access", format_file_slot(stored))
+        self.assertEqual(self.store.slot_raw(), self.live_raw)
+
+    def test_harvests_fresher_live_cli_slot_before_probing(self) -> None:
+        refreshed_live = make_token(
+            A, access="harvested-cli-at", refresh="refresh", expiry="2026-12-01T00:00:00Z"
+        )
+        with self.store.locked():
+            self.store.write_slot(refreshed_live)
+        self.live_raw = self.store.slot_raw()
+        self.keychain.writes.clear()
+
+        self._refresh([A])
+        expected_backup = (BACKUP_SERVICE, A, format_backup_payload(self.live_raw or ""))
+        self.assertIn(expected_backup, self.keychain.writes)
+        self.assertIn("harvested-cli-at", format_file_slot(self.calls[0][1]))
 
     def test_answers_are_returned_and_persisted(self) -> None:
         cache = self._refresh()
@@ -54,57 +83,39 @@ class RefreshTest(RefreshHarness):
         )
         progress: list[Progress] = []
         self._refresh(on_progress=progress.append)
-        self.assertEqual(self.probed, [B, C])
+        self.assertEqual(set(self.probed), {B, C})
         self.assertEqual([p.total for p in progress], [2, 2])
 
     def test_force_reprobes_fresh_accounts_but_not_what_finished_after_the_request(self) -> None:
         ok = refresh.quota_from_result(GOOD)
         self._seed_cache(a=(ok, NOW - 5), b=(ok, NOW - 5), c=(ok, NOW - 5))
         self._refresh(force=True)
-        self.assertEqual(self.probed, ACCOUNTS)
-        # A run that asked before those probes finished is answered by them.
+        self.assertEqual(set(self.probed), set(ACCOUNTS))
         self.calls.clear()
         self.now = NOW + 100
         self._refresh(force=True, requested_at=NOW - 1)
         self.assertEqual(self.probed, [])
 
-    def test_nothing_stale_means_no_slot_access(self) -> None:
+    def test_nothing_stale_means_no_probes_or_writes(self) -> None:
         ok = refresh.quota_from_result(GOOD)
         self._seed_cache(a=(ok, NOW - 5), b=(ok, NOW - 5), c=(ok, NOW - 5))
         self._refresh()
         self.assertEqual((self.calls, self.keychain.writes), ([], []))
 
-    def test_work_done_by_another_process_while_waiting_for_the_lock_is_not_repeated(self) -> None:
+    def test_concurrent_session_holding_slot_lock_does_not_block_or_yield_refresh(self) -> None:
         other = AccountStore(self.keychain, self.lock_path)
-        waiting = threading.Event()
-        errors: list[BaseException] = []
-
-        def waiting_refresh() -> None:
-            try:
-                self._refresh(on_wait=waiting.set)
-            except BaseException as exc:  # a thread would otherwise swallow the failure
-                errors.append(exc)
-
-        worker = threading.Thread(target=waiting_refresh)
         with other.locked():
-            worker.start()
-            self.assertTrue(waiting.wait(5), "the refresh never found the lock taken")
-            # The lock holder refreshes everything the waiting run asked for, then lets go.
-            self.now = NOW + 2
-            done = UsageCache(path=self.cache_path)
-            for email in ACCOUNTS:
-                done.record(email, refresh.quota_from_result(GOOD), NOW + 1)
-            done.save()
-        worker.join(10)
-        self.assertFalse(worker.is_alive())
-        self.assertEqual((errors, self.calls), ([], []))
+            cache = self._refresh()
+        self.assertEqual([self._status(cache, e) for e in ACCOUNTS], [("ok", 0)] * 3)
+        self.assertEqual(self.store.slot_raw(), self.live_raw)
 
     def test_failed_probe_is_retried_once_after_the_pass_when_others_succeeded(self) -> None:
         self.script[B] = [LOGIN_PROMPT, GOOD]
         progress: list[Progress] = []
         cache = self._refresh(on_progress=progress.append)
-        self.assertEqual(self.probed, [A, B, C, B])
-        self.assertEqual(self.calls[3][1], make_token(B, access="backup"))
+        self.assertEqual(self.probed.count(B), 2)
+        self.assertEqual(self.probed.count(A), 1)
+        self.assertEqual(self.probed.count(C), 1)
         self.assertEqual(progress[-1], Progress(1, 1, B, True))
         self.assertEqual(self._status(cache, B), ("ok", 0))
         self.assertEqual(self.store.slot_raw(), self.live_raw)
@@ -112,20 +123,22 @@ class RefreshTest(RefreshHarness):
     def test_failing_again_on_retry_counts_as_a_repeated_failure(self) -> None:
         self.script[B] = [LOGIN_PROMPT, TIMED_OUT, GOOD]
         cache = self._refresh()
-        self.assertEqual(self.probed, [A, B, C, B])
+        self.assertEqual(self.probed.count(B), 2)
         self.assertEqual(self._status(cache, B), ("timeout", 2))
 
     def test_only_failed_accounts_are_retried_and_only_once(self) -> None:
         self.script[A] = [TIMED_OUT, TIMED_OUT, TIMED_OUT]
         self.script[C] = [LOGIN_PROMPT, LOGIN_PROMPT, LOGIN_PROMPT]
         self._refresh()
-        self.assertEqual(self.probed, [A, B, C, A, C])
+        counts = (self.probed.count(A), self.probed.count(B), self.probed.count(C))
+        self.assertEqual(counts, (2, 1, 2))
 
     def test_no_retry_when_every_probe_failed(self) -> None:
         for email in ACCOUNTS:
             self.script[email] = [TIMED_OUT, GOOD]
         cache = self._refresh()
-        self.assertEqual(self.probed, ACCOUNTS)
+        self.assertEqual(set(self.probed), set(ACCOUNTS))
+        self.assertEqual(len(self.probed), 3)
         self.assertEqual([self._status(cache, e) for e in ACCOUNTS], [("timeout", 1)] * 3)
 
     def test_a_refused_location_still_proves_the_network_reaches_google(self) -> None:
@@ -133,7 +146,6 @@ class RefreshTest(RefreshHarness):
         self.script[B] = [TIMED_OUT, GOOD]
         self.script[C] = [TIMED_OUT, GOOD]
         cache = self._refresh()
-        self.assertEqual(self.probed, [A, B, C, B, C])
         statuses = [self._status(cache, email) for email in ACCOUNTS]
         self.assertEqual(statuses, [("unsupported_region", 0), ("ok", 0), ("ok", 0)])
 
@@ -146,43 +158,64 @@ class RefreshTest(RefreshHarness):
     def test_settled_answers_are_final(self) -> None:
         self.script[B] = [AgyResult(1, "", "Account is not eligible"), GOOD]
         cache = self._refresh()
-        self.assertEqual(self.probed, ACCOUNTS)
+        self.assertEqual(len(self.probed), 3)
         self.assertEqual(self._status(cache, B), ("ineligible", 0))
 
     def test_a_refused_location_is_final_too(self) -> None:
         self.script[B] = [LOCATION_REFUSAL, GOOD]
         cache = self._refresh()
-        self.assertEqual(self.probed, ACCOUNTS)
+        self.assertEqual(len(self.probed), 3)
         self.assertEqual(self._status(cache, B), ("unsupported_region", 0))
 
     def test_a_refused_account_is_asked_again_only_after_a_day_or_when_forced(self) -> None:
         self.script[B] = [LOCATION_REFUSAL] * 3
         self._refresh()
-        self.assertEqual(self.probed, ACCOUNTS)
+        self.assertEqual(set(self.probed), set(ACCOUNTS))
 
-        # Past the quota TTL only the accounts with quota are due again.
         self.calls.clear()
         self.now = NOW + CACHE_TTL_SECONDS + 1
         self._refresh()
-        self.assertEqual(self.probed, [A, C])
+        self.assertEqual(set(self.probed), {A, C})
 
         self.calls.clear()
         self.now = NOW + REFUSAL_TTL_SECONDS + 1
         self._refresh()
-        self.assertEqual(self.probed, ACCOUNTS)
+        self.assertEqual(set(self.probed), set(ACCOUNTS))
 
-        # A forced refresh does not wait for the day to pass.
         self.calls.clear()
         self.now += 1
         self._refresh(force=True)
-        self.assertEqual(self.probed, ACCOUNTS)
+        self.assertEqual(set(self.probed), set(ACCOUNTS))
 
     def test_each_answer_is_saved_as_it_arrives(self) -> None:
-        self.script[B] = [KeyboardInterrupt()]
-        with self.assertRaises(KeyboardInterrupt):
-            self._refresh()
+        a_done = threading.Event()
+        orig_record = UsageCache.record
+
+        def synced_probe(raw: str, *, need_models: bool = True, **kw: object) -> CloudProbeResult:
+            from agylib.accounts import email_of
+
+            email = email_of(raw)
+            if email == B:
+                a_done.wait(5)
+                raise KeyboardInterrupt
+            return self._probe(raw, need_models=need_models, **kw)
+
+        def record_wrapper(
+            self_cache: UsageCache, email: str, quota: AccountQuota, at: float
+        ) -> None:
+            orig_record(self_cache, email, quota, at)
+            if email == A:
+                a_done.set()
+
+        with (
+            mock.patch.object(refresh, "probe_account", side_effect=synced_probe),
+            mock.patch.object(UsageCache, "record", autospec=True, side_effect=record_wrapper),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self._refresh([A, B])
         saved = UsageCache.load(self.cache_path)
-        self.assertEqual([saved.get(email) is not None for email in ACCOUNTS], [True, False, False])
+        self.assertIsNotNone(saved.get(A))
+        self.assertIsNone(saved.get(B))
         self.assertEqual(self.store.slot_raw(), self.live_raw)
 
     def test_a_failed_probe_does_not_discard_older_data(self) -> None:
@@ -199,92 +232,14 @@ class RefreshTest(RefreshHarness):
         del self.keychain.items[("gemini-agy-backup", B)]
         cache = self._refresh()
         self.assertEqual(self._status(cache, B), ("no_keychain", 0))
-        self.assertEqual(self.probed, [A, C])
+        self.assertEqual(set(self.probed), {A, C})
 
-    def test_untouched_slot_is_not_rewritten(self) -> None:
-        del self.keychain.items[("gemini-agy-backup", B)]
-        self._refresh([B])
-        self.assertEqual(self.keychain.writes, [])
-
-    def test_signed_out_slot_raises_an_error_that_says_so_in_plain_words(self) -> None:
-        del self.keychain.items[("gemini", "antigravity")]
-        with self.assertRaises(AccountError) as caught:
-            self._refresh()
-        self.assertIn("没有登录", str(caught.exception))
-
-    def test_holds_the_slot_lock_while_probing(self) -> None:
-        other = AccountStore(self.keychain, self.lock_path)
-        refused: list[bool] = []
-
-        def query(abort: AbortCheck | None = None) -> AgyResult:
-            try:
-                with other.locked(timeout=0.2):
-                    refused.append(False)
-            except AccountError:
-                refused.append(True)
-            return GOOD
-
-        with mock.patch.object(refresh, "query_usage", side_effect=query):
-            refresh.refresh_stale(
-                self.store, [A], cache_path=self.cache_path, catalog_path=self.catalog_path
-            )
-        self.assertEqual(refused, [True])
-
-    def test_only_a_background_run_can_be_told_to_stop(self) -> None:
-        offered: list[AbortCheck | None] = []
-
-        def query(abort: AbortCheck | None = None) -> AgyResult:
-            offered.append(abort)
-            return GOOD
-
-        for background in (False, True):
-            with mock.patch.object(refresh, "query_usage", side_effect=query):
-                refresh.refresh_stale(
-                    self.store,
-                    [A],
-                    force=True,
-                    background=background,
-                    cache_path=self.cache_path,
-                    catalog_path=self.catalog_path,
-                    clock=lambda: self.now,
-                )
-            self.now += 1
-        self.assertIsNone(offered[0])
-        self.assertTrue(callable(offered[1]))
-
-    def test_background_run_steps_aside_for_a_session_waiting_for_the_slot(self) -> None:
-        other = AccountStore(self.keychain, self.lock_path)
-        queued, got_lock = threading.Event(), threading.Event()
-
-        def session_start() -> None:
-            with other.locked(timeout=10, on_wait=queued.set):
-                got_lock.set()
-
-        starter = threading.Thread(target=session_start)
-
-        def query(abort: AbortCheck | None = None) -> AgyResult:
-            assert abort is not None
-            starter.start()
-            self.assertTrue(queued.wait(5), "the session never queued for the slot")
-            self.assertTrue(abort())
-            return AgyResult(-1, "", "", "yielded")
-
-        with (
-            mock.patch.object(refresh, "query_usage", side_effect=query),
-            self.assertRaises(RefreshYieldedError),
-        ):
-            refresh.refresh_stale(
-                self.store,
-                [B, C],
-                background=True,
-                cache_path=self.cache_path,
-                catalog_path=self.catalog_path,
-            )
-        self.assertTrue(got_lock.wait(5))
-        starter.join(5)
-        self.assertEqual(self.store.slot_raw(), self.live_raw)
-        # A probe that was cut short says nothing about the account.
-        self.assertIsNone(UsageCache.load(self.cache_path).get(B))
+    def test_works_even_when_cli_slot_is_signed_out(self) -> None:
+        with self.store.locked():
+            self.store.clear_slot()
+        cache = self._refresh([A, B])
+        self.assertEqual([self._status(cache, e) for e in (A, B)], [("ok", 0), ("ok", 0)])
+        self.assertIsNone(self.store.slot_raw())
 
     def test_accounts_no_longer_configured_are_dropped(self) -> None:
         self._seed_cache(gone=(refresh.quota_from_result(GOOD), NOW))
@@ -297,43 +252,23 @@ class RefreshTest(RefreshHarness):
         cache = self._refresh()
         self.assertEqual([self._status(cache, e) for e in ACCOUNTS], [("ok", 0)] * 3)
 
-    def test_termination_signals_raise_during_probing_and_are_restored_after(self) -> None:
-        from agylib import _platform
-
-        before = {sig: signal.getsignal(sig) for sig in _platform.termination_signals()}
-        during: dict[str, object] = {}
-
-        def query(abort: AbortCheck | None = None) -> AgyResult:
-            during.update({sig.name: signal.getsignal(sig) for sig in before})
-            return GOOD
-
-        with mock.patch.object(refresh, "query_usage", side_effect=query):
-            refresh.refresh_stale(
-                self.store, [A], cache_path=self.cache_path, catalog_path=self.catalog_path
-            )
-        for sig, handler in before.items():
-            self.assertNotEqual(during[sig.name], handler)
-            self.assertTrue(callable(during[sig.name]))
-            self.assertEqual(signal.getsignal(sig), handler)
-
-    def test_handlers_are_restored_after_a_failure_too(self) -> None:
-        before = signal.getsignal(signal.SIGTERM)
-        self.script[A] = [RuntimeError("boom")]
-        with self.assertRaises(RuntimeError):
-            self._refresh()
-        self.assertEqual(signal.getsignal(signal.SIGTERM), before)
-
-    def test_probe_token_reports_slot_write_failures(self) -> None:
-        store = AccountStore(FakeKeychain(corrupt_writes=True), self.tmp / "other.lock")
-        with store.locked():
-            quota = refresh.probe_token(store, "tok")
-        self.assertEqual(quota.status, "error")
-        self.assertIn("the slot differs", quota.message)  # the cause, for whoever reads the table
-
-    def test_probe_token_without_credentials_does_not_run_agy(self) -> None:
-        with mock.patch.object(refresh, "query_usage") as query, self.store.locked():
+    def test_probe_token_without_credentials_returns_no_keychain(self) -> None:
+        with mock.patch.object(refresh, "probe_account") as probe_fn:
             self.assertEqual(refresh.probe_token(self.store, None).status, "no_keychain")
-        query.assert_not_called()
+        probe_fn.assert_not_called()
+
+    def test_probe_token_writes_refreshed_backup_without_touching_slot(self) -> None:
+        fresh_raw = format_file_slot(
+            make_token(B, access="picked-fresh", expiry="2026-12-01T00:00:00Z")
+        )
+        ok_res = CloudProbeResult(
+            quota=refresh.quota_from_result(GOOD), updated_login_raw=fresh_raw
+        )
+        with mock.patch.object(refresh, "probe_account", return_value=ok_res):
+            quota = refresh.probe_token(self.store, make_token(B), email=B)
+        self.assertEqual(quota.status, "ok")
+        self.assertEqual(self.store.slot_raw(), self.live_raw)
+        self.assertIn("picked-fresh", format_file_slot(self.store.backup_raw(B) or ""))
 
     def test_legacy_cache_without_tier_triggers_one_refresh_for_ok_accounts(self) -> None:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -352,9 +287,8 @@ class RefreshTest(RefreshHarness):
             encoding="utf-8",
         )
         self._refresh()
-        self.assertEqual(self.probed, [A, C])
+        self.assertEqual(set(self.probed), {A, C})
 
-        # Once refreshed under v2, a second non-forced run trusts the cache.
         self.calls.clear()
         self.now += 10
         self._refresh()
@@ -363,18 +297,15 @@ class RefreshTest(RefreshHarness):
     def test_single_account_refresh_preserves_other_cached_accounts_and_models(self) -> None:
         self._refresh()
         self.now += 10
-
-        with mock.patch.object(refresh, "query_usage", return_value=GOOD) as query:
-            cache = refresh.refresh_stale(
-                self.store,
-                [B],
-                retain_accounts=[A, B, C],
-                force=True,
-                cache_path=self.cache_path,
-                catalog_path=self.catalog_path,
-                clock=lambda: self.now,
-            )
-        self.assertEqual(query.call_count, 1)
+        cache = refresh.refresh_stale(
+            self.store,
+            [B],
+            retain_accounts=[A, B, C],
+            force=True,
+            cache_path=self.cache_path,
+            catalog_path=self.catalog_path,
+            clock=lambda: self.now,
+        )
         for email in (A, B, C):
             self.assertIsNotNone(cache.get(email))
 

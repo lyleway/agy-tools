@@ -29,6 +29,8 @@ import { errorMessage, useUi } from './ui';
 
 /** A refresh that gave way to a session starting is tried again after this long. */
 const RETRY_AFTER_YIELD_MS = 20_000;
+/** Coalesces rapid concurrent-probe `progress` bursts into a single inventory read. */
+const PROGRESS_RELOAD_DEBOUNCE_MS = 120;
 
 interface RefreshProgress {
   position: number;
@@ -93,12 +95,53 @@ export const useAccounts = create<AccountsState>()((set, get) => {
   let manualRefresh = false;
   let yieldedRefresh = false;
   let yieldRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+  let reloadInFlight: Promise<void> | null = null;
+  let reloadQueued = false;
 
   const clearYieldRetry = () => {
     if (yieldRetryTimer !== null) {
       clearTimeout(yieldRetryTimer);
       yieldRetryTimer = null;
     }
+  };
+
+  const clearReloadTimer = () => {
+    if (reloadTimer !== null) {
+      clearTimeout(reloadTimer);
+      reloadTimer = null;
+    }
+  };
+
+  const hasQueuedReload = (): boolean => reloadQueued;
+
+  const runReload = async (): Promise<void> => {
+    if (reloadInFlight !== null) {
+      reloadQueued = true;
+      await reloadInFlight;
+      return;
+    }
+    reloadInFlight = (async () => {
+      try {
+        do {
+          reloadQueued = false;
+          apply(await getBridge().accounts());
+        } while (hasQueuedReload());
+      } catch (error) {
+        useUi.getState().notify(errorMessage(error), 'error');
+      } finally {
+        reloadInFlight = null;
+      }
+    })();
+    await reloadInFlight;
+  };
+
+  const scheduleProgressReload = () => {
+    if (reloadTimer !== null) return;
+    reloadTimer = setTimeout(() => {
+      reloadTimer = null;
+      void runReload();
+    }, PROGRESS_RELOAD_DEBOUNCE_MS);
   };
 
   const syncTrayWith = (snapshot: AccountsSnapshot | null) => {
@@ -159,15 +202,13 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     refreshedAt: 0,
 
     load: async () => {
+      clearReloadTimer();
       apply(await getBridge().accounts());
     },
 
-    reload: async () => {
-      try {
-        apply(await getBridge().accounts());
-      } catch (error) {
-        useUi.getState().notify(errorMessage(error), 'error');
-      }
+    reload: () => {
+      clearReloadTimer();
+      return runReload();
     },
 
     refreshQuota: (force = false, email) => runRefresh(force, false, email),
@@ -182,7 +223,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
               ...(state.refresh?.targetEmail ? { targetEmail: state.refresh.targetEmail } : {}),
             },
           }));
-          void get().reload();
+          scheduleProgressReload();
           break;
         case 'yielded':
           yieldedRefresh = true;

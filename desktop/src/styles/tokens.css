@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --chat-font-size: 14px;
   --bg-app: #0e0f15;
   --bg-sidebar: #14151d;
   --bg-elevated: #1a1b25;
@@ -37,7 +38,7 @@
 }
 
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-appearance='dark']) {
     color-scheme: light;
     --bg-app: #f6f6fa;
     --bg-sidebar: #ecedf3;
@@ -65,4 +66,33 @@
     --shadow: 0 24px 64px rgba(30, 32, 60, 0.22), 0 0 0 1px rgba(20, 22, 40, 0.08);
     --scrim: rgba(30, 32, 50, 0.38);
   }
+}
+
+:root[data-appearance='light'] {
+  color-scheme: light;
+  --bg-app: #f6f6fa;
+  --bg-sidebar: #ecedf3;
+  --bg-elevated: #ffffff;
+  --bg-sunken: #f0f1f6;
+  --bg-hover: rgba(20, 22, 40, 0.05);
+  --bg-active: rgba(20, 22, 40, 0.09);
+  --border: rgba(20, 22, 40, 0.1);
+  --border-strong: rgba(20, 22, 40, 0.2);
+  --text: #191a24;
+  --text-2: #585b70;
+  --text-3: #8a8da2;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --on-accent: #ffffff;
+  --btn-primary-bg: #181920;
+  --btn-primary-hover: #2c2e38;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(20, 22, 40, 0.18);
+  --good: #16a34a;
+  --warn: #d97706;
+  --low: #dc2626;
+  --info: #0284c7;
+  --shadow: 0 24px 64px rgba(30, 32, 60, 0.22), 0 0 0 1px rgba(20, 22, 40, 0.08);
+  --scrim: rgba(30, 32, 50, 0.38);
 }

@@ -29,11 +29,8 @@ export function connect(bridge: Bridge): Unsubscribe {
     bridge.onRefresh((event) => {
       useAccounts.getState().handleRefresh(event);
     }),
-    bridge.onSessionStatus((id, status) => {
-      useSessions.getState().applyStatus(id, status);
-    }),
-    bridge.onSessionExit((id, code) => {
-      useSessions.getState().applyExit(id, code);
+    bridge.onFileDrag((event) => {
+      useUi.getState().setFileDragOver(event.kind === 'enter' || event.kind === 'over');
     }),
     bridge.onMenu(handleMenu),
     bridge.onCloseRequested(requestQuit),
@@ -59,7 +56,6 @@ export async function boot(bridge: Bridge): Promise<void> {
       return;
     }
     ui.setHookProblem(health.hook_problem !== null);
-    if (health.recovered_login) ui.notify('已恢复上次被中断的账号登录', 'info');
     ui.setHome(await bridge.defaultDirectory());
     const savedProxy = loadDefaultProxy();
     const appliedProxy = await bridge.setDefaultProxy(savedProxy).catch(() => savedProxy);

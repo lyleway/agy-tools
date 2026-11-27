@@ -6,9 +6,7 @@ import { useSessions } from './sessions';
 import { useUi } from './ui';
 import { boot, checkForUpdate, connect, repairHook, startQuotaTimer, startUpdateTimer } from './wiring';
 
-vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
-
-const HEALTHY = { agy_installed: true, hook_problem: null, recovered_login: false };
+const HEALTHY = { agy_installed: true, hook_problem: null };
 const bootState = () => useUi.getState().boot;
 const toasts = () => useUi.getState().toasts.map((toast) => toast.message);
 
@@ -54,13 +52,13 @@ describe('boot', () => {
     expect(bootState()).toEqual({ phase: 'blocked', title: '无法启动', detail: '读取账号失败' });
   });
 
-  it('flags a broken hook and mentions a login it recovered', async () => {
-    const bridge = installBridge({ health: { ...HEALTHY, hook_problem: 'missing', recovered_login: true } });
+  it('flags a broken hook cleanly on boot', async () => {
+    const bridge = installBridge({ health: { ...HEALTHY, hook_problem: 'missing' } });
 
     await boot(bridge);
 
     expect(useUi.getState().hookProblem).toBe(true);
-    expect(toasts()).toEqual(['已恢复上次被中断的账号登录']);
+    expect(toasts()).toEqual([]);
   });
 });
 
@@ -96,9 +94,9 @@ describe('connect', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(useSessions.getState().sessions[0]?.status?.state).toBe('running');
 
-    bridge.writeSession(id, '/exhaust\r');
+    await bridge.sendAcpCommand(id, { cmd: 'prompt', turn_id: 't1', text: '/exhaust', attachments: [] });
     expect(useSessions.getState().sessions[0]?.status?.state).toBe('exhausted');
-    bridge.writeSession(id, '/exit\r');
+    await bridge.sendAcpCommand(id, { cmd: 'prompt', turn_id: 't2', text: '/exit', attachments: [] });
     expect(useSessions.getState().sessions[0]?.exitCode).toBe(0);
     stop();
   });

@@ -21,6 +21,7 @@ live login and the user's agy data untouched.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -37,7 +38,12 @@ from agylib.paths import AGY_BIN, HOOK_BIN, REAL_GEMINI_DIR, STATE_DIR, VERIFIED
 _RUN_TIMEOUT_SECONDS = 90
 _PRINT_TIMEOUT = "45s"
 # Onboarding state agy expects to find; copied so the sandbox tracks the installed agy.
-_STATE_FILES = ("cache/onboarding.json", "cache/nux_state.json", "jetski_state.pbtxt")
+_STATE_FILES = (
+    "cache/onboarding.json",
+    "cache/nux_state.json",
+    "jetski_state.pbtxt",
+    "antigravity-oauth-token",
+)
 
 
 @dataclass(frozen=True)
@@ -63,10 +69,17 @@ def prepare_sandbox(root: Path) -> Sandbox:
     for name in _STATE_FILES:
         source = REAL_GEMINI_DIR / "antigravity-cli" / name
         if source.is_file():
-            shutil.copyfile(source, state / name)
+            dest = state / name
+            shutil.copyfile(source, dest)
+            if name == "antigravity-oauth-token":
+                with contextlib.suppress(OSError):
+                    dest.chmod(0o600)
     trusted = {"trustedWorkspaces": [str(work_dir.resolve())]}
     (state / "settings.json").write_text(json.dumps(trusted), encoding="utf-8")
-    hooks.install(gemini_dir / "config/hooks.json")
+    hooks.install(
+        gemini_dir / "config/hooks.json",
+        marker_path=state / "cache" / "antigravity-keyring-unavailable",
+    )
     return Sandbox(gemini_dir, work_dir, root / "agy.log")
 
 

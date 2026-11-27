@@ -133,14 +133,11 @@ def rank(
 def pick_account(
     store: AccountStore, accounts: Sequence[str], current: str, family: Family | None
 ) -> Choice | None:
-    """First account that live-probes above MIN_GOOD_PCT, else the best one with any quota.
-
-    Caller holds the slot lock; the slot is left at the last probed account.
-    """
+    """First account that live-probes above MIN_GOOD_PCT, else the best one with any quota."""
     known = UsageCache.load().last_known()
     best: Choice | None = None
     for email in rank(accounts, current, known, family):
-        pct = score(probe_token(store, store.backup_raw(email)), family)
+        pct = score(probe_token(store, store.backup_raw(email), email=email), family)
         if pct >= MIN_GOOD_PCT:
             return Choice(email, pct)
         if pct > 0 and (best is None or pct > best.pct):

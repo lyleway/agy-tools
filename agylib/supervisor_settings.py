@@ -15,8 +15,8 @@ from dataclasses import dataclass
 class Settings:
     # A new quota error this soon after a switch means the switch did not help.
     fast_fail_seconds: float = 120.0
-    # agy reads the slot once at startup; the lock is kept until it surely has.
-    credential_grace_seconds: float = 2.0
+    # agy reads the slot once at startup; the lock is kept briefly when swapping another login back.
+    credential_grace_seconds: float = 0.5
     # agy waits for its in-flight requests before exiting, which a flaky network stretches.
     terminate_timeout_seconds: float = 20.0
     # How long helper processes (MCP servers) left behind by agy get to exit before SIGKILL.

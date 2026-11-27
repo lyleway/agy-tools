@@ -1,33 +1,34 @@
 """agy-core: the command line the desktop app drives everything through.
 
 Short commands print one JSON object when they finish (`{"error": ...}` and exit status 1 on
-failure). The long ones (refresh, add-account) print one `{"event": ...}` object per line.
-`launch` is different: it becomes the terminal session itself.
+failure). Long tasks (`refresh`, `add-account`, `acp-session`) print one `{"event": ...}` JSON
+object per line; `acp-session` also reads JSON command objects from stdin to drive `agy acp`.
 
 [INPUT]
-- agylib.accounts::AccountError, AccountStore, load_accounts, load_rotation_pool (POS:
-  钥匙串槽位与账号仓库)
-- agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError, recover_slot (POS:
+- agylib.accounts::AccountStore, load_accounts, load_rotation_pool (POS:
+  账号与槽位仓库)
+- agylib.acp_supervisor::AcpSupervisor (POS: ACP 会话监管器)
+- agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError (POS:
   添加账号流程)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.conversation_meta::SummaryReader (POS: 对话元数据只读查询)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.inventory (POS: 账号清单快照)
 - agylib.journal::desktop_notification, Journal (POS: 切换日志与提醒)
-- agylib.launch::Anchor, AUTO, choose_account, LaunchError (POS: 会话启动)
-- agylib.paths::ACCOUNTS_FILE, AGY_BIN, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, JOURNAL_FILE,
-  LAUNCH_LOG_DIR, MANUAL_ONLY_FILE, MODELS_CACHE, QUOTA_CACHE, SLOT_OWNER_FILE (POS: 文件路径常量)
-- agylib.refresh::Progress, refresh_stale, RefreshYieldedError (POS: 额度与清单刷新)
+- agylib.launch::AUTO, choose_account, LaunchError (POS: 会话起始账号选择)
+- agylib.paths::ACCOUNTS_FILE, AGY_BIN, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE,
+  JOURNAL_FILE, LAUNCH_LOG_DIR, MANUAL_ONLY_FILE, MODELS_CACHE, QUOTA_CACHE
+  (POS: 文件路径常量)
+- agylib.refresh::Progress, refresh_stale (POS: 额度与清单刷新)
 - agylib.roster (POS: 账号名单编辑)
 - agylib.selection::pick_account (POS: 换号选择)
-- agylib.session_status::SessionStatus (POS: 会话状态文件)
-- agylib.supervisor::Supervisor (POS: 会话监管器)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
 - main: agy-core 命令行入口
 - Environment: 各命令使用的文件与依赖，测试时可替换
-[POS] agy-core 命令行。桌面应用驱动一切所用的命令行：短命令输出一个 JSON，长任务逐行输出事件，launch
-      在终端里监管一个会话。
+[POS] agy-core 命令行。桌面应用驱动一切所用的命令行：短命令输出一个 JSON，长任务与 `acp-session`
+      使用 NDJSON 双向事件流驱动桌面端。
 """
 
 from __future__ import annotations
@@ -43,22 +44,21 @@ from pathlib import Path
 
 from agylib import guard, hooks, inventory, roster
 from agylib.accounts import (
-    AccountError,
     AccountStore,
     load_accounts,
     load_rotation_pool,
 )
+from agylib.acp_supervisor import AcpSupervisor
 from agylib.add_account import (
     AccountAdder,
     AddAccountCancelledError,
     AddAccountError,
-    recover_slot,
 )
 from agylib.catalog import ModelCatalog
 from agylib.conversation_meta import SummaryReader
 from agylib.errors import UserFacingError
 from agylib.journal import Journal, desktop_notification
-from agylib.launch import AUTO, Anchor, LaunchError, choose_account
+from agylib.launch import AUTO, LaunchError, choose_account
 from agylib.paths import (
     ACCOUNTS_FILE,
     AGY_BIN,
@@ -71,12 +71,9 @@ from agylib.paths import (
     MANUAL_ONLY_FILE,
     MODELS_CACHE,
     QUOTA_CACHE,
-    SLOT_OWNER_FILE,
 )
-from agylib.refresh import Progress, RefreshYieldedError, refresh_stale
+from agylib.refresh import Progress, refresh_stale
 from agylib.selection import pick_account
-from agylib.session_status import SessionStatus
-from agylib.supervisor import Supervisor
 from agylib.usage_cache import UsageCache
 
 _EXIT_CANCELLED = 130
@@ -94,7 +91,6 @@ class Environment:
     manual_only_file: Path = MANUAL_ONLY_FILE
     cache_path: Path = QUOTA_CACHE
     models_cache: Path = MODELS_CACHE
-    owner_file: Path = SLOT_OWNER_FILE
     agy_bin: Path = AGY_BIN
     events_dir: Path = EVENTS_DIR
     launch_log_dir: Path = LAUNCH_LOG_DIR
@@ -120,27 +116,26 @@ def _notify(message: str) -> None:
     desktop_notification(message, title=_NOTIFICATION_TITLE)
 
 
-def _say_nothing(_line: str) -> None:
-    """The app's banner says what the supervisor would otherwise print into the terminal."""
-
-
 def _health(_args: argparse.Namespace, env: Environment) -> int:
-    try:
-        recovered = recover_slot(env.store, env.owner_file)
-    except AccountError:
-        recovered = False
     _emit(
         {
             "agy_installed": env.agy_bin.is_file(),
             "hook_problem": hooks.problem(env.hooks_file, env.hook_bin),
-            "recovered_login": recovered,
         }
     )
     return 0
 
 
 def _install_hook(_args: argparse.Namespace, env: Environment) -> int:
-    _emit({"changed": hooks.install(env.hooks_file, hook_bin=env.hook_bin)})
+    marker_path = (
+        env.cli_data_dir / "cache" / "antigravity-keyring-unavailable"
+        if env.cli_data_dir is not None
+        else None
+    )
+    changed = hooks.install(
+        env.hooks_file, hook_bin=env.hook_bin, marker_path=marker_path
+    )
+    _emit({"changed": changed})
     return 0
 
 
@@ -202,20 +197,16 @@ def _refresh(args: argparse.Namespace, env: Environment) -> int:
             }
         )
 
-    try:
-        refresh_stale(
-            env.store,
-            targets,
-            retain_accounts=all_accounts,
-            force=args.force,
-            background=True,
-            on_progress=progress,
-            cache_path=env.cache_path,
-            catalog_path=env.models_cache,
-        )
-    except RefreshYieldedError:
-        _emit({"event": "yielded"})
-        return 0
+    refresh_stale(
+        env.store,
+        targets,
+        retain_accounts=all_accounts,
+        force=args.force,
+        background=True,
+        on_progress=progress,
+        cache_path=env.cache_path,
+        catalog_path=env.models_cache,
+    )
     _emit({"event": "done"})
     return 0
 
@@ -227,7 +218,6 @@ def _add_account(_args: argparse.Namespace, env: Environment) -> int:
         sys.stdin.fileno(),
         agy_bin=env.agy_bin,
         accounts_file=env.accounts_file,
-        owner_file=env.owner_file,
     )
     try:
         added = adder.run()
@@ -259,9 +249,7 @@ def _prune_logs(directory: Path) -> None:
             continue
 
 
-def _launch(args: argparse.Namespace, env: Environment) -> int:
-    status_file = Path(args.status_file)
-    status = SessionStatus(status_file, "auto" if args.account == AUTO else "pinned", args.model)
+def _acp_session(args: argparse.Namespace, env: Environment) -> int:
     try:
         email = choose_account(
             args.account,
@@ -271,35 +259,53 @@ def _launch(args: argparse.Namespace, env: Environment) -> int:
             UsageCache.load(env.cache_path).last_known(),
             ModelCatalog.load(env.models_cache),
         )
+        cwd = Path(args.cwd)
         try:
-            os.chdir(args.cwd)
+            os.chdir(cwd)
         except OSError as exc:
             raise LaunchError(f"找不到工作目录：{args.cwd}") from exc
     except LaunchError as exc:
         _log(env, exc)
-        status.set("failed", str(exc))
+        _emit(
+            {
+                "event": "status",
+                "state": "failed",
+                "mode": "auto" if args.account == AUTO else "pinned",
+                "account": "",
+                "model": args.model,
+                "thought_level": args.thought_level,
+                "permission_mode": args.mode,
+                "session_id": args.load or args.resume,
+                "message": str(exc),
+                "connection_problem": None,
+            }
+        )
         return _EXIT_NOT_STARTED
+
     env.launch_log_dir.mkdir(parents=True, exist_ok=True)
     _prune_logs(env.launch_log_dir)
-    supervisor = Supervisor(
+    log_name = f"acp-{os.getpid()}-{int(time.time())}.log"
+    supervisor = AcpSupervisor(
         agy_bin=env.agy_bin,
         store=env.store,
         pool=lambda: load_rotation_pool(env.accounts_file, env.manual_only_file).accounts,
+        all_accounts=lambda: load_accounts(env.accounts_file),
         pick=pick_account,
         catalog=lambda: ModelCatalog.load(env.models_cache),
         journal=Journal(env.journal_file, _notify),
         events_dir=env.events_dir,
-        anchor=Anchor(email, env.launch_log_dir / f"{status_file.stem}.log"),
+        log_file=env.launch_log_dir / log_name,
+        cwd=cwd.resolve(),
+        initial_account=email,
         pinned=args.account != AUTO,
-        status=status,
-        say=_say_nothing,
-        app_data_dir=env.cli_data_dir,
-        initial_conversation_id=args.resume,
+        initial_model=args.model,
+        initial_mode=args.mode,
+        initial_thought_level=args.thought_level,
+        resume_id=args.resume,
+        load_id=args.load,
+        emit=_emit,
     )
-    agy_args = ["--model", args.model] if args.model else []
-    if args.resume:
-        agy_args.append(f"--conversation={args.resume}")
-    return supervisor.run(agy_args)
+    return supervisor.run()
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -328,13 +334,15 @@ def _parser() -> argparse.ArgumentParser:
     remove.add_argument("email")
     remove.set_defaults(run=_remove)
 
-    launch = commands.add_parser("launch")
-    launch.add_argument("--account", required=True, help="an e-mail, or 'auto' to rotate")
-    launch.add_argument("--status-file", required=True)
-    launch.add_argument("--model", default="")
-    launch.add_argument("--cwd", default=".")
-    launch.add_argument("--resume", default="", help="conversation id to reopen")
-    launch.set_defaults(run=_launch)
+    acp = commands.add_parser("acp-session")
+    acp.add_argument("--account", required=True, help="an e-mail, or 'auto' to rotate")
+    acp.add_argument("--model", default="")
+    acp.add_argument("--mode", default="")
+    acp.add_argument("--thought-level", default="")
+    acp.add_argument("--cwd", default=".")
+    acp.add_argument("--resume", default="", help="conversation id to resume without replay")
+    acp.add_argument("--load", default="", help="conversation id to load with history replay")
+    acp.set_defaults(run=_acp_session)
     return parser
 
 

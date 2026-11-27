@@ -1,84 +1,87 @@
-"""Shared setup of the refresh_stale tests: scripted agy answers, one keychain, temp caches.
-
-Every account starts with a fresh model list, so tests about quota alone never see a fetch;
-the tests about the lists clear what they need.
-"""
+"""Shared setup for `refresh_stale` tests: scripted direct-HTTP probe answers, temp caches."""
 
 from __future__ import annotations
 
-import tempfile
-import unittest
+import threading
 from collections.abc import Callable
-from pathlib import Path
 from unittest import mock
 
 from agylib import refresh
-from agylib.accounts import AccountStore
+from agylib.accounts import AccountStore, email_of
 from agylib.catalog import Model, ModelCatalog, parse_models
-from agylib.probe import AbortCheck, AgyResult
+from agylib.cloud_probe import CloudProbeResult
+from agylib.probe import AgyResult
 from agylib.quota import AccountQuota
 from agylib.refresh import ProgressCallback
 from agylib.usage_cache import UsageCache
 from tests.probe_results import GOOD, MODELS_OK, STANDARD_LIST
-from tests.support import ACCOUNTS, FakeKeychain, make_token
+from tests.support import ACCOUNTS, FakeKeychain, make_token, seed_store
+from tests.tmpdir import TempDirTestCase
 
 NOW = 50_000.0
 A, B, C = ACCOUNTS
 STANDARD_MODELS: tuple[Model, ...] = tuple(parse_models(STANDARD_LIST))
 
 
-class RefreshHarness(unittest.TestCase):
+class RefreshHarness(TempDirTestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
+        super().setUp()
         self.cache_path = self.tmp / "cache" / "quota_cache.json"
         self.catalog_path = self.tmp / "cache" / "models.json"
         self.lock_path = self.tmp / "slot.lock"
         self.keychain = FakeKeychain()
-        self.keychain.seed(ACCOUNTS, live=A)
-        self.store = AccountStore(self.keychain, self.lock_path)
-        self.live_raw = make_token(A, access="live")
+        self.store = seed_store(AccountStore(self.keychain, self.lock_path), ACCOUNTS, live=A)
+        self.live_raw = self.store.slot_raw()
+        self.keychain.writes.clear()
         self.now = NOW
-        # What each account's probes answer, in order; anything unscripted succeeds.
-        self.script: dict[str, list[AgyResult | BaseException]] = {}
+        self._lock = threading.Lock()
+        self.script: dict[str, list[AgyResult | CloudProbeResult | BaseException]] = {}
         self.models_script: dict[str, list[AgyResult | BaseException]] = {}
-        self.calls: list[tuple[str | None, str | None]] = []
-        # Every agy run in order, as (what was asked, account in the slot).
-        self.runs: list[tuple[str, str | None]] = []
-        self.model_aborts: list[AbortCheck | None] = []
+        self.calls: list[tuple[str, str]] = []
+        self.runs: list[tuple[str, str]] = []
         self._seed_catalog(*ACCOUNTS)
-        # Whatever a test forgets to hand to refresh_stale must never reach the real agy.
-        patcher = mock.patch.object(refresh, "query_models", side_effect=self._models)
+        patcher = mock.patch.object(refresh, "probe_account", side_effect=self._probe)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def _query(self, abort: AbortCheck | None = None) -> AgyResult:
-        email = self.store.current_email()
-        self.calls.append((email, self.store.slot_raw()))
-        self.runs.append(("usage", email))
-        queue = self.script.get(email or "")
-        step = queue.pop(0) if queue else GOOD
+    def _probe(
+        self, raw: str, *, need_models: bool = True, **_kwargs: object
+    ) -> CloudProbeResult:
+        email = email_of(raw)
+        with self._lock:
+            self.calls.append((email, raw))
+            self.runs.append(("usage", email))
+            queue = self.script.get(email)
+            step = queue.pop(0) if queue else GOOD
         if isinstance(step, BaseException):
             raise step
-        return step
-
-    def _models(self, abort: AbortCheck | None = None) -> AgyResult:
-        email = self.store.current_email()
-        self.runs.append(("models", email))
-        self.model_aborts.append(abort)
-        queue = self.models_script.get(email or "")
-        step = queue.pop(0) if queue else MODELS_OK
-        if isinstance(step, BaseException):
-            raise step
-        return step
+        if isinstance(step, CloudProbeResult):
+            return step
+        quota = refresh.quota_from_result(step)
+        if quota.status != "ok" or not need_models:
+            return CloudProbeResult(quota=quota, models_fetched=False)
+        with self._lock:
+            self.runs.append(("models", email))
+            m_queue = self.models_script.get(email)
+            m_step = m_queue.pop(0) if m_queue else MODELS_OK
+        if isinstance(m_step, BaseException):
+            raise m_step
+        mods = refresh.models_from_result(m_step)
+        meta = m_step.meta
+        default_model = meta.default_model if meta is not None else ""
+        return CloudProbeResult(
+            quota=quota,
+            models=tuple(mods) if mods else None,
+            default_model=default_model,
+            models_fetched=True,
+        )
 
     @property
-    def probed(self) -> list[str | None]:
+    def probed(self) -> list[str]:
         return [email for email, _ in self.calls]
 
     @property
-    def listed(self) -> list[str | None]:
+    def listed(self) -> list[str]:
         """Accounts whose model list was asked for, in order."""
         return [email for what, email in self.runs if what == "models"]
 
@@ -110,21 +113,24 @@ class RefreshHarness(unittest.TestCase):
         on_wait: Callable[[], None] | None = None,
         background: bool = False,
     ) -> UsageCache:
-        with mock.patch.object(refresh, "query_usage", side_effect=self._query):
-            return refresh.refresh_stale(
-                self.store,
-                accounts or ACCOUNTS,
-                force=force,
-                requested_at=requested_at,
-                on_progress=on_progress,
-                on_wait=on_wait,
-                background=background,
-                cache_path=self.cache_path,
-                catalog_path=self.catalog_path,
-                clock=lambda: self.now,
-            )
+        return refresh.refresh_stale(
+            self.store,
+            accounts or ACCOUNTS,
+            force=force,
+            requested_at=requested_at,
+            on_progress=on_progress,
+            on_wait=on_wait,
+            background=background,
+            cache_path=self.cache_path,
+            catalog_path=self.catalog_path,
+            clock=lambda: self.now,
+        )
 
     def _status(self, cache: UsageCache, email: str) -> tuple[str, int]:
         entry = cache.get(email)
         assert entry is not None
         return entry.latest.quota.status, entry.failures
+
+    @staticmethod
+    def backup_token(email: str) -> str:
+        return make_token(email, access="backup")

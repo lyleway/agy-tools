@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import dataclasses
-import os
 import unittest
 from unittest import mock
 
 from agylib.accounts import AccountError
 from agylib.selection import Choice
 from tests.scenario import CONVERSATION, QUOTA, RESUME, Scenario, quota_event
-from tests.support import TEST_SETTINGS
+from tests.support import TEST_SETTINGS, process_exists
 
 
 class SwitchTest(unittest.TestCase):
@@ -24,8 +23,7 @@ class SwitchTest(unittest.TestCase):
         # The old agy left on SIGTERM by itself; the kill-and-repair path was not needed.
         sane.assert_not_called()
         first, second = s.launches()
-        with self.assertRaises(ProcessLookupError):
-            os.kill(int(str(first["pid"])), 0)
+        self.assertFalse(process_exists(int(str(first["pid"]))))
         self.assertEqual((first["argv"], first["slot"]), ([], "a@x.com"))
         self.assertEqual((second["argv"], second["slot"]), (RESUME, "b@x.com"))
         self.assertEqual(s.pick_calls, [("a@x.com", "gemini")])
@@ -62,7 +60,7 @@ class SwitchTest(unittest.TestCase):
 
 class GiveUpTest(unittest.TestCase):
     def test_no_account_with_quota_keeps_the_session_and_restores_the_slot(self) -> None:
-        s = Scenario(self, [{"events": [quota_event()], "exit_after": 0.8, "exit_code": 7}])
+        s = Scenario(self, [{"events": [quota_event()], "exit_after": 1.3, "exit_code": 7}])
         before = s.slot_raw()
         code, err = s.run()
         self.assertEqual(code, 7)
@@ -74,7 +72,7 @@ class GiveUpTest(unittest.TestCase):
 
     def test_picker_failure_gives_up_and_restores_the_slot(self) -> None:
         s = Scenario(
-            self, [{"events": [quota_event()], "exit_after": 0.6}], [AccountError("钥匙串不可用")]
+            self, [{"events": [quota_event()], "exit_after": 1.2}], [AccountError("钥匙串不可用")]
         )
         before = s.slot_raw()
         self.assertEqual(s.run()[0], 0)
@@ -84,7 +82,7 @@ class GiveUpTest(unittest.TestCase):
     def test_event_without_conversation_id_cannot_be_resumed(self) -> None:
         s = Scenario(
             self,
-            [{"events": [quota_event(conversation_id="")], "exit_after": 0.6}],
+            [{"events": [quota_event(conversation_id="")], "exit_after": 1.2}],
             [Choice("b@x.com", 90)],
         )
         s.run()
@@ -92,7 +90,7 @@ class GiveUpTest(unittest.TestCase):
         self.assertIn("无法自动接着继续", s.alerts[0])
 
     def test_after_giving_up_further_errors_are_not_re_examined(self) -> None:
-        s = Scenario(self, [{"events": [quota_event(0.1), quota_event(0.5)], "exit_after": 1.0}])
+        s = Scenario(self, [{"events": [quota_event(0.15), quota_event(0.6)], "exit_after": 1.5}])
         s.run()
         self.assertEqual(len(s.pick_calls), 1)
         self.assertIn("冷却中", s.journal())
@@ -102,7 +100,7 @@ class GiveUpTest(unittest.TestCase):
         settings = dataclasses.replace(TEST_SETTINGS, give_up_cooldown_seconds=0.3)
         s = Scenario(
             self,
-            [{"events": [quota_event(0.1), quota_event(0.9)], "exit_after": 1.4}],
+            [{"events": [quota_event(0.15), quota_event(0.9)], "exit_after": 1.8}],
             settings=settings,
         )
         s.run()

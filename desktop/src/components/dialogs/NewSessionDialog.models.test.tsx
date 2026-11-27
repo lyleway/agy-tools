@@ -1,11 +1,9 @@
 import { screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { GEMINI_4_LIST, account } from '../../bridge/mock-data';
 import { saveLaunch } from '../../state/prefs';
 import { resetApp } from '../../test/harness';
 import { modelBox, openDialog, option, radio, start } from '../../test/newSessionDialog';
-
-vi.mock('../../terminal/managed', () => import('../../test/fakeTerminal'));
 
 beforeEach(() => {
   resetApp();

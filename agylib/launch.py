@@ -38,7 +38,7 @@ from agylib.selection import need_of, rank
 AUTO = "auto"
 
 _SIGNED_IN = re.compile(r"OAuth: authenticated successfully as (\S+)")
-_LOG_POLL_SECONDS = 0.1
+_LOG_POLL_SECONDS = 0.02
 
 
 class LaunchError(UserFacingError):
@@ -84,7 +84,8 @@ def choose_account(
     return rank(candidates, "", known, need.family)[0]
 
 
-def _signed_in_as(log_file: Path) -> str | None:
+def signed_in_as(log_file: Path) -> str | None:
+    """Return the newest authenticated email recorded in `log_file`, if any."""
     try:
         text = log_file.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -105,7 +106,7 @@ def wait_authenticated(
     Returns early, without a verdict, when `stop()` says the session is being closed.
     """
     deadline = time.monotonic() + timeout
-    while (signed_in := _signed_in_as(anchor.log_file)) is None:
+    while (signed_in := signed_in_as(anchor.log_file)) is None:
         if stop():
             return
         if child.poll() is not None:

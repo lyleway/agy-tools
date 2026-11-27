@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from agylib.accounts import AccountError, AccountStore, MacKeychain, WinCredKeychain
+from agylib.token_slot import format_file_slot
 from tests.support import make_token
 
 PASSWORD = "agy-tools-test"
@@ -57,11 +58,15 @@ class RealKeychainTest(unittest.TestCase):
 
     def test_store_switches_and_verifies_through_the_real_tool(self) -> None:
         store = AccountStore(self.keychain, Path(self._tmp.name) / "slot.lock")
-        self.keychain.write("gemini-agy-backup", "b@x.com", make_token("b@x.com"))
-        self.keychain.write("gemini", "antigravity", make_token("a@x.com"))
+        tok_b = make_token("b@x.com")
+        self.keychain.write("gemini-agy-backup", "b@x.com", tok_b)
         with store.locked():
+            store.write_slot(make_token("a@x.com"))
             store.activate("b@x.com")
         self.assertEqual(store.current_email(), "b@x.com")
+        self.assertEqual(store.slot_raw(), format_file_slot(tok_b))
+        # OS Keychain IDE slot must remain untouched.
+        self.assertIsNone(self.keychain.read("gemini", "antigravity"))
 
     def test_oversized_secret_fails_loudly_and_keeps_the_old_value(self) -> None:
         original = make_token("a@x.com")
@@ -99,13 +104,14 @@ class RealWinCredTest(unittest.TestCase):
     def test_store_switches_and_verifies_raw_json_cred(self) -> None:
         store = AccountStore(self.keychain, Path(self._tmp.name) / "slot.lock")
         self.keychain.write("gemini-agy-backup", "b@x.com", make_token("b@x.com"))
-        self.keychain.write("gemini", "antigravity", make_token("a@x.com"))
         with store.locked():
+            store.write_slot(make_token("a@x.com"))
             store.activate("b@x.com")
         self.assertEqual(store.current_email(), "b@x.com")
         raw = store.slot_raw()
         assert raw is not None
         self.assertTrue(raw.startswith("{"))
+        self.assertIsNone(self.keychain.read("gemini", "antigravity"))
 
     def test_oversized_secret_fails_loudly_and_keeps_the_old_value(self) -> None:
         original = '{"id_token_email":"a@x.com","auth_method":"consumer"}'

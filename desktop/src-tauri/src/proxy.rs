@@ -266,35 +266,48 @@ mod tests {
     }
 
     #[test]
-    fn pty_child_inherits_injected_proxy_and_loopback_exclusions() {
-        use std::io::Read;
+    fn command_inherits_injected_proxy_and_loopback_exclusions() {
         use std::path::Path;
+        use std::process::Command;
 
+        #[cfg(windows)]
+        let base = EnvMap::from([
+            (
+                "SystemRoot".to_string(),
+                std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()),
+            ),
+            ("TERM".to_string(), "xterm-256color".to_string()),
+            ("PATH".to_string(), "/usr/bin:/bin".to_string()),
+        ]);
+        #[cfg(not(windows))]
         let base = EnvMap::from([
             ("TERM".to_string(), "xterm-256color".to_string()),
             ("PATH".to_string(), "/usr/bin:/bin".to_string()),
         ]);
         let env = env_with_proxy(&base, "socks5h://127.0.0.1:1080").unwrap();
-        let args = [
-            "-c".to_string(),
-            "printf '%s|%s|%s|%s' \"$HTTP_PROXY\" \"$HTTPS_PROXY\" \"$ALL_PROXY\" \"$NO_PROXY\""
-                .to_string(),
-        ];
-        let mut pty = crate::pty::open(
-            Path::new("/bin/sh"),
-            &args,
-            &env,
-            Path::new("/tmp"),
-            crate::pty::size(100, 30),
-        )
-        .expect("opens pty");
-        let mut output = Vec::new();
-        let _ = pty.reader.read_to_end(&mut output);
-        let code = pty.child.wait().expect("waits").exit_code();
-        assert_eq!(code, 0);
-        assert_eq!(
-            String::from_utf8_lossy(&output),
-            "socks5h://127.0.0.1:1080|socks5h://127.0.0.1:1080|socks5h://127.0.0.1:1080|127.0.0.1,localhost,::1"
-        );
+        #[cfg(windows)]
+        let mut command = {
+            let cmd_exe = Path::new(base.get("SystemRoot").map_or("C:\\Windows", String::as_str))
+                .join(r"System32\cmd.exe");
+            let mut cmd = Command::new(&cmd_exe);
+            cmd.args(["/d", "/c", "echo %HTTP_PROXY%^|%HTTPS_PROXY%^|%ALL_PROXY%^|%NO_PROXY%"]);
+            cmd
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut cmd = Command::new(Path::new("/bin/sh"));
+            cmd.args([
+                "-c",
+                "printf '%s|%s|%s|%s' \"$HTTP_PROXY\" \"$HTTPS_PROXY\" \"$ALL_PROXY\" \"$NO_PROXY\"",
+            ]);
+            cmd
+        };
+        command.env_clear().envs(&env);
+        let output = command.output().expect("runs command");
+        assert!(output.status.success());
+        let text = String::from_utf8_lossy(&output.stdout);
+        let expected =
+            "socks5h://127.0.0.1:1080|socks5h://127.0.0.1:1080|socks5h://127.0.0.1:1080|127.0.0.1,localhost,::1";
+        assert_eq!(text.trim(), expected);
     }
 }

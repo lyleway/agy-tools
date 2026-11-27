@@ -36,6 +36,7 @@ def main() -> None:
         else None
     )
     browser_cmd = "rundll32" if sys.platform == "win32" else "open"
+    resolved_browser = shutil.which(browser_cmd) or browser_cmd
     record = {
         "argv": sys.argv[1:],
         "term": os.environ.get("TERM"),
@@ -48,7 +49,7 @@ def main() -> None:
 
     if mode in ("report", "other_open"):
         if mode == "other_open":
-            subprocess.run([browser_cmd, "https://example.com/docs"], check=False)
+            subprocess.run([resolved_browser, "https://example.com/docs"], check=False)
             # Still running when the probe next looks for the login marker.
             time.sleep(1)
         answer = MODEL_LIST if "models" in sys.argv[1:] else USAGE_REPORT
@@ -58,7 +59,7 @@ def main() -> None:
         sys.exit(3)
     else:
         if mode == "oauth":
-            subprocess.run([browser_cmd, LOGIN_URL], check=False)
+            subprocess.run([resolved_browser, LOGIN_URL], check=False)
         time.sleep(60)
 
 

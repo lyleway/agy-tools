@@ -154,7 +154,8 @@ class PickTest(unittest.TestCase):
         cached: dict[str, AccountQuota] | UsageCache,
         family: Family | None = "gemini",
     ) -> Choice | None:
-        def probe(_store: AccountStore, token: str | None) -> AccountQuota:
+        def probe(_store: AccountStore, token: str | None, *, email: str = "") -> AccountQuota:
+            _ = email
             assert token is not None
             self.probed.append(token)
             return live[token]

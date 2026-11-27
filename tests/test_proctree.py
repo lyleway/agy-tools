@@ -42,11 +42,20 @@ class ProcessTestCase(unittest.TestCase):
         *,
         start_new_session: bool = False,
     ) -> subprocess.Popen[str]:
+        creationflags = 0
+        posix_new_session = False
+        if start_new_session and sys.platform == "win32":
+            detached_flag = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+            new_group_flag = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            creationflags = detached_flag | new_group_flag
+        elif start_new_session:
+            posix_new_session = True
         proc = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
             text=True,
-            start_new_session=start_new_session,
+            start_new_session=posix_new_session,
+            creationflags=creationflags,
         )
         self.addCleanup(self._discard, proc)
         return proc

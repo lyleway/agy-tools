@@ -30,7 +30,6 @@ class CoreCommandTest(TempDirTestCase):
             manual_only_file=self.tmp / "manual-only.txt",
             cache_path=self.tmp / "quota.json",
             models_cache=self.tmp / "models.json",
-            owner_file=self.tmp / "slot-owner",
             agy_bin=FAKE_AGY,
             events_dir=self.tmp / "events",
             launch_log_dir=self.tmp / "launch-logs",
@@ -39,7 +38,9 @@ class CoreCommandTest(TempDirTestCase):
             hook_bin=self.tmp / "hook-bin",
             cli_data_dir=None,
         )
-        self.env.accounts_file.write_text("".join(f"{email}\n" for email in ACCOUNTS))
+        self.env.accounts_file.write_text(
+            "".join(f"{email}\n" for email in ACCOUNTS), encoding="utf-8"
+        )
 
     def run_command(self, *argv: str, stdin_fd: int | None = None) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()

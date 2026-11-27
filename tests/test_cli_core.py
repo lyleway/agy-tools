@@ -11,17 +11,17 @@ from unittest import mock
 
 from agylib import cli_core, hooks, refresh
 from agylib.accounts import AccountError, load_accounts
-from agylib.probe import AbortCheck, AgyResult
-from agylib.supervisor import Supervisor
+from agylib.acp_supervisor import AcpSupervisor
+from agylib.cloud_probe import CloudProbeResult
+from agylib.probe import AgyResult
 from agylib.usage_cache import UsageCache
 from tests.core_command import A, B, C, CoreCommandTest
 from tests.probe_results import MODELS_OK
-from tests.scenario import quota_event
 from tests.support import ACCOUNTS, TEST_SETTINGS, write_plan
 
-GOOD = AgyResult(
-    0, (Path(__file__).parent / "fixtures" / "usage_real.json").read_text(encoding="utf-8"), ""
-)
+_USAGE_REAL = (Path(__file__).parent / "fixtures" / "usage_real.json").read_text(encoding="utf-8")
+GOOD = refresh.quota_from_result(AgyResult(0, _USAGE_REAL, ""))
+GOOD_MODELS = tuple(refresh.models_from_result(MODELS_OK) or ())
 
 
 class EditCommandTest(CoreCommandTest):
@@ -55,7 +55,7 @@ class SetupCommandTest(CoreCommandTest):
         payload = self.result("health")
         self.assertTrue(payload["agy_installed"])
         self.assertIsNotNone(payload["hook_problem"])
-        self.assertFalse(payload["recovered_login"])
+        self.assertNotIn("recovered_login", payload)
 
     def test_installing_the_hook_clears_the_problem(self) -> None:
         self.env.hook_bin.write_text("#!/bin/sh\n")
@@ -63,7 +63,7 @@ class SetupCommandTest(CoreCommandTest):
         self.assertEqual(self.result("install-hook"), {"changed": True})
         self.assertEqual(self.result("install-hook"), {"changed": False})
         self.assertIsNone(self.result("health")["hook_problem"])
-        self.assertIn(hooks.HOOK_NAME, self.env.hooks_file.read_text())
+        self.assertIn(hooks.HOOK_NAME, self.env.hooks_file.read_text(encoding="utf-8"))
 
     def test_a_settings_file_that_cannot_be_edited_is_explained_in_plain_words(self) -> None:
         self.env.hooks_file.write_text("{not json", encoding="utf-8")
@@ -73,12 +73,6 @@ class SetupCommandTest(CoreCommandTest):
         self.assertNotIn(str(self.env.hooks_file), str(reply["error"]))
         self.assertIn(str(self.env.hooks_file), self.env.journal_file.read_text(encoding="utf-8"))
 
-    def test_health_restores_a_login_lost_to_a_dead_sign_in_attempt(self) -> None:
-        self.env.owner_file.write_text(B)
-        self.keychain.delete("gemini", "antigravity")
-        self.assertTrue(self.result("health")["recovered_login"])
-        self.assertEqual(self.env.store.current_email(), B)
-
     def test_conversations_lists_empty_when_cli_data_dir_is_absent(self) -> None:
         self.assertEqual(self.result("conversations"), {"conversations": []})
 
@@ -86,11 +80,17 @@ class SetupCommandTest(CoreCommandTest):
 class RefreshCommandTest(CoreCommandTest):
     def setUp(self) -> None:
         super().setUp()
-        # Neither probe may reach the real agy.
-        for name, answer in (("query_usage", GOOD), ("query_models", MODELS_OK)):
-            patcher = mock.patch.object(refresh, name, return_value=answer)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+
+        def fake_probe(_raw: str, *, need_models: bool = True, **_kw: object) -> CloudProbeResult:
+            return CloudProbeResult(
+                quota=GOOD,
+                models=GOOD_MODELS if need_models else None,
+                models_fetched=need_models,
+            )
+
+        patcher = mock.patch.object(refresh, "probe_account", side_effect=fake_probe)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_the_model_lists_arrive_with_the_quota_and_are_shown_per_account(self) -> None:
         self.assertEqual(self.run_command("refresh")[0], 0)
@@ -102,23 +102,13 @@ class RefreshCommandTest(CoreCommandTest):
         self.assertEqual(len(lists[0]), 6)
 
     def test_reports_progress_for_each_stale_account_then_done(self) -> None:
-        with mock.patch.object(refresh, "query_usage", return_value=GOOD):
-            code, out, _ = self.run_command("refresh", "--force")
+        code, out, _ = self.run_command("refresh", "--force")
         self.assertEqual(code, 0)
         events = self.lines(out)
         self.assertEqual([e["event"] for e in events], ["progress"] * 3 + ["done"])
-        self.assertEqual([e["email"] for e in events[:3]], ACCOUNTS)
+        self.assertEqual({e["email"] for e in events[:3]}, set(ACCOUNTS))
         self.assertEqual(events[0]["total"], 3)
         self.assertEqual(UsageCache.load(self.env.cache_path).get(B) is not None, True)
-
-    def test_a_session_waiting_for_the_slot_makes_it_step_aside(self) -> None:
-        def yielding(abort: AbortCheck | None = None) -> AgyResult:
-            return AgyResult(-1, "", "", "yielded")
-
-        with mock.patch.object(refresh, "query_usage", side_effect=yielding):
-            code, out, _ = self.run_command("refresh", "--force")
-        self.assertEqual((code, self.lines(out)[-1]), (0, {"event": "yielded"}))
-        self.assertEqual(self.env.store.current_email(), A)
 
 
 class AddAccountCommandTest(CoreCommandTest):
@@ -152,13 +142,6 @@ class AddAccountCommandTest(CoreCommandTest):
         self.assertEqual(events[0]["event"], "url")
         self.assertEqual(load_accounts(self.env.accounts_file), [*ACCOUNTS, "new@x.com"])
 
-    def test_a_failed_attempt_reports_why(self) -> None:
-        code, events = self.add({"adopt_email": B})
-        self.assertEqual(code, 1)
-        self.assertEqual(events[-1]["event"], "error")
-        self.assertIn("打断", str(events[-1]["message"]))
-        self.assertIn("打断", self.env.journal_file.read_text(encoding="utf-8"))
-
     def test_closing_the_app_side_cancels(self) -> None:
         read_end, write_end = os.pipe()
         os.close(write_end)
@@ -169,87 +152,79 @@ class AddAccountCommandTest(CoreCommandTest):
         self.assertEqual((code, self.lines(out)[-1]), (130, {"event": "cancelled"}))
 
 
-class LaunchCommandTest(CoreCommandTest):
+class AcpSessionCommandTest(CoreCommandTest):
     def setUp(self) -> None:
         super().setUp()
         self.addCleanup(os.chdir, Path.cwd())
         self.workdir = self.tmp / "project"
         self.workdir.mkdir()
-        self.status_file = self.tmp / "status" / "s1.json"
 
-    def run_launch(
+    def run_acp(
         self, *extra: str, account: str = B, steps: list[dict[str, object]] | None = None
-    ) -> tuple[int, str, str]:
-        plan = write_plan(self.tmp, steps or [{"exit_after": 0.2}])
-        argv = ["launch", "--account", account, "--status-file", str(self.status_file), *extra]
+    ) -> tuple[int, list[dict[str, object]], str]:
+        plan = write_plan(self.tmp, steps or [{}])
+        read_end, write_end = os.pipe()
+        os.close(write_end)
+        self.addCleanup(os.close, read_end)
+        argv = ["acp-session", "--account", account, *extra]
         with mock.patch.dict(os.environ, {"FAKE_AGY_PLAN": str(plan)}):
-            return self.run_command(*argv)
-
-    def launch(
-        self, *extra: str, account: str = B, steps: list[dict[str, object]] | None = None
-    ) -> int:
-        return self.run_launch(*extra, account=account, steps=steps)[0]
+            code, out, err = self.run_command(*argv, stdin_fd=read_end)
+        return code, self.lines(out), err
 
     def record(self) -> list[dict[str, object]]:
         path = self.tmp / "record.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()]
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
-    def status(self) -> dict[str, object]:
-        status: dict[str, object] = json.loads(self.status_file.read_text())
-        return status
-
-    def test_a_pinned_session_runs_in_the_folder_on_that_account_and_model(self) -> None:
-        code = self.launch("--cwd", str(self.workdir), "--model", "gemini-3.8-flash-high")
-        self.assertEqual(code, 0)
+    def test_pinned_session_starts_in_folder_on_selected_account_and_model(self) -> None:
+        with mock.patch.object(
+            cli_core, "AcpSupervisor", partial(AcpSupervisor, settings=TEST_SETTINGS)
+        ):
+            code, events, err = self.run_acp(
+                "--cwd", str(self.workdir), "--model", "gemini-4-neon-high"
+            )
+        self.assertEqual((code, err), (0, ""))
         (launch,) = self.record()
         self.assertEqual(launch["slot"], B)
         self.assertEqual(Path(str(launch["cwd"])).resolve(), self.workdir.resolve())
-        argv = launch["argv"]
-        assert isinstance(argv, list)
-        self.assertEqual(argv[:2], ["--model", "gemini-3.8-flash-high"])
-        self.assertEqual(self.status()["mode"], "pinned")
-        self.assertEqual(self.status()["account"], B)
+        ready = next(e for e in events if e.get("event") == "ready")
+        self.assertEqual(ready["account"], B)
+        self.assertEqual(ready["model"], "gemini-4-neon-high")
+        self.assertEqual(ready["mode"], "pinned")
         self.assertEqual(self.env.store.current_email(), A)
 
-    def test_an_automatic_session_starts_on_a_pool_account(self) -> None:
+    def test_automatic_session_starts_on_a_pool_account(self) -> None:
         self.env.manual_only_file.write_text(f"{A}\n")
-        code = self.launch("--cwd", str(self.workdir), account="auto")
+        with mock.patch.object(
+            cli_core, "AcpSupervisor", partial(AcpSupervisor, settings=TEST_SETTINGS)
+        ):
+            code, events, _ = self.run_acp("--cwd", str(self.workdir), account="auto")
         self.assertEqual(code, 0)
         self.assertEqual(self.record()[0]["slot"], B)
-        self.assertEqual(self.status()["mode"], "auto")
+        ready = next(e for e in events if e.get("event") == "ready")
+        self.assertEqual(ready["mode"], "auto")
 
-    def test_resuming_reopens_the_conversation(self) -> None:
-        self.launch("--cwd", str(self.workdir), "--resume", "conv-123")
-        argv = self.record()[0]["argv"]
-        assert isinstance(argv, list)
-        self.assertIn("--conversation=conv-123", argv)
-
-    def test_an_unknown_account_never_starts_agy(self) -> None:
-        code, out, err = self.run_launch("--cwd", str(self.workdir), account="nobody@x.com")
-        self.assertEqual(code, 2)
-        self.assertEqual(self.status()["state"], "failed")
-        self.assertIn("不在账号列表", str(self.status()["message"]))
-        self.assertFalse((self.tmp / "record.jsonl").exists())
-        # The terminal stays empty: the banner above it carries the explanation.
-        self.assertEqual((out, err), ("", ""))
-
-    def test_a_pinned_session_that_runs_dry_notifies_in_the_apps_name(self) -> None:
-        steps: list[dict[str, object]] = [{"events": [quota_event()], "exit_after": 0.8}]
-        with (
-            # The supervisor's real timings (a 2 s credential grace) outlast this short fake agy.
-            mock.patch.object(cli_core, "Supervisor", partial(Supervisor, settings=TEST_SETTINGS)),
-            mock.patch.object(cli_core, "desktop_notification") as notify,
+    def test_load_flag_replays_history_and_reports_loaded(self) -> None:
+        with mock.patch.object(
+            cli_core, "AcpSupervisor", partial(AcpSupervisor, settings=TEST_SETTINGS)
         ):
-            code, _, err = self.run_launch("--cwd", str(self.workdir), steps=steps)
-        self.assertEqual((code, err), (0, ""))
-        self.assertEqual(self.status()["state"], "exhausted")
-        notify.assert_called_once()
-        self.assertEqual(notify.call_args.kwargs["title"], "Agy 管家")
+            code, events, _ = self.run_acp("--cwd", str(self.workdir), "--load", "conv-123")
+        self.assertEqual(code, 0)
+        ready = next(e for e in events if e.get("event") == "ready")
+        self.assertTrue(ready["loaded"])
+        self.assertEqual(ready["session_id"], "conv-123")
 
-    def test_a_missing_folder_never_starts_agy(self) -> None:
-        code = self.launch("--cwd", str(self.tmp / "gone"))
+    def test_unknown_account_emits_failed_status_without_starting_agy(self) -> None:
+        code, events, err = self.run_acp("--cwd", str(self.workdir), account="nobody@x.com")
+        self.assertEqual((code, err), (2, ""))
+        self.assertEqual(events[0]["state"], "failed")
+        self.assertIn("不在账号列表", str(events[0]["message"]))
+        self.assertFalse((self.tmp / "record.jsonl").exists())
+
+    def test_missing_folder_emits_failed_status_without_starting_agy(self) -> None:
+        code, events, _ = self.run_acp("--cwd", str(self.tmp / "gone"))
         self.assertEqual(code, 2)
-        self.assertIn("工作目录", str(self.status()["message"]))
+        self.assertEqual(events[0]["state"], "failed")
+        self.assertIn("工作目录", str(events[0]["message"]))
         self.assertFalse((self.tmp / "record.jsonl").exists())
 
     def test_old_launch_logs_are_cleaned_up(self) -> None:
@@ -258,14 +233,20 @@ class LaunchCommandTest(CoreCommandTest):
         old.write_text("x")
         new.write_text("x")
         os.utime(old, (1, 1))
-        self.launch("--cwd", str(self.workdir))
+        with mock.patch.object(
+            cli_core, "AcpSupervisor", partial(AcpSupervisor, settings=TEST_SETTINGS)
+        ):
+            self.run_acp("--cwd", str(self.workdir))
         self.assertEqual((old.exists(), new.exists()), (False, True))
 
 
 class RefreshSingleAccountCommandTest(CoreCommandTest):
     def test_refresh_email_targets_single_account_and_rejects_unknown(self) -> None:
-        plan = write_plan(self.tmp, [{"exit_code": 0}])
-        with mock.patch.dict(os.environ, {"FAKE_AGY_PLAN": str(plan)}):
+        with mock.patch.object(
+            refresh,
+            "probe_account",
+            return_value=CloudProbeResult(quota=GOOD, models=GOOD_MODELS, models_fetched=True),
+        ):
             code, out, _ = self.run_command("refresh", "--force", "--email", B)
         self.assertEqual(code, 0)
         events = self.lines(out)

@@ -333,14 +333,21 @@ def reap(pids: Iterable[int], grace_seconds: float) -> None:
     while alive and time.monotonic() < deadline:
         time.sleep(0.05)
         alive = [pid for pid in alive if _alive(pid)]
-    for pid in alive:
-        with contextlib.suppress(OSError):
-            handle = k32.OpenProcess(_PROCESS_TERMINATE, False, pid)
-            if handle:
-                try:
+    handles: list[wt.HANDLE] = []
+    try:
+        for pid in alive:
+            with contextlib.suppress(OSError):
+                handle = k32.OpenProcess(_PROCESS_TERMINATE | _SYNCHRONIZE, False, pid)
+                if handle:
                     k32.TerminateProcess(handle, 1)
-                finally:
-                    k32.CloseHandle(handle)
+                    handles.append(handle)
+        # TerminateProcess is asynchronous on Win32; wait for handles so live_pids sees them gone.
+        for handle in handles:
+            k32.WaitForSingleObject(handle, 1000)
+    finally:
+        for handle in handles:
+            with contextlib.suppress(OSError):
+                k32.CloseHandle(handle)
 
 
 def ps_status_rows(_timeout: float) -> dict[int, ProcessRow]:

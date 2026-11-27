@@ -20,13 +20,17 @@
 import { getBridge } from '../bridge';
 import type { MenuAction } from '../bridge';
 import { parseProxyInput } from '../domain/proxy';
-import type { Session } from '../domain/types';
+import {
+  effectiveModelOf,
+  effectivePermissionModeOf,
+  effectiveThoughtLevelOf,
+  needsLiveAccountSwitch,
+} from '../domain/session';
+import { AUTO, type Session } from '../domain/types';
 import { useAccounts } from './accounts';
 import { saveDefaultProxy, saveLaunch } from './prefs';
-import { isAlive, useSessions } from './sessions';
-import type { StartOptions } from './sessions';
-import { errorMessage, useUi } from './ui';
-import type { SessionPreset } from './ui';
+import { isAlive, useSessions, type StartOptions } from './sessions';
+import { errorMessage, useUi, type SessionPreset } from './ui';
 
 export function openNewSession(preset?: SessionPreset): void {
   useUi.getState().open({ kind: 'new-session', preset });
@@ -40,7 +44,6 @@ export function openAbout(): void {
   useUi.getState().open({ kind: 'about' });
 }
 
-/** A running session asks first; an ended one just goes. */
 export function requestCloseSession(id: string): void {
   const session = useSessions.getState().sessions.find((item) => item.id === id);
   if (!session) return;
@@ -98,7 +101,6 @@ export function requestApplyUpdate(): void {
   void applyUpdateNow();
 }
 
-/** Validates, syncs to the backend, and remembers the default proxy for non-session tasks. */
 export async function applyDefaultProxy(rawProxy: string): Promise<string> {
   const parsed = parseProxyInput(rawProxy);
   if (!parsed.ok) throw new Error(parsed.error);
@@ -108,7 +110,6 @@ export async function applyDefaultProxy(rawProxy: string): Promise<string> {
   return applied;
 }
 
-/** Starts a session and remembers the choice for next time. */
 export async function startSession(options: StartOptions): Promise<void> {
   try {
     await useSessions.getState().start(options);
@@ -119,14 +120,28 @@ export async function startSession(options: StartOptions): Promise<void> {
   }
 }
 
-/** Reopens a session's conversation, optionally on another account, replacing the session. */
-export async function resumeSession(session: Session, account: string): Promise<void> {
+/** Switches accounts or rotation mode live when ACP is running, or reloads conversation when restarting. */
+export async function resumeSession(
+  session: Session,
+  account: string,
+  forceRestart = false,
+): Promise<void> {
+  if (!forceRestart && isAlive(session) && session.ready) {
+    const sessions = useSessions.getState();
+    sessions.setAutoRotation(session.id, account === AUTO);
+    if (needsLiveAccountSwitch(session, account)) {
+      sessions.switchAccount(session.id, account);
+    }
+    return;
+  }
   const conversation = session.status?.conversation_id ?? '';
   await startSession({
     account,
-    model: session.model,
+    model: effectiveModelOf(session),
+    mode: effectivePermissionModeOf(session),
+    thought_level: effectiveThoughtLevelOf(session),
     cwd: session.cwd,
-    resume: conversation,
+    load_id: conversation,
     ...(session.proxy ? { proxy: session.proxy } : {}),
   });
   useSessions.getState().close(session.id);

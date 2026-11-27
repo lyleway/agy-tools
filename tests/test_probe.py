@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from agylib import probe
+from agylib._platform import darwin
 from agylib.catalog import parse_models
 from agylib.probe import AgyResult
 from agylib.quota import parse_usage
@@ -144,7 +145,10 @@ class QueryUsageTest(unittest.TestCase):
             ):
                 damage()
                 self._run("report")
-                self.assertEqual(stub.read_text(encoding="utf-8"), probe._OPEN_STUB)
+                self.assertEqual(
+                    stub.read_text(encoding="utf-8"),
+                    darwin.open_stub_script(probe.OAUTH_MARKER_ENV),
+                )
                 self.assertTrue(os.access(stub, os.X_OK))
         self.assertEqual([p.name for p in stub.parent.iterdir()], [stub_name])
 

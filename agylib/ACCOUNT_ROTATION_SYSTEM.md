@@ -4,115 +4,81 @@
 
 ## Design Goals
 
-- **Keep work flowing when quota runs out.** `agy` reads its login once at startup and cannot hot-swap credentials in-process. A parent supervisor therefore monitors `agy`, stops it cleanly when quota is exhausted, swaps the Keychain slot to a healthier account, and restarts `agy` on the same conversation ID with a continuation prompt.
+- **Keep work flowing when quota runs out.** `agy` reads its login once at startup and cannot hot-swap credentials in-process. A parent supervisor (`AcpSupervisor` for Desktop via `agy acp --stdio`; `Supervisor` for `agy-auto` CLI via PTY) therefore monitors `agy`, stops the current child cleanly when quota is exhausted, writes another healthy account's backup into the isolated CLI file slot (`~/.gemini/antigravity-cli/antigravity-oauth-token`), and restarts `agy` on the same conversation ID (`session/resume` or `--conversation=<id>`) with a continuation prompt.
 - **Never silently switch pinned sessions.** Sessions pinned to a specific account only notify on exhaustion instead of bypassing the user's choice.
-- **Never alter `agy`'s own behavior.** Hooks always respond `{}`; whenever signals are ambiguous, treat the session as unsupervised so `agy` runs identically to stock CLI.
-- **Always restore the Keychain slot.** Account switching writes another account's backup into the active slot, and every probe or startup path restores the original login on exit (except after an intentional handoff).
+- **Never alter `agy`'s own behavior.** Hooks always respond `{}`; whenever signals are ambiguous in CLI `agy-auto`, treat the session as unsupervised so `agy` runs identically to stock CLI.
+- **Isolate CLI credentials from Antigravity IDE and always restore the CLI file slot.** Account backups live in OS Keychain / Credential Manager service `gemini-agy-backup`. Every CLI launch harvests any fresher in-place refreshed token back into `gemini-agy-backup` and restores the original CLI file login on exit (except after an intentional handoff). OS Keychain `gemini/antigravity` owned by Antigravity IDE is never written or deleted.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
     subgraph app["Desktop App (desktop)"]
-        win["Window"] --> rs["Rust sessions<br/>PTY + status file watcher"]
+        win["Window"] --> rs["Rust acp_sessions<br/>Channel & Stdin"]
     end
-    rs -->|"agy-core launch"| core["cli_core._launch"]
-    cli["Terminal agy-auto"] --> auto["cli_auto._launch"]
-    core --> sup["Supervisor"]
-    auto --> sup
-    sup --> agyp["AgyProcess<br/>agy subprocess"]
-    agyp -->|"Stop event"| hook["bin/agy-auto-hook"]
-    hook -->|"AGY_AUTO_EVENTS file"| tail["EventTail → classify"]
-    tail --> sup
-    sup -->|"Quota exhausted"| pick["selection.pick_account<br/>live sequential probing"]
-    pick --> probe["probe + refresh.probe_token"]
-    sup --> store["AccountStore<br/>Keychain slot + cross-process lock"]
-    probe --> store
-    sup --> status["SessionStatus file"]
-    status --> rs
+    rs -->|"agy-core acp-session"| acp["cli_core._acp_session"]
+    acp --> acpsup["AcpSupervisor + AcpTurn + AcpClient"]
+    cli["Terminal agy-auto"] --> auto["cli_auto._launch"] --> sup["CLI Supervisor"]
+    acpsup -->|"agy acp --stdio"| agyc["agy acp process"]
+    sup --> agyp["AgyProcess (PTY)"]
+    agyc & agyp -->|"Stop event"| hook["bin/agy-auto-hook"]
+    hook -->|"AGY_AUTO_EVENTS file (truncated per spawn)"| tail["EventTail → classify"]
+    tail --> acpsup & sup
+    acpsup & sup -->|"Quota exhausted"| pick["selection.pick_account<br/>direct HTTPS probing of backups"]
+    pick --> probe["cloud_probe + refresh.probe_token"]
+    acpsup & sup --> store["AccountStore<br/>Isolated CLI file slot + backups + lock"]
+    probe -.->|"Refreshed access token → backup only"| store
+    acpsup -->|"NDJSON stdout"| rs
 ```
 
 ## Core Components
 
 | Component | Location | Responsibility |
 | --- | --- | --- |
-| `AccountStore` | [accounts.py](accounts.py) | Keychain active slot, per-account login backups, and cross-process slot lock |
-| `query_usage` / `run_agy` | [probe.py](probe.py) | Runs `agy -p /usage` under the slotted login |
-| `AccountQuota` / `parse_usage` | [quota.py](quota.py) | Quota structures and `/usage` report parser |
+| `AccountStore` / `FileTokenSlot` | [accounts.py](accounts.py), [token_slot.py](token_slot.py) | Isolated `0600` CLI file active slot, per-account Keychain backups, token harvesting, and cross-process slot lock |
+| `AcpClient` | [acp_client.py](acp_client.py) | Stdio JSON-RPC 2.0 client for `agy acp --stdio`, handling concurrent RPCs and server requests |
+| `AcpSupervisor` / `acp_runtime` / `acp_turn` | [acp_supervisor.py](acp_supervisor.py), [acp_runtime.py](acp_runtime.py), [acp_turn.py](acp_turn.py) | Desktop ACP supervisor handling handshake, `session/load` & `session/resume`, auto-continue, and `suppress_quota_chunks` |
+| `acp_commands` / `acp_session_helpers` | [acp_commands.py](acp_commands.py), [acp_session_helpers.py](acp_session_helpers.py) | Stdin NDJSON commands (`switch_account`, `set_config`, `permission_reply`, `elicitation_reply`, `list_files`) and multimodal helpers |
+| `probe_account` / `cloud_parse` | [cloud_probe.py](cloud_probe.py), [cloud_parse.py](cloud_parse.py) | Direct Google OAuth2 + Cloud Code `v1internal` HTTPS prober & pure parsers (zero `agy` spawns) |
+| `AccountQuota` / `parse_usage` | [quota.py](quota.py) | Quota domain structures and `/usage` fallback parser |
 | `UsageCache` | [usage_cache.py](usage_cache.py) | Per-account probe history, tiered TTL freshness, and stale fallback |
 | `retry_delay` | [backoff.py](backoff.py) | Exponential backoff shared by quota probing and model catalog fetching |
-| `refresh_stale` | [refresh.py](refresh.py) | Sequential probing of stale quotas (and due model catalogs in the same slot window) |
+| `refresh_stale` / `probe_token` | [refresh.py](refresh.py) | Concurrent lock-free probing of stale quotas (and due model catalogs), plus backup sync |
 | `classify` / `EventTail` | [events.py](events.py) | Incremental reading and classification of Stop hook payloads |
 | `hooks` | [hooks.py](hooks.py) | Installs and verifies `Stop` and `PreInvocation` hooks |
-| `Supervisor` | [supervisor.py](supervisor.py) | Orchestrates session monitoring, account handoff, resumption, and fast-fail circuit breaking |
-| `AgyProcess` | [agy_process.py](agy_process.py) | Subprocess spawning, graceful termination, and descendant reaping |
+| `Supervisor` | [supervisor.py](supervisor.py) | CLI `agy-auto` supervisor orchestrating PTY monitoring, handoff, resumption, and circuit breaking |
+| `AgyProcess` | [agy_process.py](agy_process.py) | PTY subprocess spawning, graceful termination, and descendant reaping for CLI `agy-auto` |
 | `pick_account` / `Need` | [selection.py](selection.py) | Selects the next account when quota is exhausted |
-| `choose_account` / `Anchor` | [launch.py](launch.py) | Selects starting account and verifies authenticated login from logs |
-| `SessionStatus` | [session_status.py](session_status.py) | Writes atomic session state snapshots watched by the desktop shell |
+| `choose_account` / `signed_in_as` | [launch.py](launch.py) | Selects starting account and verifies authenticated login from logs |
 
 ## Technical Details
 
-### Keychain Slot & Locking
+### Isolated CLI Slot, Backups & Locking
 
-- `agy` reads its active login from Keychain service `gemini`, account `antigravity`; per-account backups live in service `gemini-agy-backup` keyed by email. Switching writes a backup into the active slot.
-- All slot mutations acquire a cross-process lock (`AccountStore.locked`), which the kernel releases automatically if the holder dies. Interactive callers (launch, switch) queue on the lock; background callers (quota refresh) skip or yield (`contended`) as soon as an interactive caller waits, persisting partial results.
-- Probes temporarily load each account into the slot and unconditionally restore the original login when finished.
+- `agy` CLI sessions receive `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and maintain `cache/antigravity-keyring-unavailable` so `agy` reads/writes only `~/.gemini/antigravity-cli/antigravity-oauth-token` (`0600` UTF-8 JSON, `"auth_method": "consumer"`). Per-account encrypted backups live in Keychain service `gemini-agy-backup` keyed by email, and Keychain `gemini/antigravity` owned by Antigravity IDE is read-only for Day-1 migration and never mutated.
+- Before switching, clearing, or probing, `AccountStore` harvests any fresher in-place refreshed `access_token`/`expiry` (strictly newer expiry, matching `refresh_token`) from the CLI file slot back into `gemini-agy-backup`.
+- All CLI file slot mutations acquire a cross-process lock (`AccountStore.locked`), which the kernel releases automatically if the holder dies. Only session startup/handoff paths acquire `slot.lock`; quota refreshes and `add-account` never block on or acquire `slot.lock`, and probes never touch the active CLI slot.
 
-### Quota Probing & Cache
+### ACP Handoff Flow & Quota Suppression
 
-- `run_agy` runs `agy` inside a private `--gemini_dir` with an `open` stub that intercepts Google OAuth redirects: when a refresh token fails, `agy` attempts to launch a browser and block forever, which the stub immediately translates into `oauth_prompt`. Runs in its own process group with a 25s timeout (`PROBE_TIMEOUT_SECONDS`). Possible outcomes: `exited`, `oauth_prompt`, `timeout`, or `yielded`.
-- Quota reports map to four buckets: `gw`, `g5` (Gemini weekly and 5h), and `cw`, `c5` (Claude/GPT weekly and 5h). Groups containing `gemini` belong to `gemini`; all others belong to `claude` (`family_of_group`). Listed models under each group share that family bucket (`members`), while unlisted separate groups display independently (`separate`).
-- Session model families are mapped via `selection.family_of`: `gemini` for `gemini*`, `claude` for `claude*` or `gpt*`, otherwise `None`.
-- Cache TTL tiers (`usage_cache._lifetime`):
-  - Quota (`ok`) & missing credentials (`no_keychain`): 30 minutes (`CACHE_TTL_SECONDS`).
-  - Account-level refusals (`ineligible`, `unsupported_region` — `REFUSED_STATUSES`): 24 hours (`REFUSAL_TTL_SECONDS`). Refusals follow the account (region/verification state) rather than transient network conditions; changing proxy region or completing Google verification can be re-tested immediately via forced refresh. When `ineligible` error output includes a Google verification link, `refresh` saves it in `AccountQuota.message` and exposes it via `inventory`'s `verify_url`.
-  - Transient failures: 60s (`backoff.RETRY_AFTER_SECONDS`) after the first failure, doubling each consecutive failure up to 30 minutes (`backoff.MAX_RETRY_AFTER_SECONDS`), reset on success.
-  - Forced refresh (`refresh --force`, `refresh --force --email <addr>`, `agyq -f`) bypasses TTLs. Single-account refresh passes `retain_accounts` with the full roster so cached quotas and models of other accounts remain intact.
-- When a probe fails after a prior success, stale numbers continue to display alongside age and failure reason.
-- Accounts already probed by another process after `requested_at` are skipped. Failed probes retry once inline unless multiple accounts were probed and zero reached Google (indicating local network outage).
+1. **Per-spawn event isolation**: `acp_runtime.prepare_session_files` removes any prior `AGY_AUTO_EVENTS` file and recreates a clean empty file before spawning each `agy acp` child, preventing `EventTail` from re-reading prior account 429 Stop events after `session/resume`.
+2. **Immediate `ready` emission**: `AcpSupervisor` emits the NDJSON `ready` event to the Desktop UI right after ACP handshake & login confirmation, BEFORE the blocking `credential_grace_seconds` + `put_back` cleanup, so the Composer unlocks immediately.
+3. **Exhaustion detection**: During a prompt turn (`execute_prompt_loop`), quota exhaustion is detected either via the Stop hook `QUOTA` signal or structured ACP trailing `429` / `RESOURCE_EXHAUSTED` chunks (`is_quota_error_chunk`).
+4. **Clean continuation**: If auto-rotation is enabled and a capable account is available, `AcpSupervisor` emits `turn_done` with `suppress_quota_chunks` (allowing `domain/acpReducer` to strip the duplicate trailing 429 error chunk cleanly from the UI bubble), stops the exhausted child, swaps the isolated CLI file slot, executes `session/resume` on the new `agy acp` instance, and automatically sends `continue_prompt` in a fresh sub-turn (`auto_continued: true`, bounded by `_MAX_SWITCHES_PER_TURN`).
 
-### Exhaustion Detection
+### Direct Cloud Code Quota Probing & Cache
 
-- Only Stop events with `terminationReason == ERROR` are inspected: `RESOURCE_EXHAUSTED (code 429): Individual quota reached` classifies as `QUOTA` (triggers handoff); generic `RESOURCE_EXHAUSTED`, `429`, or `quota` classifies as `SUSPECT` (warns without switching); other errors are ignored.
-- Any subsequent completed turn (`IGNORE`) clears the exhausted badge back to running.
+- `cloud_probe.probe_account` refreshes expired OAuth access tokens (or retries once on 401 across `loadCodeAssist`, `retrieveUserQuotaSummary`, `fetchUserInfo`, and `fetchAvailableModels`) using cached desktop OAuth client credentials from `cloud_oauth` and queries Cloud Code `v1internal` concurrently via `cloud_transport`'s native Keep-Alive HTTPS pool (or OS `curl` for SOCKS/HTTPS proxies), saving refreshed access tokens back to `gemini-agy-backup`.
+- `refresh_stale` runs up to 4 probes concurrently via `ThreadPoolExecutor`, flushing per-account results atomically with zero `agy` subprocess spawns and zero `slot.lock` contention.
+- Cache TTL tiers (`usage_cache._lifetime`): `30m` for healthy/`no_keychain`, `24h` for `ineligible`/`unsupported_region`, exponential backoff (`60s` to `30m`) for transient failures.
 
-### Handoff Flow on Quota Exhaustion
-
-1. **Cooldown** (within 600s of prior abort): log only, do not retry handoff.
-2. **Pinned account**: warn user that the pinned account ran dry; never override pinning.
-3. **Missing conversation ID**: abort handoff (cannot resume cleanly).
-4. **Fast-fail circuit breaker**: exhaustion within 120s (`fast_fail_seconds`) of switching increments a consecutive counter (reset on longer runs); reaching `max(1, pool_size - 1)` aborts rotation to prevent burning through the entire pool in a loop.
-5. **Account switch (`_switch`)**: lock & record original slot → select next account → write backup token → stop `agy` → restart with `resume_args` → wait `credential_grace_seconds` (2s) so `agy` reads the new slot.
-   - If no eligible account remains: abort, keep current state, restore original slot.
-   - Once switched to a new account, the slot intentionally remains on the new account even if resume fails, so manual `agy --conversation=…` commands use the healthy account.
-
-### Account Selection
-
-- Known `refused` accounts are excluded from candidate selection to avoid wasting rotation wait time on accounts Google already rejected.
-- Remaining candidates are sorted by last known remaining quota (minimizing unnecessary probes) and verified sequentially; the first candidate meeting `MIN_GOOD_PCT` (20%) is chosen immediately, otherwise the highest non-zero account is picked.
-- Score is the minimum remaining percentage across the model's family buckets (or all four buckets when family is unknown). Only accounts whose catalog supports the session model are eligible (see [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md)).
-
-### Session Startup
-
-- `choose_account` selects the initial account (exact email if pinned, or highest-quota capable pool member if automatic).
-- `Anchor` monitors `agy`'s startup log; `wait_authenticated` waits up to 45s (`auth_timeout_seconds`) for `OAuth: authenticated successfully as …`, cancelling if mismatched, then `put_back` restores the original slot.
-- On exit or termination, `finally` reaps all `agy` subprocesses and deletes temporary event files.
-
-### Supervision Boundaries
+### Hooks & Supervision Boundaries
 
 - Terminal `agy-auto`: supervises only when ≥2 pool accounts exist, invocation is an interactive long-lived session, and the active account is not marked manual-only; anything uncertain passes directly to stock `agy`.
-- Desktop app: always launched through `agy-core launch`, controlled explicitly via `--account <email|auto>`.
-
-### Hooks
-
+- Desktop app: always launched through `agy-core acp-session`, controlled explicitly via `--account <email|auto>` and live `switch_account` / `set_mode` stdin commands.
 - `hooks.install` registers `agy-auto` hooks in `~/.gemini/config/hooks.json`: `Stop` ([agy-auto-hook](../bin/agy-auto-hook)) appends events to `AGY_AUTO_EVENTS`, and `PreInvocation` ([agy-auto-guard](../bin/agy-auto-guard)) emits a one-time notice in unsupervised terminal sessions. Both always reply `{}`.
-- `agy-auto --selftest` exercises real `agy` against `fakecloud` to verify the hook contract. The desktop app surfaces a one-click enable banner whenever hooks are missing or outdated.
-
-### Status File
-
-- `SessionStatus` atomically writes mode (`pinned` or `auto`), model, active account, state (`starting`, `running`, `switching`, `exhausted`, `failed`), conversation ID, and user message; the Rust shell watches this file and emits live events to the UI.
 
 ## References
 
-- Tests: [test_supervisor.py](../tests/test_supervisor.py), [test_supervisor_anchor.py](../tests/test_supervisor_anchor.py), [test_supervisor_process.py](../tests/test_supervisor_process.py), [test_selection.py](../tests/test_selection.py), [test_events.py](../tests/test_events.py), [test_usage_cache.py](../tests/test_usage_cache.py), [test_refresh.py](../tests/test_refresh.py), [test_launch.py](../tests/test_launch.py), [test_hooks.py](../tests/test_hooks.py).
+- Tests: [test_acp_client.py](../tests/test_acp_client.py), [test_acp_supervisor.py](../tests/test_acp_supervisor.py), [test_supervisor.py](../tests/test_supervisor.py), [test_supervisor_anchor.py](../tests/test_supervisor_anchor.py), [test_supervisor_process.py](../tests/test_supervisor_process.py), [test_selection.py](../tests/test_selection.py), [test_events.py](../tests/test_events.py), [test_usage_cache.py](../tests/test_usage_cache.py), [test_refresh.py](../tests/test_refresh.py), [test_launch.py](../tests/test_launch.py), [test_hooks.py](../tests/test_hooks.py).
 - Real-CLI manual verification: [e2e_tui.py](../tests/e2e_tui.py), [e2e_guard.py](../tests/e2e_guard.py).

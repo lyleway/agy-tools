@@ -30,6 +30,7 @@ if sys.platform == "win32":
     from agylib._platform.win32 import (
         agy_spawn_env,
         app_paths,
+        command_for,
         descendants,
         desktop_notification,
         detached_children,
@@ -60,6 +61,7 @@ else:
     from agylib._platform.darwin import (
         agy_spawn_env,
         app_paths,
+        command_for,
         descendants,
         desktop_notification,
         detached_children,
@@ -92,6 +94,7 @@ __all__ = [
     "PtySession",
     "agy_spawn_env",
     "app_paths",
+    "command_for",
     "descendants",
     "desktop_notification",
     "detached_children",

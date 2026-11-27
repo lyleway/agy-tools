@@ -20,10 +20,10 @@ from pathlib import Path
 from unittest import mock
 
 from agylib import _platform, proctree
-from agylib.accounts import SLOT_ACCOUNT, SLOT_SERVICE, AccountError, AccountStore
+from agylib.accounts import AccountError, AccountStore
 from agylib.selection import Choice
 from tests.scenario import CONVERSATION, Scenario, quota_event
-from tests.support import TEST_SETTINGS, kill_quietly, survivors, write_plan
+from tests.support import TEST_SETTINGS, kill_quietly, process_exists, survivors, write_plan
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -43,7 +43,7 @@ class RaceTest(unittest.TestCase):
 
     def test_sigterm_while_probing_stops_without_relaunching(self) -> None:
         s = Scenario(self, [{"events": [quota_event()]}], [Choice("b@x.com", 90)], pick_delay=1.0)
-        timer = threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM))
+        timer = threading.Timer(0.5, signal.raise_signal, (signal.SIGTERM,))
         timer.start()
         self.addCleanup(timer.cancel)
         self.assertEqual(s.run()[0], 0)
@@ -54,7 +54,7 @@ class RaceTest(unittest.TestCase):
         real_activate = AccountStore.activate
 
         def stopped_mid_switch(store: AccountStore, email: str) -> None:
-            os.kill(os.getpid(), signal.SIGTERM)
+            signal.raise_signal(signal.SIGTERM)
             real_activate(store, email)
 
         with mock.patch.object(AccountStore, "activate", stopped_mid_switch):
@@ -135,7 +135,7 @@ class RaceTest(unittest.TestCase):
         for raw in ("", "not-a-login"):
             with self.subTest(raw=raw):
                 s = Scenario(self, [])
-                s.keychain.write(SLOT_SERVICE, SLOT_ACCOUNT, raw)
+                (s.tmp / "antigravity-oauth-token").write_text(raw, encoding="utf-8")
                 self.assertEqual(s.supervisor.settled_account(), "")
 
 
@@ -147,10 +147,15 @@ class ProcessTest(unittest.TestCase):
         s.run()
         first, second = s.launches()
         self.assertNotEqual(first["events_env"], second["events_env"])
-        self.assertEqual((first["events_mode"], second["events_mode"]), (0o600, 0o600))
+        if sys.platform != "win32":
+            self.assertEqual((first["events_mode"], second["events_mode"]), (0o600, 0o600))
         self.assertEqual(list((s.tmp / "events").iterdir()), [])
-        self.assertEqual((s.tmp / "events").stat().st_mode & 0o777, 0o700)
+        if sys.platform != "win32":
+            self.assertEqual((s.tmp / "events").stat().st_mode & 0o777, 0o700)
 
+    @unittest.skipIf(
+        sys.platform == "win32", "Windows TerminateProcess cannot be ignored via SIGTERM"
+    )
     def test_unresponsive_agy_is_killed_and_the_terminal_reset(self) -> None:
         settings = dataclasses.replace(TEST_SETTINGS, terminate_timeout_seconds=0.4)
         s = Scenario(
@@ -164,8 +169,7 @@ class ProcessTest(unittest.TestCase):
         sane.assert_called_once_with()
         first = s.launches()[0]["pid"]
         assert isinstance(first, int)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(first, 0)
+        self.assertFalse(process_exists(first))
         self.assertEqual(len(s.launches()), 2)
 
     def test_helpers_left_behind_by_a_stopped_agy_are_reaped(self) -> None:

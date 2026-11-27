@@ -145,6 +145,21 @@ class EventTailTest(unittest.TestCase):
         self._append("garbage\n" + REAL_LINE + "\n\n{broken\n")
         self.assertEqual(len(tail.poll()), 1)
 
+    def test_requeued_events_precede_later_appends(self) -> None:
+        tail = EventTail(self.path)
+        second_line = REAL_LINE.replace(
+            "2bc9bf0f-8f91-4eaa-8e8c-88801bcb8158", "second-conv-id"
+        )
+        third_line = REAL_LINE.replace(
+            "2bc9bf0f-8f91-4eaa-8e8c-88801bcb8158", "third-conv-id"
+        )
+        self._append(REAL_LINE + "\n" + second_line + "\n")
+        _first, second = tail.poll()
+        tail.requeue([second])
+        self._append(third_line + "\n")
+        polled = tail.poll()
+        self.assertEqual([e.conversation_id for e in polled], ["second-conv-id", "third-conv-id"])
+
 
 if __name__ == "__main__":
     unittest.main()

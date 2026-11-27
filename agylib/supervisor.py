@@ -158,7 +158,8 @@ class Supervisor:
         if self._anchor is None:
             self._account = self.settled_account()
             self._agy.spawn(args)
-            self._tracker.snapshot_startup_detached(self._agy.current())
+            if self._status is not None:
+                self._tracker.snapshot_startup_detached(self._agy.current())
         else:
             self._start_anchored(args, self._anchor)
         while True:
@@ -182,7 +183,8 @@ class Supervisor:
                     timeout=self._settings.auth_timeout_seconds,
                     stop=lambda: self._stopping,
                 )
-                self._tracker.snapshot_startup_detached(self._agy.current())
+                if self._status is not None:
+                    self._tracker.snapshot_startup_detached(self._agy.current())
             finally:
                 put_back(self._store, original, self._settings.credential_grace_seconds)
         self._account = anchor.email
@@ -205,10 +207,12 @@ class Supervisor:
     def _drain_updates(self, launch: Launch) -> StopEvent | None:
         # Poll log before Stop events so a normal Stop turn clears an earlier transient error.
         self._tracker.poll_log()
-        for event in launch.tail.poll():
+        events = launch.tail.poll()
+        for index, event in enumerate(events):
             self._tracker.observe_stop(event, launch)
             verdict = classify(event)
             if verdict is Verdict.QUOTA and launch.child.poll() is None:
+                launch.tail.requeue(events[index + 1 :])
                 self._tracker.sync(self._status, write=False, poll_log=False)
                 return event
             if verdict is Verdict.SUSPECT:
@@ -317,7 +321,8 @@ class Supervisor:
                     )
                     self._agy.spawn(resumed)
                     self._relaunched_at = time.monotonic()
-                    self._tracker.snapshot_startup_detached(self._agy.current())
+                    if self._status is not None:
+                        self._tracker.snapshot_startup_detached(self._agy.current())
                     time.sleep(self._settings.credential_grace_seconds)
             finally:
                 if not moved and original is not None:
