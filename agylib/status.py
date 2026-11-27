@@ -76,7 +76,7 @@ def _is_supervisor(argv: tuple[str, ...]) -> bool:
     if any(_named(token, "agy-auto") for token in tokens):
         return True
     return any(_named(token, "agy-core") for token in tokens) and any(
-        token in ("launch", "acp-session") for token in argv[: _SUPERVISOR_ARGV_WINDOW + 2]
+        token == "launch" for token in argv[: _SUPERVISOR_ARGV_WINDOW + 2]
     )
 
 

@@ -11,7 +11,6 @@ from unittest import mock
 
 from agylib import cli_sessions, hooks, refresh
 from agylib.accounts import AccountError, load_accounts
-from agylib.acp_supervisor import AcpSupervisor
 from agylib.cloud_probe import CloudProbeResult
 from agylib.probe import AgyResult
 from agylib.supervisor import Supervisor
@@ -246,94 +245,6 @@ class LaunchCommandTest(CoreCommandTest):
         new.write_text("x")
         os.utime(old, (1, 1))
         self.launch("--cwd", str(self.workdir))
-        self.assertEqual((old.exists(), new.exists()), (False, True))
-
-
-class AcpSessionCommandTest(CoreCommandTest):
-    def setUp(self) -> None:
-        super().setUp()
-        self.addCleanup(os.chdir, Path.cwd())
-        self.workdir = self.tmp / "project"
-        self.workdir.mkdir()
-
-    def run_acp(
-        self, *extra: str, account: str = B, steps: list[dict[str, object]] | None = None
-    ) -> tuple[int, list[dict[str, object]], str]:
-        plan = write_plan(self.tmp, steps or [{}])
-        read_end, write_end = os.pipe()
-        os.close(write_end)
-        self.addCleanup(os.close, read_end)
-        argv = ["acp-session", "--account", account, *extra]
-        with mock.patch.dict(os.environ, {"FAKE_AGY_PLAN": str(plan)}):
-            code, out, err = self.run_command(*argv, stdin_fd=read_end)
-        return code, self.lines(out), err
-
-    def record(self) -> list[dict[str, object]]:
-        path = self.tmp / "record.jsonl"
-        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-
-    def test_pinned_session_starts_in_folder_on_selected_account_and_model(self) -> None:
-        with mock.patch.object(
-            cli_sessions, "AcpSupervisor", partial(AcpSupervisor, settings=TEST_SETTINGS)
-        ):
-            code, events, err = self.run_acp(
-                "--cwd", str(self.workdir), "--model", "gemini-4-neon-high"
-            )
-        self.assertEqual((code, err), (0, ""))
-        (launch,) = self.record()
-        self.assertEqual(launch["slot"], B)
-        self.assertEqual(Path(str(launch["cwd"])).resolve(), self.workdir.resolve())
-        ready = next(e for e in events if e.get("event") == "ready")
-        self.assertEqual(ready["account"], B)
-        self.assertEqual(ready["model"], "gemini-4-neon-high")
-        self.assertEqual(ready["mode"], "pinned")
-        self.assertEqual(self.env.store.current_email(), A)
-
-    def test_automatic_session_starts_on_a_pool_account(self) -> None:
-        self.env.manual_only_file.write_text(f"{A}\n")
-        with mock.patch.object(
-            cli_sessions, "AcpSupervisor", partial(AcpSupervisor, settings=TEST_SETTINGS)
-        ):
-            code, events, _ = self.run_acp("--cwd", str(self.workdir), account="auto")
-        self.assertEqual(code, 0)
-        self.assertEqual(self.record()[0]["slot"], B)
-        ready = next(e for e in events if e.get("event") == "ready")
-        self.assertEqual(ready["mode"], "auto")
-
-    def test_load_flag_replays_history_and_reports_loaded(self) -> None:
-        with mock.patch.object(
-            cli_sessions, "AcpSupervisor", partial(AcpSupervisor, settings=TEST_SETTINGS)
-        ):
-            code, events, _ = self.run_acp("--cwd", str(self.workdir), "--load", "conv-123")
-        self.assertEqual(code, 0)
-        ready = next(e for e in events if e.get("event") == "ready")
-        self.assertTrue(ready["loaded"])
-        self.assertEqual(ready["session_id"], "conv-123")
-
-    def test_unknown_account_emits_failed_status_without_starting_agy(self) -> None:
-        code, events, err = self.run_acp("--cwd", str(self.workdir), account="nobody@x.com")
-        self.assertEqual((code, err), (2, ""))
-        self.assertEqual(events[0]["state"], "failed")
-        self.assertIn("不在账号列表", str(events[0]["message"]))
-        self.assertFalse((self.tmp / "record.jsonl").exists())
-
-    def test_missing_folder_emits_failed_status_without_starting_agy(self) -> None:
-        code, events, _ = self.run_acp("--cwd", str(self.tmp / "gone"))
-        self.assertEqual(code, 2)
-        self.assertEqual(events[0]["state"], "failed")
-        self.assertIn("工作目录", str(events[0]["message"]))
-        self.assertFalse((self.tmp / "record.jsonl").exists())
-
-    def test_old_launch_logs_are_cleaned_up(self) -> None:
-        self.env.launch_log_dir.mkdir()
-        old, new = self.env.launch_log_dir / "old.log", self.env.launch_log_dir / "new.log"
-        old.write_text("x")
-        new.write_text("x")
-        os.utime(old, (1, 1))
-        with mock.patch.object(
-            cli_sessions, "AcpSupervisor", partial(AcpSupervisor, settings=TEST_SETTINGS)
-        ):
-            self.run_acp("--cwd", str(self.workdir))
         self.assertEqual((old.exists(), new.exists()), (False, True))
 
 

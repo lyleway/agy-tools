@@ -53,7 +53,7 @@ class EntryPointTest(TempDirTestCase):
     def test_the_script_starts_and_explains_itself(self) -> None:
         done = run_script(sys.executable, "--help", home=self.tmp)
         self.assertEqual(done.returncode, 0)
-        for command in ("accounts", "refresh", "add-account", "acp-session", "rotation"):
+        for command in ("accounts", "refresh", "add-account", "launch", "rotation"):
             self.assertIn(command, done.stdout)
 
     def test_bytecode_is_cached_in_the_user_cache_not_the_install_location(self) -> None:

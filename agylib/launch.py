@@ -84,7 +84,7 @@ def choose_account(
     return rank(candidates, "", known, need.family)[0]
 
 
-def signed_in_as(log_file: Path) -> str | None:
+def _signed_in_as(log_file: Path) -> str | None:
     """Return the newest authenticated email recorded in `log_file`, if any."""
     try:
         text = log_file.read_text(encoding="utf-8", errors="replace")
@@ -106,7 +106,7 @@ def wait_authenticated(
     Returns early, without a verdict, when `stop()` says the session is being closed.
     """
     deadline = time.monotonic() + timeout
-    while (signed_in := signed_in_as(anchor.log_file)) is None:
+    while (signed_in := _signed_in_as(anchor.log_file)) is None:
         if stop():
             return
         if child.poll() is not None:

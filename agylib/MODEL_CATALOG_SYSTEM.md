@@ -18,8 +18,8 @@ flowchart LR
     catalog --> inventory["inventory.snapshot<br/>available_models / default_model"]
     catalog --> need["selection: need_of / Need.capable"]
     need --> launch["launch.choose_account"]
-    need --> switch["Supervisor / AcpSupervisor"]
-    switch --> resume["argv.resume_args / session/resume"]
+    need --> switch["Supervisor._switch"]
+    switch --> resume["argv.resume_args --model"]
     inventory --> rust["Rust commands::accounts"]
     rust --> front["Frontend Account.available_models"]
     front --> domain["domain: catalog / modelChoices / quota.autoPick"]
@@ -37,8 +37,8 @@ flowchart LR
 | `_Run` | [refresh.py](refresh.py) | Triggers model catalog fetch concurrently during due probes (or when quota members aren't covered by cached catalog) |
 | `need_of` / `Need` | [selection.py](selection.py) | Encapsulates required model ID and family constraints during handoff |
 | `choose_account` | [launch.py](launch.py) | Validates or selects the starting account against model capability |
-| `Supervisor._switch` / `AcpSupervisor` | [supervisor.py](supervisor.py), [acp_supervisor.py](acp_supervisor.py) | Restricts exhaustion handoffs to accounts that offer the active session model |
-| `resume_args` | [argv.py](argv.py) | Passes `--model` explicitly on CLI resume since fallback accounts may have different defaults |
+| `Supervisor._switch` | [supervisor.py](supervisor.py) | Restricts exhaustion handoffs to accounts that offer the active session model |
+| `resume_args` | [argv.py](argv.py) | Passes `--model` explicitly on resume since fallback accounts may have different defaults |
 | `snapshot` | [inventory.py](inventory.py) | Exposes per-account catalogs and default model IDs to the desktop app |
 | Frontend | [desktop/src/domain](../desktop/src/domain/_ARCH.md) | `catalog`, `modelChoices`, and `quota.autoPick` mirror the exact core rules |
 

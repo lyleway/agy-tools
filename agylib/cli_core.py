@@ -1,16 +1,15 @@
 """agy-core: the command line the desktop app drives everything through.
 
 Short commands print one JSON object when they finish (`{"error": ...}` and exit status 1 on
-failure). Long tasks (`refresh`, `add-account`, `acp-session`) print one `{"event": ...}` JSON
-object per line; `acp-session` also reads JSON command objects from stdin to drive `agy acp`.
-`launch` is different: it becomes the terminal session itself.
+failure). Long tasks (`refresh`, `add-account`) print one `{"event": ...}` JSON object per
+line. `launch` is different: it becomes the terminal session itself.
 
 [INPUT]
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError (POS:
   添加账号流程)
 - agylib.cli_env::Environment, Handler, emit, log_error (POS: 命令共用底座)
-- agylib.cli_sessions::acp_session, launch (POS: 会话命令)
+- agylib.cli_sessions::launch (POS: 会话命令)
 - agylib.conversation_meta::SummaryReader (POS: 对话元数据只读查询)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.hooks (POS: agy 钩子配置)
@@ -19,8 +18,8 @@ object per line; `acp-session` also reads JSON command objects from stdin to dri
 - agylib.roster (POS: 账号名单编辑)
 [OUTPUT]
 - main: agy-core 命令行入口
-[POS] agy-core 命令行。桌面应用驱动一切所用的命令行：短命令输出一个 JSON，长任务与 `acp-session`
-      使用 NDJSON 双向事件流驱动桌面端，`launch` 直接成为终端会话。
+[POS] agy-core 命令行。桌面应用驱动一切所用的命令行：短命令输出一个 JSON，长任务以 NDJSON
+      事件流驱动桌面端，`launch` 直接成为终端会话。
 """
 
 from __future__ import annotations
@@ -38,7 +37,7 @@ from agylib.add_account import (
     AddAccountError,
 )
 from agylib.cli_env import Environment, Handler, emit, log_error
-from agylib.cli_sessions import acp_session, launch
+from agylib.cli_sessions import launch
 from agylib.conversation_meta import SummaryReader
 from agylib.errors import UserFacingError
 from agylib.refresh import Progress, refresh_stale
@@ -200,16 +199,6 @@ def _parser() -> argparse.ArgumentParser:
     launch_parser.add_argument("--cwd", default=".")
     launch_parser.add_argument("--resume", default="", help="conversation id to reopen")
     launch_parser.set_defaults(run=launch)
-
-    acp = commands.add_parser("acp-session")
-    acp.add_argument("--account", required=True, help="an e-mail, or 'auto' to rotate")
-    acp.add_argument("--model", default="")
-    acp.add_argument("--mode", default="")
-    acp.add_argument("--thought-level", default="")
-    acp.add_argument("--cwd", default=".")
-    acp.add_argument("--resume", default="", help="conversation id to resume without replay")
-    acp.add_argument("--load", default="", help="conversation id to load with history replay")
-    acp.set_defaults(run=acp_session)
     return parser
 
 

@@ -12,12 +12,10 @@
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `__init__.py` | Helper | Package guard setting `probe.AGY_BIN` to a nonexistent path and redirecting `cloud_probe` URLs to loopback so tests never reach real `agy` or external endpoints. | — |
-| `acp_harness.py` | Helper | `AcpSessionTestCase`: runs one `AcpSupervisor` session against the fake `agy`, driven over a stdin pipe, optionally with the Antigravity app signed in. | — |
 | `core_command.py` | Helper | Isolated temporary filesystem & Keychain test harness shared by `agy-core` CLI tests. | — |
 | `e2e_guard.py` | Manual | End-to-end check for the `guard` hook against real `agy`: `python -m tests.e2e_guard`. | — |
 | `e2e_tui.py` | Manual | End-to-end PTY check for `agy-auto` against real `agy`: `python -m tests.e2e_tui`. | — |
-| `fake_acp.py` | Helper | Scripted fake `agy acp` stdio JSON-RPC server supporting handshake, resume/load, quota errors, permissions, elicitations, and cancellation. | — |
-| `fake_agy.py` | Helper | Scripted fake `agy` process used by supervisor and launch tests (plus `fake-acp` shim delegation). | — |
+| `fake_agy.py` | Helper | Scripted fake `agy` process used by supervisor and launch tests. | — |
 | `fake_usage_agy.py` | Helper | Scripted fake `agy` for quota/model probing tests controlled via `FAKE_USAGE_MODE`. | — |
 | `fixtures/agy_models_gemini4.txt` | Fixture | Sample `agy models` output for an account with Gemini 4 access. | — |
 | `fixtures/agy_models_standard.txt` | Fixture | Sample `agy models` output for a standard account without Gemini 4 Neon/Carbon. | — |
@@ -40,9 +38,6 @@
 | `supervisor_harness.py` | Helper | Subprocess entrypoint running `Supervisor` on fake `agy` for OS signal tests. | — |
 | `support.py` | Helper | Shared test doubles: in-memory/file Keychains, JWT token builders, app sign-in helpers, supervisor factories, and liveness checks. | — |
 | `test_accounts.py` | Test | Isolated CLI file slot (`FileTokenSlot`), Keychain backup, token harvesting, roster, rotation pool, locks, and macOS Keychain validation tests. | — |
-| `test_acp_app_login.py` | Test | What a desktop (ACP) session does to the app's login: only automatic handoffs inside the rotation carry over; pinned sessions and manual switches never touch it. | — |
-| `test_acp_client.py` | Test | Stdio JSON-RPC client tests covering concurrent requests, server requests, timeouts, stderr collection, and process cleanup. | — |
-| `test_acp_supervisor.py` | Test | ACP supervisor tests for handshake, multimodal prompts, config switches, 429 suppression, mid-turn rotation, permission/elicitation routing, and `@` file listing. | — |
 | `test_add_account.py` | Test | Account onboarding tests against isolated temporary `--gemini_dir` OAuth flows without locking/clearing live slots. | — |
 | `test_app_login.py` | Test | `AppLoginSync` guards, the single-writer guard over `agylib`, and terminal-session switches (rotation, outside-rotation, no-account-left, pinned). | — |
 | `test_argv.py` | Test | Supervised CLI eligibility filtering and `--conversation` / `--model` resume argument builders. | — |
@@ -50,7 +45,7 @@
 | `test_catalog.py` | Test | `ModelCatalog` parsing, per-account capability checks, failure backoff, and JSON persistence. | — |
 | `test_cli_accounts.py` | Test | `agy-core accounts` snapshot schema and inventory aggregation. | — |
 | `test_cli_auto.py` | Test | `agy-auto` entrypoint supervision routing, passthrough, and hook management commands. | — |
-| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session and `acp-session`) in isolated environments and Keychains. | — |
+| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session) in isolated environments and Keychains. | — |
 | `test_cli_quota.py` | Test | `agyq` CLI refresh, rendering, and exit behavior. | — |
 | `test_cloud_probe.py` | Test | Direct HTTPS probing and Cloud Code v1internal quota/models response parsing tests. | — |
 | `test_cloud_relay.py` | Test | `cloud_relay` passive metadata extraction and tier/region/tag/default-model caching flows. | — |
@@ -75,7 +70,7 @@
 | `test_roster.py` | Test | Account roster and rotation pool file editing. | — |
 | `test_selection.py` | Test | Handoff selection filtering by model capability, scoring, and ranking. | — |
 | `test_selftest.py` | Test | `agy-auto --selftest` contract validation, sandbox setup, and verification markers. | — |
-| `test_status.py` | Test | `agy-auto --status` detection of supervised (`agy-auto`, `agy-core launch`, `agy-core acp-session`) vs. plain `agy` processes. | — |
+| `test_status.py` | Test | `agy-auto --status` detection of supervised (`agy-auto`, `agy-core launch`) vs. plain `agy` processes. | — |
 | `test_supervisor.py` | Test | Supervisor switch decisions, exhaustion handling, fast-fail stops, and notifications. | — |
 | `test_supervisor_anchor.py` | Test | Login anchoring, pinned quota handling, and live roster updates. | — |
 | `test_supervisor_models.py` | Test | Model-constrained handoff routing to capable accounts only. | — |

@@ -186,15 +186,6 @@ def main() -> None:
     if slot_is_empty(slot_file):
         sign_in(step, plan, slot_file)
 
-    if len(sys.argv) > 1 and sys.argv[1] == "acp":
-        try:
-            from tests.fake_acp import run_fake_acp
-        except ModuleNotFoundError:
-            from fake_acp import run_fake_acp  # type: ignore[import-not-found,no-redef]
-
-        run_fake_acp(dict(step), plan, slot_email(slot_file))
-        return
-
     # Handlers first: the record line is the tests' "ready" signal, so a signal sent right
     # after it must already find the handler in place.
     if step.get("ignore_term"):
