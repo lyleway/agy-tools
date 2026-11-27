@@ -16,7 +16,8 @@ import subprocess
 import sys
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable, Mapping
+from typing import Literal, Protocol
 
 from agylib._platform.contracts import ProcessRow
 
@@ -25,8 +26,24 @@ _NO_TERMINAL = "??"
 _START_TIME_FIELDS = 5
 
 
+class RunCommand(Protocol):
+    """The part of `subprocess.run` the `ps` queries rely on: argv in, captured text out."""
+
+    def __call__(
+        self,
+        args: list[str],
+        /,
+        *,
+        capture_output: bool,
+        text: Literal[True],
+        check: bool,
+        timeout: float | None = None,
+        env: Mapping[str, str] | None = None,
+    ) -> subprocess.CompletedProcess[str]: ...
+
+
 def _live_ps_rows(
-    run_cmd: Callable[..., subprocess.CompletedProcess[str]],
+    run_cmd: RunCommand,
 ) -> list[tuple[int, int, int]]:
     try:
         table = run_cmd(
@@ -49,7 +66,7 @@ def _live_ps_rows(
 
 
 def descendants(
-    root: int, *, run_cmd: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+    root: int, *, run_cmd: RunCommand = subprocess.run
 ) -> list[int]:
     try:
         table = run_cmd(
@@ -71,7 +88,7 @@ def descendants(
 
 
 def detached_children(
-    parent: int, *, run_cmd: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+    parent: int, *, run_cmd: RunCommand = subprocess.run
 ) -> set[int]:
     if sys.platform == "win32":
         return set()
@@ -87,7 +104,7 @@ def detached_children(
 
 
 def _ps_alive_pids(
-    pids: list[int], run_cmd: Callable[..., subprocess.CompletedProcess[str]]
+    pids: list[int], run_cmd: RunCommand
 ) -> set[int]:
     try:
         table = run_cmd(
@@ -110,7 +127,7 @@ def _ps_alive_pids(
 def live_pids(
     pids: Iterable[int],
     *,
-    run_cmd: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    run_cmd: RunCommand = subprocess.run,
 ) -> set[int]:
     wanted = [pid for pid in dict.fromkeys(pids) if pid > 0 and _alive(pid)]
     if not wanted:
@@ -150,7 +167,7 @@ def reap(pids: Iterable[int], grace_seconds: float) -> None:
 
 
 def ps_status_rows(
-    timeout: float, *, run_cmd: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+    timeout: float, *, run_cmd: RunCommand = subprocess.run
 ) -> dict[int, ProcessRow]:
     table = run_cmd(
         ["ps", "-axo", "pid=,ppid=,tty=,command="],
@@ -173,7 +190,7 @@ def ps_ancestor_row(
     pid: int,
     timeout: float,
     *,
-    run_cmd: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    run_cmd: RunCommand = subprocess.run,
 ) -> ProcessRow | None:
     try:
         listing = run_cmd(
