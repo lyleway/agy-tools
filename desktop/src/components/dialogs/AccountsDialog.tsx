@@ -7,16 +7,18 @@
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/gemini4::countGemini4 (POS: Gemini 4 支持判定)
+ * - domain/quota::orderByQuota (POS: 额度读取与自动选号)
  * - domain/region::latestEgressRegion (POS: 账号地区)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsDialog: 账号管理对话框
- * [POS] 账号管理对话框。默认代理配置、账号卡片列表、立即刷新额度与添加账号入口。
+ * [POS] 账号管理对话框。默认代理配置、有额度的在前的账号卡片列表、立即刷新额度与添加账号入口。
  */
 
 import { countGemini4 } from '../../domain/gemini4';
+import { orderByQuota } from '../../domain/quota';
 import { latestEgressRegion } from '../../domain/region';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
@@ -100,7 +102,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
         <p className="notice">还没有账号。点「添加账号」，用浏览器登录一次 Google 账号即可。</p>
       ) : (
         <ul className="account-cards">
-          {accounts.map((account) => (
+          {orderByQuota(accounts, null, now).map((account) => (
             <AccountCard key={account.email} account={account} now={now} />
           ))}
         </ul>

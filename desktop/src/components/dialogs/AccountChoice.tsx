@@ -9,12 +9,12 @@
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
  * - domain/modelChoices::canStartOn (POS: 新会话候选与模型选项)
  * - domain/quota::autoPick, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL, HEALTH_TEXT, healthOf,
- *   remaining, rotationPool, selectable, toneOf (POS: 额度读取与自动选号)
+ *   orderByQuota, remaining, rotationPool, selectable, toneOf (POS: 额度读取与自动选号)
  * - domain/types::Account, AUTO, Family (POS: 领域类型)
  * [OUTPUT]
  * - AccountChoice: 账号单选
- * [POS] 账号选择。新会话的账号单选：自动轮换，或指定一个账号；不支持所选模型的账号不可选并说明原
- *       因。
+ * [POS] 账号选择。新会话的账号单选：自动轮换，或指定一个账号（所选模型那个家族还有额度的在前）；
+ *       不支持所选模型的账号不可选并说明原因。
  */
 
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -28,6 +28,7 @@ import {
   HEALTH_TEXT,
   autoPick,
   healthOf,
+  orderByQuota,
   remaining,
   rotationPool,
   selectable,
@@ -106,10 +107,12 @@ export function AccountChoice({
   modelLocked,
   now,
 }: AccountChoiceProps) {
+  // Only what is shown follows the order of quota; which account auto rotation starts on does not.
   const pick = autoPick(accounts, family, now, model);
+  const ordered = orderByQuota(accounts, family, now);
   const options: Option[] = [
     { value: AUTO, enabled: pick !== null },
-    ...accounts.map((account) => ({
+    ...ordered.map((account) => ({
       value: account.email,
       enabled: canStartOn(account, model, modelLocked),
     })),
@@ -154,7 +157,7 @@ export function AccountChoice({
           </span>
         </span>
       </Radio>
-      {accounts.map((account) => {
+      {ordered.map((account) => {
         const health = healthOf(account);
         const usable = health === 'ok' || health === 'unreachable' || health === 'pending';
         const enabled = canStartOn(account, model, modelLocked);

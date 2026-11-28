@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { account, sampleSnapshot } from '../bridge/mock-data';
+import { account, quotaOf, sampleSnapshot } from '../bridge/mock-data';
 import { traySummary } from './tray';
 
 const NOW = Date.parse('2026-11-18T00:00:00Z');
@@ -18,6 +18,25 @@ describe('traySummary', () => {
       '○ carol@gmail.com (Free) · G 100% · C 8%',
       '× dave@gmail.com (Pro) · 需要重新登录',
       '× erin@gmail.com · 地区受限',
+    ]);
+  });
+
+  it('lists the accounts with quota first and keeps the slot marker on the slot account', () => {
+    const snapshot = sampleSnapshot();
+    const [alice, bob, carol, dave] = snapshot.accounts;
+    if (!alice || !bob || !carol || !dave) throw new Error('missing sample accounts');
+    snapshot.accounts = [
+      { ...alice, quota: quotaOf({ gw: 0, g5: 0, cw: 0, c5: 0 }) },
+      dave,
+      carol,
+      bob,
+    ];
+
+    expect(traySummary(snapshot, NOW).lines).toEqual([
+      '○ carol@gmail.com (Free) · G 100% · C 8%',
+      '○ bob.work@gmail.com (Pro) · G 12% · C 54%',
+      '● alice@gmail.com (Ultra) · G 0% · C 0%',
+      '× dave@gmail.com (Pro) · 需要重新登录',
     ]);
   });
 

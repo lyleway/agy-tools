@@ -8,6 +8,7 @@ import {
   hasDueAccount,
   healthOf,
   needsAutoRefresh,
+  orderByQuota,
   remaining,
   rotationPool,
   selectable,
@@ -159,6 +160,92 @@ describe('autoPick', () => {
 
     expect(rotationPool([region, ineligible, authFailed, noLogin])).toEqual([]);
     expect(autoPick([region, ineligible, authFailed, noLogin], 'gemini', NOW)).toBeNull();
+  });
+});
+
+describe('orderByQuota', () => {
+  const emails = (accounts: readonly Account[]) => accounts.map((item) => item.email);
+  const geminiSpent = (email: string) =>
+    account(email, { quota: quota({ gw: 0, g5: 100, cw: 100, c5: 100 }) });
+  const allSpent = (email: string) =>
+    account(email, { quota: quota({ gw: 0, g5: 0, cw: 0, c5: 0 }) });
+
+  it('puts the accounts with quota first, keeping the order within each group', () => {
+    const list = [
+      allSpent('spent1'),
+      geminiSpent('half1'),
+      account('full1'),
+      account('full2'),
+      geminiSpent('half2'),
+      allSpent('spent2'),
+    ];
+
+    expect(emails(orderByQuota(list, null, NOW))).toEqual([
+      'full1',
+      'full2',
+      'half1',
+      'half2',
+      'spent1',
+      'spent2',
+    ]);
+  });
+
+  it('ranks by the family asked about', () => {
+    const list = [geminiSpent('half'), account('full')];
+
+    expect(emails(orderByQuota(list, 'gemini', NOW))).toEqual(['full', 'half']);
+    expect(emails(orderByQuota(list, 'claude', NOW))).toEqual(['half', 'full']);
+  });
+
+  it('reads only the windows that can be read', () => {
+    const weekly = (email: string, gw: number, cw: number) =>
+      account(email, { quota: quota({ gw, g5: -1, cw, c5: -1 }) });
+    const unread = account('unread', { quota: { state: 'ok', buckets: {} } });
+
+    expect(
+      emails(orderByQuota([unread, weekly('spent-gemini', 0, 50), weekly('both', 30, 50)], null, NOW)),
+    ).toEqual(['both', 'spent-gemini', 'unread']);
+  });
+
+  it('counts a window that has reset as full', () => {
+    const spentAt = (email: string, reset: string) =>
+      account(email, { quota: quota({ gw: 0, g5: 0, cw: 0, c5: 0 }, reset) });
+
+    expect(
+      emails(orderByQuota([spentAt('waiting', LATER), spentAt('reset', EARLIER)], null, NOW)),
+    ).toEqual(['reset', 'waiting']);
+  });
+
+  it('puts refused accounts and accounts never read last, whatever their old numbers say', () => {
+    const full = quota({ gw: 100, g5: 100, cw: 100, c5: 100 });
+    const refused = account('refused', { quota: { ...full, state: 'auth_failed' } });
+    const signedOut = account('signed-out', { has_login: false });
+    const pending = account('pending', { quota: { state: 'unknown' } });
+    const unreachable = account('unreachable', { quota: { ...full, state: 'timeout' } });
+
+    expect(
+      emails(orderByQuota([refused, signedOut, pending, unreachable, account('ok')], null, NOW)),
+    ).toEqual(['unreachable', 'ok', 'refused', 'signed-out', 'pending']);
+  });
+
+  it('keeps equal accounts in their order however many there are', () => {
+    const many = Array.from({ length: 40 }, (_, index) =>
+      index % 2 === 0 ? allSpent(`spent${String(index)}`) : account(`full${String(index)}`),
+    );
+    const all = emails(many);
+
+    expect(emails(orderByQuota(many, null, NOW))).toEqual([
+      ...all.filter((email) => email.startsWith('full')),
+      ...all.filter((email) => email.startsWith('spent')),
+    ]);
+  });
+
+  it('leaves the list it is given alone', () => {
+    const list = [allSpent('spent'), account('full')];
+
+    orderByQuota(list, null, NOW);
+
+    expect(emails(list)).toEqual(['spent', 'full']);
   });
 });
 

@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { account, sampleSnapshot } from '../../bridge/mock-data';
+import { account, quotaOf, sampleSnapshot } from '../../bridge/mock-data';
 import { accountOf, useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { installBridge, resetApp } from '../../test/harness';
@@ -332,5 +332,21 @@ describe('AccountsDialog', () => {
       expect(setDefault).toHaveBeenCalledWith('');
     });
     expect(screen.getByText('跟随系统环境')).toBeInTheDocument();
+  });
+
+  it('lists the accounts with quota left before the ones without', async () => {
+    await openDialog({
+      slot_email: null,
+      accounts: [
+        account('spent@gmail.com', { quota: quotaOf({ gw: 0, g5: 0, cw: 0, c5: 0 }) }),
+        account('login@gmail.com', { quota: { state: 'auth_failed' } }),
+        account('fine@gmail.com'),
+      ],
+    });
+
+    const follows = (first: string, second: string) =>
+      Boolean(card(first).compareDocumentPosition(card(second)) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows('fine@gmail.com', 'spent@gmail.com')).toBe(true);
+    expect(follows('spent@gmail.com', 'login@gmail.com')).toBe(true);
   });
 });

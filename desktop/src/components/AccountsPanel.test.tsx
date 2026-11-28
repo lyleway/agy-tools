@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, quotaOf, sampleSnapshot } from '../bridge/mock-data';
@@ -32,6 +32,12 @@ const row = (name: string): HTMLElement => {
 };
 
 const withQuota = (email: string, quota: Quota) => account(email, { quota });
+
+/** The given names, in the order their rows appear. */
+const rowOrder = (names: string[]): string[] =>
+  screen
+    .getAllByRole('listitem')
+    .map((item) => names.find((name) => within(item).queryByText(name)) ?? '?');
 
 beforeEach(() => {
   // Only the clock stands still, so reset countdowns come out exact.
@@ -304,5 +310,41 @@ describe('AccountsPanel', () => {
     await waitFor(() => {
       expect(screen.queryByLabelText('正在使用中')).not.toBeInTheDocument();
     });
+  });
+
+  it('lists the accounts with quota left before the ones without', async () => {
+    await showPanel({
+      slot_email: null,
+      accounts: [
+        withQuota('spent@gmail.com', quotaOf({ gw: 0, g5: 0, cw: 0, c5: 0 })),
+        withQuota('login@gmail.com', { state: 'auth_failed' }),
+        account('fine@gmail.com'),
+      ],
+    });
+
+    expect(rowOrder(['spent', 'login', 'fine'])).toEqual(['fine', 'spent', 'login']);
+  });
+
+  it('moves an account back up once its spent windows have reset, without a new snapshot', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(Date.parse('2026-11-18T12:00:00Z'));
+    const spentUntilNoon10 = { pct: 0, reset: '2026-11-18T12:10:00Z' };
+    await showPanel({
+      slot_email: null,
+      accounts: [
+        withQuota('waiting@gmail.com', {
+          state: 'ok',
+          buckets: { gw: spentUntilNoon10, g5: spentUntilNoon10, cw: spentUntilNoon10, c5: spentUntilNoon10 },
+        }),
+        account('fine@gmail.com'),
+      ],
+    });
+    expect(rowOrder(['waiting', 'fine'])).toEqual(['fine', 'waiting']);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11 * 60_000);
+    });
+
+    expect(rowOrder(['waiting', 'fine'])).toEqual(['waiting', 'fine']);
   });
 });

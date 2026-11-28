@@ -8,11 +8,12 @@
  * - domain/types::Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf: 额度读取
- * - healthOf / selectable / rotationPool / autoPick / staleReason: 健康度、自动选号与失败说明
+ * - healthOf / selectable / rotationPool / autoPick / orderByQuota / staleReason: 健康度、自动选号、
+ *   有额度账号优先的排序与失败说明
  * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
- * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，并选出自动轮换会话应开始的账号（只考虑能
- *       运行所选模型的账号）。
+ * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，选出自动轮换会话应开始的账号（只考虑能
+ *       运行所选模型的账号），并把还有额度的账号排到列表前面（只用于显示，不参与选号）。
  */
 
 import { capable } from './catalog';
@@ -139,6 +140,39 @@ export function autoPick(
     }
   }
   return best;
+}
+
+/**
+ * Whether the family can still run: a window of it has been read and none of those read is spent.
+ * A window that cannot be read says nothing either way (a free account has no 5-hour one).
+ */
+function familyHasQuota(quota: Quota, family: Family, now: number): boolean {
+  const shares = familyKeys(family)
+    .map((key) => bucketPct(quota.buckets?.[key], now))
+    .filter((share): share is number => share !== null);
+  return shares.length > 0 && !shares.includes(0);
+}
+
+/**
+ * The accounts with quota left first: the more of `family` (both when null) an account can still
+ * run, the earlier it comes; equal ones keep their order. A refused account runs nothing.
+ * Only whether a family is spent counts, never how much is left, so the order moves when an
+ * account runs out or a window resets, not on every refresh.
+ */
+export function orderByQuota(
+  accounts: readonly Account[],
+  family: Family | null,
+  now: number,
+): Account[] {
+  const scope: readonly Family[] = family === null ? FAMILIES : [family];
+  const familiesLeft = (account: Account) =>
+    selectable(account)
+      ? scope.filter((each) => familyHasQuota(account.quota, each, now)).length
+      : 0;
+  return accounts
+    .map((account) => ({ account, left: familiesLeft(account) }))
+    .sort((a, b) => b.left - a.left)
+    .map(({ account }) => account);
 }
 
 export interface StaleReason {

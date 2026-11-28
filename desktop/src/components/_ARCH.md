@@ -12,8 +12,8 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `AccountRow.tsx` | Core | Sidebar account row highlighting the active session account with live activity wave bars, 5h & weekly family quotas, reset countdowns, and unavailability reasons. | ✅ |
-| `AccountsPanel.test.tsx` | Test | Sidebar account overview tests covering dual-window quotas, countdowns, tooltips, unavailability/stale notices, refresh, and opening account management. | — |
-| `AccountsPanel.tsx` | Core | Sidebar footer account summary: collapsible single-line summary expanding to per-account family details, freshness, manual refresh, and Account Management access. | ✅ |
+| `AccountsPanel.test.tsx` | Test | Sidebar account overview tests covering dual-window quotas, countdowns, tooltips, unavailability/stale notices, quota-first ordering (including windows resetting with the clock), refresh, and opening account management. | — |
+| `AccountsPanel.tsx` | Core | Sidebar footer account summary: collapsible single-line summary expanding to per-account family details with accounts that have quota left first, freshness, manual refresh, and Account Management access. | ✅ |
 | `BootScreen.tsx` | Helper | Startup splash screen showing progress or actionable blocking errors with retry. | ✅ |
 | `DialogHost.tsx` | Core | Modal stack renderer isolating interaction to the topmost dialog. | ✅ |
 | `EmptyStage.tsx` | Helper | Empty workspace onboarding guiding the user to add an account or start a new session. | ✅ |
@@ -29,8 +29,8 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `TerminalHost.tsx` | Core | Per-session terminal container integrating search bar, jump-to-bottom, clear, context menu, theme syncing, and ResizeObserver fitting. | ✅ |
 | `TerminalContextMenu.tsx` | Helper | Terminal context menu providing copy, paste, select-all, find, and clear actions. | ✅ |
 | `TerminalSearchBar.tsx` | Helper | Floating search bar inside the terminal supporting match navigation and `Esc` focus return. | ✅ |
-| `TrayPopover.test.tsx` | Test | Menu bar tray popover tests covering slot display, collapsible cards, per-card refresh, verify links, and cooldown-gated auto-refresh. | — |
-| `TrayPopover.tsx` | Core | macOS menu bar tray popover syncing persisted default proxy on open and displaying the active Keychain slot and one `PopoverAccountCard` per account, full refresh, the update jump action, and open-window actions. | ✅ |
+| `TrayPopover.test.tsx` | Test | Menu bar tray popover tests covering slot display, collapsible cards, quota-first card order, per-card refresh, verify links, and cooldown-gated auto-refresh. | — |
+| `TrayPopover.tsx` | Core | macOS menu bar tray popover syncing persisted default proxy on open and displaying the active Keychain slot and one `PopoverAccountCard` per account (accounts with quota left first), full refresh, the update jump action, and open-window actions. | ✅ |
 | `UpdateBanner.test.tsx` | Test | In-app updater banner tests covering one-click download, idle vs active-session restart confirmation, and failure retry fallback. | — |
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases and driving one-click download, verification, and safe restart updates. | ✅ |
 | `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, About, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |

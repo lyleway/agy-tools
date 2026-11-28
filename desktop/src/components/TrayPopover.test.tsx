@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sampleSnapshot } from '../bridge/mock-data';
+import { account, quotaOf, sampleSnapshot } from '../bridge/mock-data';
 import { installBridge, resetApp } from '../test/harness';
 import { TrayPopover } from './TrayPopover';
 
@@ -128,5 +128,31 @@ describe('TrayPopover', () => {
     const secondLocal = second.email.split('@')[0] ?? second.email;
     await user.click(screen.getByRole('button', { name: `刷新 ${secondLocal}` }));
     expect(startRefresh).toHaveBeenCalledWith(true, second.email);
+  });
+
+  it('lists the accounts with quota left before the ones without', async () => {
+    installBridge({
+      snapshot: {
+        slot_email: null,
+        accounts: [
+          account('spent@gmail.com', { quota: quotaOf({ gw: 0, g5: 0, cw: 0, c5: 0 }) }),
+          account('login@gmail.com', { quota: { state: 'auth_failed' } }),
+          account('fine@gmail.com'),
+        ],
+      },
+    });
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('fine')).toBeInTheDocument();
+    });
+
+    const follows = (first: string, second: string) =>
+      Boolean(
+        screen.getByText(first).compareDocumentPosition(screen.getByText(second)) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    expect(follows('fine', 'spent')).toBe(true);
+    expect(follows('spent', 'login')).toBe(true);
   });
 });

@@ -4,7 +4,7 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::ageLabel (POS: 文案格式化)
- * - domain/quota::WINDOW_LABELS, healthOf, remaining, toneOf (POS: 额度读取与自动选号)
+ * - domain/quota::WINDOW_LABELS, healthOf, orderByQuota, remaining, toneOf (POS: 额度读取与自动选号)
  * - domain/session::currentAccount (POS: 会话状态语义)
  * - domain/types::Account (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -16,13 +16,13 @@
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsPanel: 账号概览
- * [POS] 账号概览。侧栏底部：默认收起为单行摘要栏，展开后列出两个家族的额度详情与数据新鲜度，
- *       可刷新额度、进入账号管理；没有账号时引导添加。
+ * [POS] 账号概览。侧栏底部：默认收起为单行摘要栏，展开后按有额度的在前列出两个家族的额度详情与数据
+ *       新鲜度，可刷新额度、进入账号管理；没有账号时引导添加。
  */
 
 import { useState } from 'react';
 import { ageLabel } from '../domain/format';
-import { WINDOW_LABELS, healthOf, remaining, toneOf } from '../domain/quota';
+import { WINDOW_LABELS, healthOf, orderByQuota, remaining, toneOf } from '../domain/quota';
 import { currentAccount } from '../domain/session';
 import type { Account } from '../domain/types';
 import { useAccounts } from '../state/accounts';
@@ -187,7 +187,7 @@ export function AccountsPanel() {
             <div className="account-scroll">
               {!compact && accounts.some((account) => healthOf(account) === 'ok') && <WindowHeads />}
               <ul className="account-list">
-                {accounts.map((account) => (
+                {orderByQuota(accounts, null, now).map((account) => (
                   <AccountRow
                     key={account.email}
                     account={account}
