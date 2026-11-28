@@ -30,9 +30,10 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
 | `cli_sessions.py` | Core | `agy-core launch`, the terminal session the desktop app runs in its PTY: picks the starting account and working directory, prunes old launch logs, hands over to the supervisor, and reports through a status file. | ✅ |
 | `cloud_auth.py` | Core | Refresh-token exchange that tries every candidate OAuth client (a refused candidate only rules itself out; only `invalid_grant` condemns the login) plus the probe's failure types. | ✅ |
+| `cloud_identity.py` | Core | The `User-Agent` every Cloud Code request must carry, taken from the installed `agy`'s own version: without it Cloud Code answers `UNSUPPORTED_CLIENT` / 403 whatever the account. | ✅ |
 | `cloud_oauth.py` | Helper | Cached runtime discovery and fingerprint-based binary scan of desktop OAuth client credentials. | ✅ |
-| `cloud_parse.py` | Core | Pure parsers mapping Cloud Code `v1internal` JSON responses into normalized quotas and available model lists. | ✅ |
-| `cloud_probe.py` | Core | Direct Cloud Code quota/capability HTTPS prober reusing each account's saved refresh token without spawning `agy`. | ✅ |
+| `cloud_parse.py` | Core | Pure parsers mapping Cloud Code `v1internal` JSON responses into normalized quotas and available model lists; a refused client (`UNSUPPORTED_CLIENT`) is an `error`, never a refused account. | ✅ |
+| `cloud_probe.py` | Core | Direct Cloud Code quota/capability HTTPS prober reusing each account's saved refresh token without spawning `agy`, introducing itself as the Antigravity CLI on every request. | ✅ |
 | `cloud_relay.py` | Core | Read-only local loopback relay during `agy` probes, passively extracting subscription tier, region code, and model tags. | ✅ |
 | `cloud_transport.py` | Helper | Keep-Alive HTTPS connection pool and OS `curl` proxy transport for Cloud Code & OAuth requests. | ✅ |
 | `conversation_meta.py` | Core | Conversation metadata reader listing recent conversations, IDs, titles, and structured 401/network errors from `agy` logs and SQLite summaries. | ✅ |
@@ -62,7 +63,7 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `termination.py` | Helper | Signal handlers turning `SIGTERM` / `SIGHUP` into clean unwinds so borrowed Keychain slots are never left behind. | ✅ |
 | `token_slot.py` | Helper | Atomic `0600` CLI file slot backend (`FileTokenSlot` / `MemoryTokenSlot`), login payload codecs (`format_file_slot` / `format_backup_payload` / `token_signature`), and keyring-bypass marker management. | ✅ |
 | `turn_tracker.py` | Core | Tracks conversation ID, title, turn busy/idle state, detached background scripts, and connection diagnostics for CLI `agy-auto`. | ✅ |
-| `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs, consecutive failure backoffs, stale fallback views, and one-time re-probing of outcomes another cache version may have got wrong. | ✅ |
+| `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs, consecutive failure backoffs, stale fallback views, and one-time re-probing of everything another cache version wrote. | ✅ |
 
 ## Module Dependencies
 

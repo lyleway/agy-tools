@@ -29,8 +29,9 @@ from agylib.quota import AccountQuota
 CACHE_TTL_SECONDS = 1800
 # A refusal follows the account, not the network: only a forced refresh asks again sooner.
 REFUSAL_TTL_SECONDS = 24 * 3600
-# Bump it to have the outcomes an older version cached probed once more (see `_distrusted`).
-CACHE_VERSION = 3
+# Bump it whenever probing learns to judge differently: every outcome an older version cached is
+# probed once more (see `_distrusted`).
+CACHE_VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,7 @@ class Entry:
     latest: Snapshot  # newest probe, whatever its outcome
     good: Snapshot | None = None  # newest successful probe, kept while later ones fail
     failures: int = 0  # consecutive failed probes, latest included
-    legacy: bool = False  # written by another cache version and possibly wrong; probe once more
+    legacy: bool = False  # written by another cache version, so probe once more before trusting
 
 
 @dataclass(frozen=True)
@@ -156,17 +157,13 @@ def _entry_from_json(obj: object) -> Entry | None:
 
 
 def _distrusted(entry: Entry) -> Entry:
-    """An entry another cache version wrote, flagged for one more probe where it may be wrong.
+    """An entry another cache version wrote, flagged for one more probe.
 
-    That is an `auth_failed`, whose OAuth client search could have missed the client that issued
-    a login that was fine, and a success without tier metadata. The failures such an entry
-    counted are dropped, because the probes that failed may have been wrong.
+    Which of its outcomes were wrong is exactly what the version change may have been about, so
+    none is trusted: a refusal can have been the caller's own doing and a failure can have been
+    a wrong guess. The failures it counted are dropped for the same reason.
     """
-    quota = entry.latest.quota
-    unreliable = quota.status == "auth_failed" or (
-        quota.status == "ok" and not quota.tier_id and not quota.tier_name
-    )
-    return Entry(entry.latest, entry.good, legacy=True) if unreliable else entry
+    return Entry(entry.latest, entry.good, legacy=True)
 
 
 class UsageCache:

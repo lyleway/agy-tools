@@ -24,7 +24,7 @@ from agylib.cloud_relay import (
 )
 from agylib.probe import AgyResult
 from agylib.quota import AccountQuota
-from agylib.usage_cache import UsageCache
+from agylib.usage_cache import CACHE_VERSION, UsageCache
 from tests.probe_results import REAL_USAGE
 from tests.support import FakeKeychain
 
@@ -195,26 +195,29 @@ class MetadataFlowTests(unittest.TestCase):
                 ],
             )
 
-    def test_inventory_flags_entries_cached_by_another_version_for_a_recheck(self) -> None:
+    def test_inventory_flags_every_entry_cached_by_another_version_for_a_recheck(self) -> None:
         cached = {
             "failed@gmail.com": {"at": 1000.0, "result": AccountQuota("auth_failed").to_json()},
+            "refused@gmail.com": {"at": 1000.0, "result": AccountQuota("ineligible").to_json()},
             "fine@gmail.com": {
                 "at": 1000.0,
                 "result": AccountQuota("ok", tier_id="g1-pro-tier").to_json(),
             },
         }
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            accounts_file = root / "accounts.txt"
-            accounts_file.write_text("failed@gmail.com\nfine@gmail.com\n", encoding="utf-8")
-            cache_path = root / "quota.json"
-            cache_path.write_text(json.dumps({"version": 2, "accounts": cached}), encoding="utf-8")
-            store = AccountStore(FakeKeychain(), lock_path=root / "slot.lock")
-            snap = inventory.snapshot(
-                store, 1005.0, accounts_file, root / "manual.txt", cache_path, root / "models.json"
-            )
-        accounts = snap["accounts"]
-        assert isinstance(accounts, list)
-        quotas = {account["email"]: account["quota"] for account in accounts}
-        self.assertIs(quotas["failed@gmail.com"]["recheck"], True)
-        self.assertNotIn("recheck", quotas["fine@gmail.com"])
+        for version, rechecked in ((CACHE_VERSION - 1, True), (CACHE_VERSION, False)):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                accounts_file = root / "accounts.txt"
+                accounts_file.write_text("\n".join(cached) + "\n", encoding="utf-8")
+                cache_path = root / "quota.json"
+                content = {"version": version, "accounts": cached}
+                cache_path.write_text(json.dumps(content), encoding="utf-8")
+                store = AccountStore(FakeKeychain(), lock_path=root / "slot.lock")
+                snap = inventory.snapshot(
+                    store, 1005.0, accounts_file, root / "manual.txt", cache_path, root / "m.json"
+                )
+                accounts = snap["accounts"]
+                assert isinstance(accounts, list)
+                for account in accounts:
+                    with self.subTest(email=account["email"]):
+                        self.assertEqual("recheck" in account["quota"], rechecked)

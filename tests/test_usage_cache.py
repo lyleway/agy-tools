@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 
 from agylib import quota
@@ -236,67 +237,77 @@ class PersistenceTest(unittest.TestCase):
         UsageCache(self._entries(), self.path).save()
         self.assertTrue(self.path.parent.is_file())
 
-    def test_legacy_unversioned_ok_entries_without_tier_need_one_reprobe(self) -> None:
+    def _write_cached_by(self, version: int | None, accounts: Mapping[str, object]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        legacy_payload = {
-            "accounts": {
-                "old-ok@x.com": {"at": NOW - 5, "result": OK.to_json()},
-                "tiered@x.com": {
-                    "at": NOW - 5,
-                    "result": AccountQuota(
-                        "ok", OK.buckets, OK.members, tier_id="g1-pro-tier"
-                    ).to_json(),
-                },
-                "refused@x.com": {
-                    "at": NOW - 5,
-                    "result": AccountQuota("unsupported_region").to_json(),
-                },
-            }
+        content: dict[str, object] = {"accounts": accounts}
+        if version is not None:
+            content["version"] = version
+        self.path.write_text(json.dumps(content), encoding="utf-8")
+
+    def test_nothing_another_cache_version_wrote_is_trusted(self) -> None:
+        rejected = AccountQuota("auth_failed", message="invalid_client").to_json()
+        tiered = AccountQuota("ok", OK.buckets, OK.members, tier_id="g1-pro-tier").to_json()
+        outcomes = {
+            "ok": OK.to_json(),
+            "tiered": tiered,
+            "ineligible": AccountQuota("ineligible").to_json(),
+            "region": AccountQuota("unsupported_region").to_json(),
+            "rejected": rejected,
+            "offline": TIMEOUT.to_json(),
+            "keychain": AccountQuota("no_keychain").to_json(),
         }
-        self.path.write_text(json.dumps(legacy_payload), encoding="utf-8")
+        accounts = {
+            f"{name}@x.com": {"at": NOW - 5, "result": result, "failures": 3}
+            for name, result in outcomes.items()
+        }
+        accounts["rejected@x.com"]["good"] = {"at": NOW - 900, "result": OK.to_json()}
+        for version in (None, 2, CACHE_VERSION - 1):
+            self._write_cached_by(version, accounts)
+            loaded = UsageCache.load(self.path)
+            for name in outcomes:
+                with self.subTest(version=version, outcome=name):
+                    entry = loaded.get(f"{name}@x.com")
+                    assert entry is not None
+                    # Due at once, inside any refusal lifetime or backoff, and the failures it
+                    # counted are forgotten.
+                    self.assertTrue(needs_probe(entry, NOW, NOW, force=False))
+                    self.assertEqual(entry.failures, 0)
+            kept = loaded.get("rejected@x.com")
+            assert kept is not None
+            self.assertEqual(kept.good, Snapshot(OK, NOW - 900))
+
+    def test_what_the_current_cache_version_wrote_is_trusted(self) -> None:
+        refused = {"at": NOW - 5, "result": AccountQuota("ineligible").to_json()}
+        offline = {"at": NOW - 5, "result": TIMEOUT.to_json(), "failures": 1}
+        self._write_cached_by(CACHE_VERSION, {"refused@x.com": refused, "offline@x.com": offline})
 
         loaded = UsageCache.load(self.path)
-        self.assertTrue(needs_probe(loaded.get("old-ok@x.com"), NOW, NOW, force=False))
-        self.assertFalse(needs_probe(loaded.get("tiered@x.com"), NOW, NOW, force=False))
         self.assertFalse(needs_probe(loaded.get("refused@x.com"), NOW, NOW, force=False))
+        self.assertFalse(needs_probe(loaded.get("offline@x.com"), NOW, NOW, force=False))
+        offline_entry = loaded.get("offline@x.com")
+        assert offline_entry is not None
+        self.assertEqual(offline_entry.failures, 1)
 
-        # Saving while a legacy entry remains leaves the version unset, so the next load still
-        # distrusts it; the version is written once none remains.
+    def test_the_version_is_written_once_no_distrusted_entry_remains(self) -> None:
+        old = {"at": NOW - 5, "result": AccountQuota("ineligible").to_json()}
+        self._write_cached_by(2, {"a@x.com": old, "b@x.com": old})
+        loaded = UsageCache.load(self.path)
+
+        # While one entry is still distrusted the version stays unset, so a reload distrusts
+        # them all again instead of trusting entries nobody has probed yet.
+        loaded.record("a@x.com", AccountQuota("ineligible"), NOW + 1)
         loaded.save()
         self.assertNotIn("version", json.loads(self.path.read_text(encoding="utf-8")))
-        loaded.record("old-ok@x.com", OK, NOW + 1)
+
+        loaded.record("b@x.com", OK, NOW + 1)
         loaded.save()
         saved = json.loads(self.path.read_text(encoding="utf-8"))
         self.assertEqual(saved["version"], CACHE_VERSION)
         reloaded = UsageCache.load(self.path)
-        self.assertFalse(needs_probe(reloaded.get("old-ok@x.com"), NOW + 2, NOW + 2, force=False))
-
-    def test_auth_failures_from_another_cache_version_are_probed_again_once(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        rejected = {
-            "at": NOW - 5,
-            "result": AccountQuota("auth_failed", message="invalid_client").to_json(),
-            "failures": 4,
-            "good": {"at": NOW - 900, "result": OK.to_json()},
-        }
-        offline = {"at": NOW - 5, "result": TIMEOUT.to_json(), "failures": 1}
-        accounts = {"rejected@x.com": rejected, "offline@x.com": offline}
-        self.path.write_text(json.dumps({"version": 2, "accounts": accounts}), encoding="utf-8")
-
-        loaded = UsageCache.load(self.path)
-        entry = loaded.get("rejected@x.com")
-        assert entry is not None
-        # Due at once, inside any backoff, and the failures a flawed probe counted are forgotten.
-        self.assertTrue(needs_probe(entry, NOW, NOW, force=False))
-        self.assertEqual((entry.failures, entry.good), (0, Snapshot(OK, NOW - 900)))
-        # Other failures were not about the login, so their backoff still holds.
-        self.assertFalse(needs_probe(loaded.get("offline@x.com"), NOW, NOW, force=False))
-
-        loaded.record("rejected@x.com", AccountQuota("auth_failed"), NOW + 1)
-        loaded.save()
-        reloaded = UsageCache.load(self.path)
-        self.assertFalse(needs_probe(reloaded.get("rejected@x.com"), NOW + 2, NOW + 2, force=False))
-        self.assertEqual(reloaded.get("rejected@x.com"), loaded.get("rejected@x.com"))
+        for email in ("a@x.com", "b@x.com"):
+            with self.subTest(email=email):
+                self.assertFalse(needs_probe(reloaded.get(email), NOW + 2, NOW + 2, force=False))
+        self.assertEqual(reloaded.get("a@x.com"), loaded.get("a@x.com"))
 
 
 if __name__ == "__main__":

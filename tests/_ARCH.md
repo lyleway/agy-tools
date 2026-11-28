@@ -11,7 +11,7 @@
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `__init__.py` | Helper | Package guard setting `probe.AGY_BIN` to a nonexistent path and redirecting `cloud_probe` URLs to loopback so tests never reach real `agy` or external endpoints. | — |
+| `__init__.py` | Helper | Package guard setting `probe.AGY_BIN` and `cloud_identity.AGY_BIN` to a nonexistent path and redirecting `cloud_probe` URLs to loopback so tests never reach real `agy` or external endpoints. | — |
 | `core_command.py` | Helper | Isolated temporary filesystem & Keychain test harness shared by `agy-core` CLI tests. | — |
 | `e2e_guard.py` | Manual | End-to-end check for the `guard` hook against real `agy`: `python -m tests.e2e_guard`. | — |
 | `e2e_tui.py` | Manual | End-to-end PTY check for `agy-auto` against real `agy`: `python -m tests.e2e_tui`. | — |
@@ -48,7 +48,8 @@
 | `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session) in isolated environments and Keychains. | — |
 | `test_cli_quota.py` | Test | `agyq` CLI refresh, rendering, and exit behavior. | — |
 | `test_cloud_oauth.py` | Test | OAuth client discovery and the refresh-token search across candidate clients, modeled on Google's measured answers: the issuing client at any position, revoked vs. unvouched logins, and how each ends as a probe status. | — |
-| `test_cloud_parse.py` | Test | Cloud Code v1internal response parsing: quota summaries, refusals, model lists, and HTTP error classification. | — |
+| `test_cloud_identity.py` | Test | The `User-Agent` taken from the installed `agy` (version parsing, fallbacks, once per process, host naming) and a fake Cloud Code that serves only the Antigravity CLI: every probe request carries the identity, and a refused caller ends as an `error`, never a refused account. | — |
+| `test_cloud_parse.py` | Test | Cloud Code v1internal response parsing: quota summaries, refusals (a refused client is an `error`, not an ineligible account), model lists, and HTTP error classification. | — |
 | `test_cloud_probe.py` | Test | Direct HTTPS probing: loopback round trip with token refresh and rotation, 401 retry, and the Keep-Alive/curl transports. | — |
 | `test_cloud_relay.py` | Test | `cloud_relay` passive metadata extraction, tier/region/tag/default-model caching, and the inventory fields built from them (including `recheck`). | — |
 | `test_conversation_meta.py` | Test | Conversation ID, title, status, and error tracking from logs and summary databases. | — |
@@ -77,7 +78,7 @@
 | `test_supervisor_anchor.py` | Test | Login anchoring, pinned quota handling, and live roster updates. | — |
 | `test_supervisor_models.py` | Test | Model-constrained handoff routing to capable accounts only. | — |
 | `test_supervisor_process.py` | Test | Process lock contention, signal teardown, resume failure handling, and real POSIX signals. | — |
-| `test_usage_cache.py` | Test | Quota cache aging, due detection, stale views, atomic persistence, and which outcomes from another cache version stay trusted. | — |
+| `test_usage_cache.py` | Test | Quota cache aging, due detection, stale views, atomic persistence, and the rule that nothing another cache version wrote is trusted. | — |
 | `test_user_copy.py` | Test | Automated audit ensuring all user-facing strings stay clear and non-technical. | — |
 | `tmpdir.py` | Helper | Shared `TestCase` base providing isolated per-test temporary directories. | — |
 | `tui_harness.py` | Helper | PTY integration harness running supervised sessions against real `agy`. | — |

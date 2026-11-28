@@ -89,6 +89,39 @@ class CloudParseTest(unittest.TestCase):
             ("ineligible", "https://accounts.google.com/v3/signin/continue?plt=abc"),
         )
 
+    def test_a_refused_client_is_an_error_that_blames_nobody(self) -> None:
+        refused_client = {
+            "reasonCode": "UNSUPPORTED_CLIENT",
+            "reasonMessage": "This client is no longer supported.",
+            "tierId": "free-tier",
+        }
+        quota = parse_ineligible({"ineligibleTiers": [refused_client]})
+        assert quota is not None
+        self.assertEqual(quota.status, "error")
+        self.assertEqual(quota.message, "UNSUPPORTED_CLIENT: This client is no longer supported.")
+        self.assertTrue(quota.failed)
+        self.assertFalse(quota.refused)
+
+        bare = parse_ineligible({"ineligibleTiers": [{"reasonCode": "UNSUPPORTED_CLIENT"}]})
+        assert bare is not None
+        self.assertEqual((bare.status, bare.message), ("error", "UNSUPPORTED_CLIENT"))
+
+    def test_a_refused_client_outranks_the_other_reasons_wherever_it_is_listed(self) -> None:
+        # Google never judged the account, so no other tier's verdict can be trusted either.
+        verify = {"reasonCode": "VALIDATION_REQUIRED", "validationUrl": "https://example.test/v"}
+        location = {"reasonCode": "UNSUPPORTED_LOCATION"}
+        refused_client = {"reasonCode": "UNSUPPORTED_CLIENT"}
+        for tiers in (
+            [verify, refused_client],
+            [location, refused_client],
+            ["noise", refused_client],
+            [refused_client, verify],
+        ):
+            with self.subTest(tiers=tiers):
+                quota = parse_ineligible({"ineligibleTiers": tiers})
+                assert quota is not None
+                self.assertEqual(quota.status, "error")
+
     def test_parses_available_models_preserving_agent_sort_and_skipping_internal(self) -> None:
         payload = {
             "defaultAgentModelId": "gemini-4-neon-high",

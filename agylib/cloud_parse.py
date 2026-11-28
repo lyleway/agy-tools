@@ -25,6 +25,8 @@ _MEMBERS_PREFIX = "Models within this group: "
 _LOCATION_REASON_CODES = frozenset(
     {"UNSUPPORTED_LOCATION", "UNKNOWN_LOCATION", "RESTRICTED_NETWORK"}
 )
+# Google refusing the caller's client identity rather than the account.
+_CLIENT_REASON_CODE = "UNSUPPORTED_CLIENT"
 _AUXILIARY_LIST_KEYS = (
     "tabModelIds",
     "commandModelIds",
@@ -53,13 +55,21 @@ def percent_of_fraction(fraction: float) -> int:
 
 
 def parse_ineligible(payload: Mapping[str, object]) -> AccountQuota | None:
-    """Return `unsupported_region` or `ineligible` (with verify URL) from `loadCodeAssist`."""
+    """Return `unsupported_region` or `ineligible` (with verify URL) from `loadCodeAssist`.
+
+    A refused client is an `error` instead: Google never judged the account, so showing it as
+    refused would blame the account for what the caller did.
+    """
     ineligible = payload.get("ineligibleTiers")
     if not isinstance(ineligible, list) or not ineligible:
         return None
-    for item in ineligible:
-        if not isinstance(item, dict):
-            continue
+    items = [item for item in ineligible if isinstance(item, dict)]
+    for item in items:
+        if str(item.get("reasonCode") or "").strip() == _CLIENT_REASON_CODE:
+            reason = str(item.get("reasonMessage") or "").strip()
+            detail = f"{_CLIENT_REASON_CODE}: {reason}" if reason else _CLIENT_REASON_CODE
+            return AccountQuota("error", message=detail)
+    for item in items:
         code = str(item.get("reasonCode") or "").strip()
         reason_msg = str(item.get("reasonMessage") or "").strip()
         validation_msg = str(item.get("validationErrorMessage") or "").strip()
@@ -254,7 +264,7 @@ def fallback_quota_from_models(
         reset_str = reset if isinstance(reset, str) else ""
         if isinstance(frac, int | float) and not isinstance(frac, bool):
             pct = percent_of_fraction(float(frac))
-            for key in (("gw", "g5") if fam == "gemini" else ("cw", "c5")):
+            for key in ("gw", "g5") if fam == "gemini" else ("cw", "c5"):
                 existing = buckets.get(key)
                 if existing is None or pct < existing.pct:
                     buckets[key] = Bucket(pct, reset_str)

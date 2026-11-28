@@ -77,5 +77,5 @@ flowchart TB
 - **Desktop app never touches raw account data directly.** The shell only delegates through `agy-core` CLI commands, and the frontend only accesses the backend through `bridge`.
 - **Business rules live in `domain`.** `domain` depends on neither React, Zustand, nor the backend, making quota/catalog/session logic independently unit-testable and kept in parity with Python (`MODEL_CATALOG_SYSTEM.md`).
 - **User-facing strings are written for humans.** `UserFacingError` separates human messages from technical log details, enforced by `test_user_copy.py`.
-- **Automated tests never touch real `agy` or external Google endpoints.** `tests/__init__.py` points `probe.AGY_BIN` to a nonexistent path and redirects `cloud_probe` URLs to loopback; real-binary checks live in manually run `e2e_*.py` scripts.
+- **Automated tests never touch real `agy` or external Google endpoints.** `tests/__init__.py` points `probe.AGY_BIN` and `cloud_identity.AGY_BIN` to a nonexistent path and redirects `cloud_probe` URLs to loopback; real-binary checks live in manually run `e2e_*.py` scripts.
 - **Code quality enforced by tooling.** `ruff` (including `RUF`, `UP`, `B`) & `mypy` (`strict`, `disallow_any_explicit`); ESLint (`strictTypeChecked`, no `any`) & strict `tsc`; Clippy `all`. Keep files concise (target ≤ 400 lines).

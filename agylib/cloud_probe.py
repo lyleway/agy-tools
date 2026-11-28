@@ -3,6 +3,7 @@
 [INPUT]
 - agylib.catalog::Model (POS: 每账号模型清单)
 - agylib.cloud_auth (POS: 访问令牌刷新与探测失败类型)
+- agylib.cloud_identity (POS: Cloud Code 客户端身份)
 - agylib.cloud_parse (POS: Cloud Code 响应纯解析器)
 - agylib.cloud_relay::parse_user_info (POS: Cloud Code 元数据解析)
 - agylib.cloud_transport (POS: HTTP 传输与运行时 OAuth 客户端发现)
@@ -18,13 +19,12 @@ from __future__ import annotations
 
 import json
 import os
-import platform
-import sys
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from agylib import cloud_identity
 from agylib.catalog import Model
 from agylib.cloud_auth import (
     AuthFailedError,
@@ -81,13 +81,6 @@ class CloudProbeResult:
     models_fetched: bool = False
 
 
-def _client_platform() -> str:
-    machine = platform.machine().lower()
-    arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
-    os_name = "windows" if sys.platform == "win32" else "darwin"
-    return f"{os_name}_{arch}"
-
-
 def _token_fresh(token: Mapping[str, object], now_ts: float) -> str | None:
     access, expiry = token.get("access_token"), token.get("expiry")
     if not isinstance(access, str) or not access.strip():
@@ -107,7 +100,12 @@ def _post_json(
     url: str, access_token: str, payload: Mapping[str, object], post: HttpPost, timeout: float
 ) -> dict[str, object]:
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+        # Without it Cloud Code treats the caller as an unsupported client (see `cloud_identity`).
+        "User-Agent": cloud_identity.user_agent(),
+    }
     resp = post(url, headers, raw, timeout)
     if resp.status == 401:
         raise AuthFailedError("unauthorized (401)")
@@ -125,12 +123,9 @@ def _post_json(
 def _query_load_code_assist(
     base: str, access_token: str, http_post: HttpPost, timeout: float
 ) -> dict[str, object]:
+    # The metadata agy itself sends; `mode` additionally asks why an account is refused.
     body: dict[str, object] = {
-        "metadata": {
-            "ideType": "ANTIGRAVITY",
-            "platform": _client_platform(),
-            "pluginType": "GEMINI",
-        },
+        "metadata": {"ideType": "ANTIGRAVITY"},
         "mode": "FULL_ELIGIBILITY_CHECK",
     }
     return _post_json(f"{base}/v1internal:loadCodeAssist", access_token, body, http_post, timeout)

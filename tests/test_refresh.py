@@ -270,31 +270,7 @@ class RefreshTest(RefreshHarness):
         self.assertEqual(self.store.slot_raw(), self.live_raw)
         self.assertIn("picked-fresh", format_file_slot(self.store.backup_raw(B) or ""))
 
-    def test_legacy_cache_without_tier_triggers_one_refresh_for_ok_accounts(self) -> None:
-        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        ok_no_tier = refresh.quota_from_result(GOOD).to_json()
-        refused = AccountQuota("unsupported_region").to_json()
-        self.cache_path.write_text(
-            json.dumps(
-                {
-                    "accounts": {
-                        A: {"at": NOW - 5, "result": ok_no_tier},
-                        B: {"at": NOW - 5, "result": refused},
-                        C: {"at": NOW - 5, "result": ok_no_tier},
-                    }
-                }
-            ),
-            encoding="utf-8",
-        )
-        self._refresh()
-        self.assertEqual(set(self.probed), {A, C})
-
-        self.calls.clear()
-        self.now += 10
-        self._refresh()
-        self.assertEqual(self.probed, [])
-
-    def test_auth_failures_from_another_cache_version_trigger_one_refresh(self) -> None:
+    def test_every_outcome_another_cache_version_wrote_is_probed_once(self) -> None:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
         ok = refresh.quota_from_result(GOOD)
         cached = {
@@ -303,7 +279,7 @@ class RefreshTest(RefreshHarness):
                 "result": AccountQuota("auth_failed", message="invalid_client").to_json(),
                 "failures": 3,
             },
-            B: {"at": NOW - 5, "result": AccountQuota("timeout").to_json(), "failures": 1},
+            B: {"at": NOW - 5, "result": AccountQuota("ineligible").to_json()},
             C: {
                 "at": NOW - 5,
                 "result": AccountQuota("ok", ok.buckets, ok.members, tier_id="pro").to_json(),
@@ -311,7 +287,7 @@ class RefreshTest(RefreshHarness):
         }
         self.cache_path.write_text(json.dumps({"version": 2, "accounts": cached}), encoding="utf-8")
         self._refresh()
-        self.assertEqual(self.probed, [A])
+        self.assertEqual(set(self.probed), {A, B, C})
 
         self.calls.clear()
         self.now += 10
