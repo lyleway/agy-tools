@@ -5,7 +5,7 @@
 // [OUTPUT]
 // - TraySummary: 前端传入的托盘摘要结构
 // - build: 初始化系统托盘图标、右键菜单与悬浮窗
-// - update: 通知悬浮窗同步最新账号状态
+// - update: 更新托盘图标的提示文字（悬浮窗在打开时自行同步）
 // - handle_window_event: 处理悬浮窗失焦自动隐藏与关闭拦截
 // - show_main_window / open_tray: 唤起主窗口或切换托盘悬浮窗
 // [POS] 状态栏托盘。左键点击图标弹出精美的账号额度悬浮卡片，右键提供快捷菜单。
@@ -168,11 +168,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
         .build(app)
 }
 
+/// Sets the tray icon's tooltip.
+///
+/// The popover is not told: `toggle_popover` resyncs it when it opens, and it is itself a caller
+/// of this function, so a notice here would make each reload of the popover start the next.
 pub fn update<R: Runtime>(app: &AppHandle<R>, summary: &TraySummary) -> tauri::Result<()> {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(&summary.slot_label));
     }
-    let _ = app.emit_to(TRAY_WINDOW_LABEL, "tray-sync", ());
     Ok(())
 }
 
@@ -192,4 +195,41 @@ pub fn handle_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) 
         _ => {}
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri::Listener;
+
+    /// The popover pushes summaries too, so telling it about each push makes every reload of
+    /// the popover start the next one.
+    #[test]
+    fn updating_the_tray_does_not_tell_the_popover() {
+        let app = mock_builder()
+            .build(mock_context(noop_assets()))
+            .expect("mock app");
+        let told = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&told);
+        app.listen_any("tray-sync", move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+
+        update(
+            app.handle(),
+            &TraySummary {
+                slot_label: "alice".into(),
+            },
+        )
+        .expect("tray update");
+        assert_eq!(told.load(Ordering::SeqCst), 0);
+
+        // The listener hears a real notice, so the zero above is not an unwired listener.
+        app.emit_to(TRAY_WINDOW_LABEL, "tray-sync", ())
+            .expect("emit");
+        assert_eq!(told.load(Ordering::SeqCst), 1);
+    }
 }

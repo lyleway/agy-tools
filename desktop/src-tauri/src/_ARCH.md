@@ -25,7 +25,7 @@
 | `shell_env.rs` | Core | Environment resolver capturing login-shell `PATH` + UTF-8 locale on macOS and Windows Registry/user `PATH` + `PYTHONUTF8=1` once. | ✅ |
 | `status.rs` | Core | Watches per-session `SessionStatus` JSON files emitted by the core, emits changes to the UI, and prunes expired state files. | ✅ |
 | `stream.rs` | Core | Streaming task manager running `agy-core refresh` and `agy-core add-account` under the configured `AppProxy` env, emitting JSONL lines and final `exit` events, and piping auth codes/cancellations to stdin. | ✅ |
-| `tray.rs` | Core | Menu bar / system tray icon, dynamic summary tooltip, adaptive popover positioning (above bottom taskbars on Windows, below menu bar on macOS), and context menu. | ✅ |
+| `tray.rs` | Core | Menu bar / system tray icon, dynamic summary tooltip, adaptive popover positioning (above bottom taskbars on Windows, below menu bar on macOS), a resync notice to the popover each time it opens (never on tooltip updates, which the popover itself pushes), and context menu. | ✅ |
 | `updater.rs` | Core | Self-contained macOS & Windows in-app updater orchestrating version checks, staged downloads, and detached update apply on restart. | ✅ |
 | `updater_ops.rs` | Helper | Platform-specific update target checks, pure-Rust `sha2` SHA-256 verification, macOS `.app` tar/ditto swap, and Windows NSIS `/S` apply command builder. | ✅ |
 
