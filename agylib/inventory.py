@@ -61,6 +61,9 @@ def _quota(cache: UsageCache, email: str, now: float) -> JsonObject:
         data["failure"] = view.failure.status
         if view.failures:
             data["failures"] = view.failures
+    if entry.legacy:
+        # Cached by another version and possibly wrong: the app checks this account again at once.
+        data["recheck"] = True
     return data
 
 

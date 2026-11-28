@@ -28,7 +28,7 @@ New Session dialogs delegate account/model compatibility rules to `domain` so on
 | `NewSessionDialog.tsx` | Core | New Session modal coordinating directory, account, model, optional proxy, and recent conversation selection before launching. | ✅ |
 | `ProxyField.tsx` | Helper | Optional per-session proxy input with validation, recent proxy chips, clear action, and sync-to-default toggle. | ✅ |
 | `RecentConversationPicker.tsx` | Helper | Searchable picker of recent `agy` conversations inside New Session for resuming prior context. | ✅ |
-| `useAddAccountFlow.ts` | Core | Hook managing a single OAuth onboarding attempt: launching, tracking streaming events, and cancelling cleanly when closed. | ✅ |
+| `useAddAccountFlow.ts` | Core | Hook managing a single OAuth onboarding attempt: launching, tracking streaming events, cancelling cleanly when closed, and checking the added account's quota at once. | ✅ |
 
 ## Module Dependencies
 

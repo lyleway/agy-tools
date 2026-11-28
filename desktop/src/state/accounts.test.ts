@@ -208,3 +208,66 @@ describe('refreshQuota', () => {
     });
   });
 });
+
+describe('verifyAccount', () => {
+  it('checks the account at once, however recently everything was checked', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    useAccounts.setState({ refreshedAt: Date.now() });
+
+    await useAccounts.getState().verifyAccount('dave@gmail.com');
+
+    expect(start).toHaveBeenCalledWith(true, 'dave@gmail.com');
+  });
+
+  it('starts the check as soon as the refresh that was running ends', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    await useAccounts.getState().refreshQuota(true);
+
+    await useAccounts.getState().verifyAccount('dave@gmail.com');
+    expect(start).toHaveBeenCalledTimes(1);
+
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenLastCalledWith(true, 'dave@gmail.com');
+    expect(useAccounts.getState().refresh).toEqual({
+      position: 0,
+      total: 0,
+      targetEmail: 'dave@gmail.com',
+    });
+  });
+
+  it('checks each waiting account once, one refresh after the other', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    await useAccounts.getState().refreshQuota(true);
+
+    await useAccounts.getState().verifyAccount('dave@gmail.com');
+    await useAccounts.getState().verifyAccount('carol@gmail.com');
+    await useAccounts.getState().verifyAccount('dave@gmail.com');
+    for (let ended = 0; ended < 3; ended += 1) {
+      useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    }
+
+    expect(start.mock.calls).toEqual([[true], [true, 'dave@gmail.com'], [true, 'carol@gmail.com']]);
+  });
+
+  it('drops the waiting checks when the core cannot start', async () => {
+    const bridge = installBridge();
+    const start = vi.spyOn(bridge, 'startRefresh');
+    await useAccounts.getState().refreshQuota(true);
+    await useAccounts.getState().verifyAccount('dave@gmail.com');
+    await useAccounts.getState().verifyAccount('carol@gmail.com');
+    start.mockRejectedValueOnce(new Error('找不到核心程序'));
+
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+    await vi.waitFor(() => {
+      expect(useAccounts.getState().refresh).toBeNull();
+    });
+    await useAccounts.getState().refreshQuota(true);
+    useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+
+    expect(start.mock.calls).toEqual([[true], [true, 'dave@gmail.com'], [true]]);
+  });
+});

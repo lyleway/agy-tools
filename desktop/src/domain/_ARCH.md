@@ -23,8 +23,8 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `palette.ts` | Helper | Deterministic per-account color palette assignments consistent across sessions and quota bars. | ✅ |
 | `proxy.test.ts` | Test | Proxy URL validation, scheme normalization, and credential masking tests. | — |
 | `proxy.ts` | Core | Pure proxy address validation/normalization (`http`/`https`/`socks5`/`socks5h`) and credential-safe UI label formatting. | ✅ |
-| `quota.test.ts` | Test | Quota calculation, health classification, auto-pick scoring, and refresh gating tests. | — |
-| `quota.ts` | Core | Health/stale semantics, refresh cooldown/due checks, and auto-rotation account picking matching the core's rules. | ✅ |
+| `quota.test.ts` | Test | Quota calculation, health classification, auto-pick scoring, refresh gating, and stale-reason tests. | — |
+| `quota.ts` | Core | Health/stale semantics (timeout, query error, and login failures read differently), refresh cooldown/due checks including accounts flagged `recheck`, and auto-rotation account picking matching the core's rules. | ✅ |
 | `region.test.ts` | Test | Region restriction mapping, country check URLs, and egress IP mark tests. | — |
 | `region.ts` | Core | Google account region restriction detection, official country check URL builder, and recent egress IP display helpers. | ✅ |
 | `session.test.ts` | Test | Tests for session lifecycle phases, active indicators, title fallback, account/mode labels, and connection errors. | — |

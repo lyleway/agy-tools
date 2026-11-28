@@ -2,6 +2,7 @@
 
 [INPUT]
 - agylib.catalog::Model (POS: 每账号模型清单)
+- agylib.cloud_auth (POS: 访问令牌刷新与探测失败类型)
 - agylib.cloud_parse (POS: Cloud Code 响应纯解析器)
 - agylib.cloud_relay::parse_user_info (POS: Cloud Code 元数据解析)
 - agylib.cloud_transport (POS: HTTP 传输与运行时 OAuth 客户端发现)
@@ -15,18 +16,22 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import platform
 import sys
-import urllib.parse
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from agylib.catalog import Model
+from agylib.cloud_auth import (
+    AuthFailedError,
+    ClientUnavailableError,
+    HttpStatusError,
+    refresh_access_token,
+)
 from agylib.cloud_parse import (
     error_quota_from_http,
     extract_project,
@@ -43,8 +48,6 @@ from agylib.cloud_transport import (
     HttpResponse,
     _find_curl,
     default_http_post,
-    remember_working_oauth_client,
-    resolve_oauth_clients,
 )
 from agylib.quota import AccountQuota
 from agylib.token_slot import AccountError, decode_login_payload
@@ -78,17 +81,6 @@ class CloudProbeResult:
     models_fetched: bool = False
 
 
-class _AuthFailedError(RuntimeError):
-    """Access or refresh token was rejected by Google OAuth / Cloud Code."""
-
-
-class _HttpStatusError(RuntimeError):
-    def __init__(self, status: int, body: bytes) -> None:
-        super().__init__(f"HTTP {status}")
-        self.status = status
-        self.body = body
-
-
 def _client_platform() -> str:
     machine = platform.machine().lower()
     arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
@@ -111,88 +103,6 @@ def _token_fresh(token: Mapping[str, object], now_ts: float) -> str | None:
     return access.strip() if exp_dt.timestamp() - now_ts > _TOKEN_REFRESH_MARGIN_SECONDS else None
 
 
-def _refresh_access_token(
-    payload: dict[str, object],
-    post: HttpPost,
-    timeout: float,
-    oauth_url: str = OAUTH_TOKEN_URL,
-    oauth_clients: Sequence[tuple[str, str]] | None = None,
-) -> tuple[str, str]:
-    token_obj = payload.get("token")
-    token_dict = {str(k): v for k, v in token_obj.items()} if isinstance(token_obj, dict) else {}
-    refresh_token = str(token_dict.get("refresh_token") or "").strip()
-    if not refresh_token:
-        raise _AuthFailedError("missing refresh_token")
-
-    clients = tuple(oauth_clients) if oauth_clients is not None else resolve_oauth_clients()
-    if not clients:
-        raise _AuthFailedError(
-            "missing OAuth client credentials (install agy or set AGY_OAUTH_CLIENT_ID)"
-        )
-
-    last_error = "oauth refresh failed"
-    bad_secrets: set[str] = set()
-    for idx, (client_id, client_secret) in enumerate(clients):
-        if client_secret in bad_secrets:
-            continue
-        form = urllib.parse.urlencode(
-            {
-                "client_id": client_id,
-                "client_secret": client_secret,
-                "refresh_token": refresh_token,
-                "grant_type": "refresh_token",
-            }
-        ).encode("utf-8")
-        resp = post(
-            oauth_url, {"Content-Type": "application/x-www-form-urlencoded"}, form, timeout
-        )
-        data: object = None
-        with contextlib.suppress(ValueError):
-            data = json.loads(resp.body)
-        if resp.status == 200 and isinstance(data, dict):
-            new_access = data.get("access_token")
-            if isinstance(new_access, str) and new_access.strip():
-                if oauth_clients is None:
-                    remember_working_oauth_client(client_id, client_secret)
-                expires_raw = data.get("expires_in", 3600)
-                expires_sec = int(expires_raw) if isinstance(expires_raw, int | float) else 3600
-                expiry_iso = (
-                    datetime.now(timezone.utc) + timedelta(seconds=max(60, expires_sec))
-                ).strftime("%Y-%m-%dT%H:%M:%SZ")
-                updated_token = {
-                    **token_dict,
-                    "access_token": new_access.strip(),
-                    "expiry": expiry_iso,
-                }
-                updated_token.setdefault("token_type", "Bearer")
-                rotated_rt = data.get("refresh_token")
-                if isinstance(rotated_rt, str) and rotated_rt.strip():
-                    updated_token["refresh_token"] = rotated_rt.strip()
-                updated_raw = json.dumps(
-                    {**payload, "token": updated_token}, separators=(",", ":"), ensure_ascii=False
-                )
-                return new_access.strip(), updated_raw
-        err_code = str(data.get("error") or "") if isinstance(data, dict) else ""
-        err_desc = str(data.get("error_description") or "") if isinstance(data, dict) else ""
-        last_error = f"{err_code}: {err_desc}".strip(": ") or f"HTTP {resp.status}"
-        if err_code == "invalid_client":
-            # A secret valid for nothing fails across every client id in Cartesian extraction.
-            if err_desc and "secret" in err_desc.lower():
-                bad_secrets.add(client_secret)
-            continue
-        if err_code == "unauthorized_client":
-            continue
-        if err_code == "invalid_grant":
-            remaining_cids = {cid for cid, _ in clients[idx + 1 :] if cid != client_id}
-            if remaining_cids:
-                continue
-            raise _AuthFailedError(last_error)
-        if resp.status in (400, 401):
-            raise _AuthFailedError(last_error)
-        raise _HttpStatusError(resp.status, resp.body)
-    raise _AuthFailedError(last_error)
-
-
 def _post_json(
     url: str, access_token: str, payload: Mapping[str, object], post: HttpPost, timeout: float
 ) -> dict[str, object]:
@@ -200,9 +110,9 @@ def _post_json(
     headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}
     resp = post(url, headers, raw, timeout)
     if resp.status == 401:
-        raise _AuthFailedError("unauthorized (401)")
+        raise AuthFailedError("unauthorized (401)")
     if resp.status >= 400:
-        raise _HttpStatusError(resp.status, resp.body)
+        raise HttpStatusError(resp.status, resp.body)
     try:
         parsed: object = json.loads(resp.body)
     except ValueError as exc:
@@ -229,13 +139,14 @@ def _query_load_code_assist(
 def _classify_probe_error(exc: Exception, updated_raw: str | None) -> CloudProbeResult:
     if isinstance(exc, TimeoutError):
         quota = AccountQuota("timeout", message=str(exc))
-    elif isinstance(exc, _AuthFailedError):
+    elif isinstance(exc, AuthFailedError):
         quota = AccountQuota("auth_failed", message=str(exc))
-    elif isinstance(exc, _HttpStatusError):
+    elif isinstance(exc, HttpStatusError):
         quota = error_quota_from_http(exc.status, exc.body)
     elif isinstance(exc, ValueError):
         quota = AccountQuota("parse_err", message=str(exc))
     else:
+        # `ClientUnavailableError` lands here: signing in again cannot fix it, so not auth_failed.
         quota = AccountQuota("error", message=str(exc))
     return CloudProbeResult(quota, updated_login_raw=updated_raw)
 
@@ -245,7 +156,7 @@ def probe_account(
     *,
     need_models: bool = True,
     endpoint: str | None = None,
-    oauth_url: str = OAUTH_TOKEN_URL,
+    oauth_url: str | None = None,
     timeout: float = PROBE_TIMEOUT_SECONDS,
     http_post: HttpPost = default_http_post,
     now: float | None = None,
@@ -261,6 +172,8 @@ def probe_account(
         return CloudProbeResult(quota=AccountQuota("auth_failed", message="missing OAuth token"))
 
     base = (endpoint or os.environ.get("CLOUD_CODE_URL") or DEFAULT_CLOUD_CODE_URL).rstrip("/")
+    # Looked up per call, not bound as a default, so tests can redirect it away from Google.
+    token_url = oauth_url or OAUTH_TOKEN_URL
     now_ts = datetime.now(timezone.utc).timestamp() if now is None else now
     access_token = ""
     updated_raw: str | None = None
@@ -273,9 +186,9 @@ def probe_account(
             if cached_token is not None:
                 return cached_token
         if refreshed_already:
-            raise _AuthFailedError("unauthorized after token refresh")
-        access_token, updated_raw = _refresh_access_token(
-            payload, http_post, timeout, oauth_url, oauth_clients
+            raise AuthFailedError("unauthorized after token refresh")
+        access_token, updated_raw = refresh_access_token(
+            payload, http_post, timeout, token_url, oauth_clients
         )
         refreshed_already = True
         return access_token
@@ -284,7 +197,7 @@ def probe_account(
         access_token = ensure_token()
         try:
             load_res = _query_load_code_assist(base, access_token, http_post, timeout)
-        except _AuthFailedError:
+        except AuthFailedError:
             access_token = ensure_token(force_refresh=True)
             load_res = _query_load_code_assist(base, access_token, http_post, timeout)
 
@@ -306,7 +219,7 @@ def probe_account(
                 http_post,
                 timeout,
             )
-        except _AuthFailedError:
+        except AuthFailedError:
             access_token = ensure_token(force_refresh=True)
             return _fetch_quota_and_models(
                 base,
@@ -319,7 +232,14 @@ def probe_account(
                 http_post,
                 timeout,
             )
-    except (TimeoutError, _AuthFailedError, _HttpStatusError, ValueError, OSError) as exc:
+    except (
+        TimeoutError,
+        AuthFailedError,
+        ClientUnavailableError,
+        HttpStatusError,
+        ValueError,
+        OSError,
+    ) as exc:
         return _classify_probe_error(exc, updated_raw)
 
 
@@ -346,7 +266,7 @@ def _fetch_quota_and_models(
         region_code = ""
         try:
             region_code = parse_user_info(info_fut.result())
-        except (TimeoutError, _HttpStatusError, ValueError, OSError):
+        except (TimeoutError, HttpStatusError, ValueError, OSError):
             region_code = ""
         models_res = models_fut.result() if models_fut is not None else None
 

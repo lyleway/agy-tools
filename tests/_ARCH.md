@@ -47,8 +47,10 @@
 | `test_cli_auto.py` | Test | `agy-auto` entrypoint supervision routing, passthrough, and hook management commands. | — |
 | `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session) in isolated environments and Keychains. | — |
 | `test_cli_quota.py` | Test | `agyq` CLI refresh, rendering, and exit behavior. | — |
-| `test_cloud_probe.py` | Test | Direct HTTPS probing and Cloud Code v1internal quota/models response parsing tests. | — |
-| `test_cloud_relay.py` | Test | `cloud_relay` passive metadata extraction and tier/region/tag/default-model caching flows. | — |
+| `test_cloud_oauth.py` | Test | OAuth client discovery and the refresh-token search across candidate clients, modeled on Google's measured answers: the issuing client at any position, revoked vs. unvouched logins, and how each ends as a probe status. | — |
+| `test_cloud_parse.py` | Test | Cloud Code v1internal response parsing: quota summaries, refusals, model lists, and HTTP error classification. | — |
+| `test_cloud_probe.py` | Test | Direct HTTPS probing: loopback round trip with token refresh and rotation, 401 retry, and the Keep-Alive/curl transports. | — |
+| `test_cloud_relay.py` | Test | `cloud_relay` passive metadata extraction, tier/region/tag/default-model caching, and the inventory fields built from them (including `recheck`). | — |
 | `test_conversation_meta.py` | Test | Conversation ID, title, status, and error tracking from logs and summary databases. | — |
 | `test_entrypoint.py` | Test | Verification of `bin/agy-core` behavior and Tauri bundling configuration. | — |
 | `test_events.py` | Test | Stop event parsing, classification, and incremental reading. | — |
@@ -63,7 +65,7 @@
 | `test_proctree.py` | Test | Live child process tree enumeration and termination cleanup. | — |
 | `test_quota.py` | Test | Usage report parsing and serialized quota structures. | — |
 | `test_quota_from_result.py` | Test | Mapping `agy /usage` probe exits and stderr messages to account health states. | — |
-| `test_refresh.py` | Test | `refresh_stale` due filtering, concurrent lock-free probing, retries, backup sync, token harvesting, and live slot isolation invariants. | — |
+| `test_refresh.py` | Test | `refresh_stale` due filtering, concurrent lock-free probing, retries, backup sync, token harvesting, live slot isolation invariants, and one-time re-probing of outcomes cached by another version. | — |
 | `test_refresh_models.py` | Test | Coordinated model catalog refresh scheduling and error isolation. | — |
 | `test_refresh_process.py` | Test | Slot integrity guarantees when quota refresh is terminated mid-probe. | — |
 | `test_render.py` | Test | Byte-for-byte CLI rendering verification against golden binaries. | — |
@@ -75,7 +77,7 @@
 | `test_supervisor_anchor.py` | Test | Login anchoring, pinned quota handling, and live roster updates. | — |
 | `test_supervisor_models.py` | Test | Model-constrained handoff routing to capable accounts only. | — |
 | `test_supervisor_process.py` | Test | Process lock contention, signal teardown, resume failure handling, and real POSIX signals. | — |
-| `test_usage_cache.py` | Test | Quota cache aging, due detection, stale views, and atomic persistence. | — |
+| `test_usage_cache.py` | Test | Quota cache aging, due detection, stale views, atomic persistence, and which outcomes from another cache version stay trusted. | — |
 | `test_user_copy.py` | Test | Automated audit ensuring all user-facing strings stay clear and non-technical. | — |
 | `tmpdir.py` | Helper | Shared `TestCase` base providing isolated per-test temporary directories. | — |
 | `tui_harness.py` | Helper | PTY integration harness running supervised sessions against real `agy`. | — |

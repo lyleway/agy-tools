@@ -1,0 +1,158 @@
+"""Cloud Code `v1internal` response parsers: quota summaries, refusals, model lists, HTTP errors."""
+
+from __future__ import annotations
+
+import unittest
+
+from agylib.catalog import Model
+from agylib.cloud_parse import (
+    error_quota_from_http,
+    fallback_quota_from_models,
+    parse_available_models_response,
+    parse_ineligible,
+    parse_quota_summary,
+)
+
+_BUCKET_W = {
+    "window": "weekly",
+    "remainingFraction": 0.728,
+    "resetTime": "2026-11-25T07:03:14Z",
+}
+
+
+class CloudParseTest(unittest.TestCase):
+    def test_parses_summary_buckets_including_zero_percent_depleted_bucket(self) -> None:
+        payload = {
+            "groups": [
+                {
+                    "displayName": "Gemini Models",
+                    "description": "Models within this group: Gemini 4 Neon, Gemini 3.8 Flash",
+                    "buckets": [
+                        _BUCKET_W,
+                        {"window": "5h", "resetTime": "2026-11-20T16:16:02Z"},
+                    ],
+                },
+                {
+                    "displayName": "Claude and GPT models",
+                    "description": "Models within this group: Claude Sonnet 4.6",
+                    "buckets": [
+                        {
+                            "bucketId": "3p-weekly",
+                            "window": "WEEKLY",
+                            "remainingFraction": 1,
+                            "resetTime": "t1",
+                        },
+                        {
+                            "bucketId": "3p-5h",
+                            "displayName": "Five Hour Limit",
+                            "remainingFraction": 0.4,
+                            "resetTime": "t2",
+                        },
+                    ],
+                },
+                {
+                    "displayName": "Gemini 4 Argon",
+                    "buckets": [{"window": "weekly", "remainingFraction": 0.1, "resetTime": "t3"}],
+                },
+            ]
+        }
+        quota = parse_quota_summary(
+            payload, tier_id="g1-pro-tier", tier_name="Google AI Pro", region_code="US"
+        )
+        assert quota is not None
+        self.assertEqual(quota.status, "ok")
+        self.assertEqual(quota.buckets["gw"].pct, 73)
+        self.assertEqual(quota.buckets["g5"].pct, 0)
+        self.assertEqual(quota.buckets["cw"].pct, 100)
+        self.assertEqual(quota.buckets["c5"].pct, 40)
+        self.assertEqual(quota.tier_id, "g1-pro-tier")
+        self.assertEqual(quota.tier_name, "Google AI Pro")
+        self.assertEqual(quota.region_code, "US")
+        self.assertEqual(quota.members["gemini"], ("Gemini 4 Neon", "Gemini 3.8 Flash"))
+
+    def test_parses_ineligible_and_location_refusals(self) -> None:
+        loc = {"ineligibleTiers": [{"reasonCode": "UNSUPPORTED_LOCATION"}]}
+        self.assertEqual(parse_ineligible(loc).status, "unsupported_region")  # type: ignore[union-attr]
+
+        verify = {
+            "ineligibleTiers": [
+                {
+                    "reasonCode": "VALIDATION_REQUIRED",
+                    "validationUrl": "https://accounts.google.com/v3/signin/continue?plt=abc",
+                }
+            ]
+        }
+        quota = parse_ineligible(verify)
+        assert quota is not None
+        self.assertEqual(
+            (quota.status, quota.message),
+            ("ineligible", "https://accounts.google.com/v3/signin/continue?plt=abc"),
+        )
+
+    def test_parses_available_models_preserving_agent_sort_and_skipping_internal(self) -> None:
+        payload = {
+            "defaultAgentModelId": "gemini-4-neon-high",
+            "deprecatedModelIds": {"old-dep": {"newModelId": "gemini-4-neon-high"}},
+            "agentModelSorts": [
+                {
+                    "displayName": "Recommended",
+                    "groups": [
+                        {
+                            "modelIds": [
+                                "gemini-4-neon-high",
+                                "claude-sonnet-4-6",
+                                "old-dep",
+                                "secret-internal",
+                            ]
+                        },
+                    ],
+                }
+            ],
+            "models": {
+                "gemini-4-neon-high": {"displayName": "Gemini 4 Neon (High)", "tagTitle": "New"},
+                "claude-sonnet-4-6": {"displayName": "Claude Sonnet 4.6 (Thinking)"},
+                "old-dep": {"displayName": "Old"},
+                "secret-internal": {"displayName": "Internal", "isInternal": True},
+                "disabled-one": {"displayName": "Disabled", "disabled": True},
+            },
+        }
+        models, default_model = parse_available_models_response(payload)
+        self.assertEqual(default_model, "gemini-4-neon-high")
+        self.assertEqual(
+            models,
+            (
+                Model("gemini-4-neon-high", "Gemini 4 Neon (High)", "New"),
+                Model("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)"),
+            ),
+        )
+
+    def test_fallback_quota_and_http_error_classification(self) -> None:
+        fallback = fallback_quota_from_models(
+            {
+                "models": {
+                    "gemini-3.8-flash-high": {
+                        "displayName": "Gemini 3.8 Flash",
+                        "quotaInfo": {"remainingFraction": 0.55, "resetTime": "t1"},
+                    },
+                    "claude-sonnet-4-6": {
+                        "displayName": "Claude Sonnet 4.6",
+                        "quotaInfo": {"remainingFraction": 0.9, "resetTime": "t2"},
+                    },
+                }
+            },
+            tier_id="standard",
+            tier_name="Free",
+            region_code="JP",
+        )
+        assert fallback is not None
+        self.assertEqual((fallback.buckets["gw"].pct, fallback.buckets["c5"].pct), (55, 90))
+        self.assertEqual(error_quota_from_http(401, b"bad token").status, "auth_failed")
+        self.assertEqual(
+            error_quota_from_http(403, b"not available in this location").status,
+            "unsupported_region",
+        )
+        self.assertEqual(error_quota_from_http(503, b"unavailable").status, "error")
+
+
+if __name__ == "__main__":
+    unittest.main()

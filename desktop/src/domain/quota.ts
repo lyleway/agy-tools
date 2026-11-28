@@ -164,10 +164,18 @@ export function staleReason(quota: Quota): StaleReason | null {
       suggestRelogin: false,
     };
   }
-  if (quota.failure === 'timeout' || quota.failure === 'error') {
+  if (quota.failure === 'timeout') {
     return {
       badge: '连接超时',
       detail: '代理或网络连接超时，可点击刷新重试（当前显示为上次缓存数据）。',
+      suggestRelogin: false,
+    };
+  }
+  if (quota.failure === 'error') {
+    return {
+      badge: '查询出错',
+      detail:
+        '最近一次查询出错，稍后会自动重试；一直没有恢复时，可点击刷新，或重新登录该账号（当前显示为上次缓存数据）。',
       suggestRelogin: false,
     };
   }
@@ -192,7 +200,9 @@ function retryDelayMs(failures: number): number {
 
 function accountNeedsProbe(account: Account, nowMs: number): boolean {
   const { quota } = account;
-  if (quota.state === 'unknown' || quota.checked_at === undefined) return true;
+  if (quota.state === 'unknown' || quota.checked_at === undefined || quota.recheck === true) {
+    return true;
+  }
   const checkedMs = quota.checked_at * 1000;
   if (checkedMs > nowMs) return true;
   const ageMs = nowMs - checkedMs;

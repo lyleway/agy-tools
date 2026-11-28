@@ -37,6 +37,7 @@ flowchart TB
 | `AccountStore` / `FileTokenSlot` | [accounts.py](accounts.py), [token_slot.py](token_slot.py) | Isolated `0600` CLI file active slot, per-account Keychain backups, token harvesting, and cross-process slot lock |
 | `AppLoginSync` | [app_login.py](app_login.py) | The only writer of the Antigravity app's login (Keychain `gemini/antigravity`); moves it along with an automatic switch under strict guards |
 | `probe_account` / `cloud_parse` | [cloud_probe.py](cloud_probe.py), [cloud_parse.py](cloud_parse.py) | Direct Google OAuth2 + Cloud Code `v1internal` HTTPS prober & pure parsers (zero `agy` spawns) |
+| `refresh_access_token` | [cloud_auth.py](cloud_auth.py) | Trades a saved refresh token for an access token by trying every candidate OAuth client; tells a rejected login (`auth_failed`) from "no client could judge it" (plain `error`) |
 | `AccountQuota` / `parse_usage` | [quota.py](quota.py) | Quota domain structures and `/usage` fallback parser |
 | `UsageCache` | [usage_cache.py](usage_cache.py) | Per-account probe history, tiered TTL freshness, and stale fallback |
 | `retry_delay` | [backoff.py](backoff.py) | Exponential backoff shared by quota probing and model catalog fetching |
@@ -68,9 +69,11 @@ flowchart TB
 
 ### Direct Cloud Code Quota Probing & Cache
 
-- `cloud_probe.probe_account` refreshes expired OAuth access tokens (or retries once on 401 across `loadCodeAssist`, `retrieveUserQuotaSummary`, `fetchUserInfo`, and `fetchAvailableModels`) using cached desktop OAuth client credentials from `cloud_oauth` and queries Cloud Code `v1internal` concurrently via `cloud_transport`'s native Keep-Alive HTTPS pool (or OS `curl` for SOCKS/HTTPS proxies), saving refreshed access tokens back to `gemini-agy-backup`.
+- `cloud_probe.probe_account` refreshes expired OAuth access tokens (or retries once on 401 across `loadCodeAssist`, `retrieveUserQuotaSummary`, `fetchUserInfo`, and `fetchAvailableModels`) through `cloud_auth.refresh_access_token` and queries Cloud Code `v1internal` concurrently via `cloud_transport`'s native Keep-Alive HTTPS pool (or OS `curl` for SOCKS/HTTPS proxies), saving refreshed access tokens back to `gemini-agy-backup`.
+- OAuth client search (`cloud_auth.refresh_access_token`): Google only honours a refresh token for the client that issued it, and `agy` embeds its client ids and secrets as two unpaired lists, so every (id, secret) pair from `cloud_oauth` is a candidate and most are wrong by construction. A refused candidate (`invalid_client`, `unauthorized_client`, a deleted client, ...) only rules out that pair. The login is judged `auth_failed` only by an `invalid_grant` once no candidate succeeded; when no candidate could judge it at all the probe ends as a plain `error`, because signing in again would not fix that. The pair that worked is remembered per `agy` binary so the next refresh asks it first.
 - `refresh_stale` runs up to 4 probes concurrently via `ThreadPoolExecutor`, flushing per-account results atomically with zero `agy` subprocess spawns and zero `slot.lock` contention.
 - Cache TTL tiers (`usage_cache._lifetime`): `30m` for healthy/`no_keychain`, `24h` for `ineligible`/`unsupported_region`, exponential backoff (`60s` to `30m`) for transient failures.
+- A cache file written by another `CACHE_VERSION` is trusted except where it may be wrong: `auth_failed` entries (their failure count is dropped) and successes without tier metadata are probed once more (`Entry.legacy`, shown to the app as `quota.recheck`), whatever their TTL or backoff says.
 
 ### Hooks & Supervision Boundaries
 

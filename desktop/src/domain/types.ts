@@ -44,6 +44,8 @@ export interface Quota {
   stale_for?: number;
   failure?: QuotaState;
   failures?: number;
+  /** The saved answer cannot be trusted, so the account is checked again at once. */
+  recheck?: boolean;
   /** Verification URL returned by Google when an account is ineligible pending verification. */
   verify_url?: string;
 }

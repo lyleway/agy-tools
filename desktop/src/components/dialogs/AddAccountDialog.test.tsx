@@ -74,6 +74,17 @@ describe('AddAccountDialog', () => {
     expect(useUi.getState().dialogs).toEqual([]);
   });
 
+  it('checks the account as soon as it has been added, whatever was saved for it before', async () => {
+    const { bridge, user } = await openDialog();
+    const refresh = vi.spyOn(bridge, 'startRefresh');
+
+    await user.type(await codeField(), '4/0AbCdEf');
+    await user.click(screen.getByRole('button', { name: '确认' }));
+    await screen.findByText('已添加 new.user@gmail.com');
+
+    expect(refresh).toHaveBeenCalledWith(true, 'new.user@gmail.com');
+  });
+
   it('says what went wrong and tries again from the start on request', async () => {
     const { user } = await openDialog();
 

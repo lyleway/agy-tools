@@ -11,6 +11,7 @@ import {
   remaining,
   rotationPool,
   selectable,
+  staleReason,
   toneOf,
   WINDOW_LABELS,
 } from './quota';
@@ -218,5 +219,48 @@ describe('needsAutoRefresh', () => {
     expect(needsAutoRefresh(snapshotOf(unknown), 0, NOW)).toBe(true);
     expect(needsAutoRefresh(snapshotOf(staleFailure), 0, NOW)).toBe(true);
     expect(needsAutoRefresh(snapshotOf(futureClock), 0, NOW)).toBe(true);
+  });
+
+  it('checks an account flagged for a recheck even though its backoff has not run out', () => {
+    const backoffPending = account('wait', {
+      quota: {
+        state: 'ok',
+        checked_at: (NOW - 5 * 60_000) / 1000,
+        failure: 'auth_failed',
+        failures: 5,
+      },
+    });
+    const flagged = { ...backoffPending, quota: { ...backoffPending.quota, recheck: true } };
+
+    expect(hasDueAccount(snapshotOf(backoffPending), NOW)).toBe(false);
+    expect(hasDueAccount(snapshotOf(flagged), NOW)).toBe(true);
+  });
+});
+
+describe('staleReason', () => {
+  const stale = (failure: Quota['failure'], failures = 1): Quota => ({
+    ...quota({ gw: 50, g5: 50 }),
+    failure,
+    failures,
+  });
+
+  it('says nothing while the numbers are current', () => {
+    expect(staleReason(quota({ gw: 50, g5: 50 }))).toBeNull();
+  });
+
+  it('blames the connection only for a timeout', () => {
+    expect(staleReason(stale('timeout'))?.badge).toBe('连接超时');
+    expect(staleReason(stale('error'))).toMatchObject({ badge: '查询出错', suggestRelogin: false });
+  });
+
+  it('asks for signing in again only once the login check has failed repeatedly', () => {
+    expect(staleReason(stale('auth_failed', 1))).toMatchObject({
+      badge: '登录待验证',
+      suggestRelogin: false,
+    });
+    expect(staleReason(stale('auth_failed', 2))).toMatchObject({
+      badge: '需重新登录',
+      suggestRelogin: true,
+    });
   });
 });

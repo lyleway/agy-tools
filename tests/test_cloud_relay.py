@@ -166,11 +166,14 @@ class MetadataFlowTests(unittest.TestCase):
             catalog.save()
 
             store = AccountStore(FakeKeychain(), lock_path=root / "slot.lock")
-            raw_login = "go-keyring-base64:" + base64.b64encode(
-                json.dumps(
-                    {"id_token_email": "alice@gmail.com", "auth_method": "consumer"}
-                ).encode()
-            ).decode()
+            raw_login = (
+                "go-keyring-base64:"
+                + base64.b64encode(
+                    json.dumps(
+                        {"id_token_email": "alice@gmail.com", "auth_method": "consumer"}
+                    ).encode()
+                ).decode()
+            )
             store.write_backup("alice@gmail.com", raw_login)
             snap = inventory.snapshot(
                 store, 1005.0, accounts_file, manual_file, cache_path, catalog_path
@@ -191,3 +194,27 @@ class MetadataFlowTests(unittest.TestCase):
                     }
                 ],
             )
+
+    def test_inventory_flags_entries_cached_by_another_version_for_a_recheck(self) -> None:
+        cached = {
+            "failed@gmail.com": {"at": 1000.0, "result": AccountQuota("auth_failed").to_json()},
+            "fine@gmail.com": {
+                "at": 1000.0,
+                "result": AccountQuota("ok", tier_id="g1-pro-tier").to_json(),
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            accounts_file = root / "accounts.txt"
+            accounts_file.write_text("failed@gmail.com\nfine@gmail.com\n", encoding="utf-8")
+            cache_path = root / "quota.json"
+            cache_path.write_text(json.dumps({"version": 2, "accounts": cached}), encoding="utf-8")
+            store = AccountStore(FakeKeychain(), lock_path=root / "slot.lock")
+            snap = inventory.snapshot(
+                store, 1005.0, accounts_file, root / "manual.txt", cache_path, root / "models.json"
+            )
+        accounts = snap["accounts"]
+        assert isinstance(accounts, list)
+        quotas = {account["email"]: account["quota"] for account in accounts}
+        self.assertIs(quotas["failed@gmail.com"]["recheck"], True)
+        self.assertNotIn("recheck", quotas["fine@gmail.com"])

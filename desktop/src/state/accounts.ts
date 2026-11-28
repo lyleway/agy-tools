@@ -11,7 +11,8 @@
  * - useAccounts: 账号状态仓库
  * - accountOf: 按邮箱取账号
  * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
- * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、轮换开关、移除账号都经桥完成。
+ * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、立即核对某个账号、轮换开关、移除账号
+ *       都经桥完成。
  */
 
 import { create } from 'zustand';
@@ -45,6 +46,11 @@ interface AccountsState {
   load: () => Promise<void>;
   reload: () => Promise<void>;
   refreshQuota: (force?: boolean, email?: string) => Promise<void>;
+  /**
+   * Checks one account right now, because its login just changed. A refresh already running may
+   * have read the old login, so the check starts when that one ends instead of being dropped.
+   */
+  verifyAccount: (email: string) => Promise<void>;
   handleRefresh: (event: RefreshEvent) => void;
   setRotation: (email: string, enabled: boolean) => Promise<void>;
   remove: (email: string) => Promise<void>;
@@ -93,6 +99,8 @@ export const useAccounts = create<AccountsState>()((set, get) => {
   let manualRefresh = false;
   let yieldedRefresh = false;
   let yieldRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Accounts to check once the running refresh ends, one refresh each, in the order asked. */
+  const pendingVerifications: string[] = [];
 
   const clearYieldRetry = () => {
     if (yieldRetryTimer !== null) {
@@ -147,6 +155,8 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     } catch (error) {
       manualRefresh = false;
       yieldedRefresh = false;
+      // A core that cannot start would fail the queued checks the same way.
+      pendingVerifications.length = 0;
       set({ refresh: null });
       useUi.getState().notify(errorMessage(error), 'error');
     }
@@ -171,6 +181,14 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     },
 
     refreshQuota: (force = false, email) => runRefresh(force, false, email),
+
+    verifyAccount: async (email) => {
+      if (get().refresh === null) {
+        await runRefresh(true, false, email);
+      } else if (!pendingVerifications.includes(email)) {
+        pendingVerifications.push(email);
+      }
+    },
 
     handleRefresh: (event) => {
       switch (event.event) {
@@ -198,6 +216,8 @@ export const useAccounts = create<AccountsState>()((set, get) => {
           manualRefresh = false;
           yieldedRefresh = false;
           set(wasYielded ? { refresh: null } : { refresh: null, refreshedAt: Date.now() });
+          const verifyNext = pendingVerifications.shift();
+          if (verifyNext !== undefined) void runRefresh(true, false, verifyNext);
           void get()
             .reload()
             .then(() => {

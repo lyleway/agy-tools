@@ -6,7 +6,7 @@
  * [OUTPUT]
  * - useAddAccountFlow: 添加账号流程钩子
  * - AddAccountPhase: 流程阶段类型
- * [POS] 添加账号流程。一次添加账号尝试：启动、跟随事件、被放弃时取消。
+ * [POS] 添加账号流程。一次添加账号尝试：启动、跟随事件、被放弃时取消；添加成功后立即核对该账号。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -77,7 +77,8 @@ export function useAddAccountFlow() {
           running.current = false;
           setPhase({ kind: 'added', email: event.email, isNew: event.is_new });
           void useAccounts.getState().reload();
-          void useAccounts.getState().refreshQuota(false);
+          // The account's login just changed, so what was saved for it says nothing about it now.
+          void useAccounts.getState().verifyAccount(event.email);
           break;
         case 'error':
           running.current = false;

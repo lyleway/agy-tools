@@ -29,8 +29,8 @@ from agylib.quota import AccountQuota
 CACHE_TTL_SECONDS = 1800
 # A refusal follows the account, not the network: only a forced refresh asks again sooner.
 REFUSAL_TTL_SECONDS = 24 * 3600
-# Bumped whenever cached entries need new probe metadata (v2 adds Cloud Code tier/region fields).
-CACHE_VERSION = 2
+# Bump it to have the outcomes an older version cached probed once more (see `_distrusted`).
+CACHE_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -46,7 +46,7 @@ class Entry:
     latest: Snapshot  # newest probe, whatever its outcome
     good: Snapshot | None = None  # newest successful probe, kept while later ones fail
     failures: int = 0  # consecutive failed probes, latest included
-    legacy: bool = False  # loaded from pre-v2 cache lacking tier metadata; re-probe once
+    legacy: bool = False  # written by another cache version and possibly wrong; probe once more
 
 
 @dataclass(frozen=True)
@@ -155,6 +155,20 @@ def _entry_from_json(obj: object) -> Entry | None:
     return Entry(latest, good, failures)
 
 
+def _distrusted(entry: Entry) -> Entry:
+    """An entry another cache version wrote, flagged for one more probe where it may be wrong.
+
+    That is an `auth_failed`, whose OAuth client search could have missed the client that issued
+    a login that was fine, and a success without tier metadata. The failures such an entry
+    counted are dropped, because the probes that failed may have been wrong.
+    """
+    quota = entry.latest.quota
+    unreliable = quota.status == "auth_failed" or (
+        quota.status == "ok" and not quota.tier_id and not quota.tier_name
+    )
+    return Entry(entry.latest, entry.good, legacy=True) if unreliable else entry
+
+
 class UsageCache:
     """Entries by account email, persisted as one JSON file.
 
@@ -191,14 +205,7 @@ class UsageCache:
             for email, item in raw.items():
                 entry = _entry_from_json(item)
                 if isinstance(email, str) and entry is not None:
-                    if (
-                        legacy_file
-                        and entry.latest.quota.status == "ok"
-                        and not entry.latest.quota.tier_id
-                        and not entry.latest.quota.tier_name
-                    ):
-                        entry = Entry(entry.latest, entry.good, entry.failures, legacy=True)
-                    entries[email] = entry
+                    entries[email] = _distrusted(entry) if legacy_file else entry
         return cls(entries, path, disk_stamp=stamp)
 
     @property

@@ -10,6 +10,7 @@ from agylib.backoff import MAX_RETRY_AFTER_SECONDS, RETRY_AFTER_SECONDS
 from agylib.quota import AccountQuota
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
+    CACHE_VERSION,
     REFUSAL_TTL_SECONDS,
     AccountView,
     Entry,
@@ -259,13 +260,43 @@ class PersistenceTest(unittest.TestCase):
         self.assertFalse(needs_probe(loaded.get("tiered@x.com"), NOW, NOW, force=False))
         self.assertFalse(needs_probe(loaded.get("refused@x.com"), NOW, NOW, force=False))
 
-        # Saving while a legacy entry remains still leaves version unset; once updated, v2 persists.
+        # Saving while a legacy entry remains leaves the version unset, so the next load still
+        # distrusts it; the version is written once none remains.
         loaded.save()
         self.assertNotIn("version", json.loads(self.path.read_text(encoding="utf-8")))
         loaded.record("old-ok@x.com", OK, NOW + 1)
         loaded.save()
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["version"], CACHE_VERSION)
         reloaded = UsageCache.load(self.path)
         self.assertFalse(needs_probe(reloaded.get("old-ok@x.com"), NOW + 2, NOW + 2, force=False))
+
+    def test_auth_failures_from_another_cache_version_are_probed_again_once(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        rejected = {
+            "at": NOW - 5,
+            "result": AccountQuota("auth_failed", message="invalid_client").to_json(),
+            "failures": 4,
+            "good": {"at": NOW - 900, "result": OK.to_json()},
+        }
+        offline = {"at": NOW - 5, "result": TIMEOUT.to_json(), "failures": 1}
+        accounts = {"rejected@x.com": rejected, "offline@x.com": offline}
+        self.path.write_text(json.dumps({"version": 2, "accounts": accounts}), encoding="utf-8")
+
+        loaded = UsageCache.load(self.path)
+        entry = loaded.get("rejected@x.com")
+        assert entry is not None
+        # Due at once, inside any backoff, and the failures a flawed probe counted are forgotten.
+        self.assertTrue(needs_probe(entry, NOW, NOW, force=False))
+        self.assertEqual((entry.failures, entry.good), (0, Snapshot(OK, NOW - 900)))
+        # Other failures were not about the login, so their backoff still holds.
+        self.assertFalse(needs_probe(loaded.get("offline@x.com"), NOW, NOW, force=False))
+
+        loaded.record("rejected@x.com", AccountQuota("auth_failed"), NOW + 1)
+        loaded.save()
+        reloaded = UsageCache.load(self.path)
+        self.assertFalse(needs_probe(reloaded.get("rejected@x.com"), NOW + 2, NOW + 2, force=False))
+        self.assertEqual(reloaded.get("rejected@x.com"), loaded.get("rejected@x.com"))
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `cli_env.py` | Core | The injectable `Environment` (files, stores, keychains), the command handler type, JSON emission and journaling of user-facing errors shared by every `agy-core` command. | ✅ |
 | `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
 | `cli_sessions.py` | Core | `agy-core launch`, the terminal session the desktop app runs in its PTY: picks the starting account and working directory, prunes old launch logs, hands over to the supervisor, and reports through a status file. | ✅ |
+| `cloud_auth.py` | Core | Refresh-token exchange that tries every candidate OAuth client (a refused candidate only rules itself out; only `invalid_grant` condemns the login) plus the probe's failure types. | ✅ |
 | `cloud_oauth.py` | Helper | Cached runtime discovery and fingerprint-based binary scan of desktop OAuth client credentials. | ✅ |
 | `cloud_parse.py` | Core | Pure parsers mapping Cloud Code `v1internal` JSON responses into normalized quotas and available model lists. | ✅ |
 | `cloud_probe.py` | Core | Direct Cloud Code quota/capability HTTPS prober reusing each account's saved refresh token without spawning `agy`. | ✅ |
@@ -40,7 +41,7 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `fakecloud.py` | Helper | Local stub Cloud Code server returning quota exhaustion on model calls for hook contract self-testing. | ✅ |
 | `guard.py` | Core | Unsupervised session warning emitter ensuring minimal startup latency and non-blocking execution. | ✅ |
 | `hooks.py` | Core | Installs, checks, and uninstalls `agy-auto`'s `Stop` and `PreInvocation` entries in `~/.gemini/config/hooks.json` and maintains `cache/antigravity-keyring-unavailable`. | ✅ |
-| `inventory.py` | Core | Builds desktop account inventory snapshots combining login presence, rotation state, tier, region, quotas, and model catalogs. | ✅ |
+| `inventory.py` | Core | Builds desktop account inventory snapshots combining login presence, rotation state, tier, region, quotas (flagging cached ones that must be checked again), and model catalogs. | ✅ |
 | `journal.py` | Helper | Best-effort rotation audit logger and macOS desktop notification dispatcher. | ✅ |
 | `launch.py` | Core | Account selector, startup log authentication verifier, and slot restoration helpers shared by the supervisors. | ✅ |
 | `paths.py` | Helper | Canonical filesystem paths for CLI token files, keyring-bypass markers, caches, locks, rosters, logs, and binaries shared across tools. | ✅ |
@@ -61,7 +62,7 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `termination.py` | Helper | Signal handlers turning `SIGTERM` / `SIGHUP` into clean unwinds so borrowed Keychain slots are never left behind. | ✅ |
 | `token_slot.py` | Helper | Atomic `0600` CLI file slot backend (`FileTokenSlot` / `MemoryTokenSlot`), login payload codecs (`format_file_slot` / `format_backup_payload` / `token_signature`), and keyring-bypass marker management. | ✅ |
 | `turn_tracker.py` | Core | Tracks conversation ID, title, turn busy/idle state, detached background scripts, and connection diagnostics for CLI `agy-auto`. | ✅ |
-| `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs, consecutive failure backoffs, and stale fallback views. | ✅ |
+| `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs, consecutive failure backoffs, stale fallback views, and one-time re-probing of outcomes another cache version may have got wrong. | ✅ |
 
 ## Module Dependencies
 
