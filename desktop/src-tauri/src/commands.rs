@@ -77,10 +77,7 @@ pub async fn default_directory() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn set_default_proxy(
-    app_proxy: State<'_, AppProxy>,
-    proxy: String,
-) -> Result<String, String> {
+pub fn set_default_proxy(app_proxy: State<'_, AppProxy>, proxy: String) -> Result<String, String> {
     app_proxy.set(&proxy)
 }
 
@@ -97,7 +94,10 @@ pub async fn start_refresh(
         if force {
             args.push("--force".to_string());
         }
-        if let Some(target) = email.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        if let Some(target) = email
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+        {
             args.push("--email".to_string());
             args.push(target);
         }
@@ -177,8 +177,8 @@ pub fn quit_app(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn update_tray(app: AppHandle, summary: crate::tray::TraySummary) -> Result<(), String> {
-    crate::tray::update(&app, &summary).map_err(|err| err.to_string())
+pub fn update_tray(app: AppHandle, summary: crate::tray::TraySummary) {
+    crate::tray::update(&app, &summary);
 }
 
 #[tauri::command]

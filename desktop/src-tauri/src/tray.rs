@@ -59,10 +59,7 @@ fn ensure_tray_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::We
     .build()
 }
 
-fn position_under_tray<R: Runtime>(
-    window: &tauri::WebviewWindow<R>,
-    rect: &tauri::Rect,
-) {
+fn position_under_tray<R: Runtime>(window: &tauri::WebviewWindow<R>, rect: &tauri::Rect) {
     let scale = window.scale_factor().unwrap_or(2.0);
     let icon_pos = rect.position.to_physical::<f64>(scale);
     let icon_size = rect.size.to_physical::<f64>(scale);
@@ -172,11 +169,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
 ///
 /// The popover is not told: `toggle_popover` resyncs it when it opens, and it is itself a caller
 /// of this function, so a notice here would make each reload of the popover start the next.
-pub fn update<R: Runtime>(app: &AppHandle<R>, summary: &TraySummary) -> tauri::Result<()> {
+pub fn update<R: Runtime>(app: &AppHandle<R>, summary: &TraySummary) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(&summary.slot_label));
     }
-    Ok(())
 }
 
 /// Keeps the tray popover ephemeral: blur or close hides it rather than destroying or quitting.
@@ -223,8 +219,7 @@ mod tests {
             &TraySummary {
                 slot_label: "alice".into(),
             },
-        )
-        .expect("tray update");
+        );
         assert_eq!(told.load(Ordering::SeqCst), 0);
 
         // The listener hears a real notice, so the zero above is not an unwired listener.
