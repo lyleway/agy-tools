@@ -41,6 +41,79 @@ describe('load', () => {
   });
 });
 
+describe('reload', () => {
+  it('reads one at a time, and ends on what the backend holds after the last request', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    // A read shows the accounts as they were when it began, and is answered only when told to.
+    const read = bridge.accounts;
+    const waiting: Array<() => void> = [];
+    const reads = vi.spyOn(bridge, 'accounts').mockImplementation(async () => {
+      const seen = await read();
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return seen;
+    });
+    const answerOldest = async () => {
+      waiting.shift()?.();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    const first = useAccounts.getState().reload();
+    await bridge.removeAccount('alice@gmail.com');
+    const second = useAccounts.getState().reload();
+    let secondDone = false;
+    void second.then(() => {
+      secondDone = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads).toHaveBeenCalledTimes(1);
+
+    await answerOldest();
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(secondDone).toBe(false);
+
+    await answerOldest();
+    await Promise.all([first, second]);
+    expect(accountOf(snapshot(), 'alice@gmail.com')).toBeUndefined();
+  });
+
+  it('answers a burst of requests with one read and one more', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    const reads = vi.spyOn(bridge, 'accounts');
+
+    await Promise.all(Array.from({ length: 5 }, () => useAccounts.getState().reload()));
+
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a run of progress events share reads', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    const reads = vi.spyOn(bridge, 'accounts');
+
+    for (let position = 1; position <= 4; position += 1) {
+      useAccounts.getState().handleRefresh({ event: 'progress', position, total: 4, email: 'bob.work@gmail.com' });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps going after a failed read, and reads again on the next request', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    const reads = vi.spyOn(bridge, 'accounts').mockRejectedValueOnce(new Error('核心没有回应'));
+
+    await Promise.all([useAccounts.getState().reload(), useAccounts.getState().reload()]);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(toasts()).toEqual(['核心没有回应']);
+
+    await useAccounts.getState().reload();
+    expect(reads).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('setRotation', () => {
   it('shows the change at once and keeps it', async () => {
     const bridge = installBridge();

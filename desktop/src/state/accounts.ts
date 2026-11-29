@@ -109,6 +109,34 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     }
   };
 
+  let reloadInFlight: Promise<void> | null = null;
+  let reloadRequests = 0;
+
+  /**
+   * Reads the accounts one read at a time. Requests that arrive during a read share one more read
+   * afterwards, so answers cannot finish out of order and a burst costs two reads at most.
+   */
+  const reloadOneAtATime = (): Promise<void> => {
+    reloadRequests += 1;
+    if (reloadInFlight !== null) return reloadInFlight;
+    reloadInFlight = (async () => {
+      try {
+        let served: number;
+        do {
+          served = reloadRequests;
+          try {
+            apply(await getBridge().accounts());
+          } catch (error) {
+            useUi.getState().notify(errorMessage(error), 'error');
+          }
+        } while (served !== reloadRequests);
+      } finally {
+        reloadInFlight = null;
+      }
+    })();
+    return reloadInFlight;
+  };
+
   const syncTrayWith = (snapshot: AccountsSnapshot | null) => {
     if (!snapshot) return;
     const updateVersion = useUi.getState().updateState?.update.version;
@@ -172,13 +200,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       apply(await getBridge().accounts());
     },
 
-    reload: async () => {
-      try {
-        apply(await getBridge().accounts());
-      } catch (error) {
-        useUi.getState().notify(errorMessage(error), 'error');
-      }
-    },
+    reload: reloadOneAtATime,
 
     refreshQuota: (force = false, email) => runRefresh(force, false, email),
 
