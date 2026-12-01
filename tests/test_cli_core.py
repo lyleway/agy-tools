@@ -44,11 +44,27 @@ class EditCommandTest(CoreCommandTest):
         self.assertEqual(self.env.store.current_email(), A)
 
     def test_a_failed_removal_says_what_to_do_and_journals_the_cause(self) -> None:
-        refusal = AccountError("没能清除登录信息，请确认钥匙串已解锁后再试", "keychain said no")
-        with mock.patch.object(self.env.store, "delete_backup", side_effect=refusal):
-            code, out, _ = self.run_command("remove", B)
+        refusal, code, out = self._remove_while_the_keychain_refuses(B)
         self.assertEqual((code, self.lines(out)), (1, [{"error": str(refusal)}]))
         self.assertIn("keychain said no", self.env.journal_file.read_text(encoding="utf-8"))
+
+    def test_a_failed_removal_changes_nothing(self) -> None:
+        self.result("rotation", B, "off")
+        self._remove_while_the_keychain_refuses(B)
+        self.assertEqual(load_accounts(self.env.accounts_file), [A, B, C])
+        self.assertEqual(load_accounts(self.env.manual_only_file), [B])
+        self.assertIsNotNone(self.env.store.backup_raw(B))
+
+    def test_removal_finishes_what_a_halfway_attempt_left(self) -> None:
+        self.env.store.delete_backup(B)
+        self.result("remove", B)
+        self.assertEqual(load_accounts(self.env.accounts_file), [A, C])
+
+    def _remove_while_the_keychain_refuses(self, email: str) -> tuple[AccountError, int, str]:
+        refusal = AccountError("没能清除登录信息，请确认钥匙串已解锁后再试", "keychain said no")
+        with mock.patch.object(self.env.store, "delete_backup", side_effect=refusal):
+            code, out, _ = self.run_command("remove", email)
+        return refusal, code, out
 
 
 class SetupCommandTest(CoreCommandTest):

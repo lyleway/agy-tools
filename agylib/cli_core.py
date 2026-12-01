@@ -100,8 +100,10 @@ def _rotation(args: argparse.Namespace, env: Environment) -> int:
 
 
 def _remove(args: argparse.Namespace, env: Environment) -> int:
-    roster.remove_account(args.email, env.accounts_file, env.manual_only_file)
+    # The stored login goes before the lists: if the keychain refuses, the account stays listed
+    # (visible and removable again) instead of leaving a login that no list points to.
     env.store.delete_backup(args.email)
+    roster.remove_account(args.email, env.accounts_file, env.manual_only_file)
     emit({"ok": True})
     return 0
 
