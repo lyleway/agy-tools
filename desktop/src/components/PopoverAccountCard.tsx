@@ -9,7 +9,7 @@
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
- *   staleReason, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ *   staleReason, toneOf, verifyUrlOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * [OUTPUT]
@@ -33,6 +33,7 @@ import {
   remaining,
   staleReason,
   toneOf,
+  verifyUrlOf,
 } from '../domain/quota';
 import type { Account, Family } from '../domain/types';
 import { useAccounts } from '../state/accounts';
@@ -92,7 +93,7 @@ export function PopoverAccountCard({
     health === 'unreachable' ||
     account.quota.failure === 'auth_failed' ||
     stale?.suggestRelogin === true;
-  const verifyUrl = health === 'unavailable' ? account.quota.verify_url : undefined;
+  const verifyUrl = verifyUrlOf(account);
   const needsRefresh = stale !== null || health === 'unreachable';
   const refreshState = useAccounts((state) => state.refresh);
   const refreshBusy = refreshState !== null;

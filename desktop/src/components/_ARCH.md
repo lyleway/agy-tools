@@ -11,7 +11,7 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `AccountRow.tsx` | Core | Sidebar account row highlighting the active session account with live activity wave bars, 5h & weekly family quotas, reset countdowns, and unavailability reasons. | ✅ |
+| `AccountRow.tsx` | Core | Sidebar account row highlighting the active session account with live activity wave bars, 5h & weekly family quotas, reset countdowns, and unavailability reasons (an account Google asks to verify says so and points to the account manager, where the verify action lives). | ✅ |
 | `AccountsPanel.test.tsx` | Test | Sidebar account overview tests covering dual-window quotas, countdowns, tooltips, unavailability/stale notices, quota-first ordering (including windows resetting with the clock), refresh, and opening account management. | — |
 | `AccountsPanel.tsx` | Core | Sidebar footer account summary: collapsible single-line summary expanding to per-account family details with accounts that have quota left first, freshness, manual refresh, and Account Management access. | ✅ |
 | `BootScreen.tsx` | Helper | Startup splash screen showing progress or actionable blocking errors with retry. | ✅ |

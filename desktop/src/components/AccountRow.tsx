@@ -8,13 +8,14 @@
  * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
- *   familyKeys, HEALTH_TEXT, healthOf, selectable, staleReason, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ *   familyKeys, HEALTH_TEXT, healthOf, selectable, staleReason, toneOf, verifyUrlOf, WINDOW_LABELS
+ *   (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/commands::openAccounts (POS: 用户命令)
  * [OUTPUT]
  * - AccountRow: 账号行
  * [POS] 账号行。侧栏里的一个账号：两个家族各自的 5 小时与每周额度和重置倒计时，悬停显示邮箱与
- *       可用模型；不能用的账号只说明原因。
+ *       可用模型；不能用的账号只说明原因，要先验证的账号提示去账号管理里验证。
  */
 
 import { compactResetLabel, localPart, resetLabel } from '../domain/format';
@@ -32,6 +33,7 @@ import {
   selectable,
   staleReason,
   toneOf,
+  verifyUrlOf,
   type AccountHealth,
   type StaleReason,
 } from '../domain/quota';
@@ -74,7 +76,10 @@ function WindowCell({ account, family, index, now }: WindowCellProps) {
 function noteOf(
   health: AccountHealth,
   stale: StaleReason | null,
+  verifyUrl: string | undefined,
 ): { text: string; hint?: string; urgent?: boolean } | null {
+  // The whole row is one button that opens the account manager, where the verify action lives.
+  if (verifyUrl) return { text: '需验证', hint: '点开账号管理，再点「去验证」', urgent: true };
   if (health !== 'ok') return { text: HEALTH_TEXT[health] };
   if (stale === null) return null;
   return { text: stale.badge, hint: stale.detail, urgent: stale.suggestRelogin };
@@ -104,7 +109,7 @@ export function AccountRow({
 }) {
   const health = healthOf(account);
   const stale = staleReason(account.quota);
-  const note = noteOf(health, stale);
+  const note = noteOf(health, stale, verifyUrlOf(account));
   const lowest = remaining(account.quota, null, now);
   const rowClass = [
     'account-row',

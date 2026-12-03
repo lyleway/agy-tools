@@ -162,6 +162,18 @@ describe('AccountsPanel', () => {
     expect(screen.queryByText('5 小时')).not.toBeInTheDocument();
   });
 
+  it('tells an account that must verify itself to verify, instead of just calling it unavailable', async () => {
+    const quota: Quota = {
+      state: 'ineligible',
+      verify_url: 'https://accounts.google.com/v3/signin/continue?plt=abc',
+    };
+    await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });
+
+    const erin = within(row('erin'));
+    expect(erin.getByText('需验证')).toBeInTheDocument();
+    expect(erin.queryByText('暂无使用资格')).not.toBeInTheDocument();
+  });
+
   it('keeps showing old numbers and names the failure kind after a failed update', async () => {
     const quota: Quota = { ...quotaOf({ gw: 40, g5: 30, cw: 20, c5: 10 }), failure: 'timeout' };
     await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });

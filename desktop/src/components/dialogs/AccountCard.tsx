@@ -10,7 +10,7 @@
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
- *   selectable, staleReason, toneOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ *   selectable, staleReason, toneOf, verifyUrlOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -37,6 +37,7 @@ import {
   selectable,
   staleReason,
   toneOf,
+  verifyUrlOf,
 } from '../../domain/quota';
 import { REGION_MARK, RESTRICTED_NOTE, regionOf } from '../../domain/region';
 import type { Account, Family } from '../../domain/types';
@@ -120,7 +121,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
   const region = regionOf(account);
   const showQuota = health === 'ok';
   const stale = staleReason(account.quota);
-  const verifyUrl = health === 'unavailable' ? account.quota.verify_url : undefined;
+  const verifyUrl = verifyUrlOf(account);
   const geminiLeft = showQuota ? remaining(account.quota, 'gemini', now) : null;
   const claudeLeft = showQuota ? remaining(account.quota, 'claude', now) : null;
 

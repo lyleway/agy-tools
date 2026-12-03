@@ -8,8 +8,8 @@
  * - domain/types::Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf: 额度读取
- * - healthOf / selectable / rotationPool / autoPick / orderByQuota / staleReason: 健康度、自动选号、
- *   有额度账号优先的排序与失败说明
+ * - healthOf / selectable / rotationPool / autoPick / orderByQuota / staleReason / verifyUrlOf: 健康度、
+ *   自动选号、有额度账号优先的排序、失败说明与账号验证链接
  * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
  * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，选出自动轮换会话应开始的账号（只考虑能
@@ -106,6 +106,11 @@ export const HEALTH_TEXT: Record<Exclude<AccountHealth, 'ok'>, string> = {
   unavailable: '暂无使用资格',
   unreachable: '暂时无法获取额度',
 };
+
+/** Google's account-verification link; offered only while the account is refused until verified. */
+export function verifyUrlOf(account: Account): string | undefined {
+  return healthOf(account) === 'unavailable' ? account.quota.verify_url : undefined;
+}
 
 /** Health values that rule an account out: a session pinned to it would be refused. */
 const REFUSED: readonly AccountHealth[] = ['login', 'region', 'unavailable'];

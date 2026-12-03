@@ -14,6 +14,7 @@ import {
   selectable,
   staleReason,
   toneOf,
+  verifyUrlOf,
   WINDOW_LABELS,
 } from './quota';
 import type { Account, AccountsSnapshot, Quota, QuotaKey } from './types';
@@ -112,6 +113,19 @@ describe('healthOf and selectable', () => {
     expect(selectable(account('a', { has_login: false }))).toBe(false);
     expect(selectable(account('a', { quota: { state: 'unsupported_region' } }))).toBe(false);
     expect(selectable(account('a', { quota: { state: 'ineligible' } }))).toBe(false);
+  });
+});
+
+describe('verifyUrlOf', () => {
+  const link = 'https://accounts.google.com/v3/signin/continue?plt=abc';
+
+  it('gives the link only while Google refuses the account until it is verified', () => {
+    expect(verifyUrlOf(account('a', { quota: { state: 'ineligible', verify_url: link } }))).toBe(link);
+    expect(verifyUrlOf(account('a', { quota: { state: 'ineligible' } }))).toBeUndefined();
+  });
+
+  it('ignores a link left on an account that is usable again', () => {
+    expect(verifyUrlOf(account('a', { quota: { state: 'ok', verify_url: link } }))).toBeUndefined();
   });
 });
 

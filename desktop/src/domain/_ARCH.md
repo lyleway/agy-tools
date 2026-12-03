@@ -24,7 +24,7 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `proxy.test.ts` | Test | Proxy URL validation, scheme normalization, and credential masking tests. | — |
 | `proxy.ts` | Core | Pure proxy address validation/normalization (`http`/`https`/`socks5`/`socks5h`) and credential-safe UI label formatting. | ✅ |
 | `quota.test.ts` | Test | Quota calculation, health classification, auto-pick scoring, quota-first ordering, refresh gating, and stale-reason tests. | — |
-| `quota.ts` | Core | Health/stale semantics (timeout, query error, and login failures read differently), refresh cooldown/due checks including accounts flagged `recheck`, auto-rotation account picking matching the core's rules, and `orderByQuota`, the display order that lists accounts with quota left first (stable, clock-aware, never fed back into picking). | ✅ |
+| `quota.ts` | Core | Health/stale semantics (timeout, query error, and login failures read differently), refresh cooldown/due checks including accounts flagged `recheck`, auto-rotation account picking matching the core's rules, and `orderByQuota`, the display order that lists accounts with quota left first (stable, clock-aware, never fed back into picking); `verifyUrlOf` is the one place that decides when Google's verification link is offered. | ✅ |
 | `region.test.ts` | Test | Region restriction mapping, country check URLs, and egress IP mark tests. | — |
 | `region.ts` | Core | Google account region restriction detection, official country check URL builder, and recent egress IP display helpers. | ✅ |
 | `session.test.ts` | Test | Tests for session lifecycle phases, active indicators, title fallback, account/mode labels, and connection errors. | — |
