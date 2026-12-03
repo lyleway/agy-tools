@@ -32,7 +32,7 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `cloud_auth.py` | Core | Refresh-token exchange that tries every candidate OAuth client (a refused candidate only rules itself out; only `invalid_grant` condemns the login) plus the probe's failure types. | ✅ |
 | `cloud_identity.py` | Core | The `User-Agent` every Cloud Code request must carry, taken from the installed `agy`'s own version: without it Cloud Code answers `UNSUPPORTED_CLIENT` / 403 whatever the account. | ✅ |
 | `cloud_oauth.py` | Helper | Cached runtime discovery and fingerprint-based binary scan of desktop OAuth client credentials. | ✅ |
-| `cloud_parse.py` | Core | Pure parsers mapping Cloud Code `v1internal` JSON responses into normalized quotas and available model lists; a refused client (`UNSUPPORTED_CLIENT`) is an `error`, never a refused account. | ✅ |
+| `cloud_parse.py` | Core | Pure parsers mapping Cloud Code `v1internal` JSON responses into normalized quotas and available model lists; a refused client (`UNSUPPORTED_CLIENT`) is an `error`, never a refused account; a 403 that asks the account to verify keeps the verification link Google sent with it. | ✅ |
 | `cloud_probe.py` | Core | Direct Cloud Code quota/capability HTTPS prober reusing each account's saved refresh token without spawning `agy`, introducing itself as the Antigravity CLI on every request. | ✅ |
 | `cloud_relay.py` | Core | Read-only local loopback relay during `agy` probes, passively extracting subscription tier, region code, and model tags. | ✅ |
 | `cloud_transport.py` | Helper | Keep-Alive HTTPS connection pool and OS `curl` proxy transport for Cloud Code & OAuth requests. | ✅ |

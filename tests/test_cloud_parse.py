@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 
 from agylib.catalog import Model
@@ -18,6 +19,29 @@ _BUCKET_W = {
     "remainingFraction": 0.728,
     "resetTime": "2026-11-25T07:03:14Z",
 }
+
+_VERIFY_URL = "https://accounts.google.com/v3/signin/continue?plt=abc&authuser"
+
+
+def _verification_required(url: object) -> bytes:
+    """The 403 body Google answers with while an account still has to verify itself."""
+    error = {
+        "code": 403,
+        "message": "Verify your account to continue.",
+        "status": "PERMISSION_DENIED",
+        "details": [
+            {
+                "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                "reason": "VALIDATION_REQUIRED",
+                "metadata": {"validation_url": url},
+            },
+            {
+                "@type": "type.googleapis.com/google.rpc.Help",
+                "links": [{"description": "Verify your account", "url": url}],
+            },
+        ],
+    }
+    return json.dumps({"error": error}).encode("utf-8")
 
 
 class CloudParseTest(unittest.TestCase):
@@ -185,6 +209,22 @@ class CloudParseTest(unittest.TestCase):
             "unsupported_region",
         )
         self.assertEqual(error_quota_from_http(503, b"unavailable").status, "error")
+
+    def test_a_403_that_asks_for_verification_keeps_the_link_google_sent(self) -> None:
+        quota = error_quota_from_http(403, _verification_required(_VERIFY_URL))
+        self.assertEqual((quota.status, quota.message), ("ineligible", _VERIFY_URL))
+
+    def test_a_verification_403_without_a_usable_link_stays_ineligible_without_one(self) -> None:
+        plain = json.dumps({"error": {"code": 403, "message": "Verify your account."}}).encode()
+        for body in (
+            plain,
+            b"Verify your account to continue.",
+            _verification_required(None),
+            _verification_required("javascript:alert(1)"),
+        ):
+            with self.subTest(body=body):
+                quota = error_quota_from_http(403, body)
+                self.assertEqual((quota.status, quota.message), ("ineligible", ""))
 
 
 if __name__ == "__main__":

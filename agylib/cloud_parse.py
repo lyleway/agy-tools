@@ -9,7 +9,8 @@
 - parse_ineligible / extract_project / parse_quota_summary / parse_available_models_response
 - fallback_quota_from_models / error_quota_from_http / percent_of_fraction
 [POS] Cloud Code 响应纯解析器。把 loadCodeAssist、retrieveUserQuotaSummary 与
-      fetchAvailableModels 响应转换为统一的额度与模型数据结构。
+      fetchAvailableModels 响应转换为统一的额度与模型数据结构；账号被要求验证时，
+      Google 随 403 一起给出的验证链接也在这里取出。
 """
 
 from __future__ import annotations
@@ -290,6 +291,22 @@ def _error_text(body: bytes) -> str:
     return body.decode("utf-8", errors="replace").strip()
 
 
+def _validation_url(body: bytes) -> str:
+    """Google's account-verification link in a 403 body, or '' when the body carries none."""
+    try:
+        parsed: object = json.loads(body)
+    except ValueError:
+        return ""
+    error = parsed.get("error") if isinstance(parsed, dict) else None
+    details = error.get("details") if isinstance(error, dict) else None
+    for detail in details if isinstance(details, list) else []:
+        metadata = detail.get("metadata") if isinstance(detail, dict) else None
+        url = metadata.get("validation_url") if isinstance(metadata, dict) else None
+        if isinstance(url, str) and url.startswith("https://"):
+            return url
+    return ""
+
+
 def error_quota_from_http(status: int, body: bytes) -> AccountQuota:
     """Classify an HTTP 4xx/5xx failure into `AccountQuota` status + optional journal detail."""
     text = _error_text(body)
@@ -298,7 +315,7 @@ def error_quota_from_http(status: int, body: bytes) -> AccountQuota:
         if "location" in low or "region" in low:
             return AccountQuota("unsupported_region")
         if "eligible" in low or "verify" in low or "tos" in low:
-            return AccountQuota("ineligible", message="")
+            return AccountQuota("ineligible", message=_validation_url(body))
         if status == 401:
             return AccountQuota("auth_failed", message=text)
     return AccountQuota("error", message=text or f"HTTP {status}")

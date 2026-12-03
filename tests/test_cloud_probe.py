@@ -197,6 +197,48 @@ class CloudProbeHttpTest(unittest.TestCase):
         self.assertEqual(calls.count("https://mock.local/oauth"), 1)
         self.assertIsNotNone(res.updated_login_raw)
 
+    def test_an_account_asked_to_verify_keeps_the_link_though_its_tier_is_known(self) -> None:
+        # Cloud Code names a tier even for an account it refuses until its owner verifies it, so
+        # the current link only comes with the quota call's 403 (every request hands out a new one).
+        link = "https://example.test/verify?plt=fresh"
+        future_exp = (datetime.now(timezone.utc) + timedelta(minutes=30)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+
+        def fake_post(
+            url: str, headers: Mapping[str, str], body: bytes, timeout: float
+        ) -> HttpResponse:
+            _ = (headers, body, timeout)
+            if url.endswith(":loadCodeAssist"):
+                load = {
+                    "paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"},
+                    "cloudaicompanionProject": "proj-1",
+                    "ineligibleTiers": [
+                        {
+                            "reasonCode": "VALIDATION_REQUIRED",
+                            "validationUrl": "https://example.test/verify?plt=old",
+                        }
+                    ],
+                }
+                return HttpResponse(200, json.dumps(load).encode())
+            if url.endswith(":retrieveUserQuotaSummary"):
+                refusal = {
+                    "error": {
+                        "code": 403,
+                        "message": "Verify your account to continue.",
+                        "details": [{"metadata": {"validation_url": link}}],
+                    }
+                }
+                return HttpResponse(403, json.dumps(refusal).encode())
+            return HttpResponse(200, b"{}")
+
+        res = probe_account(
+            make_token("carol@x.com", access="at", expiry=future_exp),
+            endpoint="https://mock.local",
+            http_post=fake_post,
+        )
+        self.assertEqual((res.quota.status, res.quota.message), ("ineligible", link))
+
     def test_default_http_post_curl_transport_sends_headers_and_body(self) -> None:
         curl_bin = cloud_transport._find_curl()
         if not (shutil.which(curl_bin) or Path(curl_bin).is_file()):
