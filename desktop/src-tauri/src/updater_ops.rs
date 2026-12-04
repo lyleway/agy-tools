@@ -15,13 +15,11 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-#[cfg(not(windows))]
-use std::time::Duration;
 
 #[cfg(not(windows))]
 const APP_BUNDLE_NAME: &str = "Agy 管家.app";
 #[cfg(not(windows))]
-const TOOL_TIMEOUT: Duration = Duration::from_secs(30);
+const TOOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[cfg(not(windows))]
 const APPLY_SCRIPT: &str = r#"

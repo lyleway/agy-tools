@@ -265,8 +265,8 @@ mod tests {
         assert_eq!(state.get(), "");
     }
 
-    // A POSIX shell at a fixed path drives this, as in the PTY tests of `pty.rs`; the injection
-    // itself is checked on every platform above.
+    // The child is `/bin/sh`, which exists only on POSIX; the environment handed to it is built and
+    // checked on every platform by `injects_all_proxy_vars_and_preserves_loopback_exclusions`.
     #[cfg(unix)]
     #[test]
     fn pty_child_inherits_injected_proxy_and_loopback_exclusions() {

@@ -24,6 +24,8 @@ fn main() {
     }
 }
 
+/// Whether the build targets Windows with the MSVC linker. A build script runs on the host, so the
+/// target comes from Cargo's environment rather than from `cfg!`.
 fn targets_msvc() -> bool {
     env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows")
         && env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|abi| abi == "msvc")
@@ -31,9 +33,11 @@ fn targets_msvc() -> bool {
 
 /// Has the linker embed the application manifest into every executable image.
 ///
-/// tauri-build links its Windows resource, manifest included, into binaries only. A test program
-/// that links Tauri would then run without Common Controls v6 and fail to start with
+/// Before 2.8, tauri-build links its Windows resource, manifest included, into binaries only. A
+/// test program that links Tauri would then run without Common Controls v6 and fail to start with
 /// `STATUS_ENTRYPOINT_NOT_FOUND`, because `TaskDialogIndirect` is only exported by that version.
+/// From 2.8 the resource goes into every target; then this function, the manifest file and the
+/// `new_without_app_manifest` call in `main` can all go.
 fn embed_manifest() {
     let dir = env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     let manifest = PathBuf::from(dir).join("windows-app-manifest.xml");

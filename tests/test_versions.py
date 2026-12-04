@@ -31,7 +31,7 @@ class DeclaredVersionsTest(unittest.TestCase):
         self.assertIn("v0.0.0", message)
 
     def test_files_that_disagree_fail_even_without_a_tag(self) -> None:
-        drifted = {"a.json": "1.0.3", "b.toml": "1.0.2"}
+        drifted = {"a.json": "1.0.0", "b.toml": "2.0.0"}
         with mock.patch.object(check_versions, "declared_versions", return_value=drifted):
             code, message = _run([])
         self.assertEqual(code, 1)

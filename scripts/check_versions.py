@@ -58,15 +58,15 @@ def declared_versions() -> dict[str, str]:
 
 def main(argv: list[str]) -> int:
     versions = declared_versions()
-    for path, version in versions.items():
-        print(f"{version:>10}  {path}")
+    for path, found in versions.items():
+        print(f"{found:>10}  {path}")
     distinct = set(versions.values())
     if len(distinct) != 1:
         print("error: the version declarations disagree", file=sys.stderr)
         return 1
-    tag = argv[0] if argv else None
-    if tag is not None and tag != f"v{next(iter(distinct))}":
-        print(f"error: tag {tag} does not match the declared version", file=sys.stderr)
+    (version,) = distinct
+    if argv and argv[0] != f"v{version}":
+        print(f"error: tag {argv[0]} does not match the declared version", file=sys.stderr)
         return 1
     return 0
 
