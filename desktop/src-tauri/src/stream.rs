@@ -187,8 +187,10 @@ mod tests {
     fn spawn(script: &str) -> (Child, ChildStdout) {
         #[cfg(windows)]
         let mut command = {
+            use std::os::windows::process::CommandExt;
             let mut c = Command::new("cmd.exe");
-            c.args(["/d", "/c", script]);
+            // cmd.exe does not read quotes the way std escapes them, so the script goes in as is.
+            c.args(["/d", "/c"]).raw_arg(script);
             c
         };
         #[cfg(not(windows))]
