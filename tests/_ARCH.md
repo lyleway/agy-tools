@@ -15,7 +15,7 @@
 | `core_command.py` | Helper | Isolated temporary filesystem & Keychain test harness shared by `agy-core` CLI tests. | — |
 | `e2e_guard.py` | Manual | End-to-end check for the `guard` hook against real `agy`: `python -m tests.e2e_guard`. | — |
 | `e2e_tui.py` | Manual | End-to-end PTY check for `agy-auto` against real `agy`: `python -m tests.e2e_tui`. | — |
-| `fake_agy.py` | Helper | Scripted fake `agy` process used by supervisor and launch tests; can also run the `--settings` status line command on a scripted payload, as `agy` does. | — |
+| `fake_agy.py` | Helper | Scripted fake `agy` process used by supervisor and launch tests; can also run the `--settings` status line command on a scripted payload, as `agy` does, and answers `--help` with the flag list. | — |
 | `fake_usage_agy.py` | Helper | Scripted fake `agy` for quota/model probing tests controlled via `FAKE_USAGE_MODE`. | — |
 | `fixtures/agy_models_gemini4.txt` | Fixture | Sample `agy models` output for an account with Gemini 4 access. | — |
 | `fixtures/agy_models_standard.txt` | Fixture | Sample `agy models` output for a standard account without Gemini 4 Neon/Carbon. | — |

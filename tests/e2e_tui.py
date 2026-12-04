@@ -60,7 +60,10 @@ def write_wrapper(scratch: Path) -> Path:
     """The supervisor's agy: logs each launch's arguments, then becomes the real agy."""
     wrapper = scratch / "agy-logged"
     log = scratch / "argv.log"
-    wrapper.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "$*" >> "{log}"\nexec "{AGY_BIN}" "$@"\n')
+    skip = '[ "$1" = "--help" ] || '  # the supervisor's check of the flags agy offers is no launch
+    wrapper.write_text(
+        f'#!/bin/sh\n{skip}printf \'%s\\n\' "$*" >> "{log}"\nexec "{AGY_BIN}" "$@"\n'
+    )
     wrapper.chmod(0o755)
     return wrapper
 

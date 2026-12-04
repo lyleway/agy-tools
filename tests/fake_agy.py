@@ -195,6 +195,9 @@ def deliver(event: Event) -> None:
 
 
 def main() -> None:
+    if "--help" in sys.argv[1:]:
+        print("Flags:\n  --settings   Settings for this session only, never saved")
+        return
     plan = json.loads(Path(os.environ["FAKE_AGY_PLAN"]).read_text(encoding="utf-8"))
     record = Path(plan["record"])
     index = len(record.read_text(encoding="utf-8").splitlines()) if record.exists() else 0

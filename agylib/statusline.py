@@ -21,7 +21,8 @@ from pathlib import Path
 # $1: the file that keeps the newest payload; $2: the user's own command, if any. The payload
 # names the account and the working directory, so only its owner may read it. It is published
 # by rename, so a reader never sees half of it. The user's command gets exactly the
-# bytes agy sent, and its output and exit status are the helper's own.
+# bytes agy sent, and its output and exit status are the helper's own, even when it never reads
+# its input.
 HELPER_SCRIPT = """#!/bin/sh
 umask 077
 payload=$(cat)
@@ -32,7 +33,7 @@ else
   rm -f "$tmp"
 fi
 if [ -n "${2:-}" ]; then
-  printf '%s' "$payload" | sh -c "$2"
+  printf '%s' "$payload" 2>/dev/null | sh -c "$2"
 fi
 """
 

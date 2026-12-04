@@ -5,6 +5,7 @@ into the cache means the account in use needs no probe of its own, and every rea
 cache sees its numbers as fresh as agy does.
 
 [INPUT]
+- agylib._platform::command_for (POS: 平台命令构造)
 - agylib.argv::has_flag (POS: 命令行参数判定)
 - agylib.paths::LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN (POS: 文件路径常量)
 - agylib.quota::AccountQuota, Bucket, percent_of (POS: 额度模型与解析)
@@ -21,6 +22,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import subprocess
 import sys
 import threading
 import time
@@ -28,6 +31,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
+from agylib import _platform
 from agylib.argv import has_flag
 from agylib.paths import LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN
 from agylib.quota import AccountQuota, Bucket, percent_of
@@ -40,6 +44,9 @@ _BUCKETS = {"gemini-weekly": "gw", "gemini-5h": "g5", "3p-weekly": "cw", "3p-5h"
 _UNUSED_WINDOW_RESET = "1970-01-01"
 _SYNC_INTERVAL_SECONDS = 10.0
 _JOIN_TIMEOUT_SECONDS = 2.0
+_HELP_TIMEOUT_SECONDS = 10.0
+# A line of `agy --help` that lists the flag: `  --settings   Settings for this session only`.
+_SETTINGS_FLAG_LINE = re.compile(r"^\s*(?:-\w,\s*)?--settings\b")
 # A payload (or half-published one) left by a supervisor or helper that was killed.
 _ABANDONED_AFTER_SECONDS = 24 * 3600
 
@@ -80,6 +87,24 @@ def quota_from_status(text: str) -> tuple[str, AccountQuota] | None:
     return email, AccountQuota("ok", buckets, tier_name=plan if isinstance(plan, str) else "")
 
 
+def _lists_settings_flag(agy_bin: Path) -> bool:
+    """Whether this agy's help lists `--settings`; an agy without it would not start."""
+    try:
+        done = subprocess.run(
+            _platform.command_for(agy_bin, ["--help"]),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=_HELP_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    lines = (done.stdout + done.stderr).splitlines()
+    return any(_SETTINGS_FLAG_LINE.match(line) for line in lines)
+
+
 class LiveQuota:
     """One supervised session's status payloads, folded into the quota cache."""
 
@@ -102,16 +127,22 @@ class LiveQuota:
         self._done = threading.Event()
         self._thread: threading.Thread | None = None
         self._accounts = accounts
+        self._settings_flag: bool | None = None
 
-    def wrap(self, args: Sequence[str]) -> list[str]:
-        """Arguments for an agy run whose status line feeds this object.
+    def wrap(self, agy_bin: Path, args: Sequence[str]) -> list[str]:
+        """Arguments for a run of `agy_bin` whose status line feeds this object.
 
         What the agy before it reported is taken first, for the new one's reports replace it.
-        The arguments are left alone when the caller chose its own `--settings`, or when the
-        helper cannot be put in place: quota then comes from probes only.
+        The arguments are left alone when the caller chose its own `--settings`, when this agy
+        does not offer the flag (asked once), or when the helper cannot be put in place: quota
+        then comes from probes only.
         """
         self.sync()
         if has_flag(args, "settings"):
+            return list(args)
+        if self._settings_flag is None:
+            self._settings_flag = _lists_settings_flag(agy_bin)
+        if not self._settings_flag:
             return list(args)
         try:
             install_helper(self._helper)

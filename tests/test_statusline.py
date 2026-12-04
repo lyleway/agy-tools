@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import signal
 import stat
 import subprocess
 import sys
@@ -19,6 +20,10 @@ PAYLOAD = '{"email":"a@x.com","quota":{"gemini-5h":{"remaining_fraction":0.5}}}'
 def _line(settings_json: str) -> dict[str, object]:
     line: dict[str, object] = json.loads(settings_json)["statusLine"]
     return line
+
+
+def _ignore_sigpipe() -> None:
+    signal.signal(signal.SIGPIPE, signal.SIG_IGN)
 
 
 class InstallHelperTest(TempDirTestCase):
@@ -111,13 +116,22 @@ class HelperScriptTest(TempDirTestCase):
         install_helper(self.helper)
 
     def _run(
-        self, user: object | None = None, payload: str = PAYLOAD, live: Path | None = None
+        self,
+        user: object | None = None,
+        payload: str = PAYLOAD,
+        live: Path | None = None,
+        ignore_sigpipe: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         settings = self.tmp / "settings.json"
         settings.write_text(json.dumps({"statusLine": user} if user else {}), encoding="utf-8")
         command = str(_line(session_settings(self.helper, live or self.live, settings))["command"])
         return subprocess.run(
-            ["sh", "-c", command], input=payload, capture_output=True, text=True, check=False
+            ["sh", "-c", command],
+            input=payload,
+            capture_output=True,
+            text=True,
+            check=False,
+            preexec_fn=_ignore_sigpipe if ignore_sigpipe else None,
         )
 
     def test_keeps_the_payload_and_prints_nothing_without_a_user_command(self) -> None:
@@ -142,6 +156,11 @@ class HelperScriptTest(TempDirTestCase):
 
     def test_the_exit_status_is_the_users_commands(self) -> None:
         self.assertEqual(self._run({"command": "cat >/dev/null; exit 7"}).returncode, 7)
+
+    def test_a_user_command_that_never_reads_leaves_no_noise(self) -> None:
+        # A parent that ignores SIGPIPE hands that on, so the helper's write fails with EPIPE.
+        done = self._run({"command": "echo hi"}, payload="x" * 1_000_000, ignore_sigpipe=True)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "hi\n", ""))
 
     def test_a_payload_that_cannot_be_kept_does_not_stop_the_users_command(self) -> None:
         done = self._run({"command": "cat; echo"}, live=self.tmp / "missing" / "1.json")

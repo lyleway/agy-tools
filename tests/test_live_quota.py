@@ -16,6 +16,7 @@ from agylib import live_quota
 from agylib.live_quota import LiveQuota, for_session, quota_from_status
 from agylib.quota import AccountQuota, Bucket
 from agylib.usage_cache import UsageCache, advance
+from tests.support import FAKE_AGY
 from tests.tmpdir import TempDirTestCase
 
 PAYLOAD = (Path(__file__).parent / "fixtures" / "status_payload.json").read_text(encoding="utf-8")
@@ -173,7 +174,7 @@ class LiveQuotaTest(TempDirTestCase):
 
     def test_what_the_previous_agy_reported_is_taken_before_the_next_one_starts(self) -> None:
         self._report()
-        self.live.wrap([])
+        self.live.wrap(FAKE_AGY, [])
         self.assertEqual(self._entry(), EXPECTED)
 
     def test_no_report_changes_nothing(self) -> None:
@@ -196,7 +197,7 @@ class WrapTest(TempDirTestCase):
         self,
     ) -> None:
         args = ["--model", "m", "-i", "hi"]
-        wrapped = self.live.wrap(args)
+        wrapped = self.live.wrap(FAKE_AGY, args)
         self.assertEqual(wrapped[0], "--settings")
         self.assertEqual(wrapped[2:], args)
         self.assertIn("statusLine", json.loads(wrapped[1]))
@@ -205,12 +206,12 @@ class WrapTest(TempDirTestCase):
 
     @unittest.skipIf(sys.platform == "win32", "Windows has no file modes")
     def test_the_reports_directory_is_private(self) -> None:
-        self.live.wrap([])
+        self.live.wrap(FAKE_AGY, [])
         self.assertEqual(stat.S_IMODE((self.tmp / "live").stat().st_mode), 0o700)
 
     def test_settings_chosen_by_the_caller_are_left_alone(self) -> None:
         for args in (["--settings", "{}"], ["--settings={}"], ["-c", "--settings", "x"]):
-            self.assertEqual(self.live.wrap(args), args)
+            self.assertEqual(self.live.wrap(FAKE_AGY, args), args)
         self.assertFalse((self.tmp / "bin").exists())
 
     def test_without_a_place_for_the_helper_the_arguments_stay_as_they_are(self) -> None:
@@ -222,7 +223,62 @@ class WrapTest(TempDirTestCase):
             cache_path=self.tmp / "quota.json",
             accounts=list,
         )
-        self.assertEqual(blocked.wrap(["-c"]), ["-c"])
+        self.assertEqual(blocked.wrap(FAKE_AGY, ["-c"]), ["-c"])
+
+
+@unittest.skipIf(sys.platform == "win32", "the stand-in agy is a shell script")
+class SettingsFlagSupportTest(TempDirTestCase):
+    """An agy that does not offer `--settings` would refuse to start with it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.live = self._new_live()
+        self.asked = self.tmp / "asked"
+
+    def _new_live(self) -> LiveQuota:
+        return LiveQuota(
+            helper=self.tmp / "bin" / "helper",
+            live_file=self.tmp / "live" / "1.json",
+            user_settings=None,
+            cache_path=self.tmp / "quota.json",
+            accounts=list,
+        )
+
+    def _agy(self, help_text: str, code: int = 0) -> Path:
+        """An agy that answers every run with `help_text` and notes that it was asked."""
+        path = self.tmp / "agy"
+        script = (
+            f"#!/bin/sh\necho asked >> '{self.asked}'\ncat <<'EOF'\n{help_text}\nEOF\nexit {code}\n"
+        )
+        path.write_text(script, encoding="utf-8")
+        path.chmod(0o755)
+        return path
+
+    def test_an_agy_that_lists_the_flag_gets_it(self) -> None:
+        for listing in ("  --settings string  x", "  -s, --settings string  x"):
+            wrapped = self._new_live().wrap(self._agy(listing), ["-c"])
+            self.assertEqual(wrapped[0], "--settings", listing)
+
+    def test_an_agy_that_does_not_list_the_flag_gets_the_arguments_unchanged(self) -> None:
+        agy = self._agy("  --model string  x\n  --no-settings  x\nUse --settings to ...")
+        self.assertEqual(self.live.wrap(agy, ["-c"]), ["-c"])
+        self.assertFalse((self.tmp / "bin").exists())
+
+    def test_an_agy_that_cannot_be_asked_gets_the_arguments_unchanged(self) -> None:
+        self.assertEqual(self.live.wrap(self.tmp / "missing", ["-c"]), ["-c"])
+
+    def test_an_agy_that_lists_nothing_gets_the_arguments_unchanged(self) -> None:
+        self.assertEqual(self.live.wrap(self._agy("", code=1), ["-c"]), ["-c"])
+
+    def test_the_answer_is_asked_for_only_once(self) -> None:
+        agy = self._agy("  --settings string  x")
+        for _ in range(3):
+            self.live.wrap(agy, [])
+        self.assertEqual(self.asked.read_text(encoding="utf-8").splitlines(), ["asked"])
+
+    def test_a_caller_with_its_own_settings_does_not_ask(self) -> None:
+        self.live.wrap(self._agy("  --settings string  x"), ["--settings", "{}"])
+        self.assertFalse(self.asked.exists())
 
 
 class SessionLifetimeTest(TempDirTestCase):
@@ -290,7 +346,7 @@ class ForSessionTest(TempDirTestCase):
             helper=self.tmp / "helper",
         )
         assert live is not None
-        report = shlex.split(json.loads(live.wrap([])[1])["statusLine"]["command"])[1]
+        report = shlex.split(json.loads(live.wrap(FAKE_AGY, [])[1])["statusLine"]["command"])[1]
         self.assertEqual(Path(report), self.tmp / "live" / f"{os.getpid()}.json")
 
     def test_windows_has_none(self) -> None:
