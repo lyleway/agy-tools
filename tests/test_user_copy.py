@@ -18,6 +18,7 @@ TEXT_AT = {
     "AddAccountError": 0,
     "HookConfigError": 0,
     "LaunchError": 0,
+    "UnjudgedAccountsError": 0,
     "_give_up": 0,
     "_report": 1,
 }

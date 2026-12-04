@@ -155,7 +155,7 @@ class RefreshTest(RefreshHarness):
         self.assertEqual(self._status(cache, B), ("unsupported_region", 0))
 
     def test_a_refused_account_is_asked_again_only_after_a_day_or_when_forced(self) -> None:
-        self.script[B] = [LOCATION_REFUSAL] * 3
+        self.script[B] = [AgyResult(1, "", "Account is not eligible")] * 3
         self._refresh()
         self.assertEqual(set(self.probed), set(ACCOUNTS))
 
@@ -173,6 +173,30 @@ class RefreshTest(RefreshHarness):
         self.now += 1
         self._refresh(force=True)
         self.assertEqual(set(self.probed), set(ACCOUNTS))
+
+    def test_a_refused_location_is_asked_again_like_a_report(self) -> None:
+        # The location Google sees follows the network, which can change within the hour.
+        self.script[B] = [LOCATION_REFUSAL, GOOD]
+        self._refresh()
+
+        self.calls.clear()
+        self.now = NOW + CACHE_TTL_SECONDS + 1
+        cache = self._refresh()
+        self.assertEqual(set(self.probed), set(ACCOUNTS))
+        self.assertEqual(self._status(cache, B), ("ok", 0))
+
+    def test_a_caller_needing_a_report_asks_again_whatever_the_cache_holds_instead(self) -> None:
+        ok = account_probe.quota_from_result(GOOD)
+        refused = account_probe.quota_from_result(LOCATION_REFUSAL)
+        self._seed_cache(
+            a=(ok, NOW - 5), b=(refused, NOW - 5), c=(AccountQuota("timeout"), NOW - 5)
+        )
+        self._refresh()
+        self.assertEqual(self.probed, [])
+
+        cache = self._refresh(need_report=True)
+        self.assertEqual(set(self.probed), {B, C})
+        self.assertEqual([self._status(cache, e) for e in ACCOUNTS], [("ok", 0)] * 3)
 
     def test_each_answer_is_saved_as_it_arrives(self) -> None:
         a_saved = threading.Event()

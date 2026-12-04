@@ -25,8 +25,8 @@ _WINDOW_LETTER = {"weekly": "w", "5h": "5"}
 # How a group's description introduces the models that share its limits.
 _MEMBERS_PREFIX = "Models within this group: "
 
-# `unsupported_region` is Google saying the account's location is not served; `ineligible` is
-# any other refusal of the account.
+# `unsupported_region` is Google saying the location it sees is not served (the network's exit as
+# much as the account's country); `ineligible` is any other refusal of the account.
 Status = Literal[
     "ok",
     "no_keychain",
@@ -43,9 +43,10 @@ _STATUSES: frozenset[str] = frozenset(get_args(Status))
 # Outcomes that say nothing about the account itself: the network, agy or its login
 # misbehaved. The previous answer stays the best one known, and trying again is worthwhile.
 FAILED_STATUSES: frozenset[str] = frozenset({"parse_err", "auth_failed", "timeout", "error"})
-# Google's refusal of the account itself. It follows the account (its country, its eligibility),
-# not the network, so asking again soon only gets the same answer.
-REFUSED_STATUSES: frozenset[str] = frozenset({"ineligible", "unsupported_region"})
+# Google's refusal of the account itself, which only the user can lift, so asking again soon only
+# gets the same answer. A refused location is not one: it follows the network, and goes away when
+# the exit of the user's proxy changes.
+REFUSED_STATUSES: frozenset[str] = frozenset({"ineligible"})
 
 
 def family_of_group(name: str) -> str:

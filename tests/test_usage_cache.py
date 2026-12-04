@@ -26,10 +26,11 @@ USAGE = quota.parse_usage((FIXTURES / "usage_real.json").read_text(encoding="utf
 assert USAGE is not None
 OK = AccountQuota("ok", USAGE.buckets(), USAGE.members)
 TIMEOUT = AccountQuota("timeout")
-# Google's refusal of the account itself.
-REFUSALS = (AccountQuota("ineligible"), AccountQuota("unsupported_region"))
-# Answers about the account itself that are not quota.
-SETTLED = (*REFUSALS, AccountQuota("no_keychain"))
+# Google's refusal of the account itself, and of the location it sees (which follows the network).
+REFUSAL = AccountQuota("ineligible")
+REGION = AccountQuota("unsupported_region")
+# Answers about the account that are not quota.
+SETTLED = (REFUSAL, REGION, AccountQuota("no_keychain"))
 NOW = 10_000.0
 
 
@@ -58,34 +59,54 @@ class AdvanceTest(unittest.TestCase):
 
 class NeedsProbeTest(unittest.TestCase):
     def _needs(
-        self, entry: Entry | None, *, requested_at: float = NOW, force: bool = False
+        self,
+        entry: Entry | None,
+        *,
+        requested_at: float = NOW,
+        force: bool = False,
+        need_report: bool = False,
     ) -> bool:
-        return needs_probe(entry, NOW, requested_at, force)
+        return needs_probe(entry, NOW, requested_at, force, need_report=need_report)
 
     def test_unknown_account_is_probed(self) -> None:
         self.assertTrue(self._needs(None))
 
-    def test_quota_and_missing_login_live_for_the_ttl(self) -> None:
-        for quota_ in (OK, AccountQuota("no_keychain")):
+    def test_quota_a_refused_location_and_missing_login_live_for_the_ttl(self) -> None:
+        for quota_ in (OK, REGION, AccountQuota("no_keychain")):
             young = advance(None, quota_, NOW - CACHE_TTL_SECONDS + 1)
             old = advance(None, quota_, NOW - CACHE_TTL_SECONDS)
             self.assertFalse(self._needs(young), quota_.status)
             self.assertTrue(self._needs(old), quota_.status)
 
-    def test_refusals_live_for_a_day(self) -> None:
-        for quota_ in REFUSALS:
-            # Well past the quota TTL, still answered by the cache.
-            self.assertFalse(self._needs(advance(None, quota_, NOW - CACHE_TTL_SECONDS * 10)))
-            young = advance(None, quota_, NOW - REFUSAL_TTL_SECONDS + 1)
-            old = advance(None, quota_, NOW - REFUSAL_TTL_SECONDS)
-            self.assertFalse(self._needs(young), quota_.status)
-            self.assertTrue(self._needs(old), quota_.status)
+    def test_the_refusal_of_the_account_itself_lives_for_a_day(self) -> None:
+        # Well past the quota TTL, still answered by the cache.
+        self.assertFalse(self._needs(advance(None, REFUSAL, NOW - CACHE_TTL_SECONDS * 10)))
+        young = advance(None, REFUSAL, NOW - REFUSAL_TTL_SECONDS + 1)
+        old = advance(None, REFUSAL, NOW - REFUSAL_TTL_SECONDS)
+        self.assertFalse(self._needs(young))
+        self.assertTrue(self._needs(old))
 
     def test_force_asks_a_refusal_again(self) -> None:
-        for quota_ in REFUSALS:
+        for quota_ in (REFUSAL, REGION):
             fresh = advance(None, quota_, NOW - 5)
             self.assertFalse(self._needs(fresh), quota_.status)
             self.assertTrue(self._needs(fresh, force=True), quota_.status)
+
+    def test_a_caller_needing_a_report_asks_again_whatever_else_is_cached(self) -> None:
+        for answer in (*SETTLED, TIMEOUT, AccountQuota("auth_failed")):
+            fresh = advance(None, answer, NOW - 5)
+            self.assertFalse(self._needs(fresh), answer.status)
+            self.assertTrue(self._needs(fresh, need_report=True), answer.status)
+
+    def test_a_caller_needing_a_report_accepts_a_fresh_one(self) -> None:
+        self.assertFalse(self._needs(advance(None, OK, NOW - 5), need_report=True))
+        stale = advance(None, OK, NOW - CACHE_TTL_SECONDS)
+        self.assertTrue(self._needs(stale, need_report=True))
+
+    def test_a_probe_finished_after_the_request_answers_a_caller_needing_a_report(self) -> None:
+        entry = advance(None, TIMEOUT, NOW - 1)
+        self.assertFalse(self._needs(entry, requested_at=NOW - 2, need_report=True))
+        self.assertTrue(self._needs(entry, requested_at=NOW, need_report=True))
 
     def test_failures_are_retried_sooner(self) -> None:
         young = advance(None, TIMEOUT, NOW - RETRY_AFTER_SECONDS + 1)

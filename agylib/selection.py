@@ -1,17 +1,18 @@
 """Choosing the account to move a session to when the current one is out of quota.
 
 [INPUT]
-- agylib.accounts::AccountStore, load_accounts (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountError, AccountStore, load_accounts (POS: 钥匙串槽位与账号仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
 - agylib.quota::AccountQuota, BUCKET_KEYS (POS: 额度模型与解析)
 - agylib.refresh::refresh_stale (POS: 额度与清单刷新)
-- agylib.usage_cache::UsageCache (POS: 额度缓存)
+- agylib.usage_cache::Entry, UsageCache (POS: 额度缓存)
 [OUTPUT]
-- pick_account: 选出下一个账号
+- pick_account / Choice: 选出下一个账号及其剩余额度
+- UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 一次切换所需的模型与家族
 - rank / score: 按额度给候选排序
 - family_of: 模型名所属的家族
-[POS] 换号选择。额度用完时决定会话切到哪个账号：按所需模型过滤候选，跳过已拒绝账号，按家族额度排序。
+[POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按额度排序，查不清时据实说明。
 """
 
 from __future__ import annotations
@@ -21,11 +22,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, NamedTuple
 
-from agylib.accounts import AccountStore, load_accounts
+from agylib.accounts import AccountError, AccountStore, load_accounts
 from agylib.catalog import Model, ModelCatalog
 from agylib.quota import BUCKET_KEYS, AccountQuota
 from agylib.refresh import refresh_stale
-from agylib.usage_cache import UsageCache
+from agylib.usage_cache import Entry, UsageCache
 
 Family = Literal["gemini", "claude"]
 
@@ -39,6 +40,12 @@ _FAMILY_KEYS: dict[Family, tuple[str, ...]] = {"gemini": ("gw", "g5"), "claude":
 class Choice(NamedTuple):
     email: str
     pct: int
+    # False when this look could not renew the report `pct` comes from: it is the last known value.
+    confirmed: bool = True
+
+
+class UnjudgedAccountsError(AccountError):
+    """Nobody took over because candidates could not be judged, not for lack of quota."""
 
 
 def family_of(model_name: str) -> Family | None:
@@ -114,21 +121,33 @@ def rank(
 ) -> list[str]:
     """Candidates ordered by last-known quota, best first (cache order only saves queries).
 
-    An account the cache knows to be refused is left out: the refusal follows the account, so a
-    asking again would only hear it again while the session waits.
+    A refused account goes last rather than away: the refusal may have lifted since, and a
+    caller left with no other candidate still needs one.
     """
 
     def cached_score(email: str) -> int:
         quota = cached.get(email)
-        return max(score(quota, family), 0) if quota else 0
+        if quota is None:
+            return 0
+        return -1 if quota.refused else max(score(quota, family), 0)
 
-    def refused(email: str) -> bool:
-        quota = cached.get(email)
-        return quota is not None and quota.refused
+    return sorted((a for a in accounts if a != exclude), key=lambda a: -cached_score(a))
 
-    return sorted(
-        (a for a in accounts if a != exclude and not refused(a)), key=lambda a: -cached_score(a)
-    )
+
+def _assess(email: str, entry: Entry | None, family: Family | None) -> Choice | None:
+    """What the newest answers say `email` has left; None when they cannot be relied on.
+
+    After a failed look the last good report stands in: nobody uses an idle account, so what it
+    showed can only have grown. A lost login is the exception, no old quota makes up for it.
+    """
+    if entry is None:
+        return None
+    latest = entry.latest.quota
+    if latest.status == "ok":
+        return Choice(email, score(latest, family))
+    if latest.failed and latest.status != "auth_failed" and entry.good is not None:
+        return Choice(email, score(entry.good.quota, family), confirmed=False)
+    return None
 
 
 def pick_account(
@@ -140,22 +159,38 @@ def pick_account(
 ) -> Choice | None:
     """First account whose quota is above MIN_GOOD_PCT, else the best one with any quota.
 
-    A recent cached answer stands as it is: nobody is using an idle account, so its quota can
-    only have grown. Anything older is asked for through the official agy first, one candidate
-    at a time and best first, so the session waits for as few answers as possible. Setting
-    `cancel` gives the choice up: the question under way is dropped and ProbeCancelledError
-    is raised.
+    A recent quota report stands as it is: nobody is using an idle account, so its quota can
+    only have grown. Anything else, a failure or a refusal however recent, is asked for again
+    through the official agy, since the network may have changed since; if that fails too, the
+    last good report stands in (`Choice.confirmed` is then False). Candidates are asked one at
+    a time and best first, so the session waits for as few answers as possible. When nothing
+    is usable and some candidate could not be judged, that is raised instead of returning None:
+    it does not mean every account is short of quota. Setting `cancel` gives the choice up: the
+    question under way is dropped and ProbeCancelledError is raised.
     """
     known = UsageCache.load().last_known()
     listed = load_accounts()
     best: Choice | None = None
+    unjudged: list[str] = []
     for email in rank(accounts, current, known, family):
         entry = refresh_stale(
-            store, [email], retain_accounts=listed, with_models=False, cancel=cancel
+            store,
+            [email],
+            retain_accounts=listed,
+            need_report=True,
+            with_models=False,
+            cancel=cancel,
         ).get(email)
-        pct = score(entry.latest.quota, family) if entry is not None else -1
-        if pct >= MIN_GOOD_PCT:
-            return Choice(email, pct)
-        if pct > 0 and (best is None or pct > best.pct):
-            best = Choice(email, pct)
+        choice = _assess(email, entry, family)
+        if choice is None:
+            why = entry.latest.quota.status if entry is not None else "没有结果"
+            unjudged.append(f"{email}: {why}")
+        elif choice.confirmed and choice.pct >= MIN_GOOD_PCT:
+            return choice
+        elif choice.pct > 0 and (best is None or choice.pct > best.pct):
+            best = choice
+    if best is None and unjudged:
+        raise UnjudgedAccountsError(
+            "没能确认其余账号的额度，请检查网络，并在账号管理中查看它们的状态", "; ".join(unjudged)
+        )
     return best

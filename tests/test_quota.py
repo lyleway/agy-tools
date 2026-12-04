@@ -204,7 +204,8 @@ class QuotaJsonTest(unittest.TestCase):
 
     def test_only_the_refusal_of_the_account_itself_counts_as_refused(self) -> None:
         refused = {status for status in ALL_STATUSES if AccountQuota(status).refused}
-        self.assertEqual(refused, {"ineligible", "unsupported_region"})
+        # A refused location follows the network, so it is not the account's own refusal.
+        self.assertEqual(refused, {"ineligible"})
         # A refusal is a settled answer, never a failure to be retried.
         self.assertFalse(any(AccountQuota(status).failed for status in refused))
 

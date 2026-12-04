@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from agylib.accounts import AccountError
-from agylib.selection import Choice
+from agylib.selection import Choice, UnjudgedAccountsError
 from tests.scenario import CONVERSATION, QUOTA, RESUME, Scenario, quota_event
 from tests.support import TEST_SETTINGS, process_exists
 
@@ -32,6 +32,18 @@ class SwitchTest(unittest.TestCase):
             self.assertIn(text, err)
             self.assertIn(text, s.journal())
         self.assertEqual(s.alerts, [])
+
+    def test_a_switch_that_rests_on_an_unconfirmed_report_says_so(self) -> None:
+        s = Scenario(
+            self,
+            [{"events": [quota_event()]}, {"exit_after": 0.2}],
+            [Choice("b@x.com", 90, confirmed=False)],
+        )
+        _, err = s.run()
+        for text in ("切换到 b", "上次查到剩余 90%，这次没能确认"):
+            self.assertIn(text, err)
+            self.assertIn(text, s.journal())
+        self.assertNotIn("（剩余", err)
 
     def test_resume_keeps_user_options_and_drops_session_flags(self) -> None:
         s = Scenario(
@@ -78,6 +90,16 @@ class GiveUpTest(unittest.TestCase):
         self.assertEqual(s.run()[0], 0)
         self.assertEqual(s.slot_raw(), before)
         self.assertIn("切换失败: 钥匙串不可用", s.alerts[0])
+
+    def test_candidates_that_could_not_be_judged_are_not_called_short_of_quota(self) -> None:
+        unjudged = UnjudgedAccountsError("没能确认其余账号的额度，请检查网络后再试", "b: timeout")
+        s = Scenario(self, [{"events": [quota_event()], "exit_after": 1.2}], [unjudged])
+        before = s.slot_raw()
+        self.assertEqual(s.run()[0], 0)
+        self.assertEqual(s.slot_raw(), before)
+        self.assertIn("没能确认其余账号的额度", s.alerts[0])
+        self.assertNotIn("额度均不足", s.alerts[0])
+        self.assertIn("b: timeout", s.journal())
 
     def test_event_without_conversation_id_cannot_be_resumed(self) -> None:
         s = Scenario(

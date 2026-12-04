@@ -25,9 +25,12 @@ def _recovery(event: StopEvent) -> str:
 
 
 def switched(exhausted: str, choice: Choice, event: StopEvent) -> str:
+    left = (
+        f"剩余 {choice.pct}%" if choice.confirmed else f"上次查到剩余 {choice.pct}%，这次没能确认"
+    )
     return (
         f"{short(exhausted)} 额度已用尽{_recovery(event)}，切换到 {short(choice.email)}"
-        f"（剩余 {choice.pct}%），续接会话 {event.conversation_id[:8]}"
+        f"（{left}），续接会话 {event.conversation_id[:8]}"
     )
 
 

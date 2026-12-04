@@ -26,7 +26,8 @@ class Settings:
     barrier_timeout_seconds: float = 120.0
     # How long a start waits for agy to confirm the account it signed in as.
     auth_timeout_seconds: float = 45.0
-    # After giving up, quota errors are not re-examined for this long (each look probes
-    # every account, so a user retrying against an empty pool must not trigger a storm).
-    give_up_cooldown_seconds: float = 600.0
+    # After giving up, quota errors are not re-examined for this long: a look may probe every
+    # candidate whose answer is not a fresh report, and an impatient retry must not start one each
+    # time. Short, because what made it give up (the network, a refusal) can clear within a minute.
+    give_up_cooldown_seconds: float = 60.0
     continue_prompt: str = "继续"

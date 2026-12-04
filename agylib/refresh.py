@@ -104,6 +104,7 @@ class _Run:
         retain_accounts: Sequence[str] | None = None,
         asked_at: float,
         force: bool,
+        need_report: bool,
         with_models: bool,
         home_root: Path,
         on_progress: ProgressCallback | None,
@@ -117,6 +118,7 @@ class _Run:
         self._accounts = list(retain_accounts if retain_accounts is not None else accounts)
         self._asked_at = asked_at
         self._force = force
+        self._need_report = need_report
         self._with_models = with_models
         self._home_root = home_root
         self._on_progress = on_progress
@@ -128,7 +130,7 @@ class _Run:
 
     def is_due(self, email: str) -> bool:
         entry, now = self._cache.get(email), self._clock()
-        if needs_probe(entry, now, self._asked_at, self._force):
+        if needs_probe(entry, now, self._asked_at, self._force, need_report=self._need_report):
             return True
         if not self._with_models or entry is None or entry.latest.quota.status != "ok":
             return False
@@ -258,6 +260,7 @@ def refresh_stale(
     *,
     retain_accounts: Sequence[str] | None = None,
     force: bool = False,
+    need_report: bool = False,
     with_models: bool = True,
     requested_at: float | None = None,
     on_progress: ProgressCallback | None = None,
@@ -271,9 +274,10 @@ def refresh_stale(
     """Concurrently probe accounts whose cached answer or model catalog is out of date.
 
     `retain_accounts` is the full account list when `accounts` is only a part of it: whatever the
-    caches hold for accounts outside it is dropped. `with_models` False leaves the model lists
-    alone (a switch in progress must not wait for them). Setting `cancel` abandons the refresh:
-    running agy processes are killed and ProbeCancelledError is raised.
+    caches hold for accounts outside it is dropped. `need_report` also asks again every account
+    whose newest answer is not a quota report (see `needs_probe`). `with_models` False leaves the
+    model lists alone (a switch in progress must not wait for them). Setting `cancel` abandons
+    the refresh: running agy processes are killed and ProbeCancelledError is raised.
     """
     with contextlib.suppress(AccountError):
         store.harvest_slot()
@@ -287,6 +291,7 @@ def refresh_stale(
         retain_accounts=retain_accounts,
         asked_at=asked_at,
         force=force,
+        need_report=need_report,
         with_models=with_models,
         home_root=home_root,
         on_progress=on_progress,

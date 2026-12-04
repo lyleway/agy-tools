@@ -62,6 +62,12 @@ class ChooseAccountTest(unittest.TestCase):
     def test_auto_without_any_quota_data_takes_the_first_pool_account(self) -> None:
         self.assertEqual(choose_account(AUTO, "", ACCOUNTS, self.pool, {}, ModelCatalog()), A)
 
+    def test_auto_still_starts_when_every_pool_account_is_known_refused(self) -> None:
+        # The refusal may have lifted since: agy gets to judge the first account instead of the
+        # start failing here for want of a candidate.
+        known = {A: AccountQuota("ineligible"), B: AccountQuota("ineligible")}
+        self.assertEqual(choose_account(AUTO, "", ACCOUNTS, self.pool, known, ModelCatalog()), A)
+
     def test_auto_needs_a_non_empty_pool(self) -> None:
         with self.assertRaises(LaunchError):
             choose_account(

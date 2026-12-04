@@ -27,7 +27,8 @@ from agylib.quota import AccountQuota
 # A quota or "no credentials" answer is reused this long. Quota only moves while the account is
 # used, so the number of an idle account can only be older than the truth, never too generous.
 CACHE_TTL_SECONDS = 1800
-# A refusal follows the account, not the network: only a forced refresh asks again sooner.
+# A refusal of the account itself only the user can lift: a forced refresh, or a caller that
+# needs a quota report (see `needs_probe`), asks again sooner.
 REFUSAL_TTL_SECONDS = 24 * 3600
 # Bump it whenever probing learns to judge differently: every outcome an older version cached is
 # probed once more (see `_distrusted`).
@@ -97,11 +98,20 @@ def _lifetime(entry: Entry) -> float:
     return REFUSAL_TTL_SECONDS if quota.refused else CACHE_TTL_SECONDS
 
 
-def needs_probe(entry: Entry | None, now: float, requested_at: float, force: bool) -> bool:
+def needs_probe(
+    entry: Entry | None,
+    now: float,
+    requested_at: float,
+    force: bool,
+    *,
+    need_report: bool = False,
+) -> bool:
     """Whether a refresh requested at `requested_at` has to probe this account.
 
     A probe finished after the request already answers it, which is how refreshes running in
-    parallel avoid repeating each other's work.
+    parallel avoid repeating each other's work. `need_report` is for a caller that can act only
+    on a quota report: whatever else the account last answered (a failure, a refusal, no login)
+    is asked again however fresh it is, since the network may have changed since.
     """
     if entry is None:
         return True
@@ -111,6 +121,8 @@ def needs_probe(entry: Entry | None, now: float, requested_at: float, force: boo
     if checked >= requested_at:
         return False
     if force or entry.legacy:
+        return True
+    if need_report and entry.latest.quota.status != "ok":
         return True
     return now - checked >= _lifetime(entry)
 

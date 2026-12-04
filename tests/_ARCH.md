@@ -70,7 +70,7 @@
 | `test_refresh_process.py` | Test | Slot integrity guarantees when quota refresh is terminated mid-probe. | — |
 | `test_render.py` | Test | Byte-for-byte CLI rendering verification against golden binaries. | — |
 | `test_roster.py` | Test | Account roster and rotation pool file editing. | — |
-| `test_selection.py` | Test | Handoff selection filtering by model capability, scoring, and ranking. | — |
+| `test_selection.py` | Test | Handoff selection filtering by model capability, scoring, ranking, asking again whatever is not a fresh quota report, the last-good fallback, and candidates that cannot be judged. | — |
 | `test_selftest.py` | Test | `agy-auto --selftest` contract validation, sandbox setup, and verification markers. | — |
 | `test_status.py` | Test | `agy-auto --status` detection of supervised (`agy-auto`, `agy-core launch`) vs. plain `agy` processes. | — |
 | `test_supervisor.py` | Test | Supervisor switch decisions, exhaustion handling, fast-fail stops, and notifications. | — |
