@@ -1,8 +1,7 @@
 name: CI
 
-# Private repo on GitHub Free quota: avoid 10x macOS and 2x Windows billing on routine pushes to main.
-# Full matrix runs on PRs and release tags (v*); manual dispatch lets you target a single OS, toggle the
-# python/desktop jobs, or skip NSIS packaging.
+# Runs on pull requests and release tags (v*); routine pushes to main are not built. Manual dispatch
+# can target a single OS, toggle the python/desktop jobs, or add the Windows NSIS packaging.
 on:
   push:
     tags:
@@ -45,7 +44,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build and verify agy-hook
         shell: bash
@@ -56,7 +55,7 @@ jobs:
           if [ -f native/agy-hook/target/release/agy-hook.exe ]; then
             cp native/agy-hook/target/release/agy-hook.exe bin/agy-hook.exe
           fi
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install dev tools
@@ -80,24 +79,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: "11.1.1"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-      - name: Install desktop dependencies
-        run: pnpm -C desktop install --frozen-lockfile
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-desktop
       - name: Typecheck, lint, and test
         shell: bash
         run: |
           pnpm -C desktop run typecheck
           pnpm -C desktop run lint
           pnpm -C desktop test
-      - uses: dtolnay/rust-toolchain@stable
       - name: Test and lint Rust shell
         shell: bash
         run: |
@@ -109,23 +98,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-desktop
       - name: Build native agy-hook.exe and stage portable Python
         shell: pwsh
         run: |
           cargo build --release --manifest-path native/agy-hook/Cargo.toml
           ./scripts/fetch-win-python.ps1 -Arch x86_64
-      - uses: pnpm/action-setup@v4
-        with:
-          version: "11.1.1"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-      - name: Install desktop dependencies
-        run: pnpm -C desktop install --frozen-lockfile
       - name: Install cargo-tauri
         uses: taiki-e/install-action@v2
         with:

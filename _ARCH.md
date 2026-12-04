@@ -12,7 +12,7 @@ CLI entrypoints live in `bin`, automated tests live in `tests`, and full archite
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `.gitignore` | Config | Ignored build artifacts, caches, and personal rules files. | — |
-| `.github/` | Config | GitHub Actions workflow definitions: CI checks for Python, Rust, and desktop, and the macOS release build that drafts a GitHub release from a version tag. | — |
+| `.github/` | Config | GitHub Actions: CI checks for Python, Rust, and desktop; the macOS release build that drafts a GitHub release from a version tag; and the desktop toolchain setup (`actions/setup-desktop`) both of them share. | — |
 | `ARCHITECTURE.md` | Doc | System architecture: three-layer design, module navigation, data flows, storage locations, dependencies, and invariants. | — |
 | `LICENSE` | Doc | MIT open-source license. | — |
 | `README.md` | Doc | Repository overview: UI screenshots, features, requirements, one-line install, and architectural comparison. | — |

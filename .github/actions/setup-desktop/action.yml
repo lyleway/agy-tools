@@ -1,0 +1,25 @@
+name: Set up the desktop toolchain
+description: pnpm, Node, Rust and the locked desktop dependencies, pinned here for every job that tests or builds the app.
+
+inputs:
+  rust-targets:
+    description: Extra Rust targets to install, comma-separated.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+      with:
+        version: "11.1.1"
+    - uses: actions/setup-node@v7
+      with:
+        node-version: "22"
+        cache: pnpm
+        cache-dependency-path: desktop/pnpm-lock.yaml
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ inputs.rust-targets }}
+    - name: Install the desktop dependencies
+      shell: bash
+      run: pnpm -C desktop install --frozen-lockfile

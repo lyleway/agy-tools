@@ -23,19 +23,21 @@ jobs:
       fail-fast: true
       matrix:
         include:
+          # `arch` names the asset; `lipo_arch` is what `lipo -archs` reports for the executable.
           - arch: arm64
             target: aarch64-apple-darwin
-            binary_arch: arm64
+            lipo_arch: arm64
           - arch: x64
             target: x86_64-apple-darwin
-            binary_arch: x86_64
+            lipo_arch: x86_64
     runs-on: macos-latest
     timeout-minutes: 45
     env:
       BUNDLE_DIR: desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos
       ARCHIVE: Agy-Manager-macOS-${{ matrix.arch }}.tar.gz
+      EXPECTED_ARCH: ${{ matrix.lipo_arch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the version declarations
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -43,19 +45,9 @@ jobs:
           else
             python3 scripts/check_versions.py
           fi
-      - uses: pnpm/action-setup@v4
+      - uses: ./.github/actions/setup-desktop
         with:
-          version: "11.1.1"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      - name: Install desktop dependencies
-        run: pnpm -C desktop install --frozen-lockfile
+          rust-targets: ${{ matrix.target }}
       - uses: taiki-e/install-action@v2
         with:
           tool: tauri-cli
@@ -63,8 +55,6 @@ jobs:
         working-directory: desktop
         run: cargo tauri build --bundles app --target ${{ matrix.target }}
       - name: Verify the bundle
-        env:
-          EXPECTED_ARCH: ${{ matrix.binary_arch }}
         run: |
           set -euo pipefail
           app="$BUNDLE_DIR/Agy 管家.app"
@@ -80,7 +70,7 @@ jobs:
           set -euo pipefail
           COPYFILE_DISABLE=1 tar -czf "$ARCHIVE" -C "$BUNDLE_DIR" "Agy 管家.app"
           [[ "$(tar -tzf "$ARCHIVE" | cut -d/ -f1 | sort -u)" == "Agy 管家.app" ]]
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-${{ matrix.arch }}
           path: ${{ env.ARCHIVE }}
@@ -95,7 +85,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: macos-*
           merge-multiple: true
