@@ -134,6 +134,13 @@ jobs:
         working-directory: desktop
         shell: pwsh
         run: cargo tauri build --bundles nsis --config src-tauri/tauri.windows.bundle.conf.json
+      - name: Verify the application manifest
+        shell: pwsh
+        run: |
+          # Without Common Controls v6 the app cannot start: TaskDialogIndirect is not found.
+          $Exe = "desktop/src-tauri/target/release/agy-manager.exe"
+          $Text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Exe))
+          if (-not $Text.Contains("Microsoft.Windows.Common-Controls")) { throw "$Exe carries no Common Controls v6 manifest" }
       - name: Verify installer and bundled Python core
         shell: pwsh
         run: |
