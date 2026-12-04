@@ -70,7 +70,7 @@
 | `test_refresh_process.py` | Test | Slot integrity guarantees when quota refresh is terminated mid-probe. | — |
 | `test_render.py` | Test | Byte-for-byte CLI rendering verification against golden binaries. | — |
 | `test_roster.py` | Test | Account roster and rotation pool file editing. | — |
-| `test_selection.py` | Test | Handoff selection filtering by model capability, scoring, ranking, asking again whatever is not a fresh quota report, the last-good fallback, and candidates that cannot be judged. | — |
+| `test_selection.py` | Test | Handoff selection filtering by model capability, scoring, ranking, asking again whatever is not a fresh quota report, the last-good fallback (only one that showed some quota), and candidates that cannot be judged. | — |
 | `test_selftest.py` | Test | `agy-auto --selftest` contract validation, sandbox setup, and verification markers. | — |
 | `test_status.py` | Test | `agy-auto --status` detection of supervised (`agy-auto`, `agy-core launch`) vs. plain `agy` processes. | — |
 | `test_supervisor.py` | Test | Supervisor switch decisions, exhaustion handling, fast-fail stops, and notifications. | — |
@@ -78,8 +78,8 @@
 | `test_supervisor_anchor.py` | Test | Login anchoring, pinned quota handling, and live roster updates. | — |
 | `test_supervisor_live.py` | Test | A supervised session's status line runs through the helper against the fake `agy`: the quota reaches the cache, the user's own line still shows, every agy after a switch reports too. | — |
 | `test_supervisor_models.py` | Test | Model-constrained handoff routing to capable accounts only. | — |
-| `test_supervisor_process.py` | Test | Process lock contention, signal teardown, resume failure handling, and real POSIX signals. | — |
-| `test_usage_cache.py` | Test | Quota cache aging, due detection, stale views, atomic persistence, and the rule that nothing another cache version wrote is trusted. | — |
+| `test_supervisor_process.py` | Test | Process lock contention, signal teardown (each signal is sent once agy is up or the probe has started, never after a fixed delay), resume failure handling, and real POSIX signals. | — |
+| `test_usage_cache.py` | Test | Quota cache aging (a lifetime per outcome), due detection (including callers that can act only on a quota report), stale views, atomic persistence, and the rule that nothing another cache version wrote is trusted. | — |
 | `test_user_copy.py` | Test | Automated audit ensuring all user-facing strings stay clear and non-technical. | — |
 | `tmpdir.py` | Helper | Shared `TestCase` base providing isolated per-test temporary directories. | — |
 | `tui_harness.py` | Helper | PTY integration harness running supervised sessions (status line routed through the helper) against real `agy`. | — |

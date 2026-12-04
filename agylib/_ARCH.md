@@ -6,12 +6,13 @@
 
 Pure Python standard-library core managing Keychain slots and quotas, per-account model catalogs, terminal session supervision (`supervisor`, behind desktop sessions and `agy-auto`), hooks, and `agy-core` RPC/streaming commands.
 Both terminal entrypoints (`bin`) and the desktop app run on top of it; the desktop app communicates exclusively through `agy-core` JSON outputs and the `launch` terminal session.
-Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md) and [ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md).
+Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md) and [ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md). Bugs of the account rotation are logged per seven days, starting with [ACCOUNT_ROTATION_20261204_20261210_BUGFIX_LOG.md](ACCOUNT_ROTATION_20261204_20261210_BUGFIX_LOG.md).
 
 ## File Inventory
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
+| `ACCOUNT_ROTATION_20261204_20261210_BUGFIX_LOG.md` | Doc | Bug log of the account rotation for 2026-12-04 to 2026-12-10: which builds had each bug, what each fix solved, missed or caused, and how to avoid it again. | — |
 | `ACCOUNT_ROTATION_SYSTEM.md` | Doc | Account rotation architecture: exhaustion detection, selection, slot swapping, and pinned vs. automatic modes. | — |
 | `MODEL_CATALOG_SYSTEM.md` | Doc | Per-account model catalog design: data sources, cache cadence, and selection rules across launch, handoff, and UI. | — |
 | `__init__.py` | Helper | Package entrypoint; validates Python minimum version on import with a clear error message. | ✅ |
@@ -48,19 +49,19 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `refresh.py` | Core | Quota & model refresh coordinator: runs the official `agy` for each due account, or for each whose newest answer is not a quota report when the caller needs one (single-flight, at most two at once, one retry pass, cancellable), in its probe home and flushes per-account results, without touching the session slot or `slot.lock`. | ✅ |
 | `render.py` | Helper | Terminal renderer producing color/plain single-account and multi-account quota matrix views. | ✅ |
 | `roster.py` | Helper | Atomic roster and manual-only list editors (`accounts.txt` / `manual_only.txt`). | ✅ |
-| `selection.py` | Core | Account selection engine filtering capable candidates and ranking them by family quota (a known refusal ranks last, never away); takes a fresh quota report as it is, asks again for anything else, falls back to the last good report (marked unconfirmed) or reports candidates it could not judge, and stops promptly when the session is told to. | ✅ |
+| `selection.py` | Core | Account selection engine filtering capable candidates and ranking them by family quota (a known refusal ranks last, never away); takes a fresh quota report as it is, asks again for anything else, falls back to the last good report that showed some quota (marked unconfirmed) or reports candidates it could not judge, and stops promptly when the session is told to. | ✅ |
 | `selftest.py` | Helper | End-to-end hook contract verifier running real `agy` against `fakecloud` in a sandbox gemini dir. | ✅ |
 | `session_status.py` | Core | Atomic status helpers shared by CLI supervision. | ✅ |
 | `status.py` | Helper | Process inspector behind `agy-auto --status` distinguishing supervised (`agy-auto`, `agy-core launch`) and plain `agy` processes. | ✅ |
 | `statusline.py` | Helper | The status-line helper script and the `--settings` value that puts it in front of the user's own status line, keeping that line's command, padding and stacking. | ✅ |
 | `supervisor.py` | Core | CLI `agy-auto` supervisor driving PTY execution, quota exhaustion handoffs, pinned vs. auto policies, circuit breaking, slot restoration, and the live-quota follower. | ✅ |
-| `supervisor_messages.py` | Helper | User-facing terminal/status notices emitted when quota is exhausted or switching occurs. | ✅ |
+| `supervisor_messages.py` | Helper | User-facing terminal/status notices emitted when quota is exhausted or switching occurs, saying whether the remaining quota of the new account was confirmed. | ✅ |
 | `supervisor_settings.py` | Helper | Timing thresholds and retry parameters for supervised sessions. | ✅ |
 | `terminal.py` | Helper | Terminal TTY restoration helpers guarding against crashed `agy` runs leaving raw mode active. | ✅ |
 | `termination.py` | Helper | Signal handlers turning `SIGTERM` / `SIGHUP` into clean unwinds so borrowed Keychain slots are never left behind. | ✅ |
 | `token_slot.py` | Helper | Atomic `0600` CLI file slot backend (`FileTokenSlot` / `MemoryTokenSlot`), login payload codecs (`format_file_slot` / `format_backup_payload` / `token_signature`), and keyring-bypass marker management. | ✅ |
 | `turn_tracker.py` | Core | Tracks conversation ID, title, turn busy/idle state, detached background scripts, and connection diagnostics for CLI `agy-auto`. | ✅ |
-| `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs, consecutive failure backoffs, stale fallback views, and one-time re-probing of everything another cache version wrote. | ✅ |
+| `usage_cache.py` | Core | Persistent quota cache tracking tiered freshness TTLs (30 min for reports and refused locations, a day only for an account's own refusal), consecutive failure backoffs, stale fallback views, and one-time re-probing of everything another cache version wrote. | ✅ |
 
 ## Module Dependencies
 

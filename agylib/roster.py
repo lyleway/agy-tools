@@ -4,7 +4,7 @@ Both are plain text files, one e-mail per line, replaced atomically so a reader 
 a half-written list.
 
 [INPUT]
-- agylib.accounts::load_accounts (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.paths::ACCOUNTS_FILE, MANUAL_ONLY_FILE (POS: 文件路径常量)
 [OUTPUT]
 - add_account / remove_account / set_rotation: 增删账号与调整轮换成员

@@ -2,7 +2,7 @@
 
 [INPUT]
 - agylib.accounts::AccountError, AccountStore, load_accounts, load_rotation_pool, parse_login,
-  RotationPool (POS: 钥匙串槽位与账号仓库)
+  RotationPool (POS: 账号与槽位仓库)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.paths::ACCOUNTS_FILE, MANUAL_ONLY_FILE, MODELS_CACHE, QUOTA_CACHE (POS: 文件路径常量)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)

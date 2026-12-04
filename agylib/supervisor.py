@@ -9,7 +9,7 @@ A session may instead be anchored to one account (see `launch`), and pinned to i
 an exhausted quota is reported, never worked around.
 
 [INPUT]
-- agylib.accounts::AccountError, AccountStore (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountError, AccountStore (POS: 账号与槽位仓库)
 - agylib.agy_process::AgyProcess (POS: agy 子进程)
 - agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.argv::resume_args (POS: 命令行参数判定)

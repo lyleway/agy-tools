@@ -6,7 +6,7 @@
 - agylib.quota::AccountQuota (POS: 额度模型与解析)
 [OUTPUT]
 - UsageCache: 读写缓存并给出各账号的展示视图
-- needs_probe: 判断一次刷新请求是否需要重新探测该账号
+- needs_probe: 判断一次刷新请求是否需要重新探测该账号；只认报告的调用方，非报告的回答也重探
 - advance: 用新的探测结果推进一个账号的记录
 [POS] 额度缓存。每个账号的额度缓存：每次探测的结果、按结果分档的新鲜度，以及某次失败时显示什么。
 """
@@ -24,8 +24,9 @@ from agylib.backoff import retry_delay
 from agylib.paths import QUOTA_CACHE
 from agylib.quota import AccountQuota
 
-# A quota or "no credentials" answer is reused this long. Quota only moves while the account is
-# used, so the number of an idle account can only be older than the truth, never too generous.
+# A quota answer, "no credentials" or a refused location is reused this long. Quota only moves
+# while the account is used, so the number of an idle account can only be older than the truth,
+# never too generous; a refused location follows the network, so it can lift at any time.
 CACHE_TTL_SECONDS = 1800
 # A refusal of the account itself only the user can lift: a forced refresh, or a caller that
 # needs a quota report (see `needs_probe`), asks again sooner.

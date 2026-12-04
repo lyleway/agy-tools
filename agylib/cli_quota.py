@@ -1,7 +1,7 @@
 """agyq: quota overview of every account (cached) or of the current one.
 
 [INPUT]
-- agylib.accounts::AccountError, AccountStore, load_accounts (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.account_probe::usage_of (POS: 单账号探测)
 - agylib.probe::AgyResult (POS: agy 探测运行)
 - agylib.probe_home::ProbeHome (POS: 探测专用配置目录)

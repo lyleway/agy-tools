@@ -14,7 +14,7 @@ network stretches every one of them.
 - agylib.quota::AccountQuota (POS: 额度模型与解析)
 - agylib.usage_cache::needs_probe, UsageCache (POS: 额度缓存)
 [OUTPUT]
-- refresh_stale: 并发刷新过期的额度与清单
+- refresh_stale: 并发刷新过期的额度与清单；need_report 时最新回答不是额度报告的账号也重新询问
 - Progress / ProgressCallback: 刷新进度
 [POS] 额度与清单刷新。并发用官方 agy 刷新账号额度与模型清单，不碰会话槽位、不打断任何会话。
 """

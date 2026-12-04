@@ -4,7 +4,7 @@
 - agylib.events::reset_hint, StopEvent (POS: Stop 事件解析)
 - agylib.selection::Choice (POS: 换号选择)
 [OUTPUT]
-- short / switched / pinned_exhausted: 三种提示的文案
+- short / switched / pinned_exhausted: 三种提示的文案；切换提示说明剩余额度是否当场确认
 [POS] 监管提示文案。额度用完时监管器对用户说的话。
 """
 

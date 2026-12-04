@@ -6,7 +6,7 @@ signed in as the expected e-mail. Only then is the slot given back: other tools 
 sessions starting at the same time) see the slot exactly as they left it.
 
 [INPUT]
-- agylib.accounts::AccountStore, RotationPool (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountStore, RotationPool (POS: 账号与槽位仓库)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.quota::AccountQuota (POS: 额度模型与解析)

@@ -5,7 +5,7 @@ loaded the `agy` alias (a terminal tab opened earlier) is plain agy, and nothing
 shows that; this lists the difference.
 
 [INPUT]
-- agylib.accounts::load_rotation_pool, RotationPool (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::load_rotation_pool, RotationPool (POS: 账号与槽位仓库)
 - agylib.hooks (POS: agy 钩子配置)
 [OUTPUT]
 - run / find_sessions / parse_processes: 列出会话并标明是否受监管

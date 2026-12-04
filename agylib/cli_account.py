@@ -1,7 +1,7 @@
 """agy-who / agy-use: show and switch the live agy account.
 
 [INPUT]
-- agylib.accounts::AccountError, AccountStore, load_accounts (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.cli_quota (POS: 额度概览命令)
 [OUTPUT]
 - who_main / use_main: 两个命令的入口

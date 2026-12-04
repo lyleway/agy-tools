@@ -1,0 +1,132 @@
+# 账号轮换 BUGFIX 日志（2026-12-04 至 2026-12-10）
+
+> 整体架构：[ARCHITECTURE.md](../ARCHITECTURE.md) · 模块：[agylib](_ARCH.md) · 相关方案：[ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md)
+>
+> 记录规则：每 7 天一个文件，自该组第一条记录当天起算，同一功能模块的 bug 记在一起；下一组从 2026-12-11 起，文件名 `ACCOUNT_ROTATION_20261211_20261217_BUGFIX_LOG.md`。条目只写当前结论，被推翻或过时的描述随时改掉。
+
+## 总览
+
+| 编号 | 问题 | 出现版本 | 修复版本 | 修复轮次 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| ROT-01 | 自动换号误报「其余账号额度均不足」，另一个轮换账号明明有额度 | 本机已装 `b56094d`（App 1.0.2）；拒绝跳过部分由 `bc3977d`（2026-11-21）引入 | `a3ccc97`、`93bc20e`、`67460ee`、本组收尾提交（均 2026-12-04） | 1 | 已修复、已构建、**未安装**（本机仍运行 `b56094d`） |
+| ROT-02 | AUTO 启动会话时轮换池账号都被缓存标为已拒绝，`choose_account` 抛 `IndexError` | `bc3977d`（2026-11-21），`b56094d` 同样含有 | `a3ccc97` | 1 | 已修复、**未安装** |
+| ROT-03 | 测试 `test_sigterm_while_probing_stops_without_relaunching` 在机器繁忙时偶发 `143 != 0` | `263fd40`（2026-11-27） | 本组收尾提交 | 1 | 已修复（仅测试） |
+
+App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本」都以提交为准。
+
+## ROT-01 自动换号误报「其余账号额度均不足」
+
+### 现象
+
+自动轮换会话额度耗尽后，界面提示「其余账号额度均不足，保持当前会话」，没有切换，而另一个轮换账号当时有额度（用户反馈，2026-12-04）。
+
+### 出现版本与时间
+
+- 用户所在构建是 `b56094d`（App 1.0.2，`agy-manager` 装入时间 2026-12-03 13:32:59）。依据：`/Applications/Agy 管家.app/Contents/Resources/core/agylib` 与 `git archive b56094d agylib` 做 `diff -rq`，只差没有打进包的 `.md`。
+- 「跳过缓存里已拒绝账号」由 `bc3977d`（2026-11-21 19:39，提交说明写明 `rank` 跳过已拒绝账号）引入；备份目录 `Agy 管家.app.pre-quota-tiers-20261121-201916` 标明该构建约在 2026-11-21 20:19 装入本机。
+- 「换号当时的询问失败或被拒绝就当没额度」在 `b56094d` 里同样成立（回放见下），更早的提交没有逐个回放。
+- 「退避期内的失败不再询问」只存在于 `0a53d8c`（2026-12-04 11:56，选号改走 `refresh_stale`）之后的未安装构建。
+- 用户那一次具体属于哪种情形无法确定：`b56094d:agylib/supervisor.py:309` 的 `self._give_up(need.shortage(candidates))` 不带任何细节，日志里没有候选账号的状态。
+
+### 修复版本与时间
+
+2026-12-04：`a3ccc97`（核心）、`93bc20e`（桌面端缓存有效期与核心保持一致）、`67460ee`（旁修一处 win32 类型检查错误）、本组收尾提交（兜底只认显示过额度的报告、SIGTERM 测试去掉定时器、文档与本日志）。已构建 `desktop/src-tauri/target/release/bundle/macos/Agy 管家.app`，未安装。
+
+### 根因
+
+一个候选账号只按缓存里「最新一次回答」判断，回答不是额度报告（拒绝、失败、没登录）时，一律当作「没额度」。五种情形都落到同一个出口：
+
+| 情形 | 发生了什么 | 代码位置（修复前） |
+| --- | --- | --- |
+| S1 区域拒绝 | 缓存写着 `unsupported_region`，24 小时内不再询问，`rank` 直接把它排除 | `b56094d:agylib/selection.py:129` |
+| S1b 账号拒绝 | `ineligible` 同上 | 同上 |
+| S2 退避 | 失败还在 60 秒到 30 分钟的退避期内不再询问，之前的好报告也被忽略（仅未安装构建） | `fd8c64e:agylib/usage_cache.py` 的 `needs_probe` |
+| S3 换号时询问失败 | 超时或断连得到 -1 分，被跳过 | `b56094d:agylib/selection.py:140` |
+| S4 换号时询问被拒绝 | 区域或资格被拒得到 -1 分，被跳过 | 同上 |
+
+没有任何候选得分时 `pick_account` 返回 `None`，监管器把它说成「其余账号额度均不足」（`b56094d:agylib/selection.py:82`）。
+
+导致本 bug 的改动是 `bc3977d`（2026-11-21）：为省探测，它让 `rank` 跳过缓存里已拒绝的账号，并把拒绝缓存 24 小时。它的前提「拒绝跟着账号走，再问只会再听一遍」（`b56094d:agylib/selection.py` 里 `rank` 的注释）对区域拒绝没有验证过。
+
+区域拒绝的一部分判定来自连接本身：旧探测把 `UNSUPPORTED_LOCATION`、`UNKNOWN_LOCATION`、`RESTRICTED_NETWORK` 映射成同一状态（`0a53d8c^:agylib/cloud_parse.py:27`），本机代理客户端也为 agy 记录了固定节点和被拒节点（`~/Library/Application Support/sparkle/sparkle-agy-state.json` 的 `pin`、`rejections`）。据此推断，区域拒绝会随代理出口变化；这一点没有实测。
+
+### 修复了什么
+
+- `agylib/selection.py`：除新鲜的 `ok` 报告外，候选账号的任何回答（失败、拒绝、没登录，无论多新）都用 `refresh_stale(need_report=True)` 重新询问；重问仍失败时，用最后一份显示过额度的好报告兜底（`Choice.confirmed=False`，切换提示写明「这次没能确认」），登录失效（`auth_failed`）与「上次显示已用完」不兜底（`selection.py:137-153`）；没有可用账号且有候选没查清时抛 `UnjudgedAccountsError`，「额度均不足」只在每个候选都给出新鲜报告且都没额度时才说（`selection.py:196-199`）；`rank` 把已拒绝账号排到最后而不是丢掉。
+- `agylib/usage_cache.py`、`agylib/quota.py`：`unsupported_region` 不再按 24 小时缓存，和报告一样 30 分钟，只有 `ineligible` 保持 24 小时；`needs_probe` 新增 `need_report`（`usage_cache.py:126`）。
+- `agylib/supervisor_settings.py`：放弃后的冷却从 600 秒降到 60 秒（`supervisor_settings.py:32`）。
+- `agylib/supervisor_messages.py`：切换提示区分「剩余 X%」与「上次查到剩余 X%，这次没能确认」。
+- `desktop/src/domain/quota.ts`：`unsupported_region` 与核心保持同一有效期（`quota.ts:259-262`）。
+
+### 回放结果
+
+同一组场景在三棵树上回放：已装构建 `b56094d`、修复前一个提交 `fd8c64e`（都用 `git archive` 解到临时目录）、修复后的工作树。候选只有账号 b，b 此刻被询问会回答 30%。`b56094d` 的选号不经过缓存刷新而是实时探测，用的是按它的接口写的等价脚本。
+
+| 场景 | `b56094d` | `fd8c64e` | 修复后 |
+| --- | --- | --- | --- |
+| S0 对照：b 的回答是 `ok` 30%（后两棵树里是 5 秒前的新鲜报告） | 选中 b（实时探测 1 次） | 选中 b | 选中 b，不询问 |
+| S1 区域拒绝 5 秒前入缓存 | `None`（0 次询问） | `None` | 询问 1 次，选中 b（30%） |
+| S1b `ineligible` 5 秒前入缓存 | `None`（0 次询问） | `None` | 询问 1 次，选中 b（30%） |
+| S2 `ok` 报告之后 5 秒前超时 | 不适用（每次都实时探测） | `None` | 询问 1 次，选中 b（30%） |
+| S3 过期 `ok` 报告，换号时探测超时 | `None` | `None` | 选中 b（30%，标明未确认），询问 2 次 |
+| S4 无缓存，换号时探测被区域拒绝 | `None` | `None` | 抛 `UnjudgedAccountsError`「没能确认其余账号的额度…」 |
+
+### 解决了什么
+
+- S1、S1b、S2、S3、S4 五种情形不再被说成「额度均不足」：能再问的再问，问不到时用上次显示过额度的报告，再不行就如实说「没能确认」，并把每个候选的状态写进日志。
+- 「其余账号额度均不足」现在只在每个候选都给出新鲜报告且都没额度时才出现。
+- 区域拒绝不再被锁 24 小时；放弃后 60 秒内就会重新判断。
+
+### 验证
+
+最终工作树（`67460ee` 之上加收尾提交的全部改动）：
+
+- `ruff check agylib/ tests/ bin/` 通过；`mypy agylib/ tests/` 与 `mypy --platform win32 agylib/ tests/` 都通过（113 个文件）；改动过的 15 个 Python 文件 `ruff format --check` 通过。
+- `pytest`：622 通过，3 跳过，1 个 warning。warning 是 `test_add_account` 里 `forkpty` 的 `DeprecationWarning`，在 `fd8c64e` 树上单独运行同样出现，与本次改动无关，未处理。
+- 桌面端：`tsc`、`eslint` 无输出，`vitest` 32 个文件 336 个用例通过。
+- 变异验证：对新规则做 8 处变异（不重问、不兜底、拒绝仍缓存 24 小时、`rank` 又丢掉已拒绝账号、不抛 `UnjudgedAccountsError`、`need_report` 被忽略、登录失效后仍兜底、显示已用完的旧报告仍兜底），每一处都被新用例抓住。
+- 真实账号冒烟（2026-12-04，本机三个账号，实时槽位账号被排除）：Gemini 家族两个候选都给出新鲜报告且都没有 Gemini 额度（一个 5 小时窗口 0%，一个每周窗口 0%），返回 `None`，13.7 秒；Claude 家族选出 `qyayun…`，100%，已确认，5.1 秒。
+
+### 遗漏了什么
+
+1. 首版修复（`a3ccc97`）里，探测失败后「最后一份好报告」即使显示 0% 也会兜底，探测失败时仍会说「额度均不足」。同日自查发现，收尾提交改为只有显示过额度的报告才兜底，新增 2 个用例；把 `if remembered > 0` 改成恒真后这 2 个用例都失败。
+2. 没有在真实的出口变化下复现过「区域拒绝随出口消失」，上面的结论是依据代码与本机代理状态的推断。
+3. 没能确定用户那一次具体属于哪种情形（旧日志不留细节）；现在 `UnjudgedAccountsError.detail` 把每个候选的状态写进日志，再次出现时可以直接读出。
+4. 没有在 Windows 实机验证（只跑了 `mypy --platform win32`），没有在桌面端界面上点按验证（桌面端只跑了 `tsc`、`eslint`、`vitest`）。
+5. 构建产物还没安装，真实环境里的回归验证尚未发生。
+
+### 导致了什么（代价与行为变化，不是缺陷）
+
+- 换号时每个候选最多多问一次 agy，失败时再重试一次；探测超时 60 秒，网络异常时一个候选最长约 2 分钟（按超时设置推算，没有实测整体耗时）。
+- `unsupported_region` 从 24 小时缓存改为 30 分钟：区域被拒的账号 24 小时内最多被探测 48 次，原来是 1 次。`bc3977d` 为省探测做的分档优化因此让出一部分（它的实测：探测总次数 1728 降到 346，拒绝账号 96 次降到 1 次）。
+- 放弃后的冷却 60 秒：网络持续异常时每分钟最多重新判断一轮，每轮每个候选至多两次 agy 进程。
+
+### 踩坑经验
+
+1. 缓存里的「拒绝」「失败」是对当时那一次询问的回答，不是账号的属性。凡是据此做「没有」的决定（换号、跳过），必须在决定当下重新询问。同一类错误已出现两次：`9338885`（2026-11-28）把 `UNSUPPORTED_CLIENT` 误判成 `ineligible` 并缓存 24 小时，这次是选号信任缓存里的拒绝与失败。
+2. 做「省探测」的优化时，先写明被省掉的那次询问原本在保证什么，并配用例。`bc3977d` 的用例只验证了「跳过了」，没有验证「跳过之后换号仍然正确」。
+3. 用脚本化的选号函数测监管器，测不出选号函数自己的判断错误；需要「真实的刷新逻辑加脚本化的 agy」的用例（`PickWithRefreshTest`）。
+4. 放弃路径必须留下原因。旧的 `_give_up` 只写固定文案，所以这次无法判断用户碰到的是哪种情形。
+5. 「没查清」和「没额度」是两件事，不能共用 `None`。现在是三种结果：选出账号、`None`（每个候选都有新鲜报告且都没额度）、`UnjudgedAccountsError`（有候选没查清）。
+6. 验证修复要拿旧提交做对照：`git archive <旧提交> agylib tests | tar -x -C /tmp/old`，同一份回放脚本在新旧两棵树上各跑一遍，旧的出错、新的通过，才算证据。
+
+### 修复统计与根治反思
+
+- 修复轮次 1；提交 4 个（`a3ccc97`、`93bc20e`、`67460ee`、收尾提交）；首版遗漏 1 处，同日补上。
+- 同类错误（把一次拒绝或失败当作账号事实）第 2 次出现。第一次靠升 `CACHE_VERSION` 让所有旧结论重问，这次把「决定当下重问」写进 `needs_probe(need_report=True)` 的接口语义，并把「没查清」从返回值里拆成独立异常，不再依赖调用方各自记得。
+- 仍需留意：以后任何改缓存有效期、探测频率的优化，都要先跑 `tests/test_selection.py::PickWithRefreshTest`。
+
+## ROT-02 轮换池账号都被缓存标为已拒绝时 AUTO 启动崩溃
+
+- 现象：`agy-core launch --account auto` 在轮换池内每个账号都被缓存标为已拒绝时，`choose_account` 的 `rank(...)[0]` 抛 `IndexError: list index out of range`（`b56094d:agylib/launch.py:84`）。
+- 出现版本：`bc3977d` 起（`rank` 开始丢掉已拒绝账号），`b56094d` 同样含有。桌面端在这种状态下不会提供 AUTO（`desktop/src/components/dialogs/AccountChoice.tsx:114`、`NewSessionDialog.tsx:231-233` 要求 `autoPick` 非空），所以只有命令行直接启动，或界面与核心对拒绝的判断不一致时才会碰到。
+- 修复：`a3ccc97` 让 `rank` 把已拒绝账号排到最后而不是丢掉，由 agy 自己判断（`agylib/launch.py:84` 不变）；用例 `test_auto_still_starts_when_every_pool_account_is_known_refused`。修复前代码（`fd8c64e` 树）上运行该用例得到 `IndexError: list index out of range`。
+- 经验：过滤掉候选之后，调用方取 `[0]` 之前必须保证非空；「过滤」和「排序」放在同一个函数里时，过滤会悄悄改变调用方的前提。
+
+## ROT-03 SIGTERM 测试偶发失败
+
+- 现象：全量测试中 `test_sigterm_while_probing_stops_without_relaunching` 失败一次，`AssertionError: 143 != 0`；单独运行与分组运行都通过。
+- 根因：测试用 0.5 秒的定时器发 SIGTERM，而假 agy 要先启动 Python 才装上 SIGTERM 处理器（`tests/fake_agy.py:210-215`）；机器繁忙时 0.5 秒内没装好，agy 被信号直接杀掉（143）。定时器自 `263fd40`（2026-11-27）起一直是这样。
+- 复现：`PYTHONPATH` 指向一个只含 `sitecustomize.py`（`import time; time.sleep(1.0)`）的目录，让每个 Python 子进程慢启动 1 秒。旧测试在修复前的工作树 3/3 失败、在 `fd8c64e` 树 1/1 失败，报错同上。
+- 修复：本组收尾提交让测试等到选号真正开始（`Scenario.pick_calls` 非空，此时假 agy 的处理器早已装好）再发信号（`tests/test_supervisor_process.py:50-59`）。同一慢启动条件下 5/5 通过，常规条件 20/20 通过；把选号对停止请求的响应拿掉（变异）后，该测试因耗时 30.8 秒不小于 10 秒而失败，说明它仍能抓住原本要保护的行为。
+- 经验：测试里用固定延时去撞进程内部状态，一定会在机器繁忙时偶发；要等一个可观察的状态。`tests/test_conversation_meta.py` 里也有 `threading.Timer(0.25…)` 等定时器，没有评估是否有同类问题。

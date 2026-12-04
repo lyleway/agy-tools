@@ -1,7 +1,7 @@
 """agy-auto: run agy and keep the session going when an account runs out of quota.
 
 [INPUT]
-- agylib.accounts::AccountStore, load_accounts, load_rotation_pool (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountStore, load_accounts, load_rotation_pool (POS: 账号与槽位仓库)
 - agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)

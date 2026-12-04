@@ -8,7 +8,7 @@ live login and the user's agy data untouched. The server is canned, so whether G
 has switched hooks on for the account is not part of what it proves.
 
 [INPUT]
-- agylib.accounts::AccountStore (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountStore (POS: 账号与槽位仓库)
 - agylib.events::classify, parse_event, reset_hint, StopEvent, Verdict (POS: Stop 事件解析)
 - agylib.fakecloud (POS: Cloud Code 假服务)
 - agylib.hooks (POS: agy 钩子配置)
