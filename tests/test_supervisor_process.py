@@ -44,9 +44,19 @@ class RaceTest(unittest.TestCase):
 
     def test_sigterm_while_probing_stops_without_relaunching(self) -> None:
         s = Scenario(self, [{"events": [quota_event()]}], [Choice("b@x.com", 90)], pick_delay=30.0)
-        timer = threading.Timer(0.5, signal.raise_signal, (signal.SIGTERM,))
-        timer.start()
-        self.addCleanup(timer.cancel)
+        finished = threading.Event()
+        self.addCleanup(finished.set)
+
+        def stop_once_probing() -> None:
+            # Keyed to the probe, not to a clock: agy has its SIGTERM handler in place by the
+            # time its quota event is out, but a busy machine can take longer than any fixed
+            # delay to get there, and a SIGTERM before that kills agy (143) instead of stopping it.
+            while not s.pick_calls:
+                if finished.wait(0.01):
+                    return
+            signal.raise_signal(signal.SIGTERM)
+
+        threading.Thread(target=stop_once_probing, daemon=True).start()
         started = time.monotonic()
         self.assertEqual(s.run()[0], 0)
         self.assertLess(time.monotonic() - started, 10.0)

@@ -1,7 +1,7 @@
 """Choosing the account to move a session to when the current one is out of quota.
 
 [INPUT]
-- agylib.accounts::AccountError, AccountStore, load_accounts (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
 - agylib.quota::AccountQuota, BUCKET_KEYS (POS: 额度模型与解析)
 - agylib.refresh::refresh_stale (POS: 额度与清单刷新)
@@ -137,8 +137,10 @@ def rank(
 def _assess(email: str, entry: Entry | None, family: Family | None) -> Choice | None:
     """What the newest answers say `email` has left; None when they cannot be relied on.
 
-    After a failed look the last good report stands in: nobody uses an idle account, so what it
-    showed can only have grown. A lost login is the exception, no old quota makes up for it.
+    After a failed look the last good report stands in when it showed some quota: nobody uses
+    an idle account, so what it showed can only have grown. It cannot make up for a lost login,
+    nor for a report of nothing left: the window may have reset since, and this look could not
+    tell.
     """
     if entry is None:
         return None
@@ -146,7 +148,8 @@ def _assess(email: str, entry: Entry | None, family: Family | None) -> Choice | 
     if latest.status == "ok":
         return Choice(email, score(latest, family))
     if latest.failed and latest.status != "auth_failed" and entry.good is not None:
-        return Choice(email, score(entry.good.quota, family), confirmed=False)
+        remembered = score(entry.good.quota, family)
+        return Choice(email, remembered, confirmed=False) if remembered > 0 else None
     return None
 
 
@@ -162,11 +165,12 @@ def pick_account(
     A recent quota report stands as it is: nobody is using an idle account, so its quota can
     only have grown. Anything else, a failure or a refusal however recent, is asked for again
     through the official agy, since the network may have changed since; if that fails too, the
-    last good report stands in (`Choice.confirmed` is then False). Candidates are asked one at
-    a time and best first, so the session waits for as few answers as possible. When nothing
-    is usable and some candidate could not be judged, that is raised instead of returning None:
-    it does not mean every account is short of quota. Setting `cancel` gives the choice up: the
-    question under way is dropped and ProbeCancelledError is raised.
+    last good report stands in when it showed some quota (`Choice.confirmed` is then False).
+    Candidates are asked one at a time and best first, so the session waits for as few answers
+    as possible. When nothing is usable and some candidate could not be judged, that is raised
+    instead of returning None: it does not mean every account is short of quota. Setting
+    `cancel` gives the choice up: the question under way is dropped and ProbeCancelledError is
+    raised.
     """
     known = UsageCache.load().last_known()
     listed = load_accounts()

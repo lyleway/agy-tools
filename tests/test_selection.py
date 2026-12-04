@@ -258,6 +258,12 @@ class PickTest(unittest.TestCase):
             self._pick({"a": AccountQuota("auth_failed")}, {"a": ok(gw=90)})
         self.assertEqual(caught.exception.detail, "a: auth_failed")
 
+    def test_an_old_report_of_nothing_left_does_not_stand_in_for_a_failed_look(self) -> None:
+        # Its window may have reset since, so "short of quota" would be a guess.
+        with self.assertRaises(UnjudgedAccountsError) as caught:
+            self._pick({"a": AccountQuota("timeout")}, {"a": ok(gw=0)})
+        self.assertEqual(caught.exception.detail, "a: timeout")
+
     def test_falls_back_to_the_best_account_with_any_quota(self) -> None:
         answers = {"a": ok(gw=5), "b": ok(gw=15), "c": ok(gw=0), "d": AccountQuota("error")}
         self.assertEqual(self._pick(answers, {}), Choice("b", 15))
@@ -342,9 +348,11 @@ class PickWithRefreshTest(RefreshHarness):
         self.assertEqual(self._pick([B]), Choice(B, 30))
         self.assertEqual(self.probed, [B])
 
-    def _seed_failure_after_a_report(self, failure: AccountQuota) -> None:
+    def _seed_failure_after_a_report(
+        self, failure: AccountQuota, report: AccountQuota | None = None
+    ) -> None:
         cache = UsageCache(path=self.cache_path)
-        cache.record(B, ok(gw=30, g5=30), NOW - 2 * CACHE_TTL_SECONDS)
+        cache.record(B, report or ok(gw=30, g5=30), NOW - 2 * CACHE_TTL_SECONDS)
         cache.record(B, failure, NOW - 5)
         cache.save()
 
@@ -360,6 +368,13 @@ class PickWithRefreshTest(RefreshHarness):
         with self.assertRaises(UnjudgedAccountsError) as caught:
             self._pick([B])
         self.assertEqual(caught.exception.detail, f"{B}: auth_failed")
+
+    def test_an_old_report_of_nothing_left_is_not_made_up_for_either(self) -> None:
+        self._seed_failure_after_a_report(AccountQuota("timeout"), ok(gw=0, g5=0))
+        self.script[B] = [TIMED_OUT, TIMED_OUT]
+        with self.assertRaises(UnjudgedAccountsError) as caught:
+            self._pick([B])
+        self.assertEqual(caught.exception.detail, f"{B}: timeout")
 
     def test_a_candidate_that_cannot_be_asked_is_reported_not_called_short_of_quota(self) -> None:
         self.script[B] = [TIMED_OUT, TIMED_OUT]
