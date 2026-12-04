@@ -293,6 +293,15 @@ describe('needsAutoRefresh', () => {
     expect(needsAutoRefresh(snapshotOf(okFresh, noKeyFresh, refusedFresh), 0, NOW)).toBe(false);
   });
 
+  it('asks a refused location again like a report, but not an account Google refuses', () => {
+    const checkedAt = (NOW - 31 * 60_000) / 1000;
+    const region = account('region', { quota: { state: 'unsupported_region', checked_at: checkedAt } });
+    const ineligible = account('ineligible', { quota: { state: 'ineligible', checked_at: checkedAt } });
+
+    expect(hasDueAccount(snapshotOf(region), NOW)).toBe(true);
+    expect(hasDueAccount(snapshotOf(ineligible), NOW)).toBe(false);
+  });
+
   it('triggers when any account is unknown, stale, or past retry backoff', () => {
     const unknown = account('unknown', { quota: { state: 'unknown' } });
     const staleFailure = account('stale', {

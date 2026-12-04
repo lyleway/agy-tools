@@ -227,6 +227,8 @@ export function staleReason(quota: Quota): StaleReason | null {
 
 /** Shared cross-window cooldown before automatic checks trigger another quota refresh. */
 export const AUTO_REFRESH_COOLDOWN_MS = 5 * 60_000;
+// The lifetimes the core gives an answer (usage_cache.py). Only a refusal of the account itself
+// stands for a day; a refused location follows the network, so it is asked again like a report.
 const CACHE_TTL_MS = 1800 * 1000;
 const REFUSAL_TTL_MS = 24 * 3600 * 1000;
 const RETRY_BASE_MS = 60_000;
@@ -248,7 +250,6 @@ function accountNeedsProbe(account: Account, nowMs: number): boolean {
   if (quota.failure !== undefined) return ageMs >= retryDelayMs(quota.failures ?? 1);
   switch (quota.state) {
     case 'ineligible':
-    case 'unsupported_region':
       return ageMs >= REFUSAL_TTL_MS;
     case 'auth_failed':
     case 'parse_err':
@@ -257,6 +258,7 @@ function accountNeedsProbe(account: Account, nowMs: number): boolean {
       return ageMs >= retryDelayMs(quota.failures ?? 1);
     case 'ok':
     case 'no_keychain':
+    case 'unsupported_region':
       return ageMs >= CACHE_TTL_MS;
   }
 }
