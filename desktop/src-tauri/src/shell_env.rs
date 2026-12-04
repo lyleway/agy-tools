@@ -2,20 +2,26 @@
 //!
 //! An app opened from Finder starts with a bare environment: no Homebrew on `PATH`, often no
 //! locale. Everything the app launches (the core, the terminals) gets the user's login-shell
-//! environment instead, resolved once.
+//! environment instead, resolved once. Its `HOME` is the account's own home directory: a tool
+//! that redirects `$HOME` passes the redirect on to every app it opens, while the agy login, the
+//! accounts and the data this app works with live in the account's real home.
 
 // [INPUT]
 // - proc::run (POS: 带期限的子进程)
 // [OUTPUT]
 // - get: 登录 shell 环境
-// - home: 用户主目录
-// [POS] 登录 shell 环境。取得用户登录 shell 的环境（补全 PATH 与 UTF-8 locale）并只解析一次，
-//       核心与终端都以它启动。
+// - home: 账号主目录
+// [POS] 登录 shell 环境。取得用户登录 shell 的环境（补全 PATH 与 UTF-8 locale，HOME 固定为账号
+//       主目录）并只解析一次，核心与终端都以它启动。
 
 #[cfg(windows)]
 use crate::platform;
 use crate::proc;
 use std::collections::HashMap;
+#[cfg(not(windows))]
+use std::ffi::CStr;
+#[cfg(not(windows))]
+use std::mem::MaybeUninit;
 use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
@@ -33,6 +39,9 @@ const VOLATILE: [&str; 4] = ["_", "SHLVL", "PWD", "OLDPWD"];
 const PREFERRED_PATH_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
 #[cfg_attr(windows, allow(dead_code))]
 const SYSTEM_PATH_DIRS: [&str; 2] = ["/usr/bin", "/bin"];
+/// Room for the strings of one account entry; a lookup that needs more counts as no answer.
+#[cfg(not(windows))]
+const ACCOUNT_ENTRY_BYTES: usize = 16 * 1024;
 
 static RESOLVED: OnceLock<EnvMap> = OnceLock::new();
 
@@ -67,6 +76,7 @@ fn resolve() -> EnvMap {
     }
     #[cfg(not(windows))]
     {
+        pin_home(&mut env, account_home());
         match from_login_shell(&env) {
             Some(shell_env) => env.extend(shell_env),
             None => ensure_path(&mut env),
@@ -75,6 +85,47 @@ fn resolve() -> EnvMap {
         env.insert("COLORTERM".into(), "truecolor".into());
         ensure_utf8_locale(&mut env);
         env
+    }
+}
+
+/// The home directory the system lists for the account running the app, whatever `$HOME` says.
+#[cfg(not(windows))]
+fn account_home() -> Option<String> {
+    let mut entry = MaybeUninit::<libc::passwd>::uninit();
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    let mut strings = vec![0u8; ACCOUNT_ENTRY_BYTES];
+    // SAFETY: `entry`, `found` and `strings` outlive the call, and the length passed is the
+    // buffer's real one.
+    let status = unsafe {
+        libc::getpwuid_r(
+            libc::getuid(),
+            entry.as_mut_ptr(),
+            strings.as_mut_ptr().cast(),
+            strings.len(),
+            &mut found,
+        )
+    };
+    if status != 0 || found.is_null() {
+        return None;
+    }
+    // SAFETY: the call succeeded, so `entry` is filled in.
+    let raw = unsafe { entry.assume_init_ref().pw_dir };
+    if raw.is_null() {
+        return None;
+    }
+    // SAFETY: `pw_dir` is a NUL-terminated string inside `strings`, which is still alive.
+    let text = unsafe { CStr::from_ptr(raw) };
+    text.to_str()
+        .ok()
+        .filter(|home| Path::new(home).is_absolute())
+        .map(str::to_owned)
+}
+
+/// Makes `home` the `HOME` of `env`; without one, the `HOME` the app was opened with stays.
+#[cfg_attr(windows, allow(dead_code))]
+fn pin_home(env: &mut EnvMap, home: Option<String>) {
+    if let Some(home) = home {
+        env.insert("HOME".into(), home);
     }
 }
 
@@ -140,7 +191,9 @@ fn from_login_shell(base: &EnvMap) -> Option<EnvMap> {
         .map_or("/bin/zsh", String::as_str);
     let script = format!("printf '{START}'; /usr/bin/env -0; printf '{END}'");
     let mut command = Command::new(shell);
-    command.args(["-ilc", &script]);
+    // The shell reads its startup files from the HOME in `base`, not from the one the app was
+    // opened with.
+    command.envs(base).args(["-ilc", &script]);
     let output = proc::run(&mut command, RESOLVE_TIMEOUT).ok()?;
     parse_env_block(&String::from_utf8_lossy(&output.stdout))
 }
@@ -245,6 +298,45 @@ mod tests {
         ensure_utf8_locale(&mut bare);
         assert_eq!(bare["LANG"], "en_US.UTF-8");
         assert!(!bare.contains_key("LC_ALL"));
+    }
+
+    #[test]
+    fn a_redirected_home_gives_way_to_the_accounts() {
+        let mut env = EnvMap::from([("HOME".to_string(), "/redirected".to_string())]);
+        pin_home(&mut env, Some("/Users/account".to_string()));
+        assert_eq!(env["HOME"], "/Users/account");
+    }
+
+    #[test]
+    fn home_stays_when_the_system_lists_none() {
+        let mut env = EnvMap::from([("HOME".to_string(), "/redirected".to_string())]);
+        pin_home(&mut env, None);
+        assert_eq!(env["HOME"], "/redirected");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_account_has_a_home_directory_on_disk() {
+        let home = account_home().expect("the system lists a home for this account");
+        assert!(Path::new(&home).is_dir(), "{home} is not a directory");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_login_shell_starts_in_the_pinned_home() {
+        // The shell reports the HOME it was started with, so one inherited from the opener
+        // would show up here instead.
+        let base = EnvMap::from([("HOME".to_string(), "/pinned/for/the/test".to_string())]);
+        let env = from_login_shell(&base).expect("the login shell answers");
+        assert_eq!(env["HOME"], "/pinned/for/the/test");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_resolved_home_is_the_accounts_even_when_the_opener_redirected_it() {
+        if let Some(home) = account_home() {
+            assert_eq!(get()["HOME"], home);
+        }
     }
 
     #[cfg(windows)]

@@ -22,7 +22,7 @@
 | `pty.rs` | Core | Cross-platform PTY spawner opening pseudo-terminal pairs with explicit environment, cwd, initial dimensions, read/write streams, and resize handles. | ✅ |
 | `release.rs` | Core | Pure GitHub Releases metadata parser, semver comparator, and macOS/Windows asset + SHA-256 extractor. | — |
 | `sessions.rs` | Core | Active session manager pairing one PTY running `agy-core launch` per session (injecting optional session proxy env), forwarding raw terminal bytes via Tauri channels, watching status files, and gracefully stopping `agy` or process trees. | ✅ |
-| `shell_env.rs` | Core | Environment resolver capturing login-shell `PATH` + UTF-8 locale on macOS and Windows Registry/user `PATH` + `PYTHONUTF8=1` once. | ✅ |
+| `shell_env.rs` | Core | Environment resolver capturing login-shell `PATH` + UTF-8 locale on macOS (run with `HOME` pinned to the account's home directory from the system, whatever `$HOME` the app was opened with) and Windows Registry/user `PATH` + `PYTHONUTF8=1` once. | ✅ |
 | `status.rs` | Core | Watches per-session `SessionStatus` JSON files emitted by the core, emits changes to the UI, and prunes expired state files. | ✅ |
 | `stream.rs` | Core | Streaming task manager running `agy-core refresh` and `agy-core add-account` under the configured `AppProxy` env, emitting JSONL lines and final `exit` events, and piping auth codes/cancellations to stdin. | ✅ |
 | `tray.rs` | Core | Menu bar / system tray icon, dynamic summary tooltip, adaptive popover positioning (above bottom taskbars on Windows, below menu bar on macOS), a resync notice to the popover each time it opens (never on tooltip updates, which the popover itself pushes), and context menu. | ✅ |
