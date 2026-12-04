@@ -8,11 +8,11 @@
 
 | 编号 | 问题 | 出现版本 | 修复版本 | 修复轮次 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| ROT-01 | 自动换号误报「其余账号额度均不足」，另一个轮换账号明明有额度 | 本机已装 `b56094d`（App 1.0.2）；拒绝跳过部分由 `bc3977d`（2026-11-21）引入 | `a3ccc97`、`93bc20e`、`67460ee`、`96111db`、`9134f4a`（均 2026-12-04） | 1 | 已修复、已构建、**未安装**（本机仍运行 `b56094d`） |
-| ROT-02 | AUTO 启动会话时轮换池账号都被缓存标为已拒绝，`choose_account` 抛 `IndexError` | `bc3977d`（2026-11-21），`b56094d` 同样含有 | `a3ccc97` | 1 | 已修复、**未安装** |
+| ROT-01 | 自动换号误报「其余账号额度均不足」，另一个轮换账号明明有额度 | `b56094d`（App 1.0.2，出问题时本机运行的构建）；拒绝跳过部分由 `bc3977d`（2026-11-21）引入 | `a3ccc97`、`93bc20e`、`67460ee`、`96111db`、`9134f4a`（均 2026-12-04） | 1 | 已修复，2026-12-04 装入本机，随 1.0.3 发布 |
+| ROT-02 | AUTO 启动会话时轮换池账号都被缓存标为已拒绝，`choose_account` 抛 `IndexError` | `bc3977d`（2026-11-21），`b56094d` 同样含有 | `a3ccc97` | 1 | 已修复，2026-12-04 装入本机，随 1.0.3 发布 |
 | ROT-03 | 测试 `test_sigterm_while_probing_stops_without_relaunching` 在机器繁忙时偶发 `143 != 0` | `263fd40`（2026-11-27） | `96111db` | 1 | 已修复（仅测试） |
 
-App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本」都以提交为准。
+这些修复随 App 1.0.3 发布；装入本机的构建在修复前后都标着 1.0.2，所以本文的「版本」都以提交为准。
 
 ## ROT-01 自动换号误报「其余账号额度均不足」
 
@@ -22,15 +22,15 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 
 ### 出现版本与时间
 
-- 用户所在构建是 `b56094d`（App 1.0.2，`agy-manager` 装入时间 2026-12-03 13:32:59）。依据：`/Applications/Agy 管家.app/Contents/Resources/core/agylib` 与 `git archive b56094d agylib` 做 `diff -rq`，只差没有打进包的 `.md`。
+- 出问题时用户所在的构建是 `b56094d`（App 1.0.2，`agy-manager` 装入时间 2026-12-03 13:32:59）。依据：旧构建现存于 `~/.cache/agy-tools/app-backup/Agy 管家.app.pre-rotation-fix-20261204-185622`，其 `Contents/Resources/core/agylib` 与 `git archive b56094d agylib` 做 `diff -rq`，只差没有打进包的 `.md`。
 - 「跳过缓存里已拒绝账号」由 `bc3977d`（2026-11-21 19:39，提交说明写明 `rank` 跳过已拒绝账号）引入；备份目录 `Agy 管家.app.pre-quota-tiers-20261121-201916` 标明该构建约在 2026-11-21 20:19 装入本机。
 - 「换号当时的询问失败或被拒绝就当没额度」在 `b56094d` 里同样成立（回放见下），更早的提交没有逐个回放。
-- 「退避期内的失败不再询问」只存在于 `0a53d8c`（2026-12-04 11:56，选号改走 `refresh_stale`）之后的未安装构建。
+- 「退避期内的失败不再询问」只存在于 `0a53d8c`（2026-12-04 11:56，选号改走 `refresh_stale`）之后、`a3ccc97` 之前的提交；用户那次运行的 `b56094d` 早于 `0a53d8c`，没有它。
 - 用户那一次具体属于哪种情形无法确定：`b56094d:agylib/supervisor.py:309` 的 `self._give_up(need.shortage(candidates))` 不带任何细节，日志里没有候选账号的状态。
 
 ### 修复版本与时间
 
-2026-12-04：`a3ccc97`（核心）、`93bc20e`（桌面端缓存有效期与核心保持一致）、`67460ee`（旁修一处 win32 类型检查错误）、`96111db`（兜底只认显示过额度的报告，SIGTERM 测试去掉定时器）、`9134f4a`（文档与本日志）。已构建 `desktop/src-tauri/target/release/bundle/macos/Agy 管家.app`（核心文件与最终提交逐个一致，`codesign -v --deep --strict` 通过），未安装。
+2026-12-04：`a3ccc97`（核心）、`93bc20e`（桌面端缓存有效期与核心保持一致）、`67460ee`（旁修一处 win32 类型检查错误）、`96111db`（兜底只认显示过额度的报告，SIGTERM 测试去掉定时器）、`9134f4a`（文档与本日志）。同日构建并装入 `/Applications/Agy 管家.app`（核心文件与最终提交逐个一致，`codesign -v --deep --strict` 通过）；被替换的旧构建留在 `~/.cache/agy-tools/app-backup/Agy 管家.app.pre-rotation-fix-20261204-185622`。
 
 ### 根因
 
@@ -40,7 +40,7 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 | --- | --- | --- |
 | S1 区域拒绝 | 缓存写着 `unsupported_region`，24 小时内不再询问，`rank` 直接把它排除 | `b56094d:agylib/selection.py:129` |
 | S1b 账号拒绝 | `ineligible` 同上 | 同上 |
-| S2 退避 | 失败还在 60 秒到 30 分钟的退避期内不再询问，之前的好报告也被忽略（仅未安装构建） | `fd8c64e:agylib/usage_cache.py` 的 `needs_probe` |
+| S2 退避 | 失败还在 60 秒到 30 分钟的退避期内不再询问，之前的好报告也被忽略（仅 `0a53d8c` 之后、修复之前的提交） | `fd8c64e:agylib/usage_cache.py` 的 `needs_probe` |
 | S3 换号时询问失败 | 超时或断连得到 -1 分，被跳过 | `b56094d:agylib/selection.py:140` |
 | S4 换号时询问被拒绝 | 区域或资格被拒得到 -1 分，被跳过 | 同上 |
 
@@ -60,7 +60,7 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 
 ### 回放结果
 
-同一组场景在三棵树上回放：已装构建 `b56094d`、修复前一个提交 `fd8c64e`（都用 `git archive` 解到临时目录）、修复后的工作树。候选只有账号 b，b 此刻被询问会回答 30%。`b56094d` 的选号不经过缓存刷新而是实时探测，用的是按它的接口写的等价脚本。
+同一组场景在三棵树上回放：旧构建 `b56094d`、修复前一个提交 `fd8c64e`（都用 `git archive` 解到临时目录）、修复后的工作树。候选只有账号 b，b 此刻被询问会回答 30%。`b56094d` 的选号不经过缓存刷新而是实时探测，用的是按它的接口写的等价脚本。
 
 | 场景 | `b56094d` | `fd8c64e` | 修复后 |
 | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 2. 没有在真实的出口变化下复现过「区域拒绝随出口消失」，上面的结论是依据代码与本机代理状态的推断。
 3. 没能确定用户那一次具体属于哪种情形（旧日志不留细节）；现在 `UnjudgedAccountsError.detail` 把每个候选的状态写进日志，再次出现时可以直接读出。
 4. 没有在 Windows 实机验证（只跑了 `mypy --platform win32`），没有在桌面端界面上点按验证（桌面端只跑了 `tsc`、`eslint`、`vitest`）。
-5. 构建产物还没安装，真实环境里的回归验证尚未发生。
+5. 构建已于 2026-12-04 装入本机；额度耗尽后的真实换号没有记录，尚未复核。
 
 ### 导致了什么（代价与行为变化，不是缺陷）
 
@@ -120,7 +120,7 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 
 - 现象：`agy-core launch --account auto` 在轮换池内每个账号都被缓存标为已拒绝时，`choose_account` 的 `rank(...)[0]` 抛 `IndexError: list index out of range`（`b56094d:agylib/launch.py:84`）。
 - 出现版本：`bc3977d` 起（`rank` 开始丢掉已拒绝账号），`b56094d` 同样含有。桌面端在这种状态下不会提供 AUTO（`desktop/src/components/dialogs/AccountChoice.tsx:114`、`NewSessionDialog.tsx:231-233` 要求 `autoPick` 非空），所以只有命令行直接启动，或界面与核心对拒绝的判断不一致时才会碰到。
-- 修复：`a3ccc97` 让 `rank` 把已拒绝账号排到最后而不是丢掉，由 agy 自己判断（`agylib/launch.py:84` 不变）；用例 `test_auto_still_starts_when_every_pool_account_is_known_refused`。修复前的 `fd8c64e` 树上运行该用例、已装构建 `b56094d` 的代码上直接调用 `choose_account`，都得到 `IndexError: list index out of range`。
+- 修复：`a3ccc97` 让 `rank` 把已拒绝账号排到最后而不是丢掉，由 agy 自己判断（`agylib/launch.py:84` 不变）；用例 `test_auto_still_starts_when_every_pool_account_is_known_refused`。修复前的 `fd8c64e` 树上运行该用例、旧构建 `b56094d` 的代码上直接调用 `choose_account`，都得到 `IndexError: list index out of range`。
 - 经验：过滤掉候选之后，调用方取 `[0]` 之前必须保证非空；「过滤」和「排序」放在同一个函数里时，过滤会悄悄改变调用方的前提。
 
 ## ROT-03 SIGTERM 测试偶发失败

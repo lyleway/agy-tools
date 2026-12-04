@@ -32,13 +32,13 @@ curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh |
 
 ### Windows
 
-Requires Windows 10/11 (x64 or ARM64) and the official `agy` CLI (`%LOCALAPPDATA%\agy\bin\agy.exe`). Portable Python and `agy-hook.exe` are bundled in the installer.
+Requires Windows 10/11 (x64 or ARM64) and the official `agy` CLI (`%LOCALAPPDATA%\agy\bin\agy.exe`).
+
+No prebuilt installer is published yet, so Windows builds from source (needs `pnpm`, `cargo` and `cargo-tauri`). The installer it builds bundles portable Python and `agy-hook.exe`. From the repo root:
 
 ```powershell
-irm https://raw.githubusercontent.com/lyleway/agy-tools/main/install.ps1 | iex
+.\install.ps1 -Build
 ```
-
-To build from source (needs `pnpm`, `cargo` and `cargo-tauri`), run `.\install.ps1 -Build` from the repo root.
 
 ## Features
 
