@@ -12,7 +12,7 @@ CLI entrypoints live in `bin`, automated tests live in `tests`, and full archite
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `.gitignore` | Config | Ignored build artifacts, caches, and personal rules files. | — |
-| `.github/` | Config | GitHub Actions CI workflow definitions for Python, Rust, and desktop checks. | — |
+| `.github/` | Config | GitHub Actions workflow definitions: CI checks for Python, Rust, and desktop, and the macOS release build that drafts a GitHub release from a version tag. | — |
 | `ARCHITECTURE.md` | Doc | System architecture: three-layer design, module navigation, data flows, storage locations, dependencies, and invariants. | — |
 | `LICENSE` | Doc | MIT open-source license. | — |
 | `README.md` | Doc | Repository overview: UI screenshots, features, requirements, one-line install, and architectural comparison. | — |
@@ -24,7 +24,7 @@ CLI entrypoints live in `bin`, automated tests live in `tests`, and full archite
 | `bin/` | Submodule | `bin` — CLI entrypoints: puts repo root on `sys.path` and dispatches into `agylib`; `agy-core` is bundled inside the desktop app. | [_ARCH.md](bin/_ARCH.md) |
 | `desktop/` | Submodule | `desktop` — Tauri v2 desktop app: React frontend (`src`) communicating via Tauri commands/events with the Rust shell (`src-tauri`), which drives `agy-core`. | [_ARCH.md](desktop/_ARCH.md) |
 | `native/` | Submodule | `native/agy-hook` — Standalone Rust multi-call binary for fast `Stop`/`PreInvocation` hooks and Windows OAuth browser stubbing. | — |
-| `scripts/` | Submodule | Build helpers (`fetch-win-python.ps1` staging trimmed portable CPython for Windows NSIS bundles). | — |
+| `scripts/` | Submodule | Build helpers: `fetch-win-python.ps1` stages trimmed portable CPython for Windows NSIS bundles; `check_versions.py` verifies that every version declaration agrees and matches the release tag. | — |
 | `tests/` | Submodule | `tests` — Python test suite: `unittest` coverage for unit, process, scripted fake-`agy` supervisor, and real-fixture golden tests. | [_ARCH.md](tests/_ARCH.md) |
 
 ## Module Dependencies

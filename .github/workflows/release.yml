@@ -1,0 +1,107 @@
+name: Release
+
+# Builds the macOS app bundles from the tagged commit on clean runners and attaches them to a draft
+# release, which is published once its assets have been checked. A manual run (workflow_dispatch)
+# builds and verifies both archives and keeps them as workflow artifacts only: nothing is published.
+# The asset names are what install.sh and the in-app updater look for.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+            binary_arch: arm64
+          - arch: x64
+            target: x86_64-apple-darwin
+            binary_arch: x86_64
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      BUNDLE_DIR: desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos
+      ARCHIVE: Agy-Manager-macOS-${{ matrix.arch }}.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version declarations
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            python3 scripts/check_versions.py "$GITHUB_REF_NAME"
+          else
+            python3 scripts/check_versions.py
+          fi
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "11.1.1"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install desktop dependencies
+        run: pnpm -C desktop install --frozen-lockfile
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli
+      - name: Build the app bundle
+        working-directory: desktop
+        run: cargo tauri build --bundles app --target ${{ matrix.target }}
+      - name: Verify the bundle
+        env:
+          EXPECTED_ARCH: ${{ matrix.binary_arch }}
+        run: |
+          set -euo pipefail
+          app="$BUNDLE_DIR/Agy 管家.app"
+          expected=$(jq -r .version desktop/package.json)
+          bundled=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          [[ "$bundled" == "$expected" ]] || { echo "the bundle says $bundled, expected $expected"; exit 1; }
+          [[ "$(lipo -archs "$app/Contents/MacOS/agy-manager")" == "$EXPECTED_ARCH" ]]
+          codesign --verify --deep --strict "$app"
+          python3 "$app/Contents/Resources/core/bin/agy-core" --help > /dev/null
+      - name: Archive the bundle
+        run: |
+          set -euo pipefail
+          COPYFILE_DISABLE=1 tar -czf "$ARCHIVE" -C "$BUNDLE_DIR" "Agy 管家.app"
+          [[ "$(tar -tzf "$ARCHIVE" | cut -d/ -f1 | sort -u)" == "Agy 管家.app" ]]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: macos-*
+          merge-multiple: true
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Agy-Manager-macOS-*.tar.gz \
+            --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

@@ -81,6 +81,7 @@
 | `test_supervisor_process.py` | Test | Process lock contention, signal teardown (each signal is sent once agy is up or the probe has started, never after a fixed delay), resume failure handling, and real POSIX signals. | — |
 | `test_usage_cache.py` | Test | Quota cache aging (a lifetime per outcome), due detection (including callers that can act only on a quota report), stale views, atomic persistence, and the rule that nothing another cache version wrote is trusted. | — |
 | `test_user_copy.py` | Test | Automated audit ensuring all user-facing strings stay clear and non-technical. | — |
+| `test_versions.py` | Test | The version check behind releases: every file declaring the product version agrees, a matching release tag passes, and a wrong tag or a drifted file is rejected. | — |
 | `tmpdir.py` | Helper | Shared `TestCase` base providing isolated per-test temporary directories. | — |
 | `tui_harness.py` | Helper | PTY integration harness running supervised sessions (status line routed through the helper) against real `agy`. | — |
 
@@ -88,4 +89,4 @@
 
 - Depends on: [`agylib`](../agylib/_ARCH.md)
 - Used by: None
-- Notes: Tests also inspect `bin/agy-core` (entrypoint script) and `desktop/src-tauri/tauri.conf.json` (packaging config).
+- Notes: Tests also inspect `bin/agy-core` (entrypoint script) and `desktop/src-tauri/tauri.conf.json` (packaging config), and run `scripts/check_versions.py` against the repository's version declarations.
