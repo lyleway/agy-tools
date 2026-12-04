@@ -54,12 +54,11 @@ pub fn home() -> String {
     let env = get();
     #[cfg(windows)]
     {
-        return env
-            .get("USERPROFILE")
+        env.get("USERPROFILE")
             .or_else(|| env.get("HOME"))
             .filter(|s| !s.is_empty())
             .cloned()
-            .unwrap_or_else(|| "C:\\".to_string());
+            .unwrap_or_else(|| "C:\\".to_string())
     }
     #[cfg(not(windows))]
     {
@@ -72,7 +71,7 @@ fn resolve() -> EnvMap {
     #[cfg(windows)]
     {
         resolve_windows(&mut env);
-        return env;
+        env
     }
     #[cfg(not(windows))]
     {

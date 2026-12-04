@@ -112,7 +112,7 @@ pub fn status_dir(env: &EnvMap) -> PathBuf {
                     .map_or(".", String::as_str);
                 Path::new(home).join("AppData").join("Local")
             });
-        return local_app.join("agy-tools").join("cache").join("app");
+        local_app.join("agy-tools").join("cache").join("app")
     }
     #[cfg(not(windows))]
     {
