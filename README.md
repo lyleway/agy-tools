@@ -53,17 +53,13 @@ To build from source (needs `pnpm`, `cargo` and `cargo-tauri`), run `.\install.p
 - **Workspace**: multi-session tabs (`⌘1…⌘9`), terminal search, dark/light theme.
 - **Terminal commands**: `agy-auto`, `agyq`, `agy-who`, `agy-use`.
 
-## How quota is fetched
-
-Sessions are the official `agy` binary. Quota, tier and model data are not: the app refreshes them by calling Google OAuth and Cloud Code (`v1internal`) directly with each account's saved refresh token, using the OAuth client read from the installed `agy` binary and `agy`'s `User-Agent` (Cloud Code refuses other clients). The `agyq` command instead runs `agy -p /usage` behind a read-only local loopback relay.
-
 ## Docs
 
 [ARCHITECTURE.md](ARCHITECTURE.md) covers modules and data flows.
 
 ## Disclaimer
 
-Unofficial community project, not affiliated with Google. Direct quota queries reuse the OAuth client of `agy` and its `User-Agent`; whether that is acceptable under Google's terms is your call. Use at your own risk.
+Unofficial community project, not affiliated with Google. Sessions run the official `agy` CLI, and this tool wraps it for centralized account management. Quota and tier data is read directly from Google's APIs.
 
 ## License
 
