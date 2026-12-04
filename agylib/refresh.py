@@ -25,13 +25,14 @@ import contextlib
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import NamedTuple
 
 from agylib.account_probe import ProbeResult, probe_account
 from agylib.accounts import AccountError, AccountStore
 from agylib.catalog import Model, ModelCatalog
+from agylib.errors import ProbeCancelledError
 from agylib.paths import MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE
 from agylib.probe_home import ProbeHome
 from agylib.quota import AccountQuota
@@ -40,6 +41,8 @@ from agylib.usage_cache import UsageCache, needs_probe
 # Answers that prove the network reaches Google: failures next to them are worth a retry.
 _REACHED_GOOGLE = frozenset({"ok", "ineligible", "unsupported_region"})
 _MAX_WORKERS = 2
+# How often a refresh looks for its caller having given up on it.
+_ABANDON_POLL_SECONDS = 0.1
 
 
 class Progress(NamedTuple):
@@ -106,6 +109,7 @@ class _Run:
         on_progress: ProgressCallback | None,
         on_wait: Callable[[], None] | None,
         clock: Callable[[], float],
+        abandoned: threading.Event | None,
     ) -> None:
         self._store = store
         self._cache = cache
@@ -119,6 +123,7 @@ class _Run:
         self._on_wait = on_wait
         self._clock = clock
         self._state_lock = threading.Lock()
+        self._abandoned = abandoned
         self._cancel = threading.Event()
 
     def is_due(self, email: str) -> bool:
@@ -224,12 +229,19 @@ class _Run:
                 executor.submit(self._probe_one, email, raw, retry=retry): email
                 for email, raw in work
             }
+            pending = set(futures)
             try:
-                for future in as_completed(futures):
-                    email = futures[future]
-                    results[email] = future.result()
-                    completed += 1
-                    self._report(completed, total, email, retry)
+                while pending:
+                    done, pending = wait(
+                        pending, timeout=_ABANDON_POLL_SECONDS, return_when=FIRST_COMPLETED
+                    )
+                    if self._abandoned is not None and self._abandoned.is_set():
+                        raise ProbeCancelledError
+                    for future in done:
+                        email = futures[future]
+                        results[email] = future.result()
+                        completed += 1
+                        self._report(completed, total, email, retry)
             except BaseException:
                 # Running probes see the flag within a poll and kill their agy; the rest never
                 # start. Leaving the pool waits for them, so nothing writes after we return.
@@ -254,12 +266,14 @@ def refresh_stale(
     catalog_path: Path = MODELS_CACHE,
     home_root: Path = PROBE_HOMES_DIR,
     clock: Callable[[], float] = time.time,
+    cancel: threading.Event | None = None,
 ) -> UsageCache:
     """Concurrently probe accounts whose cached answer or model catalog is out of date.
 
     `retain_accounts` is the full account list when `accounts` is only a part of it: whatever the
     caches hold for accounts outside it is dropped. `with_models` False leaves the model lists
-    alone (a switch in progress must not wait for them).
+    alone (a switch in progress must not wait for them). Setting `cancel` abandons the refresh:
+    running agy processes are killed and ProbeCancelledError is raised.
     """
     with contextlib.suppress(AccountError):
         store.harvest_slot()
@@ -278,6 +292,7 @@ def refresh_stale(
         on_progress=on_progress,
         on_wait=on_wait,
         clock=clock,
+        abandoned=cancel,
     )
     targets = [a for a in accounts if run.is_due(a)]
     if not targets:

@@ -8,6 +8,7 @@ agy reads the real login by itself, so only the swap bookkeeping is exercised he
 from __future__ import annotations
 
 import sys
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -18,7 +19,11 @@ from tests.support import make_supervisor
 
 
 def next_account(
-    _store: AccountStore, accounts: Sequence[str], current: str, _family: Family | None
+    _store: AccountStore,
+    accounts: Sequence[str],
+    current: str,
+    _family: Family | None,
+    _cancel: threading.Event,
 ) -> Choice | None:
     others = [email for email in accounts if email != current]
     return Choice(others[0], 90) if others else None

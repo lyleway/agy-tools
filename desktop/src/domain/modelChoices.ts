@@ -21,7 +21,6 @@ import { AUTO } from './types';
 export interface ModelOption {
   id: string;
   name: string;
-  tag?: string;
   /** How many of the accounts considered list this model. */
   count: number;
 }
@@ -41,14 +40,12 @@ export interface ModelChoices {
 export interface ModelVariant {
   id: string;
   depth: string | null;
-  tag?: string;
   count: number;
 }
 
 export interface BaseModelOption {
   key: string;
   name: string;
-  tag?: string;
   count: number;
   variants: ModelVariant[];
 }
@@ -105,25 +102,13 @@ export function baseModelGroups(choices: ModelChoices): BaseModelGroup[] {
     const byBase = new Map<string, BaseModelOption>();
     for (const option of group.options) {
       const { baseName, depth } = splitModelName(option.name);
-      const variant: ModelVariant = {
-        id: option.id,
-        depth,
-        ...(option.tag ? { tag: option.tag } : {}),
-        count: option.count,
-      };
+      const variant: ModelVariant = { id: option.id, depth, count: option.count };
       const existing = byBase.get(baseName);
       if (existing) {
         existing.variants.push(variant);
         existing.count = Math.max(existing.count, option.count);
-        if (!existing.tag && option.tag) existing.tag = option.tag;
       } else {
-        byBase.set(baseName, {
-          key: baseName,
-          name: baseName,
-          ...(option.tag ? { tag: option.tag } : {}),
-          count: option.count,
-          variants: [variant],
-        });
+        byBase.set(baseName, { key: baseName, name: baseName, count: option.count, variants: [variant] });
       }
     }
     const options = Array.from(byBase.values()).map((base) => {
@@ -162,27 +147,22 @@ export function canStartOn(account: Account, model: string, modelFixed: boolean)
  * (the first account's list first). A candidate whose list is unknown adds nothing.
  */
 export function modelChoices(candidates: readonly Account[]): ModelChoices {
-  const found = new Map<string, { name: string; tag?: string; count: number }>();
+  const found = new Map<string, { name: string; count: number }>();
   let known = 0;
   for (const account of candidates) {
     const models = listed(account);
     if (models === null) continue;
     known += 1;
-    for (const { id, name, tag } of models) {
+    for (const { id, name } of models) {
       const entry = found.get(id);
-      if (entry) {
-        entry.count += 1;
-        if (!entry.tag && tag) entry.tag = tag;
-      } else {
-        found.set(id, { name, tag, count: 1 });
-      }
+      if (entry) entry.count += 1;
+      else found.set(id, { name, count: 1 });
     }
   }
   const byFamily = new Map<Family | null, ModelOption[]>();
-  for (const [id, { name, tag, count }] of found) {
+  for (const [id, { name, count }] of found) {
     const family = familyOf(id);
-    const option: ModelOption = tag ? { id, name, tag, count } : { id, name, count };
-    byFamily.set(family, [...(byFamily.get(family) ?? []), option]);
+    byFamily.set(family, [...(byFamily.get(family) ?? []), { id, name, count }]);
   }
   const groups = FAMILY_ORDER.flatMap((family) => {
     const options = byFamily.get(family);

@@ -1,10 +1,11 @@
 """agy-auto --selftest: prove the hook contract still holds for the installed agy.
 
-Runs the real agy against a fake Cloud Code server that reports an exhausted quota,
+Runs the real agy against a canned Cloud Code server that reports an exhausted quota,
 inside a throwaway gemini dir, and checks that the Stop hook delivers what the
 supervisor relies on (the event, the quota error, the conversation id, the model)
 and that the conversation can be reopened by id. It spends no quota and leaves the
-live login and the user's agy data untouched.
+live login and the user's agy data untouched. The server is canned, so whether Google
+has switched hooks on for the account is not part of what it proves.
 
 [INPUT]
 - agylib.accounts::AccountStore (POS: 钥匙串槽位与账号仓库)

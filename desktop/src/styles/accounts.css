@@ -18,9 +18,6 @@
   color: var(--text-3);
   font-size: 12px;
 }
-.accounts-intro__ip {
-  font-variant-numeric: tabular-nums;
-}
 .account-cards {
   display: flex;
   flex-direction: column;

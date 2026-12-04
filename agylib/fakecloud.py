@@ -1,112 +1,90 @@
 """Loopback stand-in for agy's Cloud Code server.
 
-agy talks to whatever CLOUD_CODE_URL names. This server relays every request to the
-real server (so agy sees a faithful environment) except the model call, which it
-answers with the quota error an exhausted account gets. That reproduces a quota
-incident offline without spending any quota.
-
-Relaying uses the system `curl`: its trust store works everywhere, unlike a bare
-python.org interpreter. Credentials only travel loopback -> curl -> the real server,
-exactly where agy would have sent them, and never touch disk beyond a 0700 temp dir
-that lives for one request.
+agy talks to whatever CLOUD_CODE_URL names. This server answers every request from canned data
+and never contacts anything else: the model call gets the quota error an exhausted account gets,
+the rest gets just enough of an account (a tier, one model, the hook feature flags) for agy to
+get as far as the model call. That reproduces a quota incident offline without spending any quota
+and without a single credential leaving this machine through our code.
 
 [INPUT] 无项目内依赖
 [OUTPUT]
 - serve: 启动假服务
-[POS] Cloud Code 假服务。本机回环服务：转发 agy 的请求，只对模型调用返回额度耗尽错误，
-      供钩子自检使用。
+- QUOTA_MESSAGE: 额度耗尽的错误文本
+[POS] Cloud Code 假服务。本机回环服务：全部用预置数据应答，只对模型调用返回额度耗尽错误，
+      不向任何外部地址转发，供钩子自检与端到端测试使用。
 """
 
 from __future__ import annotations
 
 import json
-import subprocess
-import tempfile
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
-UPSTREAM = "https://daily-cloudcode-pa.googleapis.com"
 RESETS_IN = "33m32s"
 QUOTA_MESSAGE = (
     "Individual quota reached. Please upgrade your subscription to increase your limits. "
     f"Resets in {RESETS_IN}."
 )
-RELAY_TIMEOUT_SECONDS = 30
 
-# Headers curl or this server must set itself.
-_SKIPPED_REQUEST_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "expect"}
-_SKIPPED_RESPONSE_HEADERS = {"content-length", "connection", "transfer-encoding", "keep-alive"}
+_MODEL_ID = "gemini-4-hydrogen-high"
+_TIER = {"id": "free-tier", "name": "Antigravity"}
+# agy only runs hooks when the server switches these features on for the account.
+_HOOK_FLAGS = ("enable-customization-kind-hooks", "enable-hook-status", "json-hooks-enabled")
+
+# What agy needs from each Cloud Code call to reach the model call; any other call gets `{}`.
+_CANNED: Mapping[str, object] = {
+    "loadcodeassist": {
+        "currentTier": _TIER,
+        "allowedTiers": [{**_TIER, "isDefault": True}],
+        "cloudaicompanionProject": "aicode-consumers",
+    },
+    "fetchuserinfo": {"userSettings": {}, "regionCode": "US"},
+    "fetchavailablemodels": {
+        "models": {
+            _MODEL_ID: {
+                "displayName": "Gemini 4 Hydrogen (High)",
+                "supportsImages": True,
+                "supportsThinking": True,
+                "recommended": True,
+                "maxTokens": 1048576,
+                "maxOutputTokens": 262144,
+                "model": "MODEL_PLACEHOLDER_M525",
+                "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+                "modelProvider": "MODEL_PROVIDER_GOOGLE",
+                "thinkingLevel": 3,
+            }
+        },
+        "defaultAgentModelId": _MODEL_ID,
+        "agentModelSorts": [{"displayName": "Recommended", "groups": [{"modelIds": [_MODEL_ID]}]}],
+    },
+    "listexperiments": {
+        "experimentIds": [],
+        "flags": [{"name": name, "boolValue": True} for name in _HOOK_FLAGS],
+    },
+}
 
 
-def _read_body(handler: BaseHTTPRequestHandler) -> bytes:
+def _drain_body(handler: BaseHTTPRequestHandler) -> None:
+    """Read the request to its end so the reply is not answered into a half-read stream."""
     if handler.headers.get("Transfer-Encoding", "").lower() == "chunked":
-        body = b""
         while True:
             size = int(handler.rfile.readline().split(b";")[0].strip() or b"0", 16)
             if size == 0:
                 handler.rfile.readline()
-                return body
-            body += handler.rfile.read(size)
+                return
+            handler.rfile.read(size)
             handler.rfile.readline()
-    return handler.rfile.read(int(handler.headers.get("Content-Length", "0")))
+    handler.rfile.read(int(handler.headers.get("Content-Length", "0")))
 
 
-def _relay(
-    method: str, path: str, request_headers: list[tuple[str, str]], body: bytes
-) -> tuple[int, list[tuple[str, str]], bytes]:
-    with tempfile.TemporaryDirectory(prefix="agy-fakecloud-") as tmp:
-        folder = Path(tmp)
-        header_file = folder / "request-headers"
-        header_file.write_text(
-            "".join(
-                f"{name}: {value}\n"
-                for name, value in request_headers
-                if name.lower() not in _SKIPPED_REQUEST_HEADERS
-            ),
-            encoding="utf-8",
-        )
-        response_headers, response_body = folder / "response-headers", folder / "response-body"
-        proc = subprocess.run(
-            [
-                "curl",
-                "-sS",
-                "--http1.1",
-                "-X",
-                method,
-                "-H",
-                f"@{header_file}",
-                "--data-binary",
-                "@-",
-                "-D",
-                str(response_headers),
-                "-o",
-                str(response_body),
-                "-w",
-                "%{http_code}",
-                UPSTREAM + path,
-            ],
-            input=body,
-            capture_output=True,
-            timeout=RELAY_TIMEOUT_SECONDS,
-            check=False,
-        )
-        if proc.returncode != 0 or not proc.stdout.strip().isdigit():
-            raise OSError(proc.stderr.decode(errors="replace").strip() or "curl failed")
-        lines = response_headers.read_text(encoding="latin-1").splitlines()
-        # curl -D also records interim blocks (e.g. proxy CONNECT); keep the last one.
-        last_status_line = max(
-            (i for i, line in enumerate(lines) if line.startswith("HTTP/")), default=-1
-        )
-        block = lines[last_status_line + 1 :]
-        headers = [
-            (name.strip(), value.strip())
-            for name, _, value in (line.partition(":") for line in block if ":" in line)
-            if name.strip().lower() not in _SKIPPED_RESPONSE_HEADERS
-        ]
-        return int(proc.stdout), headers, response_body.read_bytes()
+def _answer(path: str) -> tuple[int, object]:
+    lowered = path.lower()
+    if "generatecontent" in lowered:
+        error = {"code": 429, "message": QUOTA_MESSAGE, "status": "RESOURCE_EXHAUSTED"}
+        return 429, {"error": error}
+    return 200, next((body for rpc, body in _CANNED.items() if rpc in lowered), {})
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -114,31 +92,18 @@ class _Handler(BaseHTTPRequestHandler):
     server: _Server
 
     def do_POST(self) -> None:
-        self._handle("POST")
+        self._handle()
 
     def do_GET(self) -> None:
-        self._handle("GET")
+        self._handle()
 
-    def _handle(self, method: str) -> None:
-        body = _read_body(self)
+    def _handle(self) -> None:
+        _drain_body(self)
         self.server.requests.append(self.path)
-        if "generatecontent" in self.path.lower():
-            error = {"code": 429, "message": QUOTA_MESSAGE, "status": "RESOURCE_EXHAUSTED"}
-            self._reply(
-                429, [("Content-Type", "application/json")], json.dumps({"error": error}).encode()
-            )
-            return
-        try:
-            status, headers, payload = _relay(method, self.path, list(self.headers.items()), body)
-        except (OSError, subprocess.SubprocessError) as exc:
-            self._reply(502, [("Content-Type", "text/plain")], str(exc).encode())
-            return
-        self._reply(status, headers, payload)
-
-    def _reply(self, status: int, headers: list[tuple[str, str]], payload: bytes) -> None:
+        status, body = _answer(self.path)
+        payload = json.dumps(body).encode()
         self.send_response(status)
-        for name, value in headers:
-            self.send_header(name, value)
+        self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Connection", "close")
         self.end_headers()

@@ -33,6 +33,7 @@ from __future__ import annotations
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -44,6 +45,7 @@ from agylib.agy_process import AgyProcess, Launch
 from agylib.app_login import AppLoginSync
 from agylib.argv import resume_args
 from agylib.catalog import ModelCatalog
+from agylib.errors import ProbeCancelledError
 from agylib.events import StopEvent, Verdict, classify
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
@@ -53,7 +55,7 @@ from agylib.supervisor_messages import pinned_exhausted, short, switched
 from agylib.supervisor_settings import Settings
 from agylib.turn_tracker import TurnTracker
 
-Picker = Callable[[AccountStore, Sequence[str], str, Family | None], Choice | None]
+Picker = Callable[[AccountStore, Sequence[str], str, Family | None, threading.Event], Choice | None]
 
 _HANDLED_SIGNALS = _platform.supervisor_signals()
 
@@ -108,7 +110,7 @@ class Supervisor:
         self._settings = settings or Settings()
         self._agy = AgyProcess(agy_bin, events_dir, self._settings)
         self._account = ""
-        self._stopping = False
+        self._stop = threading.Event()
         self._relaunched_at: float | None = None
         self._fast_failures = 0
         self._cooldown_until = 0.0
@@ -119,6 +121,10 @@ class Supervisor:
             app_data_dir=app_data_dir,
             initial_conversation_id=initial_conversation_id,
         )
+
+    @property
+    def _stopping(self) -> bool:
+        return self._stop.is_set()
 
     def run(self, args: Sequence[str]) -> int:
         """Supervise one agy session; returns agy's own exit status."""
@@ -298,7 +304,14 @@ class Supervisor:
         candidates = need.capable(self._pool(), catalog, exclude=exhausted)
         # Choosing may wait seconds on agy for a candidate's quota; the slot lock is held only to
         # swap logins, so sessions starting meanwhile are not kept waiting.
-        choice = self._pick(self._store, candidates, exhausted, need.family) if candidates else None
+        try:
+            choice = (
+                self._pick(self._store, candidates, exhausted, need.family, self._stop)
+                if candidates
+                else None
+            )
+        except ProbeCancelledError:
+            return  # told to stop while choosing: nothing was decided, nothing to report
         with self._store.locked(self._settings.lock_timeout_seconds):
             if choice is None:
                 self._give_up(need.shortage(candidates))
@@ -369,5 +382,5 @@ class Supervisor:
             signal.signal(sig, handler)
 
     def _forward_stop(self, signum: int, _frame: FrameType | None) -> None:
-        self._stopping = True
+        self._stop.set()
         self._agy.forward(signum)

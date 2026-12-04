@@ -11,6 +11,7 @@ from unittest import mock
 from agylib import account_probe, refresh
 from agylib.accounts import BACKUP_SERVICE, AccountError, AccountStore
 from agylib.backoff import RETRY_AFTER_SECONDS
+from agylib.errors import ProbeCancelledError
 from agylib.probe import AgyResult
 from agylib.quota import AccountQuota
 from agylib.refresh import Progress
@@ -322,6 +323,23 @@ class RefreshTest(RefreshHarness):
         flags = [flag for flag in self.cancels if flag is not None]
         self.assertTrue(flags)
         self.assertTrue(all(flag.is_set() for flag in flags))
+
+    def test_a_caller_giving_up_abandons_the_running_probes(self) -> None:
+        giving_up = threading.Event()
+        stopped_by_refresh = threading.Event()
+
+        def stuck(_home: object, _raw: str, *, cancel: threading.Event, **_kwargs: object) -> None:
+            giving_up.set()
+            if cancel.wait(5):
+                stopped_by_refresh.set()
+            raise ProbeCancelledError
+
+        with (
+            mock.patch.object(refresh, "probe_account", side_effect=stuck),
+            self.assertRaises(ProbeCancelledError),
+        ):
+            self._refresh([B], cancel=giving_up)
+        self.assertTrue(stopped_by_refresh.is_set())
 
     def test_a_probe_hears_when_it_has_to_wait_for_another_process(self) -> None:
         waited = mock.Mock()

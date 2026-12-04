@@ -62,8 +62,6 @@ export interface Account {
   in_rotation: boolean;
   quota: Quota;
   tier?: TierInfo;
-  region_code?: string;
-  default_model?: string;
   /** The models agy lets this account select; absent until agy has listed them for it. */
   available_models?: Model[];
 }
@@ -76,7 +74,6 @@ export interface AccountsSnapshot {
 export interface Model {
   id: string;
   name: string;
-  tag?: string;
 }
 
 export interface Health {

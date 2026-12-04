@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, NamedTuple
@@ -131,19 +132,27 @@ def rank(
 
 
 def pick_account(
-    store: AccountStore, accounts: Sequence[str], current: str, family: Family | None
+    store: AccountStore,
+    accounts: Sequence[str],
+    current: str,
+    family: Family | None,
+    cancel: threading.Event,
 ) -> Choice | None:
     """First account whose quota is above MIN_GOOD_PCT, else the best one with any quota.
 
     A recent cached answer stands as it is: nobody is using an idle account, so its quota can
     only have grown. Anything older is asked for through the official agy first, one candidate
-    at a time and best first, so the session waits for as few answers as possible.
+    at a time and best first, so the session waits for as few answers as possible. Setting
+    `cancel` gives the choice up: the question under way is dropped and ProbeCancelledError
+    is raised.
     """
     known = UsageCache.load().last_known()
     listed = load_accounts()
     best: Choice | None = None
     for email in rank(accounts, current, known, family):
-        entry = refresh_stale(store, [email], retain_accounts=listed, with_models=False).get(email)
+        entry = refresh_stale(
+            store, [email], retain_accounts=listed, with_models=False, cancel=cancel
+        ).get(email)
         pct = score(entry.latest.quota, family) if entry is not None else -1
         if pct >= MIN_GOOD_PCT:
             return Choice(email, pct)

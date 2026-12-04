@@ -111,24 +111,12 @@ describe('AccountsDialog', () => {
     expect(useUi.getState().dialogs).toEqual([{ kind: 'add-account' }]);
   });
 
-  it('shows egress IP region once in the dialog summary instead of repeating on every card', async () => {
+  it('marks only the account Google refuses by region', async () => {
     const snapshot = sampleSnapshot();
-    const [alice] = snapshot.accounts;
-    if (!alice) throw new Error('missing sample account');
-    snapshot.accounts[0] = {
-      ...alice,
-      quota: { ...alice.quota, checked_at: (alice.quota.checked_at ?? 0) + 60 },
-    };
     snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
     await openDialog(snapshot);
 
-    expect(screen.getByText('出口 IP: US')).toHaveAttribute(
-      'title',
-      '最近一次探测到的当前出口 IP 所在地区（US），非账号所属国家',
-    );
     expect(within(card('alice@gmail.com')).queryByText('地区可用')).not.toBeInTheDocument();
-    expect(within(card('alice@gmail.com')).queryByText(/IP:/)).not.toBeInTheDocument();
-    expect(within(card('bob.work@gmail.com')).queryByText(/IP:/)).not.toBeInTheDocument();
     const erin = within(card('erin@gmail.com'));
     expect(erin.getByText('地区受限')).toBeInTheDocument();
     expect(erin.getByText('Google 判定该账号所在地区暂不支持 Antigravity。')).toBeInTheDocument();

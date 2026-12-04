@@ -1,6 +1,5 @@
 /**
  * [INPUT]
- * - domain/catalog::modelName (POS: 账号模型清单判定)
  * - domain/format::localPart (POS: 文案格式化)
  * - domain/gemini4::modelsOf (POS: Gemini 4 支持判定)
  * - domain/modelChoices::baseModelGroups, BaseModelOption, ModelChoices, ModelVariant, pickVariant
@@ -13,7 +12,6 @@
  *       模型固定时只显示它的名字。
  */
 
-import { modelName } from '../../domain/catalog';
 import { modelsOf } from '../../domain/gemini4';
 import { localPart } from '../../domain/format';
 import { baseModelGroups, pickVariant } from '../../domain/modelChoices';
@@ -56,13 +54,7 @@ function hintsFor({ accounts, account, choices, value, family, note, lockedName,
       hints.push('只有 1 个账号支持这个模型，它的额度用完时无法自动换号。');
     }
   }
-  if (family === null) {
-    const used =
-      account === AUTO ? autoPick(accounts, null, now) : accounts.find((item) => item.email === account);
-    if (used?.default_model) {
-      hints.push(`当前默认模型：${modelName([used], used.default_model)}`);
-    }
-  } else {
+  if (family !== null) {
     // What the session would use: the chosen account, or the one auto rotation starts on.
     const used =
       account === AUTO ? autoPick(accounts, family, now, value) : accounts.find((item) => item.email === account);
@@ -72,18 +64,10 @@ function hintsFor({ accounts, account, choices, value, family, note, lockedName,
   return hints;
 }
 
-const TAG_LABEL: Record<string, string | undefined> = {
-  'Leaving Soon': '即将下线',
-  New: '新',
-};
-
 /** A model offered by only some of the accounts auto rotation moves between says so. */
 function labelOf(option: BaseModelOption, known: number): string {
-  const parts = [option.name];
-  const tagText = option.tag ? TAG_LABEL[option.tag] : undefined;
-  if (tagText) parts.push(tagText);
-  if (known > 1 && option.count < known) parts.push(`仅 ${String(option.count)} 个账号`);
-  return parts.join(' · ');
+  if (known > 1 && option.count < known) return `${option.name} · 仅 ${String(option.count)} 个账号`;
+  return option.name;
 }
 
 function depthLabel(variant: ModelVariant, baseCount: number, known: number): string {

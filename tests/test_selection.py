@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+import threading
 import unittest
 from functools import partial
 from pathlib import Path
@@ -153,6 +154,7 @@ class PickTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.store = AccountStore(FakeKeychain(), Path(self._tmp.name) / "slot.lock")
+        self.cancel = threading.Event()
         self.asked: list[str] = []
         self.ask_options: list[dict[str, object]] = []
 
@@ -182,7 +184,7 @@ class PickTest(unittest.TestCase):
             mock.patch.object(selection, "load_accounts", return_value=ROSTER),
             mock.patch.object(UsageCache, "load", return_value=known),
         ):
-            return pick_account(self.store, [*answers, "cur"], "cur", family)
+            return pick_account(self.store, [*answers, "cur"], "cur", family, self.cancel)
 
     def test_stops_at_the_first_good_account_in_cache_order(self) -> None:
         answers = {"a": ok(gw=90), "b": ok(gw=90), "c": ok(gw=90)}
@@ -192,7 +194,10 @@ class PickTest(unittest.TestCase):
 
     def test_each_candidate_is_asked_alone_without_model_lists_and_keeping_the_roster(self) -> None:
         self._pick({"a": ok(gw=90)}, {})
-        self.assertEqual(self.ask_options, [{"retain_accounts": ROSTER, "with_models": False}])
+        self.assertEqual(
+            self.ask_options,
+            [{"retain_accounts": ROSTER, "with_models": False, "cancel": self.cancel}],
+        )
 
     def test_stale_cache_is_corrected_by_asking_agy(self) -> None:
         answers = {"a": ok(gw=0), "b": ok(gw=70)}
@@ -258,7 +263,7 @@ class PickWithRefreshTest(RefreshHarness):
                 UsageCache, "load", side_effect=lambda _path=None: original_load(self.cache_path)
             ),
         ):
-            return pick_account(self.store, accounts, A, "gemini")
+            return pick_account(self.store, accounts, A, "gemini", threading.Event())
 
     def test_a_recent_answer_stands_without_asking_agy(self) -> None:
         self._seed_settled_quota(at=NOW - CACHE_TTL_SECONDS + 60)

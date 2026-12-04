@@ -108,19 +108,15 @@ export function sampleSnapshot(): AccountsSnapshot {
     accounts: [
       account('alice@gmail.com', {
         tier: { id: 'g1-ultra-tier', name: 'Google AI Ultra' },
-        region_code: 'US',
-        default_model: 'gemini-4-neon-high',
         quota: quotaOf({ gw: 92, g5: 78, cw: 100, c5: 100 }, GEMINI_4_MODELS),
         available_models: GEMINI_4_LIST,
       }),
       account('bob.work@gmail.com', {
         tier: { id: 'g1-pro-tier', name: 'Google AI Pro' },
-        region_code: 'TW',
         quota: quotaOf({ gw: 41, g5: 12, cw: 66, c5: 54 }),
       }),
       account('carol@gmail.com', {
         tier: { id: 'free-tier', name: 'Antigravity' },
-        region_code: 'JP',
         in_rotation: false,
         quota: quotaOf({ gw: 100, g5: 100, cw: 23, c5: 8 }),
       }),

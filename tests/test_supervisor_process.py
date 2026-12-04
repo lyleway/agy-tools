@@ -22,6 +22,7 @@ from unittest import mock
 from agylib import _platform, proctree
 from agylib.accounts import AccountError, AccountStore
 from agylib.selection import Choice
+from agylib.supervisor import Supervisor
 from tests.scenario import CONVERSATION, Scenario, quota_event
 from tests.support import TEST_SETTINGS, kill_quietly, process_exists, survivors, write_plan
 
@@ -42,12 +43,15 @@ class RaceTest(unittest.TestCase):
         self.assertEqual(s.slot_raw(), before)
 
     def test_sigterm_while_probing_stops_without_relaunching(self) -> None:
-        s = Scenario(self, [{"events": [quota_event()]}], [Choice("b@x.com", 90)], pick_delay=1.0)
+        s = Scenario(self, [{"events": [quota_event()]}], [Choice("b@x.com", 90)], pick_delay=30.0)
         timer = threading.Timer(0.5, signal.raise_signal, (signal.SIGTERM,))
         timer.start()
         self.addCleanup(timer.cancel)
+        started = time.monotonic()
         self.assertEqual(s.run()[0], 0)
+        self.assertLess(time.monotonic() - started, 10.0)
         self.assertEqual(len(s.launches()), 1)
+        self.assertNotIn("额度", s.journal())
 
     def test_sigterm_while_the_account_is_being_activated_does_not_start_a_new_agy(self) -> None:
         s = Scenario(self, [{"events": [quota_event()]}, {}], [Choice("b@x.com", 90)])
@@ -61,6 +65,20 @@ class RaceTest(unittest.TestCase):
             self.assertEqual(s.run()[0], 0)
         self.assertEqual(len(s.launches()), 1)
         self.assertEqual(s.slot_email(), "b@x.com")
+
+    def test_sigterm_just_before_the_new_agy_starts_still_stops_it(self) -> None:
+        s = Scenario(self, [{"events": [quota_event()]}, {}], [Choice("b@x.com", 90)])
+        real_announce = Supervisor._announce
+
+        def stopped_before_relaunch(supervisor: Supervisor, message: str) -> None:
+            real_announce(supervisor, message)
+            signal.raise_signal(signal.SIGTERM)
+
+        with mock.patch.object(Supervisor, "_announce", stopped_before_relaunch):
+            code, _ = s.run()
+        # Stopped by the request (agy may not have set up its handler yet, hence 143), not
+        # killed (137) after a grace period for never having been asked.
+        self.assertIn(code, (0, 143))
 
     def test_slot_stays_locked_until_the_new_agy_has_read_its_login(self) -> None:
         settings = dataclasses.replace(TEST_SETTINGS, credential_grace_seconds=1.0)

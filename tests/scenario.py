@@ -19,6 +19,7 @@ from unittest import mock
 
 from agylib.accounts import AccountStore
 from agylib.catalog import ModelCatalog
+from agylib.errors import ProbeCancelledError
 from agylib.launch import Anchor
 from agylib.selection import Choice, Family
 from agylib.session_status import SessionStatus
@@ -114,11 +115,20 @@ class Scenario:
             self.wrapper.chmod(0o755)
 
     def _pick(
-        self, _store: AccountStore, accounts: Sequence[str], current: str, family: Family | None
+        self,
+        _store: AccountStore,
+        accounts: Sequence[str],
+        current: str,
+        family: Family | None,
+        cancel: threading.Event,
     ) -> Choice | None:
         self.pick_calls.append((current, family))
         self.pick_pools.append(list(accounts))
-        time.sleep(self.pick_delay)
+        # Like the real picker, it looks up now and then so that a stop request ends the wait.
+        deadline = time.monotonic() + self.pick_delay
+        while time.monotonic() < deadline:
+            if cancel.wait(0.05):
+                raise ProbeCancelledError
         pick = self.picks.pop(0) if self.picks else None
         if isinstance(pick, Exception):
             raise pick

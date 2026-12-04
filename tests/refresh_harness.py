@@ -122,6 +122,7 @@ class RefreshHarness(TempDirTestCase):
         requested_at: float | None = None,
         on_progress: ProgressCallback | None = None,
         on_wait: Callable[[], None] | None = None,
+        cancel: threading.Event | None = None,
     ) -> UsageCache:
         return refresh.refresh_stale(
             self.store,
@@ -135,6 +136,7 @@ class RefreshHarness(TempDirTestCase):
             catalog_path=self.catalog_path,
             home_root=self.home_root,
             clock=lambda: self.now,
+            cancel=cancel,
         )
 
     def _status(self, cache: UsageCache, email: str) -> tuple[str, int]:
