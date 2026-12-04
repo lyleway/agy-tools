@@ -72,8 +72,9 @@ jobs:
           bundled=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
           [[ "$bundled" == "$expected" ]] || { echo "the bundle says $bundled, expected $expected"; exit 1; }
           [[ "$(lipo -archs "$app/Contents/MacOS/agy-manager")" == "$EXPECTED_ARCH" ]]
-          codesign --verify --deep --strict "$app"
           python3 "$app/Contents/Resources/core/bin/agy-core" --help > /dev/null
+          # Last, so that anything the run above wrote into the bundle breaks the signature check.
+          codesign --verify --deep --strict "$app"
       - name: Archive the bundle
         run: |
           set -euo pipefail
