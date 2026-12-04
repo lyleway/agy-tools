@@ -1,36 +1,34 @@
 # agy-tools (Agy Manager)
 
-A cross-platform (**macOS & Windows**) multi-account desktop manager and quota monitor for the official Antigravity CLI (`agy`).
+Multi-account manager and quota monitor for the official Antigravity CLI (`agy`), for macOS and Windows.
 
-> **100% Native Official `agy` CLI — Zero Extra Prompts, Zero Token Overhead, No API Spoofing**  
-> Every session runs the official `agy` binary directly inside a real PTY / ConPTY terminal, **reusing your existing `agy` CLI and client configuration** (settings, MCP servers, skills, rules, and conversation history). **No injected system prompts, no extra wrapper toolkits, and zero extra token overhead** (unlike generic ACP clients or wrappers that may inject additional prompts and tool schemas). **No reverse-engineered APIs, no protocol spoofing, and not even ACP** — running a session here is 100% identical to using Antigravity CLI directly in your own terminal. Account switching only swaps your already-authenticated login backup in the OS credential slot (macOS Keychain or Windows Credential Manager) between runs, while quota and tier metadata are observed passively via a read-only local loopback relay.
+Every session runs your installed `agy` in a real PTY / ConPTY terminal, so your `agy` settings, MCP servers, skills, rules and conversation history apply as they are. There is no reverse proxy, no ACP layer and no injected prompt.
 
 ## Preview
 
-![Agy Manager Workspace & Live Official agy Session](assets/preview-session.png)
+![Workspace with a live agy session](assets/preview-session.png)
 
-![New Session — Choose Auto-Rotation or Specific Account & Model](assets/preview-new-session.png)
+![New session: auto-rotation or a specific account](assets/preview-new-session.png)
 
-![Account Management with Ultra / Pro / Free Tiers & Quotas](assets/preview-accounts.png)
+![Account management](assets/preview-accounts.png)
 
-![macOS Menu Bar Tray Popover](assets/preview-tray.png)
+![macOS menu bar tray](assets/preview-tray.png)
 
-## One-Line Install (macOS & Windows)
+## Install
 
 ### macOS
 
-Requires macOS 12+, Python 3.10+, and the official `agy` CLI installed (`~/.local/bin/agy`).
+Requires macOS 12+, Python 3.10+ and the official `agy` CLI (`~/.local/bin/agy`).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash
 ```
 
-This downloads the prebuilt desktop app for your Mac (**Apple Silicon `arm64` & Intel `x86_64`**) from [GitHub Releases](https://github.com/lyleway/agy-tools/releases/latest) and installs **Agy 管家.app** to `/Applications` (no Rust or Node.js required).
+Downloads the prebuilt **Agy 管家.app** (Apple Silicon and Intel) from [GitHub Releases](https://github.com/lyleway/agy-tools/releases/latest) into `/Applications`. To build from source instead (needs `pnpm`, `cargo` and `cargo-tauri`):
 
-> **Build from source**:
-> ```bash
-> curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash -s -- --build
-> ```
+```bash
+curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash -s -- --build
+```
 
 ### Windows
 
@@ -40,38 +38,32 @@ Requires Windows 10/11 (x64 or ARM64) and the official `agy` CLI (`%LOCALAPPDATA
 irm https://raw.githubusercontent.com/lyleway/agy-tools/main/install.ps1 | iex
 ```
 
-> **Build from source** (from repo root with `pnpm`, `cargo`, and `cargo-tauri`):
-> ```powershell
-> .\install.ps1 -Build
-> ```
+To build from source (needs `pnpm`, `cargo` and `cargo-tauri`), run `.\install.ps1 -Build` from the repo root.
 
 ## Features
 
-- **Subscription Tiers & Quota Overview**: Monitor 5-hour and weekly quota windows across Gemini and Claude/GPT model families, reset countdowns, **Ultra / Pro / Free** membership badges, current egress IP region codes (`US`, `TW`, `JP`, etc.), and per-account model catalogs (highlighting `Leaving Soon` and `New` models).
-- **Per-Account Refresh & One-Click Recovery**: Refresh any single account on demand with scoped loading feedback, surface Google's `verify_url` directly with a **Verify** action when an account triggers an eligibility check, and jump straight to **Re-login** on auth failures.
-- **Seamless Account Rotation & Per-Session Account Selection**: Pick **Auto-rotation** or pin any **specific account** directly in the New Session dialog (with live Gemini/Claude quotas, tiers, and Gemini 4 Neon/Carbon support badges). For rotating sessions, automatically detects quota exhaustion via official `agy` Stop hooks, selects the next eligible account with the highest remaining quota that supports the session's model, and resumes the exact same `conversation_id`.
-- **Your Antigravity App Login Stays Yours**: Every session runs `agy` against an isolated token file (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`), so token refreshes never overwrite the login of the Antigravity app. Refreshing quota, starting or pinning a session, adding or switching accounts never touch it. Only an *automatic* rotation hand-off moves the app along, and only between accounts in the rotation pool while the app is still signed in as the account being replaced.
-- **Instant Account Switch**: Click the active account chip in the session header to switch accounts mid-conversation (automatically falls back to the target account's default model if the original model is unsupported).
-- **macOS Menu Bar Tray**: Click the status bar icon anytime to view the active slot, per-account tiers/quotas, auto-rotation status, collapsible cards, single-account or full quota refresh, or bring back the main window.
-- **Per-Session & Default Network Proxy**: Start individual sessions behind an `http://`, `https://`, `socks5://`, or `socks5h://` proxy right from the New Session dialog (with recent chips and credential masking), and configure an optional app default proxy for quota refreshes, Google sign-in, and in-app updates—no system-wide TUN mode required.
-- **Clean Native Workspace**: Built with Tauri v2, React 19, and xterm.js. Multi-session tabs with `⌘1…⌘9` shortcuts, terminal search, dark/light theme toggle, and a collapsible single-line account summary bar.
+- **Account per session**: pick auto-rotation or pin a specific account in the New Session dialog, with each account's tier, Gemini 4 Neon/Carbon support and Gemini/Claude quota in view.
+- **Auto-rotation**: when `agy`'s Stop hook reports an exhausted quota, the session moves to the next rotation account that supports its model and resumes the same conversation (`--conversation=<id>`).
+- **Mid-session switch**: click the account chip in the session header to continue the conversation (`--resume`) under another account.
+- **Quota overview**: Ultra / Pro / Free badges, 5-hour and weekly windows for Gemini and Claude/GPT with reset countdowns, egress region and per-account model list.
+- **Per-account refresh and recovery**: refresh a single account, open Google's verification link when an account must verify itself, or re-login when its auth fails.
+- **Your Antigravity app login stays yours**: sessions use an isolated token file (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`). Only an automatic rotation hand-off moves the app's login, and only between rotation accounts while the app is still signed in as the account being replaced.
+- **Proxy**: a per-session proxy (`http`, `https`, `socks5`, `socks5h`) and an optional default proxy for quota refreshes, Google sign-in and in-app updates.
+- **Menu bar tray (macOS)**: active slot, per-account quota, single-account or full refresh.
+- **Workspace**: multi-session tabs (`⌘1…⌘9`), terminal search, dark/light theme.
+- **Terminal commands**: `agy-auto`, `agyq`, `agy-who`, `agy-use`.
 
-## Why Native PTY + Supervisor (vs. ACP Clients)
+## How quota is fetched
 
-| Dimension | `agy-tools` (Native PTY + Supervisor) | ACP-Based Clients |
-| --- | --- | --- |
-| **Fidelity & Features** | Runs the official `agy` binary directly in a real PTY — 100% native tool approvals, MCP output, slash commands, shortcuts, and TUI rendering with zero protocol loss. | Must translate agent events into generic JSON-RPC messages and redraw UI; newly added CLI behaviors often lag or lose detail. |
-| **Multi-Account Rotation** | Built-in parent supervisor + an isolated per-machine token slot + Stop hook detection: automatically switches to a healthy account with remaining quota mid-conversation and resumes the exact `--conversation=<id>`. | Supports configuring multiple `antigravity-acp` `providerInstances` and switching between them manually, without automatic mid-conversation quota-exhaustion handoff. |
-| **Cross-Account Awareness** | Aggregates per-account tiers (`Ultra`/`Pro`/`Free`), region eligibility, egress IP, and model catalogs (e.g. Gemini 4 access) across all saved accounts before you start or rotate. | Probes quota per configured `providerInstance`, without unified cross-account tier, region, or Gemini 4 catalog comparison. |
-| **Zero Overhead & Upgrade-Safe** | Zero extra system prompts or wrapper token overhead; immune to upstream `agy` UI/model/tool updates as long as CLI flags and Stop hooks remain intact. | May inject adapter prompts/tool schemas and requires protocol schema updates as upstream CLIs evolve. |
+Sessions are the official `agy` binary. Quota, tier and model data are not: the app refreshes them by calling Google OAuth and Cloud Code (`v1internal`) directly with each account's saved refresh token, using the OAuth client read from the installed `agy` binary and `agy`'s `User-Agent` (Cloud Code refuses other clients). The `agyq` command instead runs `agy -p /usage` behind a read-only local loopback relay.
 
-## Architecture & Docs
+## Docs
 
-For internal architecture, module layout, and data flows, see [ARCHITECTURE.md](ARCHITECTURE.md).
+[ARCHITECTURE.md](ARCHITECTURE.md) covers modules and data flows.
 
 ## Disclaimer
 
-This project simply wraps and unifies the management of the official `agy` CLI—including fetching quota information—in full compliance with official usage guidelines.
+Unofficial community project, not affiliated with Google. Direct quota queries reuse the OAuth client of `agy` and its `User-Agent`; whether that is acceptable under Google's terms is your call. Use at your own risk.
 
 ## License
 
