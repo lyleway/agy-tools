@@ -201,10 +201,11 @@ class LaunchCommandTest(CoreCommandTest):
 
     def record(self) -> list[dict[str, object]]:
         path = self.tmp / "record.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()]
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
     def status(self) -> dict[str, object]:
-        status: dict[str, object] = json.loads(self.status_file.read_text())
+        # The status file is UTF-8 (it carries Chinese messages); the platform default is not.
+        status: dict[str, object] = json.loads(self.status_file.read_text(encoding="utf-8"))
         return status
 
     def test_a_pinned_session_runs_in_the_folder_on_that_account_and_model(self) -> None:

@@ -66,7 +66,10 @@ def main() -> None:
         if mode in ("linger", "chunked"):
             time.sleep(60)
     elif mode == "error":
-        sys.stderr.write("boom\n")
+        # Bytes: a text-mode write would turn "\n" into "\r\n" on Windows and change what the
+        # probe reports back.
+        sys.stderr.buffer.write(b"boom\n")
+        sys.stderr.flush()
         sys.exit(3)
     else:
         if mode == "oauth":

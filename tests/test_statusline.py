@@ -28,14 +28,19 @@ def _ignore_sigpipe() -> None:
 
 
 class InstallHelperTest(TempDirTestCase):
-    def test_writes_an_executable_script_and_leaves_a_current_one_alone(self) -> None:
+    def test_writes_the_script_and_leaves_a_current_one_alone(self) -> None:
         path = self.tmp / "bin" / "helper"
         install_helper(path)
         self.assertEqual(path.read_text(encoding="utf-8"), HELPER_SCRIPT)
-        self.assertTrue(path.stat().st_mode & stat.S_IXUSR)
         stamp = path.stat().st_mtime_ns
         install_helper(path)
         self.assertEqual(path.stat().st_mtime_ns, stamp)
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no execute permission bit")
+    def test_the_script_is_executable(self) -> None:
+        path = self.tmp / "bin" / "helper"
+        install_helper(path)
+        self.assertTrue(path.stat().st_mode & stat.S_IXUSR)
 
     def test_replaces_a_stale_script(self) -> None:
         path = self.tmp / "helper"
