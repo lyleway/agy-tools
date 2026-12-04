@@ -277,9 +277,7 @@ class SummaryReader:
         self._cached_meta = meta
         return meta
 
-    def _query(
-        self, db_path: Path, conversation_id: str
-    ) -> tuple[bool, ConversationMeta | None]:
+    def _query(self, db_path: Path, conversation_id: str) -> tuple[bool, ConversationMeta | None]:
         uri = f"{db_path.resolve().as_uri()}?mode=ro"
         with contextlib.suppress(sqlite3.Error, OSError):
             with contextlib.closing(

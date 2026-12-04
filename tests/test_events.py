@@ -147,12 +147,8 @@ class EventTailTest(unittest.TestCase):
 
     def test_requeued_events_precede_later_appends(self) -> None:
         tail = EventTail(self.path)
-        second_line = REAL_LINE.replace(
-            "2bc9bf0f-8f91-4eaa-8e8c-88801bcb8158", "second-conv-id"
-        )
-        third_line = REAL_LINE.replace(
-            "2bc9bf0f-8f91-4eaa-8e8c-88801bcb8158", "third-conv-id"
-        )
+        second_line = REAL_LINE.replace("2bc9bf0f-8f91-4eaa-8e8c-88801bcb8158", "second-conv-id")
+        third_line = REAL_LINE.replace("2bc9bf0f-8f91-4eaa-8e8c-88801bcb8158", "third-conv-id")
         self._append(REAL_LINE + "\n" + second_line + "\n")
         _first, second = tail.poll()
         tail.requeue([second])

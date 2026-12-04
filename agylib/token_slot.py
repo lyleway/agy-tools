@@ -206,9 +206,7 @@ class FileTokenSlot:
                 self._migrated_flag.touch()
 
     def _migration_done(self) -> bool:
-        return self._migrated or (
-            self._migrated_flag is not None and self._migrated_flag.exists()
-        )
+        return self._migrated or (self._migrated_flag is not None and self._migrated_flag.exists())
 
     def _read_unlocked(self) -> str:
         try:

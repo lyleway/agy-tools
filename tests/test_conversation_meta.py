@@ -101,7 +101,7 @@ class ConversationLogTailTest(unittest.TestCase):
         tail = ConversationLogTail(self.log)
         # User input or pre-auth startup warnings must never trigger connection errors.
         self.log.write_text(
-            'I1124 18:29:47.503784 1424 input_loop.go:104] HandleUserInput called with text: '
+            "I1124 18:29:47.503784 1424 input_loop.go:104] HandleUserInput called with text: "
             '"UNAUTHENTICATED (code 401) Eligibility check failed: EOF"\n'
             "W1125 11:42:54.040732 11 cache.go:169] Cache(loadCodeAssistResponse): "
             "Singleflight refresh failed: error getting token source: "

@@ -65,9 +65,7 @@ def _live_ps_rows(
     return rows
 
 
-def descendants(
-    root: int, *, run_cmd: RunCommand = subprocess.run
-) -> list[int]:
+def descendants(root: int, *, run_cmd: RunCommand = subprocess.run) -> list[int]:
     try:
         table = run_cmd(
             ["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, check=False
@@ -87,9 +85,7 @@ def descendants(
     return found[::-1]
 
 
-def detached_children(
-    parent: int, *, run_cmd: RunCommand = subprocess.run
-) -> set[int]:
+def detached_children(parent: int, *, run_cmd: RunCommand = subprocess.run) -> set[int]:
     if sys.platform == "win32":
         return set()
     try:
@@ -97,15 +93,11 @@ def detached_children(
     except OSError:
         return set()
     return {
-        pid
-        for pid, ppid, pgid in _live_ps_rows(run_cmd)
-        if ppid == parent and pgid != parent_pgid
+        pid for pid, ppid, pgid in _live_ps_rows(run_cmd) if ppid == parent and pgid != parent_pgid
     }
 
 
-def _ps_alive_pids(
-    pids: list[int], run_cmd: RunCommand
-) -> set[int]:
+def _ps_alive_pids(pids: list[int], run_cmd: RunCommand) -> set[int]:
     try:
         table = run_cmd(
             ["ps", "-o", "pid=,stat=", "-p", ",".join(str(pid) for pid in pids)],

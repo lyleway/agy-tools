@@ -44,9 +44,7 @@ class AddAccountTest(TempDirTestCase):
         self.commands_in, self.commands_out = os.pipe()
         self.addCleanup(self._close_quietly, self.commands_in)
         self.addCleanup(self._close_quietly, self.commands_out)
-        for patch in (
-            mock.patch.object(probe, "PROBE_BIN_DIR", self.tmp / "bin"),
-        ):
+        for patch in (mock.patch.object(probe, "PROBE_BIN_DIR", self.tmp / "bin"),):
             patch.start()
             self.addCleanup(patch.stop)
         self.original = self.store.slot_raw()

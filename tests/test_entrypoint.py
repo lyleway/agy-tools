@@ -83,11 +83,7 @@ class BundleLayoutTest(unittest.TestCase):
             for path in SCRIPT.parent.parent.joinpath("agylib").iterdir()
             if path.is_dir() and path.name != "__pycache__"
         }
-        covered = {
-            subdir
-            for subdir in nested
-            if f"../../agylib/{subdir}/*.py" in resources
-        }
+        covered = {subdir for subdir in nested if f"../../agylib/{subdir}/*.py" in resources}
         self.assertEqual(nested, covered)
 
     def test_the_bundle_configuration_ships_the_package_sources(self) -> None:
