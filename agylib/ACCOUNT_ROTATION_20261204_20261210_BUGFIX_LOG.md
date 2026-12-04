@@ -8,9 +8,9 @@
 
 | 编号 | 问题 | 出现版本 | 修复版本 | 修复轮次 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| ROT-01 | 自动换号误报「其余账号额度均不足」，另一个轮换账号明明有额度 | 本机已装 `b56094d`（App 1.0.2）；拒绝跳过部分由 `bc3977d`（2026-11-21）引入 | `a3ccc97`、`93bc20e`、`67460ee`、本组收尾提交（均 2026-12-04） | 1 | 已修复、已构建、**未安装**（本机仍运行 `b56094d`） |
+| ROT-01 | 自动换号误报「其余账号额度均不足」，另一个轮换账号明明有额度 | 本机已装 `b56094d`（App 1.0.2）；拒绝跳过部分由 `bc3977d`（2026-11-21）引入 | `a3ccc97`、`93bc20e`、`67460ee`、`96111db`、`9134f4a`（均 2026-12-04） | 1 | 已修复、已构建、**未安装**（本机仍运行 `b56094d`） |
 | ROT-02 | AUTO 启动会话时轮换池账号都被缓存标为已拒绝，`choose_account` 抛 `IndexError` | `bc3977d`（2026-11-21），`b56094d` 同样含有 | `a3ccc97` | 1 | 已修复、**未安装** |
-| ROT-03 | 测试 `test_sigterm_while_probing_stops_without_relaunching` 在机器繁忙时偶发 `143 != 0` | `263fd40`（2026-11-27） | 本组收尾提交 | 1 | 已修复（仅测试） |
+| ROT-03 | 测试 `test_sigterm_while_probing_stops_without_relaunching` 在机器繁忙时偶发 `143 != 0` | `263fd40`（2026-11-27） | `96111db` | 1 | 已修复（仅测试） |
 
 App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本」都以提交为准。
 
@@ -30,7 +30,7 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 
 ### 修复版本与时间
 
-2026-12-04：`a3ccc97`（核心）、`93bc20e`（桌面端缓存有效期与核心保持一致）、`67460ee`（旁修一处 win32 类型检查错误）、本组收尾提交（兜底只认显示过额度的报告、SIGTERM 测试去掉定时器、文档与本日志）。已构建 `desktop/src-tauri/target/release/bundle/macos/Agy 管家.app`，未安装。
+2026-12-04：`a3ccc97`（核心）、`93bc20e`（桌面端缓存有效期与核心保持一致）、`67460ee`（旁修一处 win32 类型检查错误）、`96111db`（兜底只认显示过额度的报告，SIGTERM 测试去掉定时器）、`9134f4a`（文档与本日志）。已构建 `desktop/src-tauri/target/release/bundle/macos/Agy 管家.app`（核心文件与最终提交逐个一致，`codesign -v --deep --strict` 通过），未安装。
 
 ### 根因
 
@@ -79,7 +79,7 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 
 ### 验证
 
-最终工作树（`67460ee` 之上加收尾提交的全部改动）：
+最终工作树（`96111db` 与 `9134f4a` 都已提交时）：
 
 - `ruff check agylib/ tests/ bin/` 通过；`mypy agylib/ tests/` 与 `mypy --platform win32 agylib/ tests/` 都通过（113 个文件）；改动过的 15 个 Python 文件 `ruff format --check` 通过。
 - `pytest`：622 通过，3 跳过，1 个 warning。warning 是 `test_add_account` 里 `forkpty` 的 `DeprecationWarning`，在 `fd8c64e` 树上单独运行同样出现，与本次改动无关，未处理。
@@ -89,7 +89,7 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 
 ### 遗漏了什么
 
-1. 首版修复（`a3ccc97`）里，探测失败后「最后一份好报告」即使显示 0% 也会兜底，探测失败时仍会说「额度均不足」。同日自查发现，收尾提交改为只有显示过额度的报告才兜底，新增 2 个用例；把 `if remembered > 0` 改成恒真后这 2 个用例都失败。
+1. 首版修复（`a3ccc97`）里，探测失败后「最后一份好报告」即使显示 0% 也会兜底，探测失败时仍会说「额度均不足」。同日自查发现，`96111db` 改为只有显示过额度的报告才兜底，新增 2 个用例；把 `if remembered > 0` 改成恒真后这 2 个用例都失败。
 2. 没有在真实的出口变化下复现过「区域拒绝随出口消失」，上面的结论是依据代码与本机代理状态的推断。
 3. 没能确定用户那一次具体属于哪种情形（旧日志不留细节）；现在 `UnjudgedAccountsError.detail` 把每个候选的状态写进日志，再次出现时可以直接读出。
 4. 没有在 Windows 实机验证（只跑了 `mypy --platform win32`），没有在桌面端界面上点按验证（桌面端只跑了 `tsc`、`eslint`、`vitest`）。
@@ -112,7 +112,7 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 
 ### 修复统计与根治反思
 
-- 修复轮次 1；提交 4 个（`a3ccc97`、`93bc20e`、`67460ee`、收尾提交）；首版遗漏 1 处，同日补上。
+- 修复轮次 1；提交 5 个（`a3ccc97`、`93bc20e`、`67460ee`、`96111db`、`9134f4a`，之后只改本日志的补充提交不计）；首版遗漏 1 处，同日补上。
 - 同类错误（把一次拒绝或失败当作账号事实）第 2 次出现。第一次靠升 `CACHE_VERSION` 让所有旧结论重问，这次把「决定当下重问」写进 `needs_probe(need_report=True)` 的接口语义，并把「没查清」从返回值里拆成独立异常，不再依赖调用方各自记得。
 - 仍需留意：以后任何改缓存有效期、探测频率的优化，都要先跑 `tests/test_selection.py::PickWithRefreshTest`。
 
@@ -120,7 +120,7 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 
 - 现象：`agy-core launch --account auto` 在轮换池内每个账号都被缓存标为已拒绝时，`choose_account` 的 `rank(...)[0]` 抛 `IndexError: list index out of range`（`b56094d:agylib/launch.py:84`）。
 - 出现版本：`bc3977d` 起（`rank` 开始丢掉已拒绝账号），`b56094d` 同样含有。桌面端在这种状态下不会提供 AUTO（`desktop/src/components/dialogs/AccountChoice.tsx:114`、`NewSessionDialog.tsx:231-233` 要求 `autoPick` 非空），所以只有命令行直接启动，或界面与核心对拒绝的判断不一致时才会碰到。
-- 修复：`a3ccc97` 让 `rank` 把已拒绝账号排到最后而不是丢掉，由 agy 自己判断（`agylib/launch.py:84` 不变）；用例 `test_auto_still_starts_when_every_pool_account_is_known_refused`。修复前代码（`fd8c64e` 树）上运行该用例得到 `IndexError: list index out of range`。
+- 修复：`a3ccc97` 让 `rank` 把已拒绝账号排到最后而不是丢掉，由 agy 自己判断（`agylib/launch.py:84` 不变）；用例 `test_auto_still_starts_when_every_pool_account_is_known_refused`。修复前的 `fd8c64e` 树上运行该用例、已装构建 `b56094d` 的代码上直接调用 `choose_account`，都得到 `IndexError: list index out of range`。
 - 经验：过滤掉候选之后，调用方取 `[0]` 之前必须保证非空；「过滤」和「排序」放在同一个函数里时，过滤会悄悄改变调用方的前提。
 
 ## ROT-03 SIGTERM 测试偶发失败
@@ -128,5 +128,5 @@ App 版本号一直是 1.0.2，没有因这些修复提升；本文的「版本�
 - 现象：全量测试中 `test_sigterm_while_probing_stops_without_relaunching` 失败一次，`AssertionError: 143 != 0`；单独运行与分组运行都通过。
 - 根因：测试用 0.5 秒的定时器发 SIGTERM，而假 agy 要先启动 Python 才装上 SIGTERM 处理器（`tests/fake_agy.py:210-215`）；机器繁忙时 0.5 秒内没装好，agy 被信号直接杀掉（143）。定时器自 `263fd40`（2026-11-27）起一直是这样。
 - 复现：`PYTHONPATH` 指向一个只含 `sitecustomize.py`（`import time; time.sleep(1.0)`）的目录，让每个 Python 子进程慢启动 1 秒。旧测试在修复前的工作树 3/3 失败、在 `fd8c64e` 树 1/1 失败，报错同上。
-- 修复：本组收尾提交让测试等到选号真正开始（`Scenario.pick_calls` 非空，此时假 agy 的处理器早已装好）再发信号（`tests/test_supervisor_process.py:50-59`）。同一慢启动条件下 5/5 通过，常规条件 20/20 通过；把选号对停止请求的响应拿掉（变异）后，该测试因耗时 30.8 秒不小于 10 秒而失败，说明它仍能抓住原本要保护的行为。
+- 修复：`96111db` 让测试等到选号真正开始（`Scenario.pick_calls` 非空，此时假 agy 的处理器早已装好）再发信号（`tests/test_supervisor_process.py:50-59`）。同一慢启动条件下 5/5 通过，常规条件 20/20 通过；把选号对停止请求的响应拿掉（变异）后，该测试因耗时 30.8 秒不小于 10 秒而失败，说明它仍能抓住原本要保护的行为。
 - 经验：测试里用固定延时去撞进程内部状态，一定会在机器繁忙时偶发；要等一个可观察的状态。`tests/test_conversation_meta.py` 里也有 `threading.Timer(0.25…)` 等定时器，没有评估是否有同类问题。
