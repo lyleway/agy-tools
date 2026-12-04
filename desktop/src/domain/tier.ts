@@ -5,7 +5,7 @@
  * - domain/types::TierInfo (POS: 领域类型)
  * [OUTPUT]
  * - tierMark / TierMark / TierKind: 会员类型判定与显示文案
- * [POS] 会员类型。根据 Cloud Code 返回的 tier 信息识别 Ultra / Pro / Free 订阅等级。
+ * [POS] 会员类型。根据 agy 报告的订阅名称识别 Ultra / Pro / Free 订阅等级。
  */
 
 import type { TierInfo } from './types';

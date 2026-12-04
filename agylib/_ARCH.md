@@ -18,10 +18,11 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `_platform/` | Submodule | Platform abstraction (`contracts`, `darwin`, `darwin_proc`, `darwin_pty`, `win32`, `win32_cred`, `win32_proc`, `win32_conpty`) isolating OS Keychain/WinCred, flock/LockFileEx, PTY/ConPTY, signals/process trees, and paths. | — |
 | `accounts.py` | Core | Isolated CLI file slot (`FileTokenSlot`), encrypted Keychain/WinCred backups (`gemini-agy-backup`), Day-1 migration, fresher token harvesting, roster/pool loading, and cross-process slot lock. | ✅ |
 | `add_account.py` | Core | Zero-interference account onboarding: runs `agy --gemini_dir <temp>` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and keyring bypass marker to drive Google OAuth login and save backup + roster without locking/clearing active slots. | ✅ |
-| `agy_process.py` | Core | `agy` PTY subprocess wrapper for CLI `agy-auto`: starts `agy` with event files, stops gracefully, and reaps child helper processes. | ✅ |
+| `account_probe.py` | Core | Asks the official `agy` for one account's quota and model list inside that account's private probe home, and judges how the run ended (quota, refusal, login prompt, timeout). | ✅ |
+| `agy_process.py` | Core | `agy` PTY subprocess wrapper for CLI `agy-auto`: starts `agy` with event files (and its status line routed through the live-quota helper), stops gracefully, and reaps child helper processes. | ✅ |
 | `app_login.py` | Core | `AppLoginSync`: the only writer of the Antigravity app's login (`gemini/antigravity`); after an automatic switch it moves the app to the chosen account only when both accounts are in the rotation list, the app is still on the exhausted one, and the value is unchanged and read back identical. | ✅ |
-| `argv.py` | Core | CLI argument inspection and construction of `--conversation` / `--model` resume arguments. | ✅ |
-| `backoff.py` | Core | Failure backoff curve shared across quota probing and catalog fetching to limit Keychain slot lock contention. | ✅ |
+| `argv.py` | Core | CLI argument inspection (supervision eligibility, flag presence) and construction of `--conversation` / `--model` resume arguments. | ✅ |
+| `backoff.py` | Core | Failure backoff curve shared across quota probing and catalog fetching so a failing account is not probed on every refresh. | ✅ |
 | `catalog.py` | Core | Per-account model catalog persistence, fetch timestamps, and consecutive failure tracking (`agy models`). | ✅ |
 | `cli_account.py` | Helper | CLI account commands: `agy-who` and `agy-use` to print or switch the active `agy` login. | ✅ |
 | `cli_auto.py` | Core | `agy-auto` CLI entrypoint: decides supervision eligibility and handles hook installation, `--selftest`, and `--status`. | ✅ |
@@ -29,34 +30,30 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `cli_env.py` | Core | The injectable `Environment` (files, stores, keychains), the command handler type, JSON emission and journaling of user-facing errors shared by every `agy-core` command. | ✅ |
 | `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
 | `cli_sessions.py` | Core | `agy-core launch`, the terminal session the desktop app runs in its PTY: picks the starting account and working directory, prunes old launch logs, hands over to the supervisor, and reports through a status file. | ✅ |
-| `cloud_auth.py` | Core | Refresh-token exchange that tries every candidate OAuth client (a refused candidate only rules itself out; only `invalid_grant` condemns the login) plus the probe's failure types. | ✅ |
-| `cloud_identity.py` | Core | The `User-Agent` every Cloud Code request must carry, taken from the installed `agy`'s own version: without it Cloud Code answers `UNSUPPORTED_CLIENT` / 403 whatever the account. | ✅ |
-| `cloud_oauth.py` | Helper | Cached runtime discovery and fingerprint-based binary scan of desktop OAuth client credentials. | ✅ |
-| `cloud_parse.py` | Core | Pure parsers mapping Cloud Code `v1internal` JSON responses into normalized quotas and available model lists; a refused client (`UNSUPPORTED_CLIENT`) is an `error`, never a refused account; a 403 that asks the account to verify keeps the verification link Google sent with it. | ✅ |
-| `cloud_probe.py` | Core | Direct Cloud Code quota/capability HTTPS prober reusing each account's saved refresh token without spawning `agy`, introducing itself as the Antigravity CLI on every request. | ✅ |
-| `cloud_relay.py` | Core | Read-only local loopback relay during `agy` probes, passively extracting subscription tier, region code, and model tags. | ✅ |
-| `cloud_transport.py` | Helper | Keep-Alive HTTPS connection pool and OS `curl` proxy transport for Cloud Code & OAuth requests. | ✅ |
 | `conversation_meta.py` | Core | Conversation metadata reader listing recent conversations, IDs, titles, and structured 401/network errors from `agy` logs and SQLite summaries. | ✅ |
 | `errors.py` | Helper | User-facing error base class separating readable UI/CLI copy from internal log details. | ✅ |
 | `events.py` | Core | Stop hook event parser classifying quota exhaustion and auth/network failures via incremental line tailing. | ✅ |
-| `fakecloud.py` | Helper | Local stub Cloud Code server returning quota exhaustion on model calls for hook contract self-testing. | ✅ |
+| `fakecloud.py` | Helper | Loopback stand-in for agy's Cloud Code server: canned answers only, quota exhaustion on model calls, nothing forwarded; used for hook contract self-testing and end-to-end checks. | ✅ |
 | `guard.py` | Core | Unsupervised session warning emitter ensuring minimal startup latency and non-blocking execution. | ✅ |
 | `hooks.py` | Core | Installs, checks, and uninstalls `agy-auto`'s `Stop` and `PreInvocation` entries in `~/.gemini/config/hooks.json` and maintains `cache/antigravity-keyring-unavailable`. | ✅ |
-| `inventory.py` | Core | Builds desktop account inventory snapshots combining login presence, rotation state, tier, region, quotas (flagging cached ones that must be checked again), and model catalogs. | ✅ |
+| `inventory.py` | Core | Builds desktop account inventory snapshots combining login presence, rotation state, tier, quotas (flagging cached ones that must be checked again), and model catalogs. | ✅ |
 | `journal.py` | Helper | Best-effort rotation audit logger and macOS desktop notification dispatcher. | ✅ |
 | `launch.py` | Core | Account selector, startup log authentication verifier, and slot restoration helpers shared by the supervisors. | ✅ |
-| `paths.py` | Helper | Canonical filesystem paths for CLI token files, keyring-bypass markers, caches, locks, rosters, logs, and binaries shared across tools. | ✅ |
-| `probe.py` | Core | Isolated `agy` probing runner capturing quotas/models, intercepting browser OAuth prompts, and supporting background yielding. | ✅ |
+| `live_quota.py` | Core | `LiveQuota`: folds the quota in a supervised session's status payloads into the quota cache (so the account in use needs no probe) and routes agy's status line through the helper; off on Windows. | ✅ |
+| `paths.py` | Helper | Canonical filesystem paths for CLI token files, keyring-bypass markers, caches, locks, rosters, probe homes, live payloads, logs, and binaries shared across tools. | ✅ |
+| `probe.py` | Core | Runs the official `agy` headless (`usage --json`, `models`) in a private gemini dir: intercepts browser OAuth prompts, takes the output as soon as it is complete, and judges how the run ended. | ✅ |
+| `probe_home.py` | Core | `ProbeHome`: one persistent private gemini dir per account where `agy usage` runs, with its own login that agy refreshes in place, mutual exclusion per home, and no session slot involved. | ✅ |
 | `proctree.py` | Helper | Process tree inspection and cleanup ensuring stopped `agy` runs leave no orphan helper processes and detecting live detached children. | ✅ |
-| `quota.py` | Core | Quota domain structures and parser for `agy /usage` reports. | ✅ |
-| `refresh.py` | Core | Concurrent (`ThreadPoolExecutor`) direct-HTTP quota & model refresh coordinator harvesting fresher CLI tokens, updating refreshed Keychain backups, and flushing per-account updates with zero `agy` spawns or `slot.lock` contention. | ✅ |
+| `quota.py` | Core | Quota domain structures and parser for `agy usage --json` reports. | ✅ |
+| `refresh.py` | Core | Quota & model refresh coordinator: runs the official `agy` for each due account (single-flight, at most two at once, one retry pass, cancellable) in its probe home and flushes per-account results, without touching the session slot or `slot.lock`. | ✅ |
 | `render.py` | Helper | Terminal renderer producing color/plain single-account and multi-account quota matrix views. | ✅ |
 | `roster.py` | Helper | Atomic roster and manual-only list editors (`accounts.txt` / `manual_only.txt`). | ✅ |
-| `selection.py` | Core | Account selection engine filtering capable candidates, skipping refused accounts, and ranking by family quota. | ✅ |
-| `selftest.py` | Helper | End-to-end hook contract verifier running real `agy` against `fakecloud`. | ✅ |
+| `selection.py` | Core | Account selection engine filtering capable candidates, skipping refused accounts, and ranking by family quota; takes a fresh cached answer or else probes the candidate itself, and stops promptly when the session is told to. | ✅ |
+| `selftest.py` | Helper | End-to-end hook contract verifier running real `agy` against `fakecloud` in a sandbox gemini dir. | ✅ |
 | `session_status.py` | Core | Atomic status helpers shared by CLI supervision. | ✅ |
 | `status.py` | Helper | Process inspector behind `agy-auto --status` distinguishing supervised (`agy-auto`, `agy-core launch`) and plain `agy` processes. | ✅ |
-| `supervisor.py` | Core | CLI `agy-auto` supervisor driving PTY execution, quota exhaustion handoffs, pinned vs. auto policies, circuit breaking, and slot restoration. | ✅ |
+| `statusline.py` | Helper | The status-line helper script and the `--settings` value that puts it in front of the user's own status line, keeping that line's command, padding and stacking. | ✅ |
+| `supervisor.py` | Core | CLI `agy-auto` supervisor driving PTY execution, quota exhaustion handoffs, pinned vs. auto policies, circuit breaking, slot restoration, and the live-quota follower. | ✅ |
 | `supervisor_messages.py` | Helper | User-facing terminal/status notices emitted when quota is exhausted or switching occurs. | ✅ |
 | `supervisor_settings.py` | Helper | Timing thresholds and retry parameters for supervised sessions. | ✅ |
 | `terminal.py` | Helper | Terminal TTY restoration helpers guarding against crashed `agy` runs leaving raw mode active. | ✅ |

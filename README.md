@@ -45,7 +45,7 @@ To build from source (needs `pnpm`, `cargo` and `cargo-tauri`), run `.\install.p
 - **Account per session**: pick auto-rotation or pin a specific account in the New Session dialog, with each account's tier, Gemini 4 Neon/Carbon support and Gemini/Claude quota in view.
 - **Auto-rotation**: when `agy`'s Stop hook reports an exhausted quota, the session moves to the next rotation account that supports its model and resumes the same conversation (`--conversation=<id>`).
 - **Mid-session switch**: click the account chip in the session header to continue the conversation (`--resume`) under another account.
-- **Quota overview**: Ultra / Pro / Free badges, 5-hour and weekly windows for Gemini and Claude/GPT with reset countdowns, egress region and per-account model list.
+- **Quota overview**: 5-hour and weekly windows for Gemini and Claude/GPT with reset countdowns and a per-account model list, asked of `agy` itself. On macOS an account also gets its Ultra / Pro / Free badge once it has run in a session.
 - **Per-account refresh and recovery**: refresh a single account, open Google's verification link when an account must verify itself, or re-login when its auth fails.
 - **Your Antigravity app login stays yours**: sessions use an isolated token file (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`). Only an automatic rotation hand-off moves the app's login, and only between rotation accounts while the app is still signed in as the account being replaced.
 - **Proxy**: a per-session proxy (`http`, `https`, `socks5`, `socks5h`) and an optional default proxy for quota refreshes, Google sign-in and in-app updates.
@@ -59,7 +59,9 @@ To build from source (needs `pnpm`, `cargo` and `cargo-tauri`), run `.\install.p
 
 ## Disclaimer
 
-Unofficial community project, not affiliated with Google. Sessions run the official `agy` CLI, and this tool wraps it for centralized account management. Quota and tier data is read directly from Google's APIs.
+Unofficial community project, not affiliated with Google. Every session runs the official `agy` CLI, and quota and plan data come from `agy` itself (`agy usage --json` and its status line): this tool makes no request to Google with your tokens.
+
+Managing several accounts means keeping a copy of each account's login in your OS credential store and moving it into `agy`'s own login file when a session switches. Whether that is within Google's terms for Antigravity is Google's call, not this project's; use it at your own risk.
 
 ## License
 
