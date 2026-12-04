@@ -243,7 +243,7 @@ def agy_spawn_env(base: Mapping[str, str]) -> dict[str, str]:
     return env
 
 
-def kill_process_tree(proc: subprocess.Popen[str]) -> None:
+def kill_process_tree(proc: subprocess.Popen[bytes]) -> None:
     if proc.poll() is None:
         targets = descendants(proc.pid)
         proc.kill()

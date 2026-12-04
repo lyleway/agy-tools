@@ -5,14 +5,17 @@ from __future__ import annotations
 import json
 import os
 import unittest
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from unittest import mock
 
-from agylib import cli_sessions, hooks, refresh
+from agylib import account_probe, cli_sessions, hooks, refresh
+from agylib.account_probe import ProbeResult
 from agylib.accounts import AccountError, load_accounts
-from agylib.cloud_probe import CloudProbeResult
 from agylib.probe import AgyResult
+from agylib.probe_home import ProbeHome
+from agylib.quota import AccountQuota
 from agylib.supervisor import Supervisor
 from agylib.usage_cache import UsageCache
 from tests.core_command import A, B, C, CoreCommandTest
@@ -21,8 +24,8 @@ from tests.scenario import quota_event
 from tests.support import ACCOUNTS, TEST_SETTINGS, write_plan
 
 _USAGE_REAL = (Path(__file__).parent / "fixtures" / "usage_real.json").read_text(encoding="utf-8")
-GOOD = refresh.quota_from_result(AgyResult(0, _USAGE_REAL, ""))
-GOOD_MODELS = tuple(refresh.models_from_result(MODELS_OK) or ())
+GOOD = account_probe.quota_from_result(AgyResult(0, _USAGE_REAL, ""))
+GOOD_MODELS = tuple(account_probe.models_from_result(MODELS_OK) or ())
 
 
 class EditCommandTest(CoreCommandTest):
@@ -42,6 +45,13 @@ class EditCommandTest(CoreCommandTest):
         self.assertEqual(load_accounts(self.env.accounts_file), [A, C])
         self.assertIsNone(self.env.store.backup_raw(B))
         self.assertEqual(self.env.store.current_email(), A)
+
+    def test_remove_deletes_the_login_copy_kept_for_quota_checks(self) -> None:
+        home = ProbeHome(B, self.env.probe_homes)
+        home.prepare(self.env.store.backup_raw(B) or "")
+        self.assertTrue(home.path.exists())
+        self.result("remove", B)
+        self.assertFalse(home.path.exists())
 
     def test_a_failed_removal_says_what_to_do_and_journals_the_cause(self) -> None:
         refusal, code, out = self._remove_while_the_keychain_refuses(B)
@@ -98,12 +108,15 @@ class RefreshCommandTest(CoreCommandTest):
     def setUp(self) -> None:
         super().setUp()
 
-        def fake_probe(_raw: str, *, need_models: bool = True, **_kw: object) -> CloudProbeResult:
-            return CloudProbeResult(
-                quota=GOOD,
-                models=GOOD_MODELS if need_models else None,
-                models_fetched=need_models,
-            )
+        def fake_probe(
+            _home: ProbeHome,
+            _raw: str,
+            *,
+            models_due: Callable[[AccountQuota], bool],
+            **_kw: object,
+        ) -> ProbeResult:
+            fetch = models_due(GOOD)
+            return ProbeResult(GOOD, GOOD_MODELS if fetch else None, models_fetched=fetch)
 
         patcher = mock.patch.object(refresh, "probe_account", side_effect=fake_probe)
         patcher.start()
@@ -131,11 +144,7 @@ class RefreshCommandTest(CoreCommandTest):
 class AddAccountCommandTest(CoreCommandTest):
     def setUp(self) -> None:
         super().setUp()
-        for patch in (
-            mock.patch("agylib.probe.QUOTA_GEMINI_DIR", self.tmp / "gemini"),
-            mock.patch("agylib.probe.REAL_GEMINI_DIR", self.tmp / "real-gemini"),
-            mock.patch("agylib.probe.PROBE_BIN_DIR", self.tmp / "bin"),
-        ):
+        for patch in (mock.patch("agylib.probe.PROBE_BIN_DIR", self.tmp / "bin"),):
             patch.start()
             self.addCleanup(patch.stop)
         read_end, write_end = os.pipe()
@@ -269,7 +278,7 @@ class RefreshSingleAccountCommandTest(CoreCommandTest):
         with mock.patch.object(
             refresh,
             "probe_account",
-            return_value=CloudProbeResult(quota=GOOD, models=GOOD_MODELS, models_fetched=True),
+            return_value=ProbeResult(GOOD, GOOD_MODELS, models_fetched=True),
         ):
             code, out, _ = self.run_command("refresh", "--force", "--email", B)
         self.assertEqual(code, 0)

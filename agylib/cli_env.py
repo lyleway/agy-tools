@@ -6,7 +6,7 @@
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::ACCOUNTS_FILE, AGY_BIN, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE,
-  JOURNAL_FILE, LAUNCH_LOG_DIR, MANUAL_ONLY_FILE, MODELS_CACHE, QUOTA_CACHE
+  JOURNAL_FILE, LAUNCH_LOG_DIR, MANUAL_ONLY_FILE, MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE
   (POS: 文件路径常量)
 [OUTPUT]
 - Environment: 各命令使用的文件与依赖，测试时可替换
@@ -39,6 +39,7 @@ from agylib.paths import (
     LAUNCH_LOG_DIR,
     MANUAL_ONLY_FILE,
     MODELS_CACHE,
+    PROBE_HOMES_DIR,
     QUOTA_CACHE,
 )
 
@@ -54,6 +55,7 @@ class Environment:
     manual_only_file: Path = MANUAL_ONLY_FILE
     cache_path: Path = QUOTA_CACHE
     models_cache: Path = MODELS_CACHE
+    probe_homes: Path = PROBE_HOMES_DIR
     agy_bin: Path = AGY_BIN
     events_dir: Path = EVENTS_DIR
     launch_log_dir: Path = LAUNCH_LOG_DIR

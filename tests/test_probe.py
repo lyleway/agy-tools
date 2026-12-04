@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -14,6 +15,7 @@ from unittest import mock
 from agylib import probe
 from agylib._platform import darwin
 from agylib.catalog import parse_models
+from agylib.errors import ProbeCancelledError
 from agylib.probe import AgyResult
 from agylib.quota import parse_usage
 from tests.support import FAKE_USAGE_AGY, kill_quietly, survivors
@@ -25,12 +27,11 @@ class QueryUsageTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         # A space in the path: the real stub directory sits under the user's home.
         self.root = Path(tmp.name) / "with space"
+        self.gemini = self.root / "gemini"
         self.record_file = self.root / "record.json"
         self.root.mkdir()
         for patch in (
             mock.patch.object(probe, "AGY_BIN", FAKE_USAGE_AGY),
-            mock.patch.object(probe, "QUOTA_GEMINI_DIR", self.root / "gemini"),
-            mock.patch.object(probe, "REAL_GEMINI_DIR", self.root / "real-gemini"),
             mock.patch.object(probe, "PROBE_BIN_DIR", self.root / "bin"),
             mock.patch.dict(os.environ, {"FAKE_USAGE_RECORD": str(self.record_file)}),
         ):
@@ -52,15 +53,22 @@ class QueryUsageTest(unittest.TestCase):
         return len(usage.rows) if usage else 0
 
     def _run(
-        self, mode: str, timeout_sec: int = 25, helper: bool = False, models: bool = False
+        self,
+        mode: str,
+        helper: bool = False,
+        models: bool = False,
+        cancel: threading.Event | None = None,
     ) -> AgyResult:
         env = {"FAKE_USAGE_MODE": mode, "FAKE_USAGE_HELPER": "1" if helper else ""}
-        with mock.patch.dict(os.environ, env):
-            result = probe.query_models() if models else probe.query_usage(timeout_sec)
-        if self.record_file.exists():
-            for pid in self._pids():
-                self.addCleanup(kill_quietly, pid)
-        return result
+        try:
+            with mock.patch.dict(os.environ, env):
+                if models:
+                    return probe.query_models(self.gemini, cancel)
+                return probe.query_usage(self.gemini, cancel)
+        finally:
+            if self.record_file.exists():
+                for pid in self._pids():
+                    self.addCleanup(kill_quietly, pid)
 
     def test_successful_probe_returns_the_report(self) -> None:
         result = self._run("report")
@@ -68,21 +76,9 @@ class QueryUsageTest(unittest.TestCase):
         self.assertEqual(self._rows(result), 4)
 
     def test_agy_is_started_with_the_usage_command_and_a_dumb_terminal(self) -> None:
-        self._run("report", timeout_sec=17)
+        self._run("report")
         record = self._record()
-        self.assertEqual(
-            record["argv"],
-            [
-                "--gemini_dir",
-                str(self.root / "gemini"),
-                "-p",
-                "/usage",
-                "--output-format",
-                "json",
-                "--print-timeout",
-                "17s",
-            ],
-        )
+        self.assertEqual(record["argv"], ["--gemini_dir", str(self.gemini), "usage", "--json"])
         self.assertEqual(record["term"], "dumb")
 
     def test_open_stub_comes_first_on_path_and_the_rest_of_path_survives(self) -> None:
@@ -95,11 +91,11 @@ class QueryUsageTest(unittest.TestCase):
 
     def test_browser_login_fallback_fails_the_probe_at_once_and_kills_agy(self) -> None:
         started = time.monotonic()
-        result = self._run("oauth", timeout_sec=30)
+        result = self._run("oauth")
         elapsed = time.monotonic() - started
         self.assertEqual(result.outcome, "oauth_prompt")
         self.assertNotEqual(result.stderr, "")
-        # The point is not waiting out the 30 s timeout; a probe normally ends within a second.
+        # The point is not waiting out the timeout; a probe normally ends within a second.
         self.assertLess(elapsed, 10)
         self.assertEqual(survivors(self._pids()), [])
 
@@ -108,9 +104,24 @@ class QueryUsageTest(unittest.TestCase):
         self.assertEqual((result.code, result.outcome), (0, "exited"))
         self.assertEqual(self._rows(result), 4)
 
+    def test_a_whole_report_ends_the_probe_without_waiting_for_agy_to_shut_down(self) -> None:
+        started = time.monotonic()
+        result = self._run("linger", helper=True)
+        elapsed = time.monotonic() - started
+        self.assertEqual((result.code, result.outcome), (0, "exited"))
+        self.assertEqual(self._rows(result), 4)
+        self.assertLess(elapsed, 10)
+        self.assertEqual(survivors(self._pids()), [])
+
+    def test_a_report_arriving_in_pieces_is_awaited_until_whole(self) -> None:
+        result = self._run("chunked")
+        self.assertEqual((result.code, result.outcome), (0, "exited"))
+        self.assertEqual(self._rows(result), 4)
+
     def test_hanging_agy_times_out_and_its_whole_process_group_is_killed(self) -> None:
         started = time.monotonic()
-        result = self._run("hang", timeout_sec=1, helper=True)
+        with mock.patch.object(probe, "PROBE_TIMEOUT_SECONDS", 1):
+            result = self._run("hang", helper=True)
         elapsed = time.monotonic() - started
         self.assertEqual(result.outcome, "timeout")
         self.assertGreaterEqual(elapsed, 1)
@@ -157,7 +168,7 @@ class QueryUsageTest(unittest.TestCase):
         self.assertEqual((result.code, result.outcome), (0, "exited"))
         self.assertEqual(len(parse_models(result.stdout)), 6)
         record = self._record()
-        self.assertEqual(record["argv"], ["--gemini_dir", str(self.root / "gemini"), "models"])
+        self.assertEqual(record["argv"], ["--gemini_dir", str(self.gemini), "models"])
         self.assertEqual(record["term"], "dumb")
         stub_name = "rundll32.exe" if sys.platform == "win32" else "open"
         self.assertEqual(Path(str(record["open"])), self.root / "bin" / stub_name)
@@ -170,18 +181,26 @@ class QueryUsageTest(unittest.TestCase):
         self.assertEqual(survivors(self._pids()), [])
 
     def test_a_hanging_model_query_times_out_and_its_process_group_is_killed(self) -> None:
-        with mock.patch.object(probe, "MODELS_TIMEOUT_SECONDS", 3):
+        with mock.patch.object(probe, "MODELS_TIMEOUT_SECONDS", 1):
             result = self._run("hang", helper=True, models=True)
         self.assertEqual(result.outcome, "timeout")
         self.assertEqual(survivors(self._pids()), [])
 
-    def test_a_model_query_can_be_given_up_on_when_the_slot_is_wanted(self) -> None:
-        with mock.patch.dict(os.environ, {"FAKE_USAGE_MODE": "hang", "FAKE_USAGE_HELPER": "1"}):
-            # Only once agy is running, so there is something to give up on.
-            result = probe.query_models(abort=self.record_file.exists)
-        self.addCleanup(kill_quietly, int(str(self._record()["pid"])))
-        self.assertEqual(result.outcome, "yielded")
+    def test_a_cancelled_probe_kills_agy_and_raises(self) -> None:
+        cancel = threading.Event()
+        # Only once agy is running, so there is something to give up on.
+        waiter = threading.Thread(target=self._cancel_when_running, args=(cancel,), daemon=True)
+        waiter.start()
+        started = time.monotonic()
+        with self.assertRaises(ProbeCancelledError):
+            self._run("hang", helper=True, cancel=cancel)
+        self.assertLess(time.monotonic() - started, 10)
         self.assertEqual(survivors(self._pids()), [])
+
+    def _cancel_when_running(self, cancel: threading.Event) -> None:
+        while not self.record_file.exists():
+            time.sleep(0.02)
+        cancel.set()
 
 
 if __name__ == "__main__":

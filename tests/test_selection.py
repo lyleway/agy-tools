@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest import mock
 
-from agylib import selection
+from agylib import refresh, selection
 from agylib.accounts import AccountStore
 from agylib.catalog import Model, ModelCatalog
+from agylib.probe import AgyResult
 from agylib.quota import AccountQuota, Bucket, Status
 from agylib.selection import Choice, Family, Need, family_of, need_of, pick_account, rank, score
-from agylib.usage_cache import UsageCache, advance
-from tests.support import FakeKeychain
+from agylib.usage_cache import CACHE_TTL_SECONDS, UsageCache, advance
+from tests.probe_results import REAL_USAGE
+from tests.refresh_harness import NOW, A, B, C, RefreshHarness
+from tests.support import ACCOUNTS, FakeKeychain
 
 UNUSABLE: tuple[Status, ...] = (
     "error",
@@ -141,49 +145,60 @@ class RankTest(unittest.TestCase):
         self.assertEqual(rank(["a", "b", "c", "d", "e"], "x", cached, "gemini"), ["a", "d", "e"])
 
 
+ROSTER = ["a", "b", "c", "d", "cur"]
+
+
 class PickTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.store = AccountStore(FakeKeychain(), Path(self._tmp.name) / "slot.lock")
-        self.probed: list[str] = []
+        self.asked: list[str] = []
+        self.ask_options: list[dict[str, object]] = []
 
     def _pick(
         self,
-        live: dict[str, AccountQuota],
+        answers: dict[str, AccountQuota],
         cached: dict[str, AccountQuota] | UsageCache,
         family: Family | None = "gemini",
     ) -> Choice | None:
-        def probe(_store: AccountStore, token: str | None, *, email: str = "") -> AccountQuota:
-            _ = email
-            assert token is not None
-            self.probed.append(token)
-            return live[token]
+        """Pick among `answers`' accounts; `answers` is what agy says when asked about each."""
+
+        def ask(_store: AccountStore, accounts: list[str], **options: object) -> UsageCache:
+            (email,) = accounts
+            self.asked.append(email)
+            self.ask_options.append(options)
+            answered = UsageCache()
+            answered.record(email, answers[email], 1.0)
+            return answered
 
         known = (
             cached
             if isinstance(cached, UsageCache)
             else UsageCache({email: advance(None, quota, 0.0) for email, quota in cached.items()})
         )
-        # The fake backup token is just the account name.
         with (
-            mock.patch.object(selection, "probe_token", side_effect=probe),
+            mock.patch.object(selection, "refresh_stale", side_effect=ask),
+            mock.patch.object(selection, "load_accounts", return_value=ROSTER),
             mock.patch.object(UsageCache, "load", return_value=known),
-            mock.patch.object(AccountStore, "backup_raw", side_effect=lambda email: email),
         ):
-            return pick_account(self.store, [*live, "cur"], "cur", family)
+            return pick_account(self.store, [*answers, "cur"], "cur", family)
 
     def test_stops_at_the_first_good_account_in_cache_order(self) -> None:
-        live = {"a": ok(gw=90), "b": ok(gw=90), "c": ok(gw=90)}
+        answers = {"a": ok(gw=90), "b": ok(gw=90), "c": ok(gw=90)}
         cached = {"a": ok(gw=10), "b": ok(gw=80), "c": ok(gw=99)}
-        self.assertEqual(self._pick(live, cached), Choice("c", 90))
-        self.assertEqual(self.probed, ["c"])
+        self.assertEqual(self._pick(answers, cached), Choice("c", 90))
+        self.assertEqual(self.asked, ["c"])
 
-    def test_stale_cache_is_corrected_by_the_live_probe(self) -> None:
-        live = {"a": ok(gw=0), "b": ok(gw=70)}
+    def test_each_candidate_is_asked_alone_without_model_lists_and_keeping_the_roster(self) -> None:
+        self._pick({"a": ok(gw=90)}, {})
+        self.assertEqual(self.ask_options, [{"retain_accounts": ROSTER, "with_models": False}])
+
+    def test_stale_cache_is_corrected_by_asking_agy(self) -> None:
+        answers = {"a": ok(gw=0), "b": ok(gw=70)}
         cached = {"a": ok(gw=100), "b": ok(gw=50)}
-        self.assertEqual(self._pick(live, cached), Choice("b", 70))
-        self.assertEqual(self.probed, ["a", "b"])
+        self.assertEqual(self._pick(answers, cached), Choice("b", 70))
+        self.assertEqual(self.asked, ["a", "b"])
 
     def test_a_failed_probe_does_not_hide_what_was_known_before(self) -> None:
         # a's latest probe failed but it was nearly full before, so it is still tried first.
@@ -193,29 +208,73 @@ class PickTest(unittest.TestCase):
                 "b": advance(None, ok(gw=60), 2.0),
             }
         )
-        live = {"a": ok(gw=90), "b": ok(gw=60)}
-        self.assertEqual(self._pick(live, known), Choice("a", 90))
-        self.assertEqual(self.probed, ["a"])
+        answers = {"a": ok(gw=90), "b": ok(gw=60)}
+        self.assertEqual(self._pick(answers, known), Choice("a", 90))
+        self.assertEqual(self.asked, ["a"])
+
+    def test_an_account_that_cannot_be_asked_is_passed_over(self) -> None:
+        answers = {"a": AccountQuota("timeout"), "b": ok(gw=40)}
+        cached = {"a": ok(gw=90), "b": ok(gw=50)}
+        self.assertEqual(self._pick(answers, cached), Choice("b", 40))
+        self.assertEqual(self.asked, ["a", "b"])
 
     def test_falls_back_to_the_best_account_with_any_quota(self) -> None:
-        live = {"a": ok(gw=5), "b": ok(gw=15), "c": ok(gw=0), "d": AccountQuota("error")}
-        self.assertEqual(self._pick(live, {}), Choice("b", 15))
-        self.assertEqual(sorted(self.probed), ["a", "b", "c", "d"])
+        answers = {"a": ok(gw=5), "b": ok(gw=15), "c": ok(gw=0), "d": AccountQuota("error")}
+        self.assertEqual(self._pick(answers, {}), Choice("b", 15))
+        self.assertEqual(sorted(self.asked), ["a", "b", "c", "d"])
 
     def test_nothing_usable(self) -> None:
-        live = {"a": ok(gw=0), "b": AccountQuota("ineligible")}
-        self.assertIsNone(self._pick(live, {}))
+        answers = {"a": ok(gw=0), "b": AccountQuota("ineligible")}
+        self.assertIsNone(self._pick(answers, {}))
 
-    def test_an_account_the_cache_knows_to_be_refused_is_never_probed_live(self) -> None:
-        live = {"a": ok(gw=0), "b": ok(gw=90)}
+    def test_an_account_the_cache_knows_to_be_refused_is_never_asked(self) -> None:
+        answers = {"a": ok(gw=0), "b": ok(gw=90)}
         cached = {"a": ok(gw=50), "b": AccountQuota("unsupported_region")}
-        self.assertIsNone(self._pick(live, cached))
-        self.assertEqual(self.probed, ["a"])
+        self.assertIsNone(self._pick(answers, cached))
+        self.assertEqual(self.asked, ["a"])
 
     def test_family_is_respected(self) -> None:
-        live = {"a": ok(gw=0, cw=90)}
-        self.assertIsNone(self._pick(live, {}, "gemini"))
-        self.assertEqual(self._pick(live, {}, "claude"), Choice("a", 90))
+        answers = {"a": ok(gw=0, cw=90)}
+        self.assertIsNone(self._pick(answers, {}, "gemini"))
+        self.assertEqual(self._pick(answers, {}, "claude"), Choice("a", 90))
+
+
+class PickWithRefreshTest(RefreshHarness):
+    """`pick_account` on the real refresh: what the cache still vouches for is not asked again."""
+
+    def _pick(self, accounts: list[str]) -> Choice | None:
+        original_load = UsageCache.load
+        asked = partial(
+            refresh.refresh_stale,
+            cache_path=self.cache_path,
+            catalog_path=self.catalog_path,
+            home_root=self.home_root,
+            clock=lambda: self.now,
+        )
+        with (
+            mock.patch.object(selection, "refresh_stale", asked),
+            mock.patch.object(selection, "load_accounts", return_value=ACCOUNTS),
+            mock.patch.object(
+                UsageCache, "load", side_effect=lambda _path=None: original_load(self.cache_path)
+            ),
+        ):
+            return pick_account(self.store, accounts, A, "gemini")
+
+    def test_a_recent_answer_stands_without_asking_agy(self) -> None:
+        self._seed_settled_quota(at=NOW - CACHE_TTL_SECONDS + 60)
+        self.assertEqual(self._pick([B, C]), Choice(B, 30))
+        self.assertEqual(self.probed, [])
+
+    def test_an_answer_past_its_lifetime_is_asked_for_again(self) -> None:
+        self._seed_settled_quota(at=NOW - CACHE_TTL_SECONDS)
+        self.script[B] = [AgyResult(0, REAL_USAGE.replace("0.30136486887931824", "0.9"), "")]
+        self.assertEqual(self._pick([B, C]), Choice(B, 80))
+        self.assertEqual(self.probed, [B])
+
+    def test_picking_never_asks_for_a_model_list(self) -> None:
+        self._seed_catalog()
+        self._pick([B])
+        self.assertEqual(self.listed, [])
 
 
 if __name__ == "__main__":

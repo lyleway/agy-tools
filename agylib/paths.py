@@ -17,7 +17,8 @@ SPARKLE_DIR = _PATHS.sparkle_dir
 ACCOUNTS_FILE = SPARKLE_DIR / "agy-accounts.txt"
 # Accounts listed here (one e-mail per line) are only ever used when chosen by hand.
 MANUAL_ONLY_FILE = SPARKLE_DIR / "agy-manual-only.txt"
-QUOTA_GEMINI_DIR = SPARKLE_DIR / "agy-quota"
+# One private gemini dir per account: `agy usage` runs there so no session slot is touched.
+PROBE_HOMES_DIR = SPARKLE_DIR / "agy-probe"
 
 AGY_BIN = _PATHS.agy_bin
 HOOK_BIN = _PATHS.hook_bin
@@ -25,6 +26,7 @@ GUARD_BIN = _PATHS.guard_bin
 REAL_GEMINI_DIR = _PATHS.real_gemini_dir
 CLI_DATA_DIR = REAL_GEMINI_DIR / "antigravity-cli"
 CLI_OAUTH_TOKEN_FILE = CLI_DATA_DIR / "antigravity-oauth-token"
+INSTALLATION_ID_FILE = CLI_DATA_DIR / "installation_id"
 KEYRING_UNAVAILABLE_MARKER = CLI_DATA_DIR / "cache" / "antigravity-keyring-unavailable"
 HOOKS_FILE = REAL_GEMINI_DIR / "config/hooks.json"
 
@@ -32,7 +34,6 @@ STATE_DIR = _PATHS.state_dir
 CLI_MIGRATED_FLAG = STATE_DIR / "cli-slot-migrated"
 PROBE_BIN_DIR = STATE_DIR / "probe-bin"
 LOCK_FILE = STATE_DIR / "slot.lock"
-OAUTH_CLIENTS_CACHE = STATE_DIR / "oauth_clients.json"
 QUOTA_CACHE = STATE_DIR / "quota_cache.json"
 EVENTS_DIR = STATE_DIR / "events"
 LAUNCH_LOG_DIR = STATE_DIR / "launch-logs"

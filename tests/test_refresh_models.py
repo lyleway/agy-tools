@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from agylib import refresh
+from agylib import account_probe
 from agylib.catalog import CATALOG_TTL_SECONDS, ModelCatalog
 from agylib.probe import AgyResult
 from tests.probe_results import GOOD, LOCATION_REFUSAL, MODELS_OK, REAL_USAGE, STANDARD_LIST
@@ -21,10 +21,10 @@ NO_LIST = {
 
 class ModelsFromResultTest(unittest.TestCase):
     def test_a_list_comes_only_from_a_clean_exit_with_models_on_stdout(self) -> None:
-        self.assertEqual(refresh.models_from_result(MODELS_OK), list(STANDARD_MODELS))
+        self.assertEqual(account_probe.models_from_result(MODELS_OK), list(STANDARD_MODELS))
         for name, result in NO_LIST.items():
             with self.subTest(name):
-                self.assertIsNone(refresh.models_from_result(result))
+                self.assertIsNone(account_probe.models_from_result(result))
 
 
 class FetchModelsTest(RefreshHarness):
@@ -64,8 +64,8 @@ class FetchModelsTest(RefreshHarness):
             "Models within this group: Gemini 4 Neon, Gemini 3.8 Flash",
         )
         self.script[A] = [AgyResult(0, usage_g4, "")]
-        ok_g4 = refresh.quota_from_result(AgyResult(0, usage_g4, ""))
-        ok = refresh.quota_from_result(GOOD)
+        ok_g4 = account_probe.quota_from_result(AgyResult(0, usage_g4, ""))
+        ok = account_probe.quota_from_result(GOOD)
         self._seed_cache(a=(ok_g4, NOW - 5), b=(ok, NOW - 5), c=(ok, NOW - 5))
         self._refresh()
         self.assertEqual((self.probed, self.listed), ([A], [A]))

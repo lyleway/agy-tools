@@ -3,6 +3,7 @@
 [INPUT] 无项目内依赖
 [OUTPUT]
 - UserFacingError / AccountError: 文案给用户，detail 给日志
+- ProbeCancelledError: 探测被调用方中止
 - with_detail: 把技术原因附在文案之后
 [POS] 面向用户的错误。带用户可读文案与技术细节的异常基类与账号凭据错误。
 """
@@ -31,3 +32,7 @@ class UserFacingError(RuntimeError):
 
 class AccountError(UserFacingError):
     """Reading, writing, verifying, or locking an account store entry failed."""
+
+
+class ProbeCancelledError(Exception):
+    """The refresh that asked for a probe was abandoned: its answer is no longer wanted."""

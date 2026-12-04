@@ -114,15 +114,10 @@ class Scenario:
             self.wrapper.chmod(0o755)
 
     def _pick(
-        self, store: AccountStore, accounts: Sequence[str], current: str, family: Family | None
+        self, _store: AccountStore, accounts: Sequence[str], current: str, family: Family | None
     ) -> Choice | None:
         self.pick_calls.append((current, family))
         self.pick_pools.append(list(accounts))
-        # The real picker probes accounts through the live slot and leaves the last one
-        # probed there; the supervisor must undo that unless it switches.
-        probed = store.backup_raw(accounts[-1])
-        assert probed is not None
-        store.write_slot(probed)
         time.sleep(self.pick_delay)
         pick = self.picks.pop(0) if self.picks else None
         if isinstance(pick, Exception):

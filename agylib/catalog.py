@@ -35,13 +35,9 @@ CATALOG_TTL_SECONDS = 24 * 3600
 class Model:
     id: str
     name: str
-    tag: str = ""
 
     def to_json(self) -> dict[str, str]:
-        data = {"id": self.id, "name": self.name}
-        if self.tag:
-            data["tag"] = self.tag
-        return data
+        return {"id": self.id, "name": self.name}
 
 
 @dataclass(frozen=True)
@@ -51,18 +47,16 @@ class Listing:
     at: float  # when the newest attempt finished
     models: tuple[Model, ...] = ()  # from the newest successful attempt, kept while later ones fail
     failures: int = 0  # consecutive attempts that produced no list, the newest included
-    default_model: str = ""  # server-chosen default agent model id
 
 
-def parse_models(output: str, tags: Mapping[str, str] | None = None) -> list[Model]:
+def parse_models(output: str) -> list[Model]:
     """Models from `agy models`: one `id<TAB>display name` per line."""
     models: list[Model] = []
     for line in output.splitlines():
         model_id, _, name = line.partition("\t")
         mid = model_id.strip()
         if mid and name.strip():
-            tag = tags.get(mid, "") if tags else ""
-            models.append(Model(mid, name.strip(), tag))
+            models.append(Model(mid, name.strip()))
     return models
 
 
@@ -72,8 +66,7 @@ def _model_from_json(obj: object) -> Model | None:
     model_id, name = obj.get("id"), obj.get("name")
     if not (isinstance(model_id, str) and isinstance(name, str)):
         return None
-    tag = obj.get("tag")
-    return Model(model_id, name, tag if isinstance(tag, str) else "")
+    return Model(model_id, name)
 
 
 def _listing_from_json(obj: object) -> Listing | None:
@@ -86,18 +79,14 @@ def _listing_from_json(obj: object) -> Listing | None:
     failures = obj.get("failures", 0)
     if isinstance(failures, bool) or not isinstance(failures, int) or failures < 0:
         return None
-    default_model = obj.get("default_model")
-    default_str = default_model if isinstance(default_model, str) else ""
     # A listing is either a list that worked or an attempt that did not; anything else is damage.
-    return Listing(float(at), models, failures, default_str) if models or failures else None
+    return Listing(float(at), models, failures) if models or failures else None
 
 
 def _listing_to_json(listing: Listing) -> dict[str, object]:
     data: dict[str, object] = {"at": listing.at, "models": [m.to_json() for m in listing.models]}
     if listing.failures:
         data["failures"] = listing.failures
-    if listing.default_model:
-        data["default_model"] = listing.default_model
     return data
 
 
@@ -148,10 +137,10 @@ class ModelCatalog:
         listing = self._listings.get(email)
         return listing.models if listing is not None and listing.models else None
 
-    def default_model(self, email: str) -> str:
-        """The server-assigned default model id for `email`, or "" when unknown."""
+    def failures(self, email: str) -> int:
+        """How many fetches in a row produced no list for `email`."""
         listing = self._listings.get(email)
-        return listing.default_model if listing is not None else ""
+        return listing.failures if listing is not None else 0
 
     def find(self, email: str, model_id: str) -> Model | None:
         """`model_id` as `email` lists it, or None when it does not (or is unknown)."""
@@ -168,23 +157,18 @@ class ModelCatalog:
         lifetime = retry_delay(listing.failures) if listing.failures else CATALOG_TTL_SECONDS
         return now - listing.at >= lifetime
 
-    def record(
-        self, email: str, models: Sequence[Model] | None, at: float, default_model: str = ""
-    ) -> None:
+    def record(self, email: str, models: Sequence[Model] | None, at: float) -> None:
         """Remember a fetch; `models` is None or empty when it produced no list.
 
         A failed fetch keeps the older list, which still describes the account better than none,
         and lengthens the wait before the next attempt; a list that worked resets it.
         """
         if models:
-            self._listings[email] = Listing(at, tuple(models), default_model=default_model)
+            self._listings[email] = Listing(at, tuple(models))
             return
         previous = self._listings.get(email)
         self._listings[email] = Listing(
-            at,
-            previous.models if previous else (),
-            (previous.failures if previous else 0) + 1,
-            previous.default_model if previous else "",
+            at, previous.models if previous else (), (previous.failures if previous else 0) + 1
         )
 
     def absorb(self, other: ModelCatalog) -> None:

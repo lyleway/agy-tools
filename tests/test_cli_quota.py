@@ -10,13 +10,14 @@ import unittest
 from unittest import mock
 
 from agylib import cli_quota
-from agylib.accounts import AccountError, AccountStore
+from agylib.accounts import AccountError, AccountStore, MemoryTokenSlot
 from agylib.backoff import RETRY_AFTER_SECONDS
 from agylib.probe import AgyResult
+from agylib.probe_home import ProbeHome
 from agylib.quota import AccountQuota, Bucket
 from agylib.refresh import Progress
 from agylib.usage_cache import UsageCache, advance
-from tests.support import FIXTURES, FakeKeychain
+from tests.support import FIXTURES, FakeKeychain, make_token
 
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
 GOOD = AccountQuota("ok", {"gw": Bucket(60), "g5": Bucket(70), "cw": Bucket(80), "c5": Bucket(90)})
@@ -27,13 +28,15 @@ class MainTest(unittest.TestCase):
     def setUp(self) -> None:
         self.now = time.time()
         keychain = FakeKeychain()
-        keychain.seed(ACCOUNTS, live="a@x.com")
+        keychain.seed(ACCOUNTS)
+        self.slot = MemoryTokenSlot(make_token("a@x.com"))
+        store = AccountStore(keychain, slot=self.slot)
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(mock.patch.dict(os.environ))
         os.environ.pop("COLORTERM", None)
         for name, value in (
-            ("AccountStore", mock.Mock(return_value=AccountStore(keychain))),
+            ("AccountStore", mock.Mock(return_value=store)),
             ("load_accounts", mock.Mock(return_value=list(ACCOUNTS))),
             ("terminal", mock.Mock()),
             ("atexit", mock.Mock()),
@@ -137,15 +140,32 @@ class MainTest(unittest.TestCase):
 
     def test_single_account_view_explains_a_failed_login_refresh(self) -> None:
         result = AgyResult(-1, "", "登录刷新失败：网络异常或登录已失效", "oauth_prompt")
-        with mock.patch.object(cli_quota, "query_usage", return_value=result):
+        with mock.patch.object(cli_quota, "usage_of", return_value=result):
             code, out, _ = self._run("-c")
         self.assertEqual(code, 0)
         self.assertIn("登录刷新失败", out)
         self.load.assert_not_called()
 
+    def test_single_account_view_asks_in_the_home_of_the_login_the_cli_holds(self) -> None:
+        with mock.patch.object(cli_quota, "usage_of", return_value=AgyResult(0, "{}", "")) as ask:
+            self._run("-c")
+        home, login = ask.call_args.args
+        self.assertEqual(home.path, ProbeHome("a@x.com").path)
+        self.assertEqual(login, self.slot.read())
+
+    def test_single_account_view_says_so_when_the_cli_is_signed_out(self) -> None:
+        with (
+            mock.patch.object(cli_quota, "usage_of") as ask,
+            mock.patch.object(MemoryTokenSlot, "read", return_value=None),
+        ):
+            code, out, _ = self._run("-c")
+        self.assertEqual(code, 0)
+        self.assertIn("还没有登录 agy", out)
+        ask.assert_not_called()
+
     def test_single_account_view_shows_the_limits_agy_reports(self) -> None:
         report = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
-        with mock.patch.object(cli_quota, "query_usage", return_value=AgyResult(0, report, "")):
+        with mock.patch.object(cli_quota, "usage_of", return_value=AgyResult(0, report, "")):
             code, out, _ = self._run("-c")
         self.assertEqual(code, 0)
         self.assertIn("Gemini Models", out)
@@ -154,7 +174,7 @@ class MainTest(unittest.TestCase):
     def test_single_account_view_shows_why_a_failed_query_failed_not_agys_json(self) -> None:
         stdout = '{"status":"ERROR","error":"/usage failed: boom"}'
         failed = AgyResult(1, stdout, "error: /usage failed: boom\n")
-        with mock.patch.object(cli_quota, "query_usage", return_value=failed):
+        with mock.patch.object(cli_quota, "usage_of", return_value=failed):
             _, out, _ = self._run("-c")
         self.assertIn("/usage failed: boom", out)
         self.assertNotIn('"status"', out)

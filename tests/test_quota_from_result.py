@@ -1,10 +1,10 @@
-"""quota_from_result: how the way `agy /usage` ended decides an account's status."""
+"""quota_from_result: how the way `agy usage` ended decides an account's status."""
 
 from __future__ import annotations
 
 import unittest
 
-from agylib import refresh
+from agylib import account_probe
 from agylib.probe import AgyResult
 from tests.probe_results import GOOD, LOCATION_REFUSAL, LOGIN_PROMPT, REAL_USAGE, TIMED_OUT
 
@@ -34,21 +34,21 @@ class QuotaFromResultTest(unittest.TestCase):
             (AgyResult(-1, "", "no such file"), "error"),
         ]
         for result, status in cases:
-            self.assertEqual(refresh.quota_from_result(result).status, status, result)
+            self.assertEqual(account_probe.quota_from_result(result).status, status, result)
 
     def test_the_models_sharing_each_limit_are_kept_with_the_quota(self) -> None:
-        quota = refresh.quota_from_result(GOOD)
+        quota = account_probe.quota_from_result(GOOD)
         self.assertEqual(quota.members["gemini"], ("Gemini 3.8 Flash",))
         self.assertIn("Claude Opus 4.6", quota.members["claude"])
 
     def test_error_text_is_kept_on_one_line(self) -> None:
-        quota = refresh.quota_from_result(AgyResult(1, "", " first\n\tsecond  third \n"))
+        quota = account_probe.quota_from_result(AgyResult(1, "", " first\n\tsecond  third \n"))
         self.assertEqual((quota.status, quota.message), ("error", "first second third"))
 
     def test_login_prompt_wins_over_a_clean_exit_code(self) -> None:
         # The prompt outcome carries no exit code of its own; it must not be read as success.
         result = AgyResult(0, REAL_USAGE, "", "oauth_prompt")
-        self.assertEqual(refresh.quota_from_result(result).status, "auth_failed")
+        self.assertEqual(account_probe.quota_from_result(result).status, "auth_failed")
 
 
 if __name__ == "__main__":

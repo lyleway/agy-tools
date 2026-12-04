@@ -87,13 +87,9 @@ def _account(
         quota = cache.views([email], now)[email].quota
         if quota.tier_id or quota.tier_name:
             data["tier"] = {"id": quota.tier_id, "name": quota.tier_name}
-        if quota.region_code:
-            data["region_code"] = quota.region_code
     # Absent while unknown, so the app never mistakes "not read yet" for "offers nothing".
     if (models := catalog.models(email)) is not None:
         data["available_models"] = [model.to_json() for model in models]
-    if default_model := catalog.default_model(email):
-        data["default_model"] = default_model
     return data
 
 

@@ -1,4 +1,4 @@
-"""Shared setup for `refresh_stale` tests: scripted direct-HTTP probe answers, temp caches."""
+"""Shared setup for `refresh_stale` tests: scripted agy answers, temp caches."""
 
 from __future__ import annotations
 
@@ -7,10 +7,11 @@ from collections.abc import Callable
 from unittest import mock
 
 from agylib import refresh
+from agylib.account_probe import ProbeResult, models_from_result, quota_from_result
 from agylib.accounts import AccountStore, email_of
 from agylib.catalog import Model, ModelCatalog, parse_models
-from agylib.cloud_probe import CloudProbeResult
 from agylib.probe import AgyResult
+from agylib.probe_home import ProbeHome
 from agylib.quota import AccountQuota
 from agylib.refresh import ProgressCallback
 from agylib.usage_cache import UsageCache
@@ -28,6 +29,7 @@ class RefreshHarness(TempDirTestCase):
         super().setUp()
         self.cache_path = self.tmp / "cache" / "quota_cache.json"
         self.catalog_path = self.tmp / "cache" / "models.json"
+        self.home_root = self.tmp / "homes"
         self.lock_path = self.tmp / "slot.lock"
         self.keychain = FakeKeychain()
         self.store = seed_store(AccountStore(self.keychain, self.lock_path), ACCOUNTS, live=A)
@@ -35,46 +37,54 @@ class RefreshHarness(TempDirTestCase):
         self.keychain.writes.clear()
         self.now = NOW
         self._lock = threading.Lock()
-        self.script: dict[str, list[AgyResult | CloudProbeResult | BaseException]] = {}
+        self.script: dict[str, list[AgyResult | ProbeResult | BaseException]] = {}
         self.models_script: dict[str, list[AgyResult | BaseException]] = {}
         self.calls: list[tuple[str, str]] = []
         self.runs: list[tuple[str, str]] = []
+        self.cancels: list[threading.Event | None] = []
+        self.before_probe: Callable[[str], None] | None = None
         self._seed_catalog(*ACCOUNTS)
         patcher = mock.patch.object(refresh, "probe_account", side_effect=self._probe)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def _probe(
-        self, raw: str, *, need_models: bool = True, **_kwargs: object
-    ) -> CloudProbeResult:
+        self,
+        _home: ProbeHome,
+        raw: str,
+        *,
+        models_due: Callable[[AccountQuota], bool],
+        on_wait: Callable[[], None] | None = None,
+        still_due: Callable[[], bool] | None = None,
+        cancel: threading.Event | None = None,
+    ) -> ProbeResult | None:
+        _ = on_wait
+        if still_due is not None and not still_due():
+            return None
         email = email_of(raw)
+        if self.before_probe is not None:
+            self.before_probe(email)
         with self._lock:
             self.calls.append((email, raw))
             self.runs.append(("usage", email))
+            self.cancels.append(cancel)
             queue = self.script.get(email)
             step = queue.pop(0) if queue else GOOD
         if isinstance(step, BaseException):
             raise step
-        if isinstance(step, CloudProbeResult):
+        if isinstance(step, ProbeResult):
             return step
-        quota = refresh.quota_from_result(step)
-        if quota.status != "ok" or not need_models:
-            return CloudProbeResult(quota=quota, models_fetched=False)
+        quota = quota_from_result(step)
+        if quota.status != "ok" or not models_due(quota):
+            return ProbeResult(quota)
         with self._lock:
             self.runs.append(("models", email))
             m_queue = self.models_script.get(email)
             m_step = m_queue.pop(0) if m_queue else MODELS_OK
         if isinstance(m_step, BaseException):
             raise m_step
-        mods = refresh.models_from_result(m_step)
-        meta = m_step.meta
-        default_model = meta.default_model if meta is not None else ""
-        return CloudProbeResult(
-            quota=quota,
-            models=tuple(mods) if mods else None,
-            default_model=default_model,
-            models_fetched=True,
-        )
+        models = models_from_result(m_step)
+        return ProbeResult(quota, tuple(models) if models else None, models_fetched=True)
 
     @property
     def probed(self) -> list[str]:
@@ -93,7 +103,7 @@ class RefreshHarness(TempDirTestCase):
 
     def _seed_settled_quota(self, at: float = NOW - 5) -> None:
         """Every account has a good quota from `at`."""
-        ok = refresh.quota_from_result(GOOD)
+        ok = quota_from_result(GOOD)
         self._seed_cache(a=(ok, at), b=(ok, at), c=(ok, at))
 
     def _seed_catalog(self, *emails: str, at: float = NOW - 5) -> None:
@@ -108,21 +118,22 @@ class RefreshHarness(TempDirTestCase):
         accounts: list[str] | None = None,
         *,
         force: bool = False,
+        with_models: bool = True,
         requested_at: float | None = None,
         on_progress: ProgressCallback | None = None,
         on_wait: Callable[[], None] | None = None,
-        background: bool = False,
     ) -> UsageCache:
         return refresh.refresh_stale(
             self.store,
             accounts or ACCOUNTS,
             force=force,
+            with_models=with_models,
             requested_at=requested_at,
             on_progress=on_progress,
             on_wait=on_wait,
-            background=background,
             cache_path=self.cache_path,
             catalog_path=self.catalog_path,
+            home_root=self.home_root,
             clock=lambda: self.now,
         )
 

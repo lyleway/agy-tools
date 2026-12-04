@@ -17,7 +17,7 @@ import contextlib
 import json
 import os
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from agylib.backoff import retry_delay
@@ -25,13 +25,13 @@ from agylib.paths import QUOTA_CACHE
 from agylib.quota import AccountQuota
 
 # A quota or "no credentials" answer is reused this long. Quota only moves while the account is
-# used, and a switch probes live anyway, so an older number costs accuracy on screen only.
+# used, so the number of an idle account can only be older than the truth, never too generous.
 CACHE_TTL_SECONDS = 1800
 # A refusal follows the account, not the network: only a forced refresh asks again sooner.
 REFUSAL_TTL_SECONDS = 24 * 3600
 # Bump it whenever probing learns to judge differently: every outcome an older version cached is
 # probed once more (see `_distrusted`).
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 
 
 @dataclass(frozen=True)
@@ -64,9 +64,19 @@ class AccountView:
     failures: int = 0
 
 
+def _with_known_plan(quota: AccountQuota, previous: Entry | None) -> AccountQuota:
+    """`quota` with the plan learned earlier: a usage report says nothing about the plan."""
+    if previous is None or quota.tier_id or quota.tier_name:
+        return quota
+    known = previous.latest.quota
+    if not (known.tier_id or known.tier_name):
+        return quota
+    return replace(quota, tier_id=known.tier_id, tier_name=known.tier_name)
+
+
 def advance(previous: Entry | None, quota: AccountQuota, at: float) -> Entry:
     """The entry after a probe finished with `quota`."""
-    snapshot = Snapshot(quota, at)
+    snapshot = Snapshot(_with_known_plan(quota, previous), at)
     if quota.status == "ok":
         return Entry(snapshot, good=snapshot)
     if not quota.failed:
@@ -169,7 +179,7 @@ def _distrusted(entry: Entry) -> Entry:
 class UsageCache:
     """Entries by account email, persisted as one JSON file.
 
-    Writers hold the keychain slot lock, so there is at most one at a time.
+    Several processes may write it: a writer merges what the others saved first (`absorb`).
     """
 
     def __init__(

@@ -14,8 +14,10 @@ line. `launch` is different: it becomes the terminal session itself.
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.inventory (POS: 账号清单快照)
+- agylib.probe_home::ProbeHome (POS: 探测专用配置目录)
 - agylib.refresh::Progress, refresh_stale (POS: 额度与清单刷新)
 - agylib.roster (POS: 账号名单编辑)
+- agylib.termination::exit_on_termination (POS: 终止信号处理)
 [OUTPUT]
 - main: agy-core 命令行入口
 [POS] agy-core 命令行。桌面应用驱动一切所用的命令行：短命令输出一个 JSON，长任务以 NDJSON
@@ -40,7 +42,9 @@ from agylib.cli_env import Environment, Handler, emit, log_error
 from agylib.cli_sessions import launch
 from agylib.conversation_meta import SummaryReader
 from agylib.errors import UserFacingError
+from agylib.probe_home import ProbeHome
 from agylib.refresh import Progress, refresh_stale
+from agylib.termination import exit_on_termination
 
 _EXIT_CANCELLED = 130
 
@@ -103,6 +107,8 @@ def _remove(args: argparse.Namespace, env: Environment) -> int:
     # The stored login goes before the lists: if the keychain refuses, the account stays listed
     # (visible and removable again) instead of leaving a login that no list points to.
     env.store.delete_backup(args.email)
+    # The private agy dir keeps a copy of the login: it goes with the account.
+    ProbeHome(args.email, env.probe_homes).discard()
     roster.remove_account(args.email, env.accounts_file, env.manual_only_file)
     emit({"ok": True})
     return 0
@@ -126,16 +132,18 @@ def _refresh(args: argparse.Namespace, env: Environment) -> int:
             }
         )
 
-    refresh_stale(
-        env.store,
-        targets,
-        retain_accounts=all_accounts,
-        force=args.force,
-        background=True,
-        on_progress=progress,
-        cache_path=env.cache_path,
-        catalog_path=env.models_cache,
-    )
+    # A terminated refresh must stop its agy processes instead of leaving them to run on.
+    with exit_on_termination():
+        refresh_stale(
+            env.store,
+            targets,
+            retain_accounts=all_accounts,
+            force=args.force,
+            on_progress=progress,
+            cache_path=env.cache_path,
+            catalog_path=env.models_cache,
+            home_root=env.probe_homes,
+        )
     emit({"event": "done"})
     return 0
 

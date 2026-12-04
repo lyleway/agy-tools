@@ -8,10 +8,9 @@ import threading
 import unittest
 from unittest import mock
 
-from agylib import refresh
-from agylib.accounts import BACKUP_SERVICE, AccountStore
+from agylib import account_probe, refresh
+from agylib.accounts import BACKUP_SERVICE, AccountError, AccountStore
 from agylib.backoff import RETRY_AFTER_SECONDS
-from agylib.cloud_probe import CloudProbeResult
 from agylib.probe import AgyResult
 from agylib.quota import AccountQuota
 from agylib.refresh import Progress
@@ -41,19 +40,6 @@ class RefreshTest(RefreshHarness):
         self.assertEqual({p.total for p in progress}, {3})
         self.assertEqual({p.email for p in progress}, set(ACCOUNTS))
 
-    def test_refreshed_access_tokens_from_cloud_probe_are_saved_to_backup(self) -> None:
-        fresh_raw = format_file_slot(
-            make_token(B, access="refreshed-access", expiry="2026-12-01T00:00:00Z")
-        )
-        self.script[B] = [
-            CloudProbeResult(quota=refresh.quota_from_result(GOOD), updated_login_raw=fresh_raw)
-        ]
-        self._refresh([B])
-        stored = self.store.backup_raw(B)
-        assert stored is not None
-        self.assertIn("refreshed-access", format_file_slot(stored))
-        self.assertEqual(self.store.slot_raw(), self.live_raw)
-
     def test_harvests_fresher_live_cli_slot_before_probing(self) -> None:
         refreshed_live = make_token(
             A, access="harvested-cli-at", refresh="refresh", expiry="2026-12-01T00:00:00Z"
@@ -75,7 +61,7 @@ class RefreshTest(RefreshHarness):
             self.assertEqual(UsageCache.load(self.cache_path).get(email), cache.get(email))
 
     def test_only_stale_accounts_are_probed(self) -> None:
-        ok = refresh.quota_from_result(GOOD)
+        ok = account_probe.quota_from_result(GOOD)
         self._seed_cache(
             a=(ok, NOW - 10),
             b=(ok, NOW - CACHE_TTL_SECONDS),
@@ -87,7 +73,7 @@ class RefreshTest(RefreshHarness):
         self.assertEqual([p.total for p in progress], [2, 2])
 
     def test_force_reprobes_fresh_accounts_but_not_what_finished_after_the_request(self) -> None:
-        ok = refresh.quota_from_result(GOOD)
+        ok = account_probe.quota_from_result(GOOD)
         self._seed_cache(a=(ok, NOW - 5), b=(ok, NOW - 5), c=(ok, NOW - 5))
         self._refresh(force=True)
         self.assertEqual(set(self.probed), set(ACCOUNTS))
@@ -97,7 +83,7 @@ class RefreshTest(RefreshHarness):
         self.assertEqual(self.probed, [])
 
     def test_nothing_stale_means_no_probes_or_writes(self) -> None:
-        ok = refresh.quota_from_result(GOOD)
+        ok = account_probe.quota_from_result(GOOD)
         self._seed_cache(a=(ok, NOW - 5), b=(ok, NOW - 5), c=(ok, NOW - 5))
         self._refresh()
         self.assertEqual((self.calls, self.keychain.writes), ([], []))
@@ -188,28 +174,22 @@ class RefreshTest(RefreshHarness):
         self.assertEqual(set(self.probed), set(ACCOUNTS))
 
     def test_each_answer_is_saved_as_it_arrives(self) -> None:
-        a_done = threading.Event()
-        orig_record = UsageCache.record
+        a_saved = threading.Event()
+        orig_save = UsageCache.save
 
-        def synced_probe(raw: str, *, need_models: bool = True, **kw: object) -> CloudProbeResult:
-            from agylib.accounts import email_of
-
-            email = email_of(raw)
+        def interrupt_b(email: str) -> None:
             if email == B:
-                a_done.wait(5)
+                a_saved.wait(5)
                 raise KeyboardInterrupt
-            return self._probe(raw, need_models=need_models, **kw)
 
-        def record_wrapper(
-            self_cache: UsageCache, email: str, quota: AccountQuota, at: float
-        ) -> None:
-            orig_record(self_cache, email, quota, at)
-            if email == A:
-                a_done.set()
+        def save_wrapper(self_cache: UsageCache) -> None:
+            orig_save(self_cache)
+            if self_cache.get(A) is not None:
+                a_saved.set()
 
+        self.before_probe = interrupt_b
         with (
-            mock.patch.object(refresh, "probe_account", side_effect=synced_probe),
-            mock.patch.object(UsageCache, "record", autospec=True, side_effect=record_wrapper),
+            mock.patch.object(UsageCache, "save", autospec=True, side_effect=save_wrapper),
             self.assertRaises(KeyboardInterrupt),
         ):
             self._refresh([A, B])
@@ -219,7 +199,7 @@ class RefreshTest(RefreshHarness):
         self.assertEqual(self.store.slot_raw(), self.live_raw)
 
     def test_a_failed_probe_does_not_discard_older_data(self) -> None:
-        ok = refresh.quota_from_result(GOOD)
+        ok = account_probe.quota_from_result(GOOD)
         self._seed_cache(b=(ok, NOW - CACHE_TTL_SECONDS))
         self.script[B] = [TIMED_OUT, TIMED_OUT]
         cache = self._refresh([B])
@@ -242,7 +222,7 @@ class RefreshTest(RefreshHarness):
         self.assertIsNone(self.store.slot_raw())
 
     def test_accounts_no_longer_configured_are_dropped(self) -> None:
-        self._seed_cache(gone=(refresh.quota_from_result(GOOD), NOW))
+        self._seed_cache(gone=(account_probe.quota_from_result(GOOD), NOW))
         self._refresh()
         self.assertIsNone(UsageCache.load(self.cache_path).get("gone@x.com"))
 
@@ -252,27 +232,9 @@ class RefreshTest(RefreshHarness):
         cache = self._refresh()
         self.assertEqual([self._status(cache, e) for e in ACCOUNTS], [("ok", 0)] * 3)
 
-    def test_probe_token_without_credentials_returns_no_keychain(self) -> None:
-        with mock.patch.object(refresh, "probe_account") as probe_fn:
-            self.assertEqual(refresh.probe_token(self.store, None).status, "no_keychain")
-        probe_fn.assert_not_called()
-
-    def test_probe_token_writes_refreshed_backup_without_touching_slot(self) -> None:
-        fresh_raw = format_file_slot(
-            make_token(B, access="picked-fresh", expiry="2026-12-01T00:00:00Z")
-        )
-        ok_res = CloudProbeResult(
-            quota=refresh.quota_from_result(GOOD), updated_login_raw=fresh_raw
-        )
-        with mock.patch.object(refresh, "probe_account", return_value=ok_res):
-            quota = refresh.probe_token(self.store, make_token(B), email=B)
-        self.assertEqual(quota.status, "ok")
-        self.assertEqual(self.store.slot_raw(), self.live_raw)
-        self.assertIn("picked-fresh", format_file_slot(self.store.backup_raw(B) or ""))
-
     def test_every_outcome_another_cache_version_wrote_is_probed_once(self) -> None:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        ok = refresh.quota_from_result(GOOD)
+        ok = account_probe.quota_from_result(GOOD)
         cached = {
             A: {
                 "at": NOW - 5,
@@ -321,9 +283,52 @@ class RefreshTest(RefreshHarness):
                 f"Verify your account to continue.\n{url}\n"
             ),
         )
-        quota = refresh.quota_from_result(res)
+        quota = account_probe.quota_from_result(res)
         self.assertEqual(quota.status, "ineligible")
         self.assertEqual(quota.message, url)
+
+    def test_without_models_no_list_is_asked_for_even_when_missing(self) -> None:
+        self._seed_catalog()
+        self._refresh(with_models=False)
+        self.assertEqual((set(self.probed), self.listed), (set(ACCOUNTS), []))
+
+    def test_an_answer_another_process_saved_meanwhile_leaves_the_cache_alone(self) -> None:
+        ok = account_probe.quota_from_result(GOOD)
+        self._seed_cache(b=(ok, NOW - CACHE_TTL_SECONDS))
+        progress: list[Progress] = []
+        with mock.patch.object(refresh, "probe_account", return_value=None):
+            cache = self._refresh([B], on_progress=progress.append)
+        entry = cache.get(B)
+        assert entry is not None
+        self.assertEqual(entry.latest.at, NOW - CACHE_TTL_SECONDS)
+        self.assertEqual(progress, [Progress(1, 1, B, False)])
+
+    def test_an_account_whose_home_cannot_be_used_does_not_end_the_refresh(self) -> None:
+        busy = AccountError("别的工具占着", "lock timeout")
+        self.script[B] = [busy, busy]
+        cache = self._refresh()
+        self.assertEqual(self._status(cache, A), ("ok", 0))
+        self.assertEqual(self._status(cache, B), ("error", 2))
+        entry = cache.get(B)
+        assert entry is not None
+        self.assertIn("别的工具占着（lock timeout）", entry.latest.quota.message)
+
+    def test_abandoning_a_refresh_tells_the_running_probes_to_stop(self) -> None:
+        def give_up(_progress: Progress) -> None:
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            self._refresh(on_progress=give_up)
+        flags = [flag for flag in self.cancels if flag is not None]
+        self.assertTrue(flags)
+        self.assertTrue(all(flag.is_set() for flag in flags))
+
+    def test_a_probe_hears_when_it_has_to_wait_for_another_process(self) -> None:
+        waited = mock.Mock()
+        with mock.patch.object(refresh, "probe_account", return_value=None) as probe_fn:
+            self._seed_cache(b=(account_probe.quota_from_result(GOOD), NOW - CACHE_TTL_SECONDS))
+            self._refresh([B], on_wait=waited)
+        self.assertIs(probe_fn.call_args.kwargs["on_wait"], waited)
 
 
 if __name__ == "__main__":

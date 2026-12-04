@@ -296,45 +296,36 @@ class Supervisor:
         catalog = self._catalog()
         need = need_of(event.model_name, catalog, [exhausted])
         candidates = need.capable(self._pool(), catalog, exclude=exhausted)
+        # Choosing may wait seconds on agy for a candidate's quota; the slot lock is held only to
+        # swap logins, so sessions starting meanwhile are not kept waiting.
+        choice = self._pick(self._store, candidates, exhausted, need.family) if candidates else None
         with self._store.locked(self._settings.lock_timeout_seconds):
-            original = self._store.slot_raw()
-            moved = False
-            try:
-                choice = (
-                    self._pick(self._store, candidates, exhausted, need.family)
-                    if candidates
-                    else None
+            if choice is None:
+                self._give_up(need.shortage(candidates))
+            elif self._session_alive():
+                # From here the slot deliberately belongs to the new account: even if the
+                # relaunch fails, the hand-run `agy --conversation=…` the user is pointed
+                # to needs an account that still has quota.
+                self._store.activate(choice.email)
+                self._agy.stop()
+                if self._stopping:
+                    return
+                self._announce(switched(exhausted, choice, event))
+                self._account = choice.email
+                self._tracker.reset_for_switch(event.conversation_id)
+                self._report("running", account=choice.email)
+                resumed = resume_args(
+                    args,
+                    event.conversation_id,
+                    self._settings.continue_prompt,
+                    model=need.model_id,
                 )
-                if choice is None:
-                    self._give_up(need.shortage(candidates))
-                elif self._session_alive():
-                    self._store.activate(choice.email)
-                    # From here the slot deliberately belongs to the new account: even if the
-                    # relaunch fails, the hand-run `agy --conversation=…` the user is pointed
-                    # to needs an account that still has quota.
-                    moved = True
-                    self._agy.stop()
-                    if self._stopping:
-                        return
-                    self._announce(switched(exhausted, choice, event))
-                    self._account = choice.email
-                    self._tracker.reset_for_switch(event.conversation_id)
-                    self._report("running", account=choice.email)
-                    resumed = resume_args(
-                        args,
-                        event.conversation_id,
-                        self._settings.continue_prompt,
-                        model=need.model_id,
-                    )
-                    self._agy.spawn(resumed)
-                    self._relaunched_at = time.monotonic()
-                    self._follow_app_login(exhausted, choice.email)
-                    if self._status is not None:
-                        self._tracker.snapshot_startup_detached(self._agy.current())
-                    time.sleep(self._settings.credential_grace_seconds)
-            finally:
-                if not moved and original is not None:
-                    self._store.write_slot(original)
+                self._agy.spawn(resumed)
+                self._relaunched_at = time.monotonic()
+                self._follow_app_login(exhausted, choice.email)
+                if self._status is not None:
+                    self._tracker.snapshot_startup_detached(self._agy.current())
+                time.sleep(self._settings.credential_grace_seconds)
 
     def _announce(self, message: str) -> None:
         self._journal.record(message)

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""A stand-in for `agy -p /usage` and `agy models`, steered by FAKE_USAGE_MODE.
+"""A stand-in for `agy usage --json` and `agy models`, steered by FAKE_USAGE_MODE.
 
-  report      print the usage report (as `--output-format json` does), or the model list
-              when asked for `models`, and exit
+  report      print the usage report (as `--json` does), or the model list when asked for
+              `models`, and exit
+  linger      print the whole report, then keep running as agy does while it shuts down
+  chunked     print the report in two halves a moment apart, then keep running
   other_open  call `open` on an unrelated URL, keep working for a moment, print the report
   oauth       call `open` on a Google login URL (agy's browser fallback), then wait forever
   hang        wait forever
@@ -47,13 +49,22 @@ def main() -> None:
     }
     Path(os.environ["FAKE_USAGE_RECORD"]).write_text(json.dumps(record), encoding="utf-8")
 
-    if mode in ("report", "other_open"):
+    if mode in ("report", "other_open", "linger", "chunked"):
         if mode == "other_open":
             subprocess.run([resolved_browser, "https://example.com/docs"], check=False)
             # Still running when the probe next looks for the login marker.
             time.sleep(1)
         answer = MODEL_LIST if "models" in sys.argv[1:] else USAGE_REPORT
-        sys.stdout.write(answer.read_text(encoding="utf-8"))
+        text = answer.read_text(encoding="utf-8")
+        half = len(text) // 2
+        sys.stdout.write(text[:half] if mode == "chunked" else text)
+        sys.stdout.flush()
+        if mode == "chunked":
+            time.sleep(1)
+            sys.stdout.write(text[half:])
+            sys.stdout.flush()
+        if mode in ("linger", "chunked"):
+            time.sleep(60)
     elif mode == "error":
         sys.stderr.write("boom\n")
         sys.exit(3)

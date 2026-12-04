@@ -1,11 +1,11 @@
-"""Quota model and the parser for the report `agy -p /usage --output-format json` prints.
+"""Quota model and the parser for the report `agy usage --json` prints.
 
 [INPUT] 无项目内依赖
 [OUTPUT]
 - parse_usage / Usage: 解析额度报告
 - AccountQuota / Bucket: 单账号额度与各窗口额度
 - family_of_group: 额度分组名所属的家族（gemini 或 claude）
-[POS] 额度模型与解析。额度的数据结构，以及 agy /usage 报告的解析器。
+[POS] 额度模型与解析。额度的数据结构，以及 agy usage 报告的解析器。
 """
 
 from __future__ import annotations
@@ -67,7 +67,6 @@ class AccountQuota:
     message: str = ""
     tier_id: str = ""
     tier_name: str = ""
-    region_code: str = ""
 
     @property
     def failed(self) -> bool:
@@ -90,8 +89,6 @@ class AccountQuota:
             data["tier_id"] = self.tier_id
         if self.tier_name:
             data["tier_name"] = self.tier_name
-        if self.region_code:
-            data["region_code"] = self.region_code
         return data
 
     @staticmethod
@@ -110,7 +107,6 @@ class AccountQuota:
         message = obj.get("msg")
         tier_id = obj.get("tier_id")
         tier_name = obj.get("tier_name")
-        region_code = obj.get("region_code")
         return AccountQuota(
             cast(Status, status),
             buckets,
@@ -118,7 +114,6 @@ class AccountQuota:
             message if isinstance(message, str) else "",
             tier_id if isinstance(tier_id, str) else "",
             tier_name if isinstance(tier_name, str) else "",
-            region_code if isinstance(region_code, str) else "",
         )
 
 

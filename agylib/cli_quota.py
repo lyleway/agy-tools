@@ -2,8 +2,9 @@
 
 [INPUT]
 - agylib.accounts::AccountError, AccountStore, load_accounts (POS: 钥匙串槽位与账号仓库)
-- agylib.paths::AGY_BIN, QUOTA_GEMINI_DIR (POS: 文件路径常量)
-- agylib.probe::prepare_quota_dir, query_usage (POS: agy 探测运行)
+- agylib.account_probe::usage_of (POS: 单账号探测)
+- agylib.probe::AgyResult (POS: agy 探测运行)
+- agylib.probe_home::ProbeHome (POS: 探测专用配置目录)
 - agylib.refresh::Progress, refresh_stale (POS: 额度与清单刷新)
 - agylib.render::render_matrix_view, render_single_view (POS: 终端渲染)
 - agylib.terminal (POS: 终端复位)
@@ -22,9 +23,10 @@ import time
 from collections.abc import Sequence
 
 from agylib import terminal
+from agylib.account_probe import usage_of
 from agylib.accounts import AccountError, AccountStore, load_accounts
-from agylib.paths import AGY_BIN, QUOTA_GEMINI_DIR
-from agylib.probe import prepare_quota_dir, query_usage
+from agylib.probe import AgyResult
+from agylib.probe_home import ProbeHome
 from agylib.refresh import Progress, refresh_stale
 from agylib.render import render_matrix_view, render_single_view
 from agylib.usage_cache import UsageCache, needs_probe
@@ -52,13 +54,15 @@ def _announce_wait() -> None:
     sys.stderr.flush()
 
 
-def _exec_raw(rest: Sequence[str]) -> None:
-    prepare_quota_dir()
-    prompt = (rest[0] if rest else "") or "/usage"
-    agy = str(AGY_BIN)
-    os.execv(
-        agy, [agy, "--gemini_dir", str(QUOTA_GEMINI_DIR), "-p", prompt, "--print-timeout", "20s"]
-    )
+def _query_current(store: AccountStore, email: str) -> AgyResult:
+    """agy's own answer to `usage` for the login the CLI slot holds."""
+    try:
+        raw = store.slot_raw()
+    except AccountError as exc:
+        return AgyResult(-1, "", exc.for_journal())
+    if raw is None:
+        return AgyResult(-1, "", "还没有登录 agy，请先运行 agy 登录")
+    return usage_of(ProbeHome(email), raw, on_wait=_announce_wait)
 
 
 def _render_matrix(
@@ -75,9 +79,6 @@ def _render_matrix(
 
 def main(argv: Sequence[str]) -> int:
     args = list(argv)
-    if args[:1] == ["--raw"]:
-        _exec_raw(args[1:])
-
     terminal.sane()
     atexit.register(terminal.sane)
 
@@ -89,7 +90,7 @@ def main(argv: Sequence[str]) -> int:
     single_current = "-c" in args or "--current" in args
 
     if single_current or len(accounts) <= 1:
-        result = query_usage()
+        result = _query_current(store, current_user)
         # A failed run prints its error as JSON too; its message is on stderr.
         render_single_view(
             result.stdout if result.code == 0 else result.stderr, is_tty, current_user

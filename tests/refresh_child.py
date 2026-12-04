@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import sys
 import threading
+import time
 from pathlib import Path
 from unittest import mock
 
 from agylib import refresh
+from agylib.account_probe import ProbeResult
 from agylib.accounts import AccountStore
-from agylib.cloud_probe import CloudProbeResult
+from agylib.probe_home import ProbeHome
 from agylib.quota import AccountQuota
 from agylib.termination import exit_on_termination
 from tests.support import ACCOUNTS, FileKeychain
@@ -21,12 +23,13 @@ def main() -> None:
     stop_stuck = threading.Event()
 
     def stuck(
-        _raw: str, *, need_models: bool = True, **_kwargs: object
-    ) -> CloudProbeResult:
-        _ = need_models
+        _home: ProbeHome, _raw: str, *, cancel: threading.Event | None = None, **_kwargs: object
+    ) -> ProbeResult:
         (tmp / "probing").touch()
-        stop_stuck.wait(60)
-        return CloudProbeResult(quota=AccountQuota("ok"))
+        # A real probe stops as soon as it is cancelled; so does this one.
+        while not stop_stuck.is_set() and not (cancel is not None and cancel.is_set()):
+            time.sleep(0.02)
+        return ProbeResult(AccountQuota("ok"))
 
     with (
         exit_on_termination(),
@@ -38,6 +41,7 @@ def main() -> None:
                 ACCOUNTS,
                 cache_path=tmp / "cache.json",
                 catalog_path=tmp / "models.json",
+                home_root=tmp / "homes",
             )
         finally:
             stop_stuck.set()

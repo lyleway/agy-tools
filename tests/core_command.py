@@ -31,6 +31,7 @@ class CoreCommandTest(TempDirTestCase):
             manual_only_file=self.tmp / "manual-only.txt",
             cache_path=self.tmp / "quota.json",
             models_cache=self.tmp / "models.json",
+            probe_homes=self.tmp / "homes",
             agy_bin=FAKE_AGY,
             events_dir=self.tmp / "events",
             launch_log_dir=self.tmp / "launch-logs",

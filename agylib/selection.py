@@ -1,10 +1,10 @@
 """Choosing the account to move a session to when the current one is out of quota.
 
 [INPUT]
-- agylib.accounts::AccountStore (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountStore, load_accounts (POS: 钥匙串槽位与账号仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
 - agylib.quota::AccountQuota, BUCKET_KEYS (POS: 额度模型与解析)
-- agylib.refresh::probe_token (POS: 额度与清单刷新)
+- agylib.refresh::refresh_stale (POS: 额度与清单刷新)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
 - pick_account: 选出下一个账号
@@ -20,10 +20,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, NamedTuple
 
-from agylib.accounts import AccountStore
+from agylib.accounts import AccountStore, load_accounts
 from agylib.catalog import Model, ModelCatalog
 from agylib.quota import BUCKET_KEYS, AccountQuota
-from agylib.refresh import probe_token
+from agylib.refresh import refresh_stale
 from agylib.usage_cache import UsageCache
 
 Family = Literal["gemini", "claude"]
@@ -111,10 +111,10 @@ def rank(
     cached: Mapping[str, AccountQuota],
     family: Family | None,
 ) -> list[str]:
-    """Candidates ordered by last-known quota, best first (cache order only saves probes).
+    """Candidates ordered by last-known quota, best first (cache order only saves queries).
 
     An account the cache knows to be refused is left out: the refusal follows the account, so a
-    live probe would only hear it again while the session waits.
+    asking again would only hear it again while the session waits.
     """
 
     def cached_score(email: str) -> int:
@@ -133,11 +133,18 @@ def rank(
 def pick_account(
     store: AccountStore, accounts: Sequence[str], current: str, family: Family | None
 ) -> Choice | None:
-    """First account that live-probes above MIN_GOOD_PCT, else the best one with any quota."""
+    """First account whose quota is above MIN_GOOD_PCT, else the best one with any quota.
+
+    A recent cached answer stands as it is: nobody is using an idle account, so its quota can
+    only have grown. Anything older is asked for through the official agy first, one candidate
+    at a time and best first, so the session waits for as few answers as possible.
+    """
     known = UsageCache.load().last_known()
+    listed = load_accounts()
     best: Choice | None = None
     for email in rank(accounts, current, known, family):
-        pct = score(probe_token(store, store.backup_raw(email), email=email), family)
+        entry = refresh_stale(store, [email], retain_accounts=listed, with_models=False).get(email)
+        pct = score(entry.latest.quota, family) if entry is not None else -1
         if pct >= MIN_GOOD_PCT:
             return Choice(email, pct)
         if pct > 0 and (best is None or pct > best.pct):

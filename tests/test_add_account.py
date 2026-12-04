@@ -45,8 +45,6 @@ class AddAccountTest(TempDirTestCase):
         self.addCleanup(self._close_quietly, self.commands_in)
         self.addCleanup(self._close_quietly, self.commands_out)
         for patch in (
-            mock.patch.object(probe, "QUOTA_GEMINI_DIR", self.tmp / "gemini"),
-            mock.patch.object(probe, "REAL_GEMINI_DIR", self.tmp / "real-gemini"),
             mock.patch.object(probe, "PROBE_BIN_DIR", self.tmp / "bin"),
         ):
             patch.start()
