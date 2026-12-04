@@ -23,7 +23,8 @@ def _line(settings_json: str) -> dict[str, object]:
 
 
 def _ignore_sigpipe() -> None:
-    signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    if sys.platform != "win32":  # Windows has no SIGPIPE
+        signal.signal(signal.SIGPIPE, signal.SIG_IGN)
 
 
 class InstallHelperTest(TempDirTestCase):
