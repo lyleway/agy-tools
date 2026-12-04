@@ -3,6 +3,7 @@
 [INPUT] 无项目内依赖
 [OUTPUT]
 - should_supervise: 本次调用是否由监管器接管
+- has_flag: 命令行是否设置了某个选项
 - resume_args: 续接会话的参数，可显式指定模型
 [POS] 命令行参数判定。判断哪些 agy 调用可由监管器接管，并生成续接会话所需的参数。
 """
@@ -46,6 +47,11 @@ def _flag_name(token: str) -> str | None:
     if not token.startswith("-") or token in ("-", "--"):
         return None
     return token.lstrip("-").split("=", 1)[0]
+
+
+def has_flag(args: Sequence[str], name: str) -> bool:
+    """Whether `args` set the flag `name` (`--name`, `-name`, with or without `=value`)."""
+    return any(_flag_name(token) == name for token in args)
 
 
 def should_supervise(args: Sequence[str], interactive: bool) -> bool:

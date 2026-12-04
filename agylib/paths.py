@@ -3,7 +3,7 @@
 [INPUT]
 - agylib._platform::app_paths (POS: 平台路径解析)
 [OUTPUT]
-- 路径常量: ACCOUNTS_FILE、QUOTA_CACHE、MODELS_CACHE、STATE_DIR 等
+- 路径常量: ACCOUNTS_FILE、QUOTA_CACHE、MODELS_CACHE、STATE_DIR、LIVE_DIR 等
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
 
@@ -39,5 +39,8 @@ EVENTS_DIR = STATE_DIR / "events"
 LAUNCH_LOG_DIR = STATE_DIR / "launch-logs"
 MODELS_CACHE = STATE_DIR / "models.json"
 GUARD_DIR = STATE_DIR / "guard"
+# Each supervised session leaves the newest status payload agy gave it here.
+LIVE_DIR = STATE_DIR / "live"
+STATUSLINE_BIN = STATE_DIR / "bin" / "agy-auto-statusline"
 JOURNAL_FILE = STATE_DIR / "events.log"
 VERIFIED_FILE = STATE_DIR / "verified.json"

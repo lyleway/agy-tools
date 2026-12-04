@@ -3,6 +3,7 @@
 Usage: python -m tests.tui_harness <scratch dir> <agy binary> [agy args...]
 Accounts are simulated (a/b/c in a file keychain, rotated on every quota error): the real
 agy reads the real login by itself, so only the swap bookkeeping is exercised here.
+Every agy runs with its status line routed through the helper, as under `agy-auto`.
 """
 
 from __future__ import annotations
@@ -13,9 +14,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from agylib.accounts import AccountStore
+from agylib.live_quota import LiveQuota
 from agylib.selection import Choice, Family
 from agylib.supervisor_settings import Settings
-from tests.support import make_supervisor
+from tests.support import ACCOUNTS, make_supervisor
 
 
 def next_account(
@@ -31,8 +33,15 @@ def next_account(
 
 def main() -> int:
     scratch, agy_bin, args = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
+    live = LiveQuota(
+        helper=scratch / "statusline",
+        live_file=scratch / "live" / "1.json",
+        user_settings=None,
+        cache_path=scratch / "quota.json",
+        accounts=lambda: ACCOUNTS,
+    )
     supervisor, _store, _keychain = make_supervisor(
-        scratch, next_account, Settings(), agy_bin=agy_bin
+        scratch, next_account, Settings(), agy_bin=agy_bin, live=live
     )
     return supervisor.run(args)
 

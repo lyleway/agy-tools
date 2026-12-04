@@ -5,6 +5,8 @@ FAKE_AGY_PLAN names a JSON file:
   {"record": <file>, "keychain": <file>, "launches": [Step, ...]}
 Launch N follows Step N (see the TypedDicts below). Every launch appends
 {"argv", "slot", "events_env", "events_mode", "pid", "helper_pids", "t"} to the record file.
+A step with `status_payload` also runs the status line command of `--settings` on it and
+appends {"stdout", "returncode"} to `<record>.status`, as agy does for its status line.
 """
 
 from __future__ import annotations
@@ -67,6 +69,7 @@ class Step(TypedDict, total=False):
     login_auto_after: float  # seconds until it completes by itself, as through the browser
     login_refresh: str  # refresh token of the new login (default "fresh")
     adopt_email: str  # instead, store a login another session wrote back (known refresh token)
+    status_payload: dict[str, object]  # what agy hands its status line at start-up
 
 
 def _active_slot_path(argv: list[str], plan: Mapping[str, object]) -> Path:
@@ -162,6 +165,21 @@ def log_file_of(argv: list[str]) -> Path | None:
     return None
 
 
+def run_status_line(argv: list[str], payload: dict[str, object], record: Path) -> None:
+    """Run the `--settings` status line on `payload` through `sh -c`, as agy does."""
+    settings: dict[str, dict[str, str]] = {}
+    for position, token in enumerate(argv[:-1]):
+        if token == "--settings":
+            settings = json.loads(argv[position + 1])
+    command = settings["statusLine"]["command"]
+    done = subprocess.run(
+        ["sh", "-c", command], input=json.dumps(payload).encode(), capture_output=True, check=False
+    )
+    result = {"stdout": done.stdout.decode(), "returncode": done.returncode}
+    with record.with_suffix(".status").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(result) + "\n")
+
+
 def deliver(event: Event) -> None:
     payload: dict[str, object] = {
         "hookEventName": "Stop",
@@ -209,6 +227,8 @@ def main() -> None:
     with record.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry) + "\n")
 
+    if "status_payload" in step:
+        run_status_line(sys.argv[1:], step["status_payload"], record)
     log_file = log_file_of(sys.argv[1:])
     if step.get("write_back"):
         write_back(slot_file)

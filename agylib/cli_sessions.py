@@ -10,6 +10,7 @@ instead.
 - agylib.cli_env::Environment, log_error (POS: 命令共用底座)
 - agylib.journal::Journal, desktop_notification (POS: 切换日志与提醒)
 - agylib.launch::AUTO, Anchor, LaunchError, choose_account (POS: 会话启动)
+- agylib.live_quota::for_session (POS: 会话实时额度)
 - agylib.selection::pick_account (POS: 换号选择)
 - agylib.session_status::SessionStatus (POS: 会话状态文件)
 - agylib.supervisor::Supervisor (POS: 会话监管器)
@@ -24,6 +25,7 @@ from __future__ import annotations
 import argparse
 import os
 import time
+from functools import partial
 from pathlib import Path
 
 from agylib.accounts import load_accounts, load_rotation_pool
@@ -32,6 +34,7 @@ from agylib.catalog import ModelCatalog
 from agylib.cli_env import Environment, log_error
 from agylib.journal import Journal, desktop_notification
 from agylib.launch import AUTO, Anchor, LaunchError, choose_account
+from agylib.live_quota import for_session
 from agylib.selection import pick_account
 from agylib.session_status import SessionStatus
 from agylib.supervisor import Supervisor
@@ -97,6 +100,13 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
         app_data_dir=env.cli_data_dir,
         initial_conversation_id=args.resume,
         app_login=AppLoginSync(env.app_keychain, env.store.backup_raw),
+        live=for_session(
+            env.cli_data_dir / "settings.json" if env.cli_data_dir else None,
+            partial(load_accounts, env.accounts_file),
+            env.cache_path,
+            live_dir=env.live_dir,
+            helper=env.statusline_bin,
+        ),
     )
     agy_args = ["--model", args.model] if args.model else []
     if args.resume:

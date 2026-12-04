@@ -6,7 +6,8 @@
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::ACCOUNTS_FILE, AGY_BIN, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE,
-  JOURNAL_FILE, LAUNCH_LOG_DIR, MANUAL_ONLY_FILE, MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE
+  JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MANUAL_ONLY_FILE, MODELS_CACHE, PROBE_HOMES_DIR,
+  QUOTA_CACHE, STATUSLINE_BIN
   (POS: 文件路径常量)
 [OUTPUT]
 - Environment: 各命令使用的文件与依赖，测试时可替换
@@ -37,10 +38,12 @@ from agylib.paths import (
     HOOKS_FILE,
     JOURNAL_FILE,
     LAUNCH_LOG_DIR,
+    LIVE_DIR,
     MANUAL_ONLY_FILE,
     MODELS_CACHE,
     PROBE_HOMES_DIR,
     QUOTA_CACHE,
+    STATUSLINE_BIN,
 )
 
 
@@ -63,6 +66,9 @@ class Environment:
     hooks_file: Path = HOOKS_FILE
     hook_bin: Path = HOOK_BIN
     cli_data_dir: Path | None = CLI_DATA_DIR
+    # Where sessions leave the status payloads that feed the quota cache; None switches it off.
+    live_dir: Path | None = LIVE_DIR
+    statusline_bin: Path = STATUSLINE_BIN
 
 
 Handler = Callable[[argparse.Namespace, Environment], int]

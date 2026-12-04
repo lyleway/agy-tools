@@ -1,13 +1,15 @@
 """agy-auto: run agy and keep the session going when an account runs out of quota.
 
 [INPUT]
-- agylib.accounts::AccountStore, load_rotation_pool (POS: 钥匙串槽位与账号仓库)
+- agylib.accounts::AccountStore, load_accounts, load_rotation_pool (POS: 钥匙串槽位与账号仓库)
 - agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
-- agylib.paths::AGY_BIN, EVENTS_DIR, GUARD_BIN, HOOK_BIN, HOOKS_FILE (POS: 文件路径常量)
+- agylib.live_quota::for_session (POS: 会话实时额度)
+- agylib.paths::AGY_BIN, CLI_DATA_DIR, EVENTS_DIR, GUARD_BIN, HOOK_BIN, HOOKS_FILE
+  (POS: 文件路径常量)
 - agylib.selection::pick_account (POS: 换号选择)
 - agylib.selftest (POS: 钩子契约自检)
 - agylib.status (POS: 监管状态查看)
@@ -25,13 +27,15 @@ from collections.abc import Sequence
 from typing import NoReturn
 
 from agylib import _platform, guard, hooks, selftest, status
-from agylib.accounts import AccountStore, load_rotation_pool
+from agylib.accounts import AccountStore, load_accounts, load_rotation_pool
 from agylib.app_login import AppLoginSync
 from agylib.argv import should_supervise
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal
+from agylib.live_quota import for_session
 from agylib.paths import (
     AGY_BIN,
+    CLI_DATA_DIR,
     EVENTS_DIR,
     GUARD_BIN,
     HOOK_BIN,
@@ -97,6 +101,7 @@ def _launch(args: Sequence[str]) -> int:
         journal=Journal(),
         events_dir=EVENTS_DIR,
         app_login=AppLoginSync(_platform.DefaultKeychain(), store.backup_raw),
+        live=for_session(CLI_DATA_DIR / "settings.json", load_accounts),
     )
     # A manual-only account is neither rotated to nor away from: the user chose it, so a
     # session on it is plain agy. The slot is read once other tools have finished switching

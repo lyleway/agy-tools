@@ -8,6 +8,7 @@ killed. Their pids are noted while agy runs, since once agy exits they cannot be
 - agylib._platform (POS: 平台环境变量约定)
 - agylib.events::EventTail (POS: Stop 事件解析)
 - agylib.hooks::EVENTS_ENV (POS: agy 钩子配置)
+- agylib.live_quota::LiveQuota (POS: 会话实时额度)
 - agylib.proctree (POS: 进程树工具)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
 - agylib.terminal (POS: 终端复位)
@@ -29,6 +30,7 @@ from pathlib import Path
 from agylib import _platform, proctree, terminal
 from agylib.events import EventTail
 from agylib.hooks import EVENTS_ENV
+from agylib.live_quota import LiveQuota
 from agylib.supervisor_settings import Settings
 
 
@@ -42,8 +44,15 @@ class Launch:
 
 
 class AgyProcess:
-    def __init__(self, agy_bin: Path, events_dir: Path, settings: Settings) -> None:
+    def __init__(
+        self,
+        agy_bin: Path,
+        events_dir: Path,
+        settings: Settings,
+        live: LiveQuota | None = None,
+    ) -> None:
         self._agy_bin = agy_bin
+        self._live = live
         self._events_dir = events_dir
         self._settings = settings
         self._launch: Launch | None = None
@@ -70,7 +79,8 @@ class AgyProcess:
         events_path = self._events_dir / f"{os.getpid()}-{self._launches}.jsonl"
         events_path.touch(mode=0o600)
         env = _platform.agy_spawn_env({**os.environ, EVENTS_ENV: str(events_path)})
-        child = subprocess.Popen(_platform.command_for(self._agy_bin, args), env=env)
+        argv = self._live.wrap(args) if self._live is not None else args
+        child = subprocess.Popen(_platform.command_for(self._agy_bin, argv), env=env)
         self._launch = Launch(child, EventTail(events_path), events_path)
         if self._stop_signal is not None:
             # A stop asked for while this agy was being started still applies to it.

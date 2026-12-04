@@ -17,6 +17,7 @@ an exhausted quota is reported, never worked around.
 - agylib.events::classify, StopEvent, Verdict (POS: Stop 事件解析)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
+- agylib.live_quota::LiveQuota (POS: 会话实时额度)
 - agylib.selection::Choice, Family, need_of (POS: 换号选择)
 - agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
 - agylib.supervisor_messages::pinned_exhausted, short, switched (POS: 监管提示文案)
@@ -49,6 +50,7 @@ from agylib.errors import ProbeCancelledError
 from agylib.events import StopEvent, Verdict, classify
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
+from agylib.live_quota import LiveQuota
 from agylib.selection import Choice, Family, need_of
 from agylib.session_status import SessionState, SessionStatus
 from agylib.supervisor_messages import pinned_exhausted, short, switched
@@ -83,6 +85,7 @@ class Supervisor:
         app_data_dir: Path | None = None,
         initial_conversation_id: str = "",
         app_login: AppLoginSync | None = None,
+        live: LiveQuota | None = None,
     ) -> None:
         """`pool` is asked afresh at every switch, so changes to it apply to running sessions.
 
@@ -96,6 +99,9 @@ class Supervisor:
 
         `app_login` carries each automatic switch over to the Antigravity app's login (see
         `AppLoginSync`); without it the app's login is never touched.
+
+        With `live`, each agy reports its quota through its status line, and the quota cache
+        follows it while the session runs.
         """
         self._say = say or _print_to_terminal
         self._store = store
@@ -108,7 +114,8 @@ class Supervisor:
         self._catalog = catalog
         self._journal = journal
         self._settings = settings or Settings()
-        self._agy = AgyProcess(agy_bin, events_dir, self._settings)
+        self._live = live
+        self._agy = AgyProcess(agy_bin, events_dir, self._settings, live)
         self._account = ""
         self._stop = threading.Event()
         self._relaunched_at: float | None = None
@@ -130,6 +137,8 @@ class Supervisor:
         """Supervise one agy session; returns agy's own exit status."""
         previous = [(sig, signal.getsignal(sig)) for sig in _HANDLED_SIGNALS]
         self._install_signal_handlers()
+        if self._live is not None:
+            self._live.start()
         try:
             return self._run(list(args))
         except OSError as exc:
@@ -150,6 +159,8 @@ class Supervisor:
             if self._agy.started:
                 self._agy.stop()
             self._agy.discard_events()
+            if self._live is not None:
+                self._live.finish()
             for signum, handler in previous:
                 if handler is not None:
                     signal.signal(signum, handler)

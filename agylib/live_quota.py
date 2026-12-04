@@ -1,0 +1,209 @@
+"""The quota agy reports about a running session, kept in the quota cache.
+
+A supervised agy hands its status line the account, plan and quota it is showing. Folding that
+into the cache means the account in use needs no probe of its own, and every reader of the
+cache sees its numbers as fresh as agy does.
+
+[INPUT]
+- agylib.argv::has_flag (POS: 命令行参数判定)
+- agylib.paths::LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN (POS: 文件路径常量)
+- agylib.quota::AccountQuota, Bucket, percent_of (POS: 额度模型与解析)
+- agylib.statusline::install_helper, session_settings (POS: 状态栏接管)
+- agylib.usage_cache::UsageCache (POS: 额度缓存)
+[OUTPUT]
+- LiveQuota: 让一次监管会话的状态栏载荷汇入额度缓存
+- for_session: 为当前监管会话创建 LiveQuota；不支持的平台返回 None
+- quota_from_status: 状态栏载荷中的账号与额度
+[POS] 会话实时额度。把 agy 在状态栏里给出的额度并入额度缓存，使正在使用的账号无需单独探测。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from pathlib import Path
+
+from agylib.argv import has_flag
+from agylib.paths import LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN
+from agylib.quota import AccountQuota, Bucket, percent_of
+from agylib.statusline import install_helper, session_settings
+from agylib.usage_cache import UsageCache
+
+# agy's names for the four limits, and the bucket each fills.
+_BUCKETS = {"gemini-weekly": "gw", "gemini-5h": "g5", "3p-weekly": "cw", "3p-5h": "c5"}
+# The reset time agy gives a window nobody has used yet: there is nothing to count down to.
+_UNUSED_WINDOW_RESET = "1970-01-01"
+_SYNC_INTERVAL_SECONDS = 10.0
+_JOIN_TIMEOUT_SECONDS = 2.0
+# A payload (or half-published one) left by a supervisor or helper that was killed.
+_ABANDONED_AFTER_SECONDS = 24 * 3600
+
+
+def _bucket(raw: object) -> Bucket | None:
+    """One limit of the payload; None when it is absent or malformed."""
+    if not isinstance(raw, dict):
+        return None
+    fraction, reset = raw.get("remaining_fraction"), raw.get("reset_time")
+    if isinstance(fraction, bool) or not isinstance(fraction, int | float):
+        return None
+    if not 0 <= fraction <= 1:
+        return None
+    used = isinstance(reset, str) and not reset.startswith(_UNUSED_WINDOW_RESET)
+    return Bucket(percent_of(fraction), reset if used and isinstance(reset, str) else "")
+
+
+def quota_from_status(text: str) -> tuple[str, AccountQuota] | None:
+    """The account and its quota in a status payload; None unless it reports some limit.
+
+    A limit the payload does not list is unknown, as in `agy usage`: an account may have no
+    quota of one family at all (a trial plan lists Gemini only).
+    """
+    try:
+        status: object = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(status, dict):
+        return None
+    email, limits = status.get("email"), status.get("quota")
+    if not isinstance(email, str) or not email or not isinstance(limits, dict):
+        return None
+    reported = {key: _bucket(limits.get(name)) for name, key in _BUCKETS.items()}
+    buckets = {key: bucket or Bucket() for key, bucket in reported.items()}
+    if not any(reported.values()):
+        return None
+    plan = status.get("plan_tier")
+    return email, AccountQuota("ok", buckets, tier_name=plan if isinstance(plan, str) else "")
+
+
+class LiveQuota:
+    """One supervised session's status payloads, folded into the quota cache."""
+
+    def __init__(
+        self,
+        *,
+        helper: Path,
+        live_file: Path,
+        user_settings: Path | None,
+        cache_path: Path,
+        accounts: Callable[[], Sequence[str]],
+    ) -> None:
+        """Only the `accounts` listed now are taken into the cache at `cache_path`."""
+        self._helper = helper
+        self._live_file = live_file
+        self._user_settings = user_settings
+        self._cache_path = cache_path
+        self._lock = threading.Lock()
+        self._synced_stamp = 0
+        self._done = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._accounts = accounts
+
+    def wrap(self, args: Sequence[str]) -> list[str]:
+        """Arguments for an agy run whose status line feeds this object.
+
+        What the agy before it reported is taken first, for the new one's reports replace it.
+        The arguments are left alone when the caller chose its own `--settings`, or when the
+        helper cannot be put in place: quota then comes from probes only.
+        """
+        self.sync()
+        if has_flag(args, "settings"):
+            return list(args)
+        try:
+            install_helper(self._helper)
+            self._live_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        except OSError:
+            return list(args)
+        return [
+            "--settings",
+            session_settings(self._helper, self._live_file, self._user_settings),
+            *args,
+        ]
+
+    def start(self) -> None:
+        """Keep the cache in step with the session until `finish`."""
+        self._prune_abandoned()
+        self._live_file.unlink(missing_ok=True)
+        self._synced_stamp = 0
+        self._done.clear()
+        self._thread = threading.Thread(target=self._follow, name="live-quota", daemon=True)
+        self._thread.start()
+
+    def finish(self) -> None:
+        """Stop following, take what the session last reported, and tidy up."""
+        self._done.set()
+        if self._thread is not None:
+            self._thread.join(_JOIN_TIMEOUT_SECONDS)
+        self.sync()
+        self._live_file.unlink(missing_ok=True)
+
+    def sync(self) -> None:
+        """Fold the newest payload into the cache, unless it was already or is not newer."""
+        with self._lock:
+            try:
+                stamp = self._live_file.stat().st_mtime_ns
+                text = self._live_file.read_text(encoding="utf-8")
+            except OSError:
+                return
+            if stamp == self._synced_stamp:
+                return
+            self._synced_stamp = stamp
+            reported = quota_from_status(text)
+            email = self._listed(reported[0]) if reported else None
+            if reported is None or email is None:
+                return
+            cache = UsageCache.load(self._cache_path)
+            entry, at = cache.get(email), stamp / 1e9
+            if entry is not None and entry.latest.at >= at:
+                return
+            known = cache.last_known().get(email)
+            cache.record(
+                email, replace(reported[1], members=known.members) if known else reported[1], at
+            )
+            cache.save()
+
+    def _follow(self) -> None:
+        while not self._done.wait(_SYNC_INTERVAL_SECONDS):
+            self.sync()
+
+    def _listed(self, email: str) -> str | None:
+        """`email` as the account list spells it; None for an account that is not on it."""
+        wanted = email.lower()
+        return next((listed for listed in self._accounts() if listed.lower() == wanted), None)
+
+    def _prune_abandoned(self) -> None:
+        cutoff = time.time() - _ABANDONED_AFTER_SECONDS
+        for leftover in self._live_file.parent.glob("*"):
+            try:
+                if leftover.stat().st_mtime < cutoff:
+                    leftover.unlink()
+            except OSError:
+                continue
+
+
+def for_session(
+    user_settings: Path | None,
+    accounts: Callable[[], Sequence[str]],
+    cache_path: Path = QUOTA_CACHE,
+    *,
+    live_dir: Path | None = LIVE_DIR,
+    helper: Path = STATUSLINE_BIN,
+) -> LiveQuota | None:
+    """The live quota of this process's session.
+
+    None without a `live_dir`, and on Windows, where agy runs status lines through `cmd` and
+    the helper is a POSIX shell script.
+    """
+    if live_dir is None or sys.platform == "win32":
+        return None
+    return LiveQuota(
+        helper=helper,
+        live_file=live_dir / f"{os.getpid()}.json",
+        user_settings=user_settings,
+        cache_path=cache_path,
+        accounts=accounts,
+    )

@@ -39,6 +39,7 @@ class CoreCommandTest(TempDirTestCase):
             hooks_file=self.tmp / "hooks.json",
             hook_bin=self.tmp / "hook-bin",
             cli_data_dir=None,
+            live_dir=None,
         )
         self.env.accounts_file.write_text(
             "".join(f"{email}\n" for email in ACCOUNTS), encoding="utf-8"

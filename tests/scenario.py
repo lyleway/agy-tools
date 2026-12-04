@@ -21,6 +21,7 @@ from agylib.accounts import AccountStore
 from agylib.catalog import ModelCatalog
 from agylib.errors import ProbeCancelledError
 from agylib.launch import Anchor
+from agylib.live_quota import LiveQuota
 from agylib.selection import Choice, Family
 from agylib.session_status import SessionStatus
 from agylib.supervisor_settings import Settings
@@ -66,6 +67,7 @@ class Scenario:
         say: Callable[[str], None] | None = None,
         catalog: Callable[[], ModelCatalog] = ModelCatalog,
         app_account: str = "",
+        live: bool = False,
     ) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="agy-sup-"))
         test.addCleanup(shutil.rmtree, self.tmp, True)
@@ -81,6 +83,9 @@ class Scenario:
         self.status_file = self.tmp / "status.json"
         self.log_file = self.tmp / "agy.log"
         self.wrapper = self.tmp / ("agy.py" if sys.platform == "win32" else "agy")
+        self.cache_path = self.tmp / "quota.json"
+        self.user_settings = self.tmp / "settings.json"
+        self.live_file = self.tmp / "live" / "1.json"
         if agy_wrapper:
             self._write_wrapper()
         self.supervisor, self.store, self.keychain = make_supervisor(
@@ -98,6 +103,15 @@ class Scenario:
             say,
             catalog,
             app_account,
+            LiveQuota(
+                helper=self.tmp / "statusline",
+                live_file=self.live_file,
+                user_settings=self.user_settings,
+                cache_path=self.cache_path,
+                accounts=pool,
+            )
+            if live
+            else None,
         )
 
     def _write_wrapper(self) -> None:
@@ -149,6 +163,13 @@ class Scenario:
 
     def launches(self) -> list[dict[str, object]]:
         record = self.tmp / "record.jsonl"
+        if not record.exists():
+            return []
+        return [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
+
+    def status_lines(self) -> list[dict[str, object]]:
+        """What the status line command answered each fake agy that ran one."""
+        record = self.tmp / "record.status"
         if not record.exists():
             return []
         return [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
