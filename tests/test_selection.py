@@ -9,16 +9,13 @@ from unittest import mock
 
 from agylib import refresh, selection
 from agylib.accounts import AccountStore
-from agylib.catalog import Model, ModelCatalog
 from agylib.probe import AgyResult
 from agylib.quota import AccountQuota, Bucket, Status
 from agylib.selection import (
     Choice,
     Family,
-    Need,
+    Shortfall,
     UnjudgedAccountsError,
-    family_of,
-    need_of,
     pick_account,
     rank,
     score,
@@ -42,63 +39,6 @@ UNUSABLE: tuple[Status, ...] = (
 def ok(gw: int = 100, g5: int = 100, cw: int = 100, c5: int = 100) -> AccountQuota:
     buckets = {"gw": Bucket(gw), "g5": Bucket(g5), "cw": Bucket(cw), "c5": Bucket(c5)}
     return AccountQuota("ok", buckets)
-
-
-class FamilyTest(unittest.TestCase):
-    def test_models(self) -> None:
-        self.assertEqual(family_of("gemini-3.8-flash-high"), "gemini")
-        self.assertEqual(family_of("Gemini-Pro"), "gemini")
-        self.assertEqual(family_of("claude-sonnet-4"), "claude")
-        self.assertEqual(family_of("gpt-oss-120b"), "claude")
-        self.assertIsNone(family_of("mystery"))
-        self.assertIsNone(family_of(""))
-
-
-NEON = Model("gemini-4-neon-high", "Gemini 4 Neon (High)")
-FLASH = Model("gemini-3.8-flash-high", "Gemini 3.8 Flash (High)")
-
-
-def catalog_of(**lists: list[Model]) -> ModelCatalog:
-    """A catalog in which the account named `a`, `b`, ... lists the given models."""
-    catalog = ModelCatalog()
-    for name, models in lists.items():
-        catalog.record(f"{name}@x.com", models, 0.0)
-    return catalog
-
-
-class NeedTest(unittest.TestCase):
-    catalog = catalog_of(a=[NEON, FLASH], b=[FLASH], c=[NEON, FLASH])
-
-    def test_the_model_is_held_when_the_account_it_ran_on_lists_it(self) -> None:
-        need = need_of(NEON.id, self.catalog, ["a@x.com"])
-        self.assertEqual(need, Need("gemini", NEON))
-        self.assertEqual((need.model_id, need.label), (NEON.id, NEON.name))
-
-    def test_the_model_is_not_held_when_that_account_does_not_list_it(self) -> None:
-        # agy may name a model differently from `agy models`; such a session switches as ever.
-        for listed_on in (["b@x.com"], ["nobody@x.com"], []):
-            need = need_of(NEON.id, self.catalog, listed_on)
-            self.assertEqual((need.model, need.model_id, need.family), (None, None, "gemini"))
-        self.assertEqual(need_of("", self.catalog, ["a@x.com"]), Need(None))
-
-    def test_the_family_follows_the_model_name(self) -> None:
-        self.assertEqual(need_of("claude-sonnet-4-6", ModelCatalog(), []).family, "claude")
-
-    def test_only_accounts_that_list_a_held_model_are_capable(self) -> None:
-        need = Need("gemini", NEON)
-        everyone = ["a@x.com", "b@x.com", "c@x.com", "d@x.com"]
-        self.assertEqual(need.capable(everyone, self.catalog), ["a@x.com", "c@x.com"])
-        self.assertEqual(need.capable(everyone, self.catalog, exclude="a@x.com"), ["c@x.com"])
-
-    def test_everyone_but_the_excluded_is_capable_when_no_model_is_held(self) -> None:
-        everyone = ["a@x.com", "b@x.com", "d@x.com"]
-        self.assertEqual(Need("gemini").capable(everyone, self.catalog, "a@x.com"), everyone[1:])
-
-    def test_a_shortage_of_models_is_told_apart_from_a_shortage_of_quota(self) -> None:
-        held = Need("gemini", NEON)
-        self.assertEqual(held.shortage([]), "没有其它账号支持 Gemini 4 Neon (High)，保持当前会话")
-        self.assertEqual(held.shortage(["c@x.com"]), "其余账号额度均不足，保持当前会话")
-        self.assertEqual(Need("gemini").shortage([]), "其余账号额度均不足，保持当前会话")
 
 
 class ScoreTest(unittest.TestCase):
@@ -175,7 +115,7 @@ class PickTest(unittest.TestCase):
         answers: dict[str, AccountQuota],
         cached: dict[str, AccountQuota] | UsageCache,
         family: Family | None = "gemini",
-    ) -> Choice | None:
+    ) -> Choice | Shortfall:
         """Pick among `answers`' accounts; `answers` is what agy says when asked about each."""
 
         def ask(_store: AccountStore, accounts: list[str], **options: object) -> UsageCache:
@@ -270,7 +210,24 @@ class PickTest(unittest.TestCase):
         self.assertEqual(sorted(self.asked), ["a", "b", "c", "d"])
 
     def test_no_account_has_quota_when_every_candidate_reported_none(self) -> None:
-        self.assertIsNone(self._pick({"a": ok(gw=0), "b": ok(gw=0)}, {}))
+        answers = {"a": ok(gw=0, g5=40), "b": ok(gw=0, g5=0)}
+        shown = "a: Gemini 每周 0%, Gemini 5小时 40%; b: Gemini 每周 0%, Gemini 5小时 0%"
+        self.assertEqual(self._pick(answers, {}), Shortfall(shown))
+
+    def test_a_shortfall_shows_a_missing_figure_as_unknown_not_as_zero(self) -> None:
+        # A trial plan reports no Claude rows: what it has there is not known, which is not 0%.
+        trial = AccountQuota(
+            "ok", {"gw": Bucket(0), "g5": Bucket(100), "cw": Bucket(-1), "c5": Bucket(-1)}
+        )
+        shown = "a: Claude 每周 无数据, Claude 5小时 无数据"
+        self.assertEqual(self._pick({"a": trial}, {}, "claude"), Shortfall(shown))
+        sparse = AccountQuota("ok", {"gw": Bucket(0)})
+        shown = "a: Gemini 每周 0%, Gemini 5小时 无数据"
+        self.assertEqual(self._pick({"a": sparse}, {}, "gemini"), Shortfall(shown))
+
+    def test_a_shortfall_of_an_unfamiliar_model_shows_all_four_buckets(self) -> None:
+        shown = "a: Gemini 每周 0%, Gemini 5小时 100%, Claude 每周 100%, Claude 5小时 100%"
+        self.assertEqual(self._pick({"a": ok(gw=0)}, {}, None), Shortfall(shown))
 
     def test_candidates_that_could_not_be_judged_are_not_called_short_of_quota(self) -> None:
         answers = {"a": ok(gw=0), "b": AccountQuota("ineligible"), "c": AccountQuota("timeout")}
@@ -295,14 +252,15 @@ class PickTest(unittest.TestCase):
 
     def test_family_is_respected(self) -> None:
         answers = {"a": ok(gw=0, cw=90)}
-        self.assertIsNone(self._pick(answers, {}, "gemini"))
+        shown = "a: Gemini 每周 0%, Gemini 5小时 100%"
+        self.assertEqual(self._pick(answers, {}, "gemini"), Shortfall(shown))
         self.assertEqual(self._pick(answers, {}, "claude"), Choice("a", 90))
 
 
 class PickWithRefreshTest(RefreshHarness):
     """`pick_account` on the real refresh: only a recent quota report is not asked again."""
 
-    def _pick(self, accounts: list[str]) -> Choice | None:
+    def _pick(self, accounts: list[str]) -> Choice | Shortfall:
         original_load = UsageCache.load
         asked = partial(
             refresh.refresh_stale,
@@ -387,6 +345,14 @@ class PickWithRefreshTest(RefreshHarness):
         with self.assertRaises(UnjudgedAccountsError) as caught:
             self._pick([B])
         self.assertEqual(caught.exception.detail, f"{B}: unsupported_region")
+
+    def test_candidates_that_reported_nothing_left_are_listed_with_what_agy_said(self) -> None:
+        drained = AgyResult(0, REAL_USAGE.replace("0.30136486887931824", "0"), "")
+        self.script[B] = [drained]
+        self.script[C] = [drained]
+        shown = "Gemini 每周 80%, Gemini 5小时 0%"
+        self.assertEqual(self._pick([B, C]), Shortfall(f"{B}: {shown}; {C}: {shown}"))
+        self.assertEqual(self.probed, [B, C])
 
 
 if __name__ == "__main__":

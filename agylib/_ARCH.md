@@ -45,11 +45,11 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `probe.py` | Core | Runs the official `agy` headless (`usage --json`, `models`) in a private gemini dir: intercepts browser OAuth prompts, takes the output as soon as it is complete, and judges how the run ended. | ✅ |
 | `probe_home.py` | Core | `ProbeHome`: one persistent private gemini dir per account where `agy usage` runs, with its own login that agy refreshes in place, mutual exclusion per home, and no session slot involved. | ✅ |
 | `proctree.py` | Helper | Process tree inspection and cleanup ensuring stopped `agy` runs leave no orphan helper processes and detecting live detached children. | ✅ |
-| `quota.py` | Core | Quota domain structures and parser for `agy usage --json` reports. | ✅ |
+| `quota.py` | Core | Quota domain structures, the names of the four quota buckets, and parser for `agy usage --json` reports. | ✅ |
 | `refresh.py` | Core | Quota & model refresh coordinator: runs the official `agy` for each due account, or for each whose newest answer is not a quota report when the caller needs one (single-flight, at most two at once, one retry pass, cancellable), in its probe home and flushes per-account results, without touching the session slot or `slot.lock`. | ✅ |
 | `render.py` | Helper | Terminal renderer producing color/plain single-account and multi-account quota matrix views. | ✅ |
 | `roster.py` | Helper | Atomic roster and manual-only list editors (`accounts.txt` / `manual_only.txt`). | ✅ |
-| `selection.py` | Core | Account selection engine filtering capable candidates and ranking them by family quota (a known refusal ranks last, never away); takes a fresh quota report as it is, asks again for anything else, falls back to the last good report that showed some quota (marked unconfirmed) or reports candidates it could not judge, and stops promptly when the session is told to. | ✅ |
+| `selection.py` | Core | Account selection engine filtering capable candidates and ranking them by family quota (a known refusal ranks last, never away); takes a fresh quota report as it is, asks again for anything else, falls back to the last good report that showed some quota (marked unconfirmed), reports candidates it could not judge, or, when every candidate showed none, hands back what each showed (`Shortfall`), and stops promptly when the session is told to. | ✅ |
 | `selftest.py` | Helper | End-to-end hook contract verifier running real `agy` against `fakecloud` in a sandbox gemini dir. | ✅ |
 | `session_status.py` | Core | Atomic status helpers shared by CLI supervision. | ✅ |
 | `status.py` | Helper | Process inspector behind `agy-auto --status` distinguishing supervised (`agy-auto`, `agy-core launch`) and plain `agy` processes. | ✅ |

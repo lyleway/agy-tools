@@ -70,10 +70,11 @@
 | `test_refresh_process.py` | Test | Slot integrity guarantees when quota refresh is terminated mid-probe. | — |
 | `test_render.py` | Test | Byte-for-byte CLI rendering verification against golden binaries. | — |
 | `test_roster.py` | Test | Account roster and rotation pool file editing. | — |
-| `test_selection.py` | Test | Handoff selection filtering by model capability, scoring, ranking, asking again whatever is not a fresh quota report, the last-good fallback (only one that showed some quota), and candidates that cannot be judged. | — |
+| `test_selection.py` | Test | Handoff selection by quota: scoring, ranking, asking again whatever is not a fresh quota report, the last-good fallback (only one that showed some quota), candidates that cannot be judged, and what each candidate showed when none has quota. | — |
+| `test_selection_need.py` | Test | What a session needs from the account it moves to: the quota family of its model, whether the model is held, which accounts are capable, and the shortage notice. | — |
 | `test_selftest.py` | Test | `agy-auto --selftest` contract validation, sandbox setup, and verification markers. | — |
 | `test_status.py` | Test | `agy-auto --status` detection of supervised (`agy-auto`, `agy-core launch`) vs. plain `agy` processes. | — |
-| `test_supervisor.py` | Test | Supervisor switch decisions, exhaustion handling, fast-fail stops, and notifications. | — |
+| `test_supervisor.py` | Test | Supervisor switch decisions, exhaustion handling (the journal keeps what each candidate showed, the notice stays short), fast-fail stops, and notifications. | — |
 | `test_statusline.py` | Test | The status-line helper script (publishing, the user's command, exit status, privacy) and the `--settings` value built around the user's own status line. | — |
 | `test_supervisor_anchor.py` | Test | Login anchoring, pinned quota handling, and live roster updates. | — |
 | `test_supervisor_live.py` | Test | A supervised session's status line runs through the helper against the fake `agy`: the quota reaches the cache, the user's own line still shows, every agy after a switch reports too. | — |

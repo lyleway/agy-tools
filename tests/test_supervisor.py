@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from agylib.accounts import AccountError
-from agylib.selection import Choice, UnjudgedAccountsError
+from agylib.selection import Choice, Shortfall, UnjudgedAccountsError
 from tests.scenario import CONVERSATION, QUOTA, RESUME, Scenario, quota_event
 from tests.support import TEST_SETTINGS, process_exists
 
@@ -81,6 +81,15 @@ class GiveUpTest(unittest.TestCase):
         self.assertEqual(len(s.alerts), 1)
         self.assertIn("额度均不足", s.alerts[0])
         self.assertIn("额度均不足", err)
+
+    def test_the_journal_keeps_what_each_candidate_showed_but_the_notice_stays_short(self) -> None:
+        shown = "b@x.com: Gemini 每周 0%, Gemini 5小时 100%"
+        s = Scenario(self, [{"events": [quota_event()], "exit_after": 1.2}], [Shortfall(shown)])
+        self.assertEqual(s.run()[0], 0)
+        self.assertEqual(len(s.alerts), 1)
+        self.assertIn("额度均不足", s.alerts[0])
+        self.assertNotIn(shown, s.alerts[0])
+        self.assertIn(f"a: 其余账号额度均不足，保持当前会话（{shown}）", s.journal())
 
     def test_picker_failure_gives_up_and_restores_the_slot(self) -> None:
         s = Scenario(

@@ -5,6 +5,7 @@
 - parse_usage / Usage: 解析额度报告
 - percent_of: 0..1 比例换算成整数百分比
 - AccountQuota / Bucket: 单账号额度与各窗口额度
+- BUCKET_KEYS / BUCKET_LABELS: 四个额度窗口的键与显示名
 - family_of_group: 额度分组名所属的家族（gemini 或 claude）
 [POS] 额度模型与解析。额度的数据结构，以及 agy usage 报告的解析器。
 """
@@ -18,6 +19,13 @@ from typing import Literal, NamedTuple, cast, get_args
 
 # Gemini/Claude(+GPT) x Weekly/Five-hour, the four buckets `/usage` reports.
 BUCKET_KEYS = ("gw", "g5", "cw", "c5")
+# What each bucket is called wherever the user reads about it (terminal view, journal).
+BUCKET_LABELS = {
+    "gw": "Gemini 每周",
+    "g5": "Gemini 5小时",
+    "cw": "Claude 每周",
+    "c5": "Claude 5小时",
+}
 FAMILIES = ("gemini", "claude")
 
 # agy's names for the two limit windows, and the letter each takes in a bucket key.

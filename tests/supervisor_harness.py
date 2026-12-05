@@ -8,11 +8,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from agylib.selection import Shortfall
 from tests.support import make_supervisor
 
 
 def main() -> int:
-    supervisor, _store, _keychain = make_supervisor(Path(sys.argv[1]), lambda *_: None)
+    supervisor, _store, _keychain = make_supervisor(Path(sys.argv[1]), lambda *_: Shortfall())
     return supervisor.run([])
 
 

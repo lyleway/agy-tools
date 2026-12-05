@@ -84,5 +84,5 @@ flowchart LR
 
 ## References
 
-- Tests: [test_catalog.py](../tests/test_catalog.py), [test_refresh_models.py](../tests/test_refresh_models.py), [test_selection.py](../tests/test_selection.py), [test_launch.py](../tests/test_launch.py), [test_supervisor_models.py](../tests/test_supervisor_models.py); frontend `desktop/src/domain/*.test.ts` and `NewSessionDialog*.test.tsx`.
+- Tests: [test_catalog.py](../tests/test_catalog.py), [test_refresh_models.py](../tests/test_refresh_models.py), [test_selection.py](../tests/test_selection.py), [test_selection_need.py](../tests/test_selection_need.py), [test_launch.py](../tests/test_launch.py), [test_supervisor_models.py](../tests/test_supervisor_models.py); frontend `desktop/src/domain/*.test.ts` and `NewSessionDialog*.test.tsx`.
 - Fixtures: [agy_models_standard.txt](../tests/fixtures/agy_models_standard.txt), [agy_models_gemini4.txt](../tests/fixtures/agy_models_gemini4.txt).

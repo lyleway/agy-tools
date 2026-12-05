@@ -1,7 +1,7 @@
 """Terminal rendering for the quota views (single account and all-account matrix).
 
 [INPUT]
-- agylib.quota::AccountQuota, Bucket, parse_usage (POS: 额度模型与解析)
+- agylib.quota::AccountQuota, BUCKET_LABELS, Bucket, parse_usage (POS: 额度模型与解析)
 - agylib.usage_cache::AccountView (POS: 额度缓存)
 [OUTPUT]
 - render_single_view / render_matrix_view: 两种额度视图
@@ -17,7 +17,7 @@ import unicodedata
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 
-from agylib.quota import AccountQuota, Bucket, parse_usage
+from agylib.quota import BUCKET_LABELS, AccountQuota, Bucket, parse_usage
 from agylib.usage_cache import AccountView
 
 # Quota below this share is shown as "low" (red bar, urgent warning).
@@ -257,12 +257,6 @@ def render_matrix_view(
 
     urgent_warnings: list[str] = []
     special_notes: list[str] = []
-    bucket_names = [
-        ("gw", "Gemini 每周"),
-        ("g5", "Gemini 5小时"),
-        ("cw", "Claude 每周"),
-        ("c5", "Claude 5小时"),
-    ]
 
     for acc, view in data.items():
         quota = view.quota
@@ -296,7 +290,7 @@ def render_matrix_view(
             )
 
         cells = [acc_label]
-        for key, name in bucket_names:
+        for key, name in BUCKET_LABELS.items():
             bucket = quota.buckets.get(key)
             cells.append(_bucket_cell(bucket, is_tty, stale, dim, reset))
             # Warnings are for live data: old data cannot say how much is left now.

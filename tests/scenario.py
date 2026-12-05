@@ -22,7 +22,7 @@ from agylib.catalog import ModelCatalog
 from agylib.errors import ProbeCancelledError
 from agylib.launch import Anchor
 from agylib.live_quota import LiveQuota
-from agylib.selection import Choice, Family
+from agylib.selection import Choice, Family, Shortfall
 from agylib.session_status import SessionStatus
 from agylib.supervisor_settings import Settings
 from tests.support import (
@@ -42,8 +42,8 @@ QUOTA = (
 RESUME = [f"--conversation={CONVERSATION}", "-i", "继续"]
 WATCHDOG_SECONDS = 30.0
 
-# What the picker does on a call: offer an account, offer none, or fail.
-Pick = Choice | None | Exception
+# What the picker does on a call: offer an account, report that none has quota, or fail.
+Pick = Choice | Shortfall | Exception
 
 
 def quota_event(after: float = 0.1, **extra: object) -> dict[str, object]:
@@ -135,7 +135,7 @@ class Scenario:
         current: str,
         family: Family | None,
         cancel: threading.Event,
-    ) -> Choice | None:
+    ) -> Choice | Shortfall:
         self.pick_calls.append((current, family))
         self.pick_pools.append(list(accounts))
         # Like the real picker, it looks up now and then so that a stop request ends the wait.
@@ -143,7 +143,7 @@ class Scenario:
         while time.monotonic() < deadline:
             if cancel.wait(0.05):
                 raise ProbeCancelledError
-        pick = self.picks.pop(0) if self.picks else None
+        pick = self.picks.pop(0) if self.picks else Shortfall()
         if isinstance(pick, Exception):
             raise pick
         return pick

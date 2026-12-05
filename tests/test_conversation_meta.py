@@ -21,6 +21,7 @@ from agylib.conversation_meta import (
 )
 from agylib.journal import Journal
 from agylib.launch import Anchor
+from agylib.selection import Shortfall
 from agylib.session_status import SessionStatus
 from agylib.supervisor import Supervisor
 from tests.support import ACCOUNTS, FAKE_AGY, TEST_SETTINGS, FileKeychain, write_plan
@@ -302,7 +303,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                 agy_bin=FAKE_AGY,
                 store=store,
                 pool=lambda: ACCOUNTS,
-                pick=lambda *_: None,
+                pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),
                 events_dir=tmp / "events",
@@ -377,7 +378,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                 agy_bin=FAKE_AGY,
                 store=store,
                 pool=lambda: ACCOUNTS,
-                pick=lambda *_: None,
+                pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),
                 events_dir=tmp / "events",
@@ -497,7 +498,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                 agy_bin=FAKE_AGY,
                 store=store,
                 pool=lambda: ACCOUNTS,
-                pick=lambda *_: None,
+                pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),
                 events_dir=tmp / "events",
@@ -616,7 +617,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                 agy_bin=FAKE_AGY,
                 store=store,
                 pool=lambda: ACCOUNTS,
-                pick=lambda *_: None,
+                pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),
                 events_dir=tmp / "events",
@@ -680,7 +681,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                 agy_bin=FAKE_AGY,
                 store=store,
                 pool=lambda: ACCOUNTS,
-                pick=lambda *_: None,
+                pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),
                 events_dir=tmp / "events",

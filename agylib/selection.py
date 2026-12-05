@@ -3,11 +3,11 @@
 [INPUT]
 - agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
-- agylib.quota::AccountQuota, BUCKET_KEYS (POS: 额度模型与解析)
+- agylib.quota::AccountQuota, BUCKET_KEYS, BUCKET_LABELS (POS: 额度模型与解析)
 - agylib.refresh::refresh_stale (POS: 额度与清单刷新)
 - agylib.usage_cache::Entry, UsageCache (POS: 额度缓存)
 [OUTPUT]
-- pick_account / Choice: 选出下一个账号及其剩余额度
+- pick_account / Choice / Shortfall: 选出下一个账号及其剩余额度；都没有额度时说明各账号还剩多少
 - UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 一次切换所需的模型与家族
 - rank / score: 按额度给候选排序
@@ -24,7 +24,7 @@ from typing import Literal, NamedTuple
 
 from agylib.accounts import AccountError, AccountStore, load_accounts
 from agylib.catalog import Model, ModelCatalog
-from agylib.quota import BUCKET_KEYS, AccountQuota
+from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota
 from agylib.refresh import refresh_stale
 from agylib.usage_cache import Entry, UsageCache
 
@@ -42,6 +42,13 @@ class Choice(NamedTuple):
     pct: int
     # False when this look could not renew the report `pct` comes from: it is the last known value.
     confirmed: bool = True
+
+
+@dataclass(frozen=True)
+class Shortfall:
+    """Nobody has quota to take over; `detail` lists what each candidate that was asked showed."""
+
+    detail: str = ""
 
 
 class UnjudgedAccountsError(AccountError):
@@ -101,16 +108,21 @@ def need_of(model_id: str, catalog: ModelCatalog, listed_on: Sequence[str]) -> N
     return Need(family_of(model_id), listed)
 
 
-def score(quota: AccountQuota, family: Family | None) -> int:
-    """Smallest remaining share across the family's buckets; -1 if unusable or unknown.
+def _family_pcts(quota: AccountQuota, family: Family | None) -> dict[str, int]:
+    """Remaining share of each bucket the family draws from; -1 where the report has no figure.
 
     An unfamiliar model is judged by all four buckets, the conservative choice.
     """
+    keys = _FAMILY_KEYS[family] if family else BUCKET_KEYS
+    return {key: quota.buckets[key].pct if key in quota.buckets else -1 for key in keys}
+
+
+def score(quota: AccountQuota, family: Family | None) -> int:
+    """Smallest remaining share across the family's buckets; -1 if unusable or unknown."""
     if quota.status != "ok":
         return -1
-    keys = _FAMILY_KEYS[family] if family else BUCKET_KEYS
-    pcts = [quota.buckets[key].pct if key in quota.buckets else -1 for key in keys]
-    return -1 if min(pcts) < 0 else min(pcts)
+    lowest = min(_family_pcts(quota, family).values())
+    return lowest if lowest >= 0 else -1
 
 
 def rank(
@@ -134,7 +146,7 @@ def rank(
     return sorted((a for a in accounts if a != exclude), key=lambda a: -cached_score(a))
 
 
-def _assess(email: str, entry: Entry | None, family: Family | None) -> Choice | None:
+def _assess(email: str, entry: Entry, family: Family | None) -> Choice | None:
     """What the newest answers say `email` has left; None when they cannot be relied on.
 
     After a failed look the last good report stands in when it showed some quota: nobody uses
@@ -142,8 +154,6 @@ def _assess(email: str, entry: Entry | None, family: Family | None) -> Choice | 
     nor for a report of nothing left: the window may have reset since, and this look could not
     tell.
     """
-    if entry is None:
-        return None
     latest = entry.latest.quota
     if latest.status == "ok":
         return Choice(email, score(latest, family))
@@ -153,13 +163,21 @@ def _assess(email: str, entry: Entry | None, family: Family | None) -> Choice | 
     return None
 
 
+def _shown(quota: AccountQuota, family: Family | None) -> str:
+    """What `quota` shows in each bucket `family` draws from, as the journal words it."""
+    return ", ".join(
+        f"{BUCKET_LABELS[key]} {pct}%" if pct >= 0 else f"{BUCKET_LABELS[key]} 无数据"
+        for key, pct in _family_pcts(quota, family).items()
+    )
+
+
 def pick_account(
     store: AccountStore,
     accounts: Sequence[str],
     current: str,
     family: Family | None,
     cancel: threading.Event,
-) -> Choice | None:
+) -> Choice | Shortfall:
     """First account whose quota is above MIN_GOOD_PCT, else the best one with any quota.
 
     A recent quota report stands as it is: nobody is using an idle account, so its quota can
@@ -167,15 +185,16 @@ def pick_account(
     through the official agy, since the network may have changed since; if that fails too, the
     last good report stands in when it showed some quota (`Choice.confirmed` is then False).
     Candidates are asked one at a time and best first, so the session waits for as few answers
-    as possible. When nothing is usable and some candidate could not be judged, that is raised
-    instead of returning None: it does not mean every account is short of quota. Setting
-    `cancel` gives the choice up: the question under way is dropped and ProbeCancelledError is
-    raised.
+    as possible. When nothing is usable and some candidate could not be judged, that is raised:
+    it does not mean every account is short of quota. Only when every candidate gave a fresh
+    report showing none is a `Shortfall` returned, listing what each showed. Setting `cancel`
+    gives the choice up: the question under way is dropped and ProbeCancelledError is raised.
     """
     known = UsageCache.load().last_known()
     listed = load_accounts()
     best: Choice | None = None
     unjudged: list[str] = []
+    empty: list[str] = []
     for email in rank(accounts, current, known, family):
         entry = refresh_stale(
             store,
@@ -185,16 +204,24 @@ def pick_account(
             with_models=False,
             cancel=cancel,
         ).get(email)
+        if entry is None:
+            unjudged.append(f"{email}: 没有结果")
+            continue
         choice = _assess(email, entry, family)
         if choice is None:
-            why = entry.latest.quota.status if entry is not None else "没有结果"
-            unjudged.append(f"{email}: {why}")
+            unjudged.append(f"{email}: {entry.latest.quota.status}")
         elif choice.confirmed and choice.pct >= MIN_GOOD_PCT:
             return choice
-        elif choice.pct > 0 and (best is None or choice.pct > best.pct):
+        elif choice.pct <= 0:
+            # Only a fresh report gets here: an old one stands in for a failed look only when it
+            # showed some quota.
+            empty.append(f"{email}: {_shown(entry.latest.quota, family)}")
+        elif best is None or choice.pct > best.pct:
             best = choice
-    if best is None and unjudged:
+    if best is not None:
+        return best
+    if unjudged:
         raise UnjudgedAccountsError(
             "没能确认其余账号的额度，请检查网络，并在账号管理中查看它们的状态", "; ".join(unjudged)
         )
-    return best
+    return Shortfall("; ".join(empty))

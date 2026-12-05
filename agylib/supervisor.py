@@ -18,7 +18,7 @@ an exhausted quota is reported, never worked around.
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)
-- agylib.selection::Choice, Family, need_of (POS: 换号选择)
+- agylib.selection::Choice, Family, Shortfall, need_of (POS: 换号选择)
 - agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
 - agylib.supervisor_messages::pinned_exhausted, short, switched (POS: 监管提示文案)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
@@ -51,13 +51,15 @@ from agylib.events import StopEvent, Verdict, classify
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.live_quota import LiveQuota
-from agylib.selection import Choice, Family, need_of
+from agylib.selection import Choice, Family, Shortfall, need_of
 from agylib.session_status import SessionState, SessionStatus
 from agylib.supervisor_messages import pinned_exhausted, short, switched
 from agylib.supervisor_settings import Settings
 from agylib.turn_tracker import TurnTracker
 
-Picker = Callable[[AccountStore, Sequence[str], str, Family | None, threading.Event], Choice | None]
+Picker = Callable[
+    [AccountStore, Sequence[str], str, Family | None, threading.Event], Choice | Shortfall
+]
 
 _HANDLED_SIGNALS = _platform.supervisor_signals()
 
@@ -319,13 +321,13 @@ class Supervisor:
             choice = (
                 self._pick(self._store, candidates, exhausted, need.family, self._stop)
                 if candidates
-                else None
+                else Shortfall()
             )
         except ProbeCancelledError:
             return  # told to stop while choosing: nothing was decided, nothing to report
         with self._store.locked(self._settings.lock_timeout_seconds):
-            if choice is None:
-                self._give_up(need.shortage(candidates))
+            if isinstance(choice, Shortfall):
+                self._give_up(need.shortage(candidates), choice.detail)
             elif self._session_alive():
                 # From here the slot deliberately belongs to the new account: even if the
                 # relaunch fails, the hand-run `agy --conversation=…` the user is pointed

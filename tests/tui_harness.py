@@ -15,7 +15,7 @@ from pathlib import Path
 
 from agylib.accounts import AccountStore
 from agylib.live_quota import LiveQuota
-from agylib.selection import Choice, Family
+from agylib.selection import Choice, Family, Shortfall
 from agylib.supervisor_settings import Settings
 from tests.support import ACCOUNTS, make_supervisor
 
@@ -26,9 +26,9 @@ def next_account(
     current: str,
     _family: Family | None,
     _cancel: threading.Event,
-) -> Choice | None:
+) -> Choice | Shortfall:
     others = [email for email in accounts if email != current]
-    return Choice(others[0], 90) if others else None
+    return Choice(others[0], 90) if others else Shortfall()
 
 
 def main() -> int:
