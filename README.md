@@ -1,8 +1,8 @@
-# agy-tools (Agy Manager)
+# Agy 管家 (agy-tools)
 
 Multi-account manager and quota monitor for the official Antigravity CLI (`agy`), for macOS and Windows.
 
-Every session runs your installed `agy` in a real PTY / ConPTY terminal, so your `agy` settings, MCP servers, skills, rules and conversation history apply as they are. There is no reverse proxy, no ACP layer and no injected prompt.
+Sessions run your installed `agy` itself, so your settings, MCP servers, skills, rules and history all apply.
 
 ## Preview
 
@@ -24,17 +24,13 @@ Requires macOS 12+, Python 3.10+ and the official `agy` CLI (`~/.local/bin/agy`)
 curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash
 ```
 
-Downloads the prebuilt **Agy 管家.app** (Apple Silicon and Intel) from [GitHub Releases](https://github.com/lyleway/agy-tools/releases/latest) into `/Applications`. To build from source instead (needs `pnpm`, `cargo` and `cargo-tauri`):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash -s -- --build
-```
+Downloads the prebuilt **Agy 管家.app** (Apple Silicon and Intel) from [GitHub Releases](https://github.com/lyleway/agy-tools/releases/latest) into `/Applications`.
 
 ### Windows
 
-Requires Windows 10/11 (x64 or ARM64) and the official `agy` CLI (`%LOCALAPPDATA%\agy\bin\agy.exe`).
+Requires Windows 10/11 and the official `agy` CLI (`%LOCALAPPDATA%\agy\bin\agy.exe`).
 
-No prebuilt installer is published yet, so Windows builds from source (needs `pnpm`, `cargo` and `cargo-tauri`). The installer it builds bundles portable Python and `agy-hook.exe`. From the repo root:
+There is no prebuilt installer yet, so build it from source (needs `pnpm`, `cargo` and `cargo-tauri`; no separate Python needed). From the repo root:
 
 ```powershell
 .\install.ps1 -Build
@@ -42,27 +38,19 @@ No prebuilt installer is published yet, so Windows builds from source (needs `pn
 
 ## Features
 
-- **Account per session**: pick auto-rotation or pin a specific account in the New Session dialog, with each account's tier, Gemini 4 Neon/Carbon support and Gemini/Claude quota in view.
-- **Auto-rotation**: when `agy`'s Stop hook reports an exhausted quota, the session moves to the next rotation account that supports its model and resumes the same conversation (`--conversation=<id>`).
-- **Mid-session switch**: click the account chip in the session header to continue the conversation (`--resume`) under another account.
-- **Quota overview**: 5-hour and weekly windows for Gemini and Claude/GPT with reset countdowns and a per-account model list, asked of `agy` itself. On macOS an account also gets its Ultra / Pro / Free badge once it has run in a session.
-- **Per-account refresh and recovery**: refresh a single account, open Google's verification link when an account must verify itself, or re-login when its auth fails.
-- **Your Antigravity app login stays yours**: sessions use an isolated token file (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`). Only an automatic rotation hand-off moves the app's login, and only between rotation accounts while the app is still signed in as the account being replaced.
-- **Proxy**: a per-session proxy (`http`, `https`, `socks5`, `socks5h`) and an optional default proxy for quota refreshes, Google sign-in and in-app updates.
-- **Menu bar tray (macOS)**: active slot, per-account quota, single-account or full refresh.
-- **Workspace**: multi-session tabs (`⌘1…⌘9`), terminal search, dark/light theme.
-- **Terminal commands**: `agy-auto`, `agyq`, `agy-who`, `agy-use`.
-
-## Docs
-
-[ARCHITECTURE.md](ARCHITECTURE.md) covers modules and data flows.
+- **One account per session**: pick one or let it rotate, with each account's plan and quota in view.
+- **Automatic switch when quota runs out**: the session reopens the same conversation on the next account that supports the model and sends `继续` ("continue") to pick up.
+- **Switch mid-session** from the account chip in the session header.
+- **Quota at a glance**: 5-hour and weekly limits for Gemini and Claude/GPT, with reset countdowns.
+- **Fix an account in place**: refresh it, re-login, or open Google's verification link.
+- **Proxy**: per session, or a default one.
+- **Menu bar tray** (macOS): the active account, each account's quota, and refresh.
+- **Workspace**: multiple session tabs, terminal search, dark/light theme.
 
 ## Disclaimer
 
-Unofficial community project, not affiliated with Google. Every session runs the official `agy` CLI, and quota and plan data come from `agy` itself (`agy usage --json` and its status line): this tool makes no request to Google with your tokens.
+Unofficial community project, not affiliated with Google. Quota and plan data come from `agy` itself; this tool makes no request to Google with your tokens.
 
-Managing several accounts means keeping a copy of each account's login in your OS credential store and moving it into `agy`'s own login file when a session switches. Whether that is within Google's terms for Antigravity is Google's call, not this project's; use it at your own risk.
+Each account's login is kept in your OS credential store and moved into `agy`'s own login file when a session switches. An automatic switch can also move your Antigravity app's login, only between your rotation accounts. Whether that is within Google's terms for Antigravity is Google's call, not this project's; use it at your own risk.
 
-## License
-
-[MIT](LICENSE)
+Developers: see [ARCHITECTURE.md](ARCHITECTURE.md). Licensed under [MIT](LICENSE).
