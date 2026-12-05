@@ -11,7 +11,7 @@
 | ROT-01 | 自动换号误报「其余账号额度均不足」，另一个轮换账号明明有额度 | `b56094d`（App 1.0.2，出问题时本机运行的构建）；拒绝跳过部分由 `bc3977d`（2026-11-21）引入 | `a3ccc97`、`93bc20e`、`67460ee`、`96111db`、`9134f4a`（均 2026-12-04） | 1 | 已修复，2026-12-04 装入本机，随 1.0.3 发布 |
 | ROT-02 | AUTO 启动会话时轮换池账号都被缓存标为已拒绝，`choose_account` 抛 `IndexError` | `bc3977d`（2026-11-21），`b56094d` 同样含有 | `a3ccc97` | 1 | 已修复，2026-12-04 装入本机，随 1.0.3 发布 |
 | ROT-03 | 测试 `test_sigterm_while_probing_stops_without_relaunching` 在机器繁忙时偶发 `143 != 0` | `263fd40`（2026-11-27） | `96111db` | 1 | 已修复（仅测试） |
-| APP-01 | 安装后启动应用，界面停在「没有找到 Antigravity」，账号为空 | `09c8fee`（2026-11-18）起：`shell_env.rs` 以启动者的环境为底，`HOME` 跟着启动者走 | `5610a0f`（2026-12-04） | 1 | 已修复，随 1.0.3 发布并装入本机，2026-12-05 端到端验证通过 |
+| APP-01 | 安装后启动应用，界面停在「没有找到 Antigravity」，账号为空 | `09c8fee`（2026-11-18）起：`shell_env.rs` 以启动者的环境为底，`HOME` 跟着启动者走 | `5610a0f`（2026-12-04） | 1 | 已修复，随 1.0.3 发布并装入本机，2026-12-05 端到端验证通过；界面补充「已查找」路径（`4c699c4`）尚未发布 |
 
 这些修复随 App 1.0.3 发布；装入本机的构建在修复前后都标着 1.0.2，所以本文的「版本」都以提交为准。APP-01 不是选号问题，而是安装 ROT-01、ROT-02 的修复时碰到的桌面端启动问题，同一次安装里暴露，记在同一组。
 
@@ -145,6 +145,7 @@
 - `shell_env.rs` 以启动者的环境为底：`09c8fee`（2026-11-18，桌面端脚手架）的 `shell_env.rs:39` 和 `5610a0f^` 的 `shell_env.rs:62` 都是 `std::env::vars().collect()`，再用登录 shell 补 `PATH` 与 locale，`HOME` 一直跟着启动者走。
 - 触发条件：启动者的 `HOME` 不是账号主目录。Cursor 的工具终端把 `HOME` 设成 `/Users/yululiu/.cursor-latest`，`open` 把调用者的环境交给被打开的应用，应用和它启动的核心就都以那个目录为家：核心在那里找不到 `~/.local/bin/agy`（`agylib/_platform/darwin.py:70-76`），`agy_installed` 为假（`agylib/cli_core.py:55`），账号库也是空的。
 - 这次出现在 2026-12-04 装入 ROT-01、ROT-02 的修复版之后，从该终端启动应用时。此前几次重装是不是同一个原因无法核实（当时的进程已经不在）。
+- 2026-12-05 用户又问「为什么老是出现」。已装的 1.0.3 在这样的终端里启动，核心拿到的是真实 `HOME`（见「验证」），`agy` 在 `~/.local/bin/agy` 就找得到；同 bundle id 的旧构建（如 `~/.cache/agy-tools/app-backup/` 里 `b56094d` 的备份）会停在这个界面。这一次看到的是哪个实例无法核实：没有截图，也没有进程记录。
 
 ### 修复版本与时间
 
@@ -160,18 +161,23 @@
 - `5610a0f` 带 5 个用例，3 处变异都被抓住：不固定 `HOME`（复现事故，取到 `/Users/yululiu/.cursor-latest`）、登录 shell 仍用启动者的环境启动、固定时不覆盖已有的 `HOME`。
 - 端到端（2026-12-05）：在 `HOME` 被重定向的终端里用 `open -n` 启动两份改了 bundle id 的副本（不碰正在运行的应用）。旧构建（`b56094d` 的备份）：应用与它启动的 Python 子进程的 `HOME` 都是 `/Users/yululiu/.cursor-latest`。已装的 1.0.3：应用的 `HOME` 同样是被重定向的值，它启动的 Python 子进程是 `/Users/yululiu`，并接着启动了读钥匙串的 `security` 进程（`agylib/_platform/darwin.py:99-105`），旧构建没有。
 - CI：`56fa197` 的 `desktop (macos-latest)` 与 `desktop (windows-latest)` 里「Test and lint Rust shell」都通过。
+- 查找路径的提示（`4c699c4`，2026-12-05）：`health` 多带 `agy_path`，没找到时界面写出「已查找：<路径>，以及 PATH 中的 agy」，检测逻辑不变。真实 `bin/agy-core health` 只换 `HOME`：`/Users/yululiu/.cursor-latest` 时 `agy_installed: false`、`agy_path: /Users/yululiu/.cursor-latest/.local/bin/agy`；`/Users/yululiu` 时 `true`、`/Users/yululiu/.local/bin/agy`。
+- 新增 4 个用例：核心 `tests/test_cli_core.py` 的 `test_health_names_the_agy_it_found`、`test_health_names_where_it_looked_when_agy_is_missing`，界面 `desktop/src/state/wiring.test.ts` 与 `desktop/src/App.test.tsx` 的未安装用例。在上一个提交 `95a06fd` 的代码上都失败（核心 `KeyError: 'agy_path'`，界面少了「已查找」一句），在 `4c699c4` 上通过。
 
 ### 遗漏了什么
 
 1. 这一轮读本机账号数据时已经发现工具终端的 `HOME` 被重定向（得加 `env HOME=…`），却没有把它用到「启动刚装的应用」这一步，直接用了 `open`。
 2. 此前靠「启动时记得用干净环境」，而不是让应用自己保证。
+3. 这个界面只写「没有找到」，没写查了哪里：没装 agy 和核心查错了目录是同一句话，只能靠复现来区分。现在写出查找的路径（`4c699c4`）。
 
 ### 踩坑经验
 
 1. GUI 应用的环境来自启动它的进程；从 IDE、agent、CI 的终端启动时，`HOME`、`PATH` 都可能不是用户的。应用要自己决定它依赖的目录，不信任启动者。
 2. 启动刚装的应用用 `env -i HOME=… open …`，不沿用工具终端的环境。
+3. 失败提示要带上判断所依据的事实（这里是查找的路径）；同一句话对应几种原因时，只能靠复现来分辨。
 
 ### 修复统计与根治反思
 
-- 修复轮次 1；提交 1 个（`5610a0f`）。用户说「每次重装后都报错」，此前的次数无法核实。
+- 修复轮次 1；修复提交 1 个（`5610a0f`），另有 1 个诊断提交（`4c699c4`）。用户说「每次重装后都报错」，此前的次数无法核实。
+- `4c699c4` 只补充提示、不改检测，不在已装入本机的 1.0.3 里（其 `cli_core.py` 没有 `agy_path`，`v1.0.3` 指向 `8372de7`，没有 tag 含 `4c699c4`），装入新构建后才会出现。
 - 根治在应用里：不再依赖启动者的 `HOME`；启动方式的约定只是第二道防线。
