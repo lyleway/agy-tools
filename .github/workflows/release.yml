@@ -2,9 +2,12 @@ name: Release
 
 # To release, set the new version in every file that scripts/check_versions.py lists and push the
 # tag vX.Y.Z. The tagged commit is built on clean runners and its macOS app bundles are attached to
-# a draft release, which is published once its assets have been checked. A manual run
-# (workflow_dispatch) builds and verifies both archives and keeps them as workflow artifacts only:
-# nothing is published. The asset names are what install.sh and the in-app updater look for.
+# a draft release. Replace the generated notes with a description written for users, in Chinese:
+# the in-app update prompt shows it, and reads `###` headings, `-` list items, `**bold**` and
+# `code` (anything else appears as written). Publish the draft once its assets have been checked.
+# A manual run (workflow_dispatch) builds and verifies both archives and keeps them as workflow
+# artifacts only: nothing is published. The asset names are what install.sh and the in-app updater
+# look for.
 on:
   push:
     tags:
