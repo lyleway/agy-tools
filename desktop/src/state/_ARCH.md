@@ -21,7 +21,7 @@ Stores call `bridge` for backend actions and delegate business rules to `domain`
 | `ui.ts` | Core | UI Zustand store tracking modal stack, toast queue, default proxy, startup readiness, and workspace stage dimensions. | ✅ |
 | `useNow.ts` | Helper | Periodic clock hook keeping relative timestamps and reset countdowns live. | ✅ |
 | `wiring.test.ts` | Test | Integration tests for startup health checks, default proxy boot sync, hook auto-fix, event listeners, refresh timers, and periodic/focus update checks. | — |
-| `wiring.ts` | Core | Connects frontend stores to backend event streams, initial checks, boot default proxy sync, foreground refresh/update timers, and hook repairs. | ✅ |
+| `wiring.ts` | Core | Connects frontend stores to backend event streams, initial checks (a missing agy stops the start and names where it was looked for), boot default proxy sync, foreground refresh/update timers, and hook repairs. | ✅ |
 
 ## Module Dependencies
 

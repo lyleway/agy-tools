@@ -53,6 +53,8 @@ def _health(_args: argparse.Namespace, env: Environment) -> int:
     emit(
         {
             "agy_installed": env.agy_bin.is_file(),
+            # The app names this path when agy is missing, so a wrong home reads at a glance.
+            "agy_path": str(env.agy_bin),
             "hook_problem": hooks.problem(env.hooks_file, env.hook_bin),
         }
     )

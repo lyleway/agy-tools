@@ -18,6 +18,7 @@
 }
 .boot__card p {
   margin: 0 0 8px;
+  overflow-wrap: anywhere;
 }
 
 .dir-field {

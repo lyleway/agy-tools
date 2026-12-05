@@ -8,7 +8,7 @@ import { boot, checkForUpdate, connect, repairHook, startQuotaTimer, startUpdate
 
 vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
 
-const HEALTHY = { agy_installed: true, hook_problem: null };
+const HEALTHY = { agy_installed: true, agy_path: '/Users/me/.local/bin/agy', hook_problem: null };
 const bootState = () => useUi.getState().boot;
 const toasts = () => useUi.getState().toasts.map((toast) => toast.message);
 
@@ -36,12 +36,17 @@ describe('boot', () => {
     expect(useAccounts.getState().snapshot?.accounts).toHaveLength(4);
   });
 
-  it('stops with an explanation when agy is not installed', async () => {
+  it('stops with an explanation, and the place it looked, when agy is not installed', async () => {
     const bridge = installBridge({ health: { ...HEALTHY, agy_installed: false } });
 
     await boot(bridge);
 
-    expect(bootState()).toMatchObject({ phase: 'blocked', title: '没有找到 Antigravity' });
+    expect(bootState()).toEqual({
+      phase: 'blocked',
+      title: '没有找到 Antigravity',
+      detail:
+        '请先安装 Antigravity 命令行工具（agy），再重新打开本应用。已查找：/Users/me/.local/bin/agy，以及 PATH 中的 agy。',
+    });
     expect(useAccounts.getState().snapshot).toBeNull();
   });
 

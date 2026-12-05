@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import unittest
@@ -21,7 +22,7 @@ from agylib.usage_cache import UsageCache
 from tests.core_command import A, B, C, CoreCommandTest
 from tests.probe_results import MODELS_OK
 from tests.scenario import quota_event
-from tests.support import ACCOUNTS, TEST_SETTINGS, write_plan
+from tests.support import ACCOUNTS, FAKE_AGY, TEST_SETTINGS, write_plan
 
 _USAGE_REAL = (Path(__file__).parent / "fixtures" / "usage_real.json").read_text(encoding="utf-8")
 GOOD = account_probe.quota_from_result(AgyResult(0, _USAGE_REAL, ""))
@@ -83,6 +84,18 @@ class SetupCommandTest(CoreCommandTest):
         self.assertTrue(payload["agy_installed"])
         self.assertIsNotNone(payload["hook_problem"])
         self.assertNotIn("recovered_login", payload)
+
+    def test_health_names_the_agy_it_found(self) -> None:
+        payload = self.result("health")
+        self.assertTrue(payload["agy_installed"])
+        self.assertEqual(payload["agy_path"], str(FAKE_AGY))
+
+    def test_health_names_where_it_looked_when_agy_is_missing(self) -> None:
+        missing = self.tmp / "bin" / "agy"
+        self.env = dataclasses.replace(self.env, agy_bin=missing)
+        payload = self.result("health")
+        self.assertFalse(payload["agy_installed"])
+        self.assertEqual(payload["agy_path"], str(missing))
 
     def test_installing_the_hook_clears_the_problem(self) -> None:
         self.env.hook_bin.write_text("#!/bin/sh\n")

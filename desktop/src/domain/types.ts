@@ -78,6 +78,8 @@ export interface Model {
 
 export interface Health {
   agy_installed: boolean;
+  /** Where the core found agy, or looked for it when it is missing. */
+  agy_path: string;
   hook_problem: string | null;
 }
 

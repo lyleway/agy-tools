@@ -54,7 +54,9 @@ export async function boot(bridge: Bridge): Promise<void> {
       ui.setBoot({
         phase: 'blocked',
         title: '没有找到 Antigravity',
-        detail: '请先安装 Antigravity 命令行工具（agy），再重新打开本应用。',
+        detail:
+          '请先安装 Antigravity 命令行工具（agy），再重新打开本应用。' +
+          `已查找：${health.agy_path}，以及 PATH 中的 agy。`,
       });
       return;
     }

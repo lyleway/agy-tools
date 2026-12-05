@@ -70,14 +70,17 @@ describe('opening the app', () => {
   });
 
   it('explains what to do when agy is not installed', async () => {
-    launch({ health: { agy_installed: false, hook_problem: null } });
+    launch({ health: { agy_installed: false, agy_path: '/Users/me/.local/bin/agy', hook_problem: null } });
 
     expect(await screen.findByRole('heading', { name: '没有找到 Antigravity' })).toBeInTheDocument();
+    expect(screen.getByText(/已查找：\/Users\/me\/\.local\/bin\/agy，/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
 
   it('offers to switch on the pieces automatic rotation needs, and does it', async () => {
-    const { user } = launch({ health: { agy_installed: true, hook_problem: 'missing' } });
+    const { user } = launch({
+      health: { agy_installed: true, agy_path: '/Users/me/.local/bin/agy', hook_problem: 'missing' },
+    });
 
     await user.click(await screen.findByRole('button', { name: '一键启用' }));
 

@@ -194,7 +194,8 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
 
   return {
     controls,
-    health: () => answer(options.health ?? { agy_installed: true, hook_problem: null }),
+    health: () =>
+      answer(options.health ?? { agy_installed: true, agy_path: `${home}/.local/bin/agy`, hook_problem: null }),
     installHook: () => answer(undefined),
     accounts: () => answer(structuredClone(snapshot)),
     conversations: () =>
