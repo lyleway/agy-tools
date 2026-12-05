@@ -17,15 +17,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal, NamedTuple, cast, get_args
 
-# Gemini/Claude(+GPT) x Weekly/Five-hour, the four buckets `/usage` reports.
-BUCKET_KEYS = ("gw", "g5", "cw", "c5")
-# What each bucket is called wherever the user reads about it (terminal view, journal).
+# Gemini/Claude(+GPT) x Weekly/Five-hour, the four buckets `/usage` reports, with the name the
+# user reads for each (terminal view, journal).
 BUCKET_LABELS = {
     "gw": "Gemini 每周",
     "g5": "Gemini 5小时",
     "cw": "Claude 每周",
     "c5": "Claude 5小时",
 }
+BUCKET_KEYS = tuple(BUCKET_LABELS)
 FAMILIES = ("gemini", "claude")
 
 # agy's names for the two limit windows, and the letter each takes in a bucket key.
