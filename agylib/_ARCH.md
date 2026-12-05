@@ -6,13 +6,13 @@
 
 Pure Python standard-library core managing Keychain slots and quotas, per-account model catalogs, terminal session supervision (`supervisor`, behind desktop sessions and `agy-auto`), hooks, and `agy-core` RPC/streaming commands.
 Both terminal entrypoints (`bin`) and the desktop app run on top of it; the desktop app communicates exclusively through `agy-core` JSON outputs and the `launch` terminal session.
-Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md) and [ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md). Bugs of the account rotation are logged per seven days, starting with [ACCOUNT_ROTATION_20261204_20261210_BUGFIX_LOG.md](ACCOUNT_ROTATION_20261204_20261210_BUGFIX_LOG.md).
+Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_SYSTEM.md) and [ACCOUNT_ROTATION_SYSTEM.md](ACCOUNT_ROTATION_SYSTEM.md). Bugs of the account rotation, and the desktop start-up bug found while installing its fixes, are logged per seven days, starting with [ACCOUNT_ROTATION_20261204_20261210_BUGFIX_LOG.md](ACCOUNT_ROTATION_20261204_20261210_BUGFIX_LOG.md).
 
 ## File Inventory
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `ACCOUNT_ROTATION_20261204_20261210_BUGFIX_LOG.md` | Doc | Bug log of the account rotation for 2026-12-04 to 2026-12-10: which builds had each bug, what each fix solved, missed or caused, and how to avoid it again. | — |
+| `ACCOUNT_ROTATION_20261204_20261210_BUGFIX_LOG.md` | Doc | Bug log of the account rotation for 2026-12-04 to 2026-12-10, plus the desktop start-up bug met while installing its fixes: which builds had each bug, what each fix solved, missed or caused, and how to avoid it again. | — |
 | `ACCOUNT_ROTATION_SYSTEM.md` | Doc | Account rotation architecture: exhaustion detection, selection, slot swapping, and pinned vs. automatic modes. | — |
 | `MODEL_CATALOG_SYSTEM.md` | Doc | Per-account model catalog design: data sources, cache cadence, and selection rules across launch, handoff, and UI. | — |
 | `__init__.py` | Helper | Package entrypoint; validates Python minimum version on import with a clear error message. | ✅ |
