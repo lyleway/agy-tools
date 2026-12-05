@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import contextlib
 import http.client
+import io
 import json
+import socket
+import struct
+import threading
 import unittest
+from unittest import mock
 
 from agylib import fakecloud
 
 
 def request(
-    server: fakecloud._Server, method: str, path: str, body: bytes | list[bytes] = b""
+    server: fakecloud.Server, method: str, path: str, body: bytes | list[bytes] = b""
 ) -> tuple[int, dict[str, str], dict[str, object]]:
     """One HTTP exchange; a list body is sent with chunked transfer encoding."""
     connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
@@ -41,6 +47,14 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(error["message"], fakecloud.QUOTA_MESSAGE)
                 self.assertEqual(headers["Content-Type"], "application/json")
             self.assertEqual(len(server.requests), 2)
+
+    def test_only_the_model_call_counts_as_one(self) -> None:
+        with fakecloud.serve() as server:
+            request(server, "POST", "/v1internal:loadCodeAssist", b"{}")
+            self.assertEqual(server.model_calls, 0)
+            request(server, "POST", "/v1internal:streamGenerateContent?alt=sse", b"{}")
+            request(server, "POST", "/v1/models/x:GenerateContent", b"{}")
+            self.assertEqual((server.model_calls, len(server.requests)), (2, 3))
 
     def test_the_account_agy_needs_to_reach_the_model_call_is_canned(self) -> None:
         with fakecloud.serve() as server:
@@ -74,6 +88,30 @@ class ServerTest(unittest.TestCase):
         with fakecloud.serve() as server:
             status, _, body = request(server, "POST", "/v1internal:other", [b"hel", b"lo"])
         self.assertEqual((status, body), (200, {}))
+
+    def test_a_client_that_hangs_up_mid_request_leaves_nothing_on_stderr(self) -> None:
+        # The self-test may run beside a live session, whose terminal is not ours to write on.
+        handled = threading.Event()
+        with (
+            fakecloud.serve() as server,
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
+            default = server.handle_error
+
+            def noticed(
+                request: socket.socket | tuple[bytes, socket.socket], client_address: object
+            ) -> None:
+                default(request, client_address)
+                handled.set()
+
+            with mock.patch.object(server, "handle_error", side_effect=noticed):
+                client = socket.create_connection(("127.0.0.1", server.server_address[1]))
+                client.sendall(b"POST /v1internal:x HTTP/1.1\r\nContent-Length: 100\r\n\r\nhalf")
+                # A reset rather than an orderly close: the server's read fails outright.
+                client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                client.close()
+                self.assertTrue(handled.wait(10))
+        self.assertEqual(stderr.getvalue(), "")
 
 
 if __name__ == "__main__":

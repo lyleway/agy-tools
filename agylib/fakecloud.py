@@ -8,10 +8,10 @@ and without a single credential leaving this machine through our code.
 
 [INPUT] 无项目内依赖
 [OUTPUT]
-- serve: 启动假服务
+- serve / Server: 启动假服务；Server 记下收到的请求，数得出模型调用
 - QUOTA_MESSAGE: 额度耗尽的错误文本
 [POS] Cloud Code 假服务。本机回环服务：全部用预置数据应答，只对模型调用返回额度耗尽错误，
-      不向任何外部地址转发，供钩子自检与端到端测试使用。
+      不向任何外部地址转发，供钩子自检与端到端测试使用；对端中途断开也不向终端输出。
 """
 
 from __future__ import annotations
@@ -79,17 +79,22 @@ def _drain_body(handler: BaseHTTPRequestHandler) -> None:
     handler.rfile.read(int(handler.headers.get("Content-Length", "0")))
 
 
+def is_model_call(path: str) -> bool:
+    """Whether a request is the model call: the one an exhausted account is refused."""
+    return "generatecontent" in path.lower()
+
+
 def _answer(path: str) -> tuple[int, object]:
-    lowered = path.lower()
-    if "generatecontent" in lowered:
+    if is_model_call(path):
         error = {"code": 429, "message": QUOTA_MESSAGE, "status": "RESOURCE_EXHAUSTED"}
         return 429, {"error": error}
+    lowered = path.lower()
     return 200, next((body for rpc, body in _CANNED.items() if rpc in lowered), {})
 
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server: _Server
+    server: Server
 
     def do_POST(self) -> None:
         self._handle()
@@ -114,22 +119,32 @@ class _Handler(BaseHTTPRequestHandler):
         """Stay silent: the server runs inside test output."""
 
 
-class _Server(ThreadingHTTPServer):
+class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.requests: list[str] = []
 
+    def handle_error(self, request: object, client_address: object) -> None:
+        """Stay silent: the terminal of a live session, beside which the self-test may run, is
+        not ours to write on. What fails here is agy hanging up mid-exchange (it stopped, or was
+        killed), and a reply that went wrong fails the caller's own assertion."""
+
     @property
     def url(self) -> str:
         return f"http://127.0.0.1:{self.server_address[1]}"
 
+    @property
+    def model_calls(self) -> int:
+        """How many model calls agy has made so far."""
+        return sum(map(is_model_call, self.requests))
+
 
 @contextmanager
-def serve() -> Iterator[_Server]:
+def serve() -> Iterator[Server]:
     """Run the fake server; `server.url` is what CLOUD_CODE_URL should be."""
-    server = _Server()
+    server = Server()
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

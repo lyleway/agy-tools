@@ -4,6 +4,7 @@
 - agylib.accounts::AccountStore, load_accounts, load_rotation_pool (POS: 账号与槽位仓库)
 - agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
+- agylib.build_verifier::verify_in_background (POS: agy 构建的后台自检)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
@@ -16,7 +17,8 @@
 - agylib.supervisor::Supervisor (POS: 会话监管器)
 [OUTPUT]
 - main: agy-auto 命令行入口
-[POS] agy-auto 入口。决定是否监管 agy 会话，并处理钩子安装、自检与状态查看等子命令。
+[POS] agy-auto 入口。决定是否监管 agy 会话（监管时后台检查新的 agy 构建），并处理钩子安装、
+      手动自检与状态查看等子命令。
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from agylib import _platform, guard, hooks, selftest, status
 from agylib.accounts import AccountStore, load_accounts, load_rotation_pool
 from agylib.app_login import AppLoginSync
 from agylib.argv import should_supervise
+from agylib.build_verifier import verify_in_background
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal
 from agylib.live_quota import for_session
@@ -92,13 +95,14 @@ def _launch(args: Sequence[str]) -> int:
     if len(pool.accounts) < 2 or not should_supervise(args, interactive):
         _exec_agy(args)
     store = AccountStore()
+    journal = Journal()
     supervisor = Supervisor(
         agy_bin=AGY_BIN,
         store=store,
         pool=lambda: load_rotation_pool().accounts,
         pick=pick_account,
         catalog=ModelCatalog.load,
-        journal=Journal(),
+        journal=journal,
         events_dir=EVENTS_DIR,
         app_login=AppLoginSync(_platform.DefaultKeychain(), store.backup_raw),
         live=for_session(CLI_DATA_DIR / "settings.json", load_accounts),
@@ -114,10 +118,10 @@ def _launch(args: Sequence[str]) -> int:
     if current in pool.manual_only:
         print(f"[agy-auto] {current} 为手动账号，不参与自动轮换，本次不监管", file=sys.stderr)
         _exec_agy(args)
-    for warning in (hooks.problem(), selftest.unverified_hint()):
-        if warning:
-            print(f"[agy-auto] {warning}", file=sys.stderr)
-    return supervisor.run(args)
+    if warning := hooks.problem():
+        print(f"[agy-auto] {warning}", file=sys.stderr)
+    with verify_in_background(journal):
+        return supervisor.run(args)
 
 
 def main(argv: Sequence[str]) -> int:

@@ -12,8 +12,8 @@ Google itself and prints the answer, so this tool never presents a credential to
 - run_agy / query_usage / query_models: 运行 agy 并取回结果
 - AgyResult: 一次运行的结果与结束方式
 - install_open_stub / OAUTH_MARKER_ENV: 拦截 agy 的浏览器登录
-[POS] agy 探测运行。在指定的私有配置目录里运行官方 agy 取额度或模型清单：拦截浏览器登录、
-      输出完整即收，并判定结束方式。
+[POS] agy 探测运行。在指定的私有配置目录里运行官方 agy（取额度、模型清单、钩子自检）：
+      拦截浏览器登录、输出完整即收，并判定结束方式。
 """
 
 from __future__ import annotations
@@ -23,13 +23,16 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import IO, Literal, NamedTuple
 
 from agylib import _platform
 from agylib.errors import ProbeCancelledError
-from agylib.paths import AGY_BIN, PROBE_BIN_DIR
+
+# Exported: the agy the probes run is the one the hook self-test judges, and tests redirect it.
+from agylib.paths import AGY_BIN as AGY_BIN
+from agylib.paths import PROBE_BIN_DIR
 from agylib.quota import parse_usage
 
 # agy's start-up (login refresh, language server) dominates a probe and stalls on a slow
@@ -133,10 +136,13 @@ def run_agy(
     *,
     complete: OutputComplete | None = None,
     cancel: threading.Event | None = None,
+    extra_env: Mapping[str, str] | None = None,
+    cwd: Path | None = None,
 ) -> AgyResult:
     """Run agy with `args` inside `gemini_dir`, as the account whose login is stored there.
 
     `complete` says whether the output so far is the whole answer; the run then ends at once.
+    `extra_env` adds variables to agy's environment, and `cwd` is the folder it runs in.
     Setting `cancel` kills the run and raises ProbeCancelledError.
     """
     stub_dir = install_open_stub()
@@ -146,6 +152,7 @@ def run_agy(
         env = _platform.agy_spawn_env(
             {
                 **os.environ,
+                **(extra_env or {}),
                 # TERM=dumb keeps agy away from the controlling terminal's settings.
                 "TERM": "dumb",
                 "PATH": os.pathsep.join([str(stub_dir), os.environ.get("PATH", "")]),
@@ -157,6 +164,7 @@ def run_agy(
             "stdout": subprocess.PIPE,
             "stderr": subprocess.PIPE,
             "env": env,
+            "cwd": cwd,
             "bufsize": 0,
             **_platform.probe_popen_kwargs(),
         }

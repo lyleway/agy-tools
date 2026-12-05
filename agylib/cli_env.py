@@ -5,9 +5,9 @@
 - agylib.accounts::AccountStore (POS: 账号与槽位仓库)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.journal::Journal (POS: 切换日志与提醒)
-- agylib.paths::ACCOUNTS_FILE, AGY_BIN, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE,
-  JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MANUAL_ONLY_FILE, MODELS_CACHE, PROBE_HOMES_DIR,
-  QUOTA_CACHE, STATUSLINE_BIN
+- agylib.paths::ACCOUNTS_FILE, AGY_BIN, BUILD_RECORD_FILE, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN,
+  HOOKS_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MANUAL_ONLY_FILE, MODELS_CACHE,
+  PROBE_HOMES_DIR, QUOTA_CACHE, STATUSLINE_BIN
   (POS: 文件路径常量)
 [OUTPUT]
 - Environment: 各命令使用的文件与依赖，测试时可替换
@@ -32,6 +32,7 @@ from agylib.journal import Journal
 from agylib.paths import (
     ACCOUNTS_FILE,
     AGY_BIN,
+    BUILD_RECORD_FILE,
     CLI_DATA_DIR,
     EVENTS_DIR,
     HOOK_BIN,
@@ -69,6 +70,8 @@ class Environment:
     # Where sessions leave the status payloads that feed the quota cache; None switches it off.
     live_dir: Path | None = LIVE_DIR
     statusline_bin: Path = STATUSLINE_BIN
+    # Where the verdict on the installed agy build is kept; None switches the background check off.
+    build_record_file: Path | None = BUILD_RECORD_FILE
 
 
 Handler = Callable[[argparse.Namespace, Environment], int]

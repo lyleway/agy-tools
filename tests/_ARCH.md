@@ -15,8 +15,8 @@
 | `core_command.py` | Helper | Isolated temporary filesystem & Keychain test harness shared by `agy-core` CLI tests. | — |
 | `e2e_guard.py` | Manual | End-to-end check for the `guard` hook against real `agy`: `python -m tests.e2e_guard`. | — |
 | `e2e_tui.py` | Manual | End-to-end PTY check for `agy-auto` against real `agy`: `python -m tests.e2e_tui`. | — |
-| `fake_agy.py` | Helper | Scripted fake `agy` process used by supervisor and launch tests; can also run the `--settings` status line command on a scripted payload, as `agy` does, and answers `--help` with the flag list. | — |
-| `fake_usage_agy.py` | Helper | Scripted fake `agy` for quota/model probing tests controlled via `FAKE_USAGE_MODE`. | — |
+| `fake_agy.py` | Helper | Scripted fake `agy` process used by supervisor, launch and self-test tests; records each launch (arguments, folder, and the environment variables the code under test sets), can make the model call against `CLOUD_CODE_URL` or stop with a message, can also run the `--settings` status line command on a scripted payload, as `agy` does, and answers `--help` with the flag list. | — |
+| `fake_usage_agy.py` | Helper | Scripted fake `agy` for quota/model probing tests controlled via `FAKE_USAGE_MODE`; records how it was started (arguments, folder, and the environment variables the probe sets). | — |
 | `fixtures/agy_models_gemini4.txt` | Fixture | Sample `agy models` output for an account with Gemini 4 access. | — |
 | `fixtures/agy_models_standard.txt` | Fixture | Sample `agy models` output for a standard account without Gemini 4 Neon/Carbon. | — |
 | `fixtures/matrix_quotas.json` | Fixture | Sample multi-account input for matrix view rendering tests. | — |
@@ -44,15 +44,17 @@
 | `test_app_login.py` | Test | `AppLoginSync` guards, the single-writer guard over `agylib`, and terminal-session switches (rotation, outside-rotation, no-account-left, pinned). | — |
 | `test_argv.py` | Test | Supervised CLI eligibility filtering and `--conversation` / `--model` resume argument builders. | — |
 | `test_backoff.py` | Test | Failure backoff curve timing, doubling caps, and failure counting. | — |
+| `test_build_record.py` | Test | The build record: how a build is told apart, one verdict for the latest build only, a damaged or foreign record read as none, atomic writes that leave nothing behind. | — |
+| `test_build_verifier.py` | Test | The background build check: a pass recorded and left alone, a failure reported once and looked at again at later starts, a first failure retried once, no verdict when nothing could be judged, one checker at a time across sessions, abandoned when the session ends, never an exception out of the thread. | — |
 | `test_catalog.py` | Test | `ModelCatalog` parsing, per-account capability checks, failure backoff, and JSON persistence. | — |
 | `test_cli_accounts.py` | Test | `agy-core accounts` snapshot schema and inventory aggregation. | — |
-| `test_cli_auto.py` | Test | `agy-auto` entrypoint supervision routing, passthrough, and hook management commands. | — |
-| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session) in isolated environments and Keychains. | — |
+| `test_cli_auto.py` | Test | `agy-auto` entrypoint supervision routing, passthrough, hook management commands, and the build check wrapped around a supervised session. | — |
+| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session and its build check) in isolated environments and Keychains. | — |
 | `test_cli_quota.py` | Test | `agyq` CLI refresh, rendering, and exit behavior. | — |
 | `test_conversation_meta.py` | Test | Conversation ID, title, status, and error tracking from logs and summary databases. | — |
 | `test_entrypoint.py` | Test | Verification of `bin/agy-core` behavior and Tauri bundling configuration. | — |
 | `test_events.py` | Test | Stop event parsing, classification, and incremental reading. | — |
-| `test_fakecloud.py` | Test | Loopback `fakecloud` tests: the model call gets the quota error, everything else is canned, and nothing is forwarded. | — |
+| `test_fakecloud.py` | Test | Loopback `fakecloud` tests: the model call gets the quota error and is counted, everything else is canned, nothing is forwarded, and a client that hangs up mid-request leaves stderr clean. | — |
 | `test_guard.py` | Test | `guard` hook notification throttling and non-blocking guarantees. | — |
 | `test_hooks.py` | Test | Hook installation, inspection, removal, and shell wrapper scripts. | — |
 | `test_journal.py` | Test | Rotation audit logging and best-effort macOS desktop notifications. | — |
@@ -60,7 +62,7 @@
 | `test_launch.py` | Test | Session startup account selection, authentication confirmation, and slot restoration. | — |
 | `test_package.py` | Test | Minimum Python version enforcement on `agylib` package import. | — |
 | `test_live_quota.py` | Test | Status payload → account, plan and quota (limits it does not list stay unknown), folded into the cache only when listed and newer, with plan and models kept; the follower thread, final sync and cleanup; argument wrapping. | — |
-| `test_probe.py` | Test | `query_usage` and `query_models` tests against scripted fake `agy` binaries. | — |
+| `test_probe.py` | Test | `query_usage` and `query_models` tests against scripted fake `agy` binaries, and the environment and folder a caller may set for `run_agy`. | — |
 | `test_probe_home.py` | Test | `ProbeHome`: private login copy and shared installation id, a login agy refreshed kept while a new sign-in replaces it, folder naming, mutual exclusion, discard and cancellation. | — |
 | `test_proctree.py` | Test | Live child process tree enumeration and termination cleanup. | — |
 | `test_quota.py` | Test | Usage report parsing and serialized quota structures. | — |
@@ -72,7 +74,7 @@
 | `test_roster.py` | Test | Account roster and rotation pool file editing. | — |
 | `test_selection.py` | Test | Handoff selection by quota: scoring, ranking, asking again whatever is not a fresh quota report, the last-good fallback (only one that showed some quota), candidates that cannot be judged, and what each candidate showed when none has quota. | — |
 | `test_selection_need.py` | Test | What a session needs from the account it moves to: the quota family of its model, whether the model is held, which accounts are capable, and the shortage notice. | — |
-| `test_selftest.py` | Test | `agy-auto --selftest` contract validation, sandbox setup, and verification markers. | — |
+| `test_selftest.py` | Test | The hook contract check against a scripted fake `agy`: sandbox setup, both runs, what each failure looks like, the cases that judge nothing (no login, a sign-in prompt, an `agy` that stops before the model call, a replaced `agy`, an unusable sandbox), cancellation, nothing left behind, and `agy-auto --selftest`. | — |
 | `test_status.py` | Test | `agy-auto --status` detection of supervised (`agy-auto`, `agy-core launch`) vs. plain `agy` processes. | — |
 | `test_supervisor.py` | Test | Supervisor switch decisions, exhaustion handling (the journal keeps what each candidate showed, the notice stays short), fast-fail stops, and notifications. | — |
 | `test_statusline.py` | Test | The status-line helper script (publishing, the user's command, exit status, privacy) and the `--settings` value built around the user's own status line. | — |
@@ -81,7 +83,7 @@
 | `test_supervisor_models.py` | Test | Model-constrained handoff routing to capable accounts only. | — |
 | `test_supervisor_process.py` | Test | Process lock contention, signal teardown (each signal is sent once agy is up or the probe has started, never after a fixed delay), resume failure handling, and real POSIX signals. | — |
 | `test_usage_cache.py` | Test | Quota cache aging (a lifetime per outcome), due detection (including callers that can act only on a quota report), stale views, atomic persistence, and the rule that nothing another cache version wrote is trusted. | — |
-| `test_user_copy.py` | Test | Automated audit ensuring all user-facing strings stay clear and non-technical. | — |
+| `test_user_copy.py` | Test | Automated audit ensuring all user-facing strings (errors, give-up reasons, banners, desktop alerts) stay clear, non-technical and in Chinese. | — |
 | `test_versions.py` | Test | The version check behind releases: every file declaring the product version agrees, a matching release tag passes, and a wrong tag or a drifted file is rejected. | — |
 | `tmpdir.py` | Helper | Shared `TestCase` base providing isolated per-test temporary directories. | — |
 | `tui_harness.py` | Helper | PTY integration harness running supervised sessions (status line routed through the helper) against real `agy`. | — |

@@ -54,7 +54,20 @@ def refused_supervisor() -> mock.Mock:
     return mock.Mock(side_effect=AssertionError("this launch must not be supervised"))
 
 
-def supervisor_on(account: str) -> mock.MagicMock:
+def refused_check() -> mock.Mock:
+    """A `verify_in_background` that fails the test calling it: plain agy needs no build check."""
+    return mock.Mock(side_effect=AssertionError("this launch must not check the agy build"))
+
+
+def recording_check(events: list[str]) -> mock.MagicMock:
+    """A `verify_in_background` that notes in `events` when its block begins and ends."""
+    check = mock.MagicMock()
+    check.return_value.__enter__.side_effect = lambda: events.append("check begins")
+    check.return_value.__exit__.side_effect = lambda *_: events.append("check ends")
+    return check
+
+
+def supervisor_on(account: str, events: list[str] | None = None) -> mock.MagicMock:
     """A `Supervisor` class whose instances find `account` in the slot and run agy to status 5."""
     supervisor = mock.MagicMock()
     supervisor.return_value.settled_account.return_value = account
@@ -62,6 +75,8 @@ def supervisor_on(account: str) -> mock.MagicMock:
     def run(_args: list[str]) -> int:
         # The pool is read while the session runs (as at every switch), with the files patched.
         supervisor.pool_seen = supervisor.call_args.kwargs["pool"]()
+        if events is not None:
+            events.append("agy runs")
         return 5
 
     supervisor.return_value.run.side_effect = run
@@ -76,6 +91,7 @@ def session(
     execve: Execve,
     manual_only: Sequence[str] = (),
     supervisor: mock.Mock | None = None,
+    check: mock.Mock | None = None,
 ) -> Iterator[tuple[Terminal, Terminal]]:
     out, err = Terminal(stdout_tty), Terminal(stdout_tty)
 
@@ -85,6 +101,7 @@ def session(
     with (
         mock.patch("agylib.accounts.load_accounts", side_effect=listed),
         mock.patch("agylib.cli_auto.Supervisor", supervisor or refused_supervisor()),
+        mock.patch("agylib.cli_auto.verify_in_background", check or refused_check()),
         mock.patch("agylib.cli_auto._platform.exec_or_run", execve),
         mock.patch("sys.stdin", Terminal(stdin_tty)),
         contextlib.redirect_stdout(out),
@@ -101,8 +118,12 @@ def run_main(
     execve: Execve = fake_execve,
     manual_only: Sequence[str] = (),
     supervisor: mock.Mock | None = None,
+    check: mock.Mock | None = None,
 ) -> Outcome:
-    with session(stdin_tty, stdout_tty, accounts, execve, manual_only, supervisor) as (out, err):
+    with session(stdin_tty, stdout_tty, accounts, execve, manual_only, supervisor, check) as (
+        out,
+        err,
+    ):
         try:
             code: int | None = cli_auto.main(argv)
         except SystemExit as request:
@@ -164,20 +185,24 @@ class PassThroughTest(unittest.TestCase):
 
 
 class SupervisedTest(unittest.TestCase):
+    def setUp(self) -> None:
+        # In order: the build check beginning, agy running, the build check ending.
+        self.events: list[str] = []
+        self.check = recording_check(self.events)
+
     def supervised(
         self,
         args: list[str],
         problem: str | None = None,
-        hint: str | None = None,
         manual_only: Sequence[str] = (),
         account: str = ACCOUNTS[0],
     ) -> tuple[Outcome, mock.MagicMock]:
-        supervisor = supervisor_on(account)
-        with (
-            mock.patch("agylib.cli_auto.hooks.problem", return_value=problem),
-            mock.patch("agylib.cli_auto.selftest.unverified_hint", return_value=hint),
-        ):
-            return run_main(args, manual_only=manual_only, supervisor=supervisor), supervisor
+        supervisor = supervisor_on(account, self.events)
+        with mock.patch("agylib.cli_auto.hooks.problem", return_value=problem):
+            outcome = run_main(
+                args, manual_only=manual_only, supervisor=supervisor, check=self.check
+            )
+        return outcome, supervisor
 
     def test_interactive_sessions_run_under_the_supervisor(self) -> None:
         outcome, supervisor = self.supervised(["--model", "m"])
@@ -202,10 +227,19 @@ class SupervisedTest(unittest.TestCase):
         self.assertEqual((outcome.code, outcome.err), (130, ""))
         supervisor.return_value.run.assert_not_called()
 
-    def test_preflight_problems_are_shown_before_agy_starts(self) -> None:
-        outcome, supervisor = self.supervised([], problem="钩子缺失", hint="版本未自检")
-        self.assertEqual(outcome.err, "[agy-auto] 钩子缺失\n[agy-auto] 版本未自检\n")
+    def test_a_hook_problem_is_shown_before_agy_starts(self) -> None:
+        outcome, supervisor = self.supervised([], problem="钩子缺失")
+        self.assertEqual(outcome.err, "[agy-auto] 钩子缺失\n")
         supervisor.return_value.run.assert_called_once()
+
+    def test_the_session_runs_inside_the_background_check_of_the_agy_build(self) -> None:
+        self.supervised([])
+        self.assertEqual(self.events, ["check begins", "agy runs", "check ends"])
+
+    def test_the_build_check_speaks_through_the_sessions_own_journal(self) -> None:
+        _, supervisor = self.supervised([])
+        (journal,) = self.check.call_args.args
+        self.assertIs(journal, supervisor.call_args.kwargs["journal"])
 
 
 class HookCommandsTest(unittest.TestCase):

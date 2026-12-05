@@ -24,17 +24,19 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `app_login.py` | Core | `AppLoginSync`: the only writer of the Antigravity app's login (`gemini/antigravity`); after an automatic switch it moves the app to the chosen account only when both accounts are in the rotation list, the app is still on the exhausted one, and the value is unchanged and read back identical. | ✅ |
 | `argv.py` | Core | CLI argument inspection (supervision eligibility, flag presence) and construction of `--conversation` / `--model` resume arguments. | ✅ |
 | `backoff.py` | Core | Failure backoff curve shared across quota probing and catalog fetching so a failing account is not probed on every refresh. | ✅ |
+| `build_record.py` | Helper | Which `agy` build the hook self-test judged last and what it found: a build is told apart by its executable's size and modification time, and the verdict sits in one atomically replaced file. | ✅ |
+| `build_verifier.py` | Core | Judges an `agy` build that has not passed yet while a session runs (desktop `launch` and `agy-auto`): on a background thread, one process at a time, a first failure tried once more, silent when the build passes, one desktop notification the first time it does not, looked at again at later starts, and abandoned the moment the session ends. | ✅ |
 | `catalog.py` | Core | Per-account model catalog persistence, fetch timestamps, and consecutive failure tracking (`agy models`). | ✅ |
 | `cli_account.py` | Helper | CLI account commands: `agy-who` and `agy-use` to print or switch the active `agy` login. | ✅ |
-| `cli_auto.py` | Core | `agy-auto` CLI entrypoint: decides supervision eligibility and handles hook installation, `--selftest`, and `--status`. | ✅ |
+| `cli_auto.py` | Core | `agy-auto` CLI entrypoint: decides supervision eligibility, handles hook installation, `--selftest`, and `--status`, and runs the background build check beside every supervised session. | ✅ |
 | `cli_core.py` | Core | `agy-core` CLI entrypoint backing the desktop app: single-JSON short commands, streaming JSONL tasks (`refresh`, `add-account`), and command parsing for the session commands. | ✅ |
-| `cli_env.py` | Core | The injectable `Environment` (files, stores, keychains), the command handler type, JSON emission and journaling of user-facing errors shared by every `agy-core` command. | ✅ |
+| `cli_env.py` | Core | The injectable `Environment` (files, stores, keychains, the build record), the command handler type, JSON emission and journaling of user-facing errors shared by every `agy-core` command. | ✅ |
 | `cli_quota.py` | Helper | `agyq` quota overview CLI displaying single or multi-account cached/live quota matrices. | ✅ |
-| `cli_sessions.py` | Core | `agy-core launch`, the terminal session the desktop app runs in its PTY: picks the starting account and working directory, prunes old launch logs, hands over to the supervisor, and reports through a status file. | ✅ |
+| `cli_sessions.py` | Core | `agy-core launch`, the terminal session the desktop app runs in its PTY: picks the starting account and working directory, prunes old launch logs, hands over to the supervisor (the background build check running beside it), and reports through a status file. | ✅ |
 | `conversation_meta.py` | Core | Conversation metadata reader listing recent conversations, IDs, titles, and structured 401/network errors from `agy` logs and SQLite summaries. | ✅ |
 | `errors.py` | Helper | User-facing error base class separating readable UI/CLI copy from internal log details. | ✅ |
 | `events.py` | Core | Stop hook event parser classifying quota exhaustion and auth/network failures via incremental line tailing. | ✅ |
-| `fakecloud.py` | Helper | Loopback stand-in for agy's Cloud Code server: canned answers only, quota exhaustion on model calls, nothing forwarded; used for hook contract self-testing and end-to-end checks. | ✅ |
+| `fakecloud.py` | Helper | Loopback stand-in for agy's Cloud Code server: canned answers only, quota exhaustion on model calls (which it counts), nothing forwarded, nothing written to the terminal even when `agy` hangs up mid-exchange; used for hook contract self-testing and end-to-end checks. | ✅ |
 | `guard.py` | Core | Unsupervised session warning emitter ensuring minimal startup latency and non-blocking execution. | ✅ |
 | `hooks.py` | Core | Installs, checks, and uninstalls `agy-auto`'s `Stop` and `PreInvocation` entries in `~/.gemini/config/hooks.json` and maintains `cache/antigravity-keyring-unavailable`. | ✅ |
 | `inventory.py` | Core | Builds desktop account inventory snapshots combining login presence, rotation state, tier, quotas (flagging cached ones that must be checked again), and model catalogs. | ✅ |
@@ -42,7 +44,7 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `launch.py` | Core | Account selector, startup log authentication verifier, and slot restoration helpers shared by the supervisors. | ✅ |
 | `live_quota.py` | Core | `LiveQuota`: folds the quota in a supervised session's status payloads into the quota cache (so the account in use needs no probe) and routes agy's status line through the helper; off on Windows. | ✅ |
 | `paths.py` | Helper | Canonical filesystem paths for CLI token files, keyring-bypass markers, caches, locks, rosters, probe homes, live payloads, logs, and binaries shared across tools. | ✅ |
-| `probe.py` | Core | Runs the official `agy` headless (`usage --json`, `models`) in a private gemini dir: intercepts browser OAuth prompts, takes the output as soon as it is complete, and judges how the run ended. | ✅ |
+| `probe.py` | Core | Runs the official `agy` headless (`usage --json`, `models`, the hook self-test's prompts) in a private gemini dir, with extra environment variables and a working folder when asked: intercepts browser OAuth prompts, takes the output as soon as it is complete, stops the whole process tree on timeout or cancel, and judges how the run ended. | ✅ |
 | `probe_home.py` | Core | `ProbeHome`: one persistent private gemini dir per account where `agy usage` runs, with its own login that agy refreshes in place, mutual exclusion per home, and no session slot involved. | ✅ |
 | `proctree.py` | Helper | Process tree inspection and cleanup ensuring stopped `agy` runs leave no orphan helper processes and detecting live detached children. | ✅ |
 | `quota.py` | Core | Quota domain structures, the names of the four quota buckets, and parser for `agy usage --json` reports. | ✅ |
@@ -50,7 +52,7 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `render.py` | Helper | Terminal renderer producing color/plain single-account and multi-account quota matrix views. | ✅ |
 | `roster.py` | Helper | Atomic roster and manual-only list editors (`accounts.txt` / `manual_only.txt`). | ✅ |
 | `selection.py` | Core | Account selection engine filtering capable candidates and ranking them by family quota (a known refusal ranks last, never away); takes a fresh quota report as it is, asks again for anything else, falls back to the last good report that showed some quota (marked unconfirmed), reports candidates it could not judge, or, when every candidate showed none, hands back what each showed (`Shortfall`), and stops promptly when the session is told to. | ✅ |
-| `selftest.py` | Helper | End-to-end hook contract verifier running real `agy` against `fakecloud` in a sandbox gemini dir. | ✅ |
+| `selftest.py` | Helper | End-to-end hook contract check: runs the installed `agy` twice against `fakecloud` in a throwaway sandbox gemini dir (agy's self-update off, the copied login deleted with the sandbox) and reports which build the verdict is about, or none when the build could not be judged; `agy-auto --selftest` runs it by hand and records the verdict. | ✅ |
 | `session_status.py` | Core | Atomic status helpers shared by CLI supervision. | ✅ |
 | `status.py` | Helper | Process inspector behind `agy-auto --status` distinguishing supervised (`agy-auto`, `agy-core launch`) and plain `agy` processes. | ✅ |
 | `statusline.py` | Helper | The status-line helper script and the `--settings` value that puts it in front of the user's own status line, keeping that line's command, padding and stacking. | ✅ |

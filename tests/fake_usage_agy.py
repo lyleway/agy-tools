@@ -11,8 +11,9 @@
   error       fail with a message on stderr
 
 FAKE_USAGE_HELPER=1 also starts a long-lived child, as agy's helpers would be.
-At start it writes {"argv", "term", "path", "open", "pid", "helper_pid"} to
-FAKE_USAGE_RECORD, so tests can check how it was launched and whether it was cleaned up.
+At start it writes {"argv", "cwd", "term", "path", "open", "extra", "pid", "helper_pid"} to
+FAKE_USAGE_RECORD ("extra" is FAKE_USAGE_EXTRA), so tests can check how it was launched and
+whether it was cleaned up.
 """
 
 from __future__ import annotations
@@ -41,9 +42,11 @@ def main() -> None:
     resolved_browser = shutil.which(browser_cmd) or browser_cmd
     record = {
         "argv": sys.argv[1:],
+        "cwd": str(Path.cwd()),
         "term": os.environ.get("TERM"),
         "path": os.environ.get("PATH"),
         "open": shutil.which(browser_cmd),
+        "extra": os.environ.get("FAKE_USAGE_EXTRA"),
         "pid": os.getpid(),
         "helper_pid": helper.pid if helper else None,
     }

@@ -81,6 +81,26 @@ class QueryUsageTest(unittest.TestCase):
         self.assertEqual(record["argv"], ["--gemini_dir", str(self.gemini), "usage", "--json"])
         self.assertEqual(record["term"], "dumb")
 
+    def test_the_caller_may_add_variables_and_choose_the_folder_but_not_unset_the_precautions(
+        self,
+    ) -> None:
+        folder = self.root / "work"
+        folder.mkdir()
+        with mock.patch.dict(os.environ, {"FAKE_USAGE_MODE": "report"}):
+            result = probe.run_agy(
+                self.gemini,
+                ["usage", "--json"],
+                probe.PROBE_TIMEOUT_SECONDS,
+                extra_env={"FAKE_USAGE_EXTRA": "from the caller", "TERM": "xterm"},
+                cwd=folder,
+            )
+        self.assertEqual((result.code, result.outcome), (0, "exited"))
+        record = self._record()
+        self.assertEqual(record["extra"], "from the caller")
+        self.assertEqual(Path(str(record["cwd"])).resolve(), folder.resolve())
+        # What keeps agy off the user's terminal is the probe's to decide, not the caller's.
+        self.assertEqual(record["term"], "dumb")
+
     def test_open_stub_comes_first_on_path_and_the_rest_of_path_survives(self) -> None:
         self._run("report")
         record = self._record()

@@ -6,6 +6,7 @@ instead.
 [INPUT]
 - agylib.accounts::load_accounts, load_rotation_pool (POS: 账号与槽位仓库)
 - agylib.app_login::AppLoginSync (POS: app 登录同步)
+- agylib.build_verifier::verify_in_background (POS: agy 构建的后台自检)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.cli_env::Environment, log_error (POS: 命令共用底座)
 - agylib.journal::Journal, desktop_notification (POS: 切换日志与提醒)
@@ -17,7 +18,8 @@ instead.
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
 - launch: 终端会话命令
-[POS] agy-core 的会话命令。选好起始账号与工作目录后交给监管器运行，并清理过期的启动日志。
+[POS] agy-core 的会话命令。选好起始账号与工作目录后交给监管器运行（同时后台检查新的 agy 构建），
+      并清理过期的启动日志。
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from pathlib import Path
 
 from agylib.accounts import load_accounts, load_rotation_pool
 from agylib.app_login import AppLoginSync
+from agylib.build_verifier import verify_in_background
 from agylib.catalog import ModelCatalog
 from agylib.cli_env import Environment, log_error
 from agylib.journal import Journal, desktop_notification
@@ -85,13 +88,14 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
         return _EXIT_NOT_STARTED
     env.launch_log_dir.mkdir(parents=True, exist_ok=True)
     _prune_logs(env.launch_log_dir)
+    journal = Journal(env.journal_file, _notify)
     supervisor = Supervisor(
         agy_bin=env.agy_bin,
         store=env.store,
         pool=lambda: load_rotation_pool(env.accounts_file, env.manual_only_file).accounts,
         pick=pick_account,
         catalog=lambda: ModelCatalog.load(env.models_cache),
-        journal=Journal(env.journal_file, _notify),
+        journal=journal,
         events_dir=env.events_dir,
         anchor=Anchor(email, env.launch_log_dir / f"{status_file.stem}.log"),
         pinned=args.account != AUTO,
@@ -111,4 +115,5 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
     agy_args = ["--model", args.model] if args.model else []
     if args.resume:
         agy_args.append(f"--conversation={args.resume}")
-    return supervisor.run(agy_args)
+    with verify_in_background(journal, env.build_record_file):
+        return supervisor.run(agy_args)

@@ -29,7 +29,7 @@ if sys.platform != "win32":
 from agylib import fakecloud, hooks, selftest
 from agylib.paths import AGY_BIN, GUARD_BIN
 from agylib.selftest import Check, Sandbox
-from tests.e2e_tui import ANSI, generate_calls
+from tests.e2e_tui import ANSI
 
 WARNING = "未受监管"
 QUOTA_ERROR = "Individual quota reached"
@@ -76,7 +76,7 @@ def _take_controlling_terminal() -> None:
 
 def run_on_terminal(
     sandbox: Sandbox,
-    cloud: fakecloud._Server,
+    cloud: fakecloud.Server,
     env: dict[str, str],
     args: list[str],
     second_message: bool = False,
@@ -120,7 +120,7 @@ def run_on_terminal(
             if second_message and not sent_second:
                 os.write(master, b"again\r")
                 sent_second = True
-            if not second_message or generate_calls(cloud) >= 2:
+            if not second_message or cloud.model_calls >= 2:
                 settled_at = settled_at or now
                 if now - settled_at > SETTLE_SECONDS:
                     if sys.platform != "win32":
@@ -137,7 +137,7 @@ def run_on_terminal(
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(proc.pid, signal.SIGKILL)
         os.close(master)
-    return Run(transcript, generate_calls(cloud), exit_code)
+    return Run(transcript, cloud.model_calls, exit_code)
 
 
 def _drain(master: int, timeout: float) -> str:

@@ -43,4 +43,5 @@ GUARD_DIR = STATE_DIR / "guard"
 LIVE_DIR = STATE_DIR / "live"
 STATUSLINE_BIN = STATE_DIR / "bin" / "agy-auto-statusline"
 JOURNAL_FILE = STATE_DIR / "events.log"
-VERIFIED_FILE = STATE_DIR / "verified.json"
+# Which agy build the hook self-test judged last, and what it found.
+BUILD_RECORD_FILE = STATE_DIR / "build-record.json"

@@ -11,12 +11,15 @@ from functools import partial
 from pathlib import Path
 from unittest import mock
 
-from agylib import account_probe, cli_sessions, hooks, refresh
+from agylib import account_probe, build_verifier, cli_sessions, hooks, refresh
 from agylib.account_probe import ProbeResult
 from agylib.accounts import AccountError, load_accounts
+from agylib.build_record import Build, BuildRecord
+from agylib.build_verifier import BuildVerifier
 from agylib.probe import AgyResult
 from agylib.probe_home import ProbeHome
 from agylib.quota import AccountQuota
+from agylib.selftest import Check, Report
 from agylib.supervisor import Supervisor
 from agylib.usage_cache import UsageCache
 from tests.core_command import A, B, C, CoreCommandTest
@@ -270,6 +273,49 @@ class LaunchCommandTest(CoreCommandTest):
         self.assertEqual(self.status()["state"], "exhausted")
         notify.assert_called_once()
         self.assertEqual(notify.call_args.kwargs["title"], "Agy 管家")
+
+    def test_the_session_runs_inside_the_background_check_of_the_agy_build(self) -> None:
+        events: list[str] = []
+        check = mock.MagicMock()
+        check.return_value.__enter__.side_effect = lambda: events.append("check begins")
+        check.return_value.__exit__.side_effect = lambda *_: events.append("check ends")
+
+        def run(_args: list[str]) -> int:
+            events.append("agy runs")
+            return 0
+
+        supervisor = mock.MagicMock()
+        supervisor.return_value.run.side_effect = run
+        record_file = self.tmp / "build-record.json"
+        self.env = dataclasses.replace(self.env, build_record_file=record_file)
+        with (
+            mock.patch.object(cli_sessions, "verify_in_background", check),
+            mock.patch.object(cli_sessions, "Supervisor", supervisor),
+        ):
+            code = self.launch("--cwd", str(self.workdir))
+        self.assertEqual((code, events), (0, ["check begins", "agy runs", "check ends"]))
+        journal, checked_record_file = check.call_args.args
+        self.assertIs(journal, supervisor.call_args.kwargs["journal"])
+        self.assertEqual(checked_record_file, record_file)
+
+    def test_a_build_that_fails_its_check_notifies_in_the_apps_name(self) -> None:
+        build = Build(1, 2)
+        failing = Report([Check("钩子送达 Stop 事件", False, "没有收到任何事件")], build)
+        record_file = self.tmp / "build-record.json"
+        self.env = dataclasses.replace(self.env, build_record_file=record_file)
+        verifier = partial(BuildVerifier, installed=lambda: build, checker=lambda _: failing)
+        with (
+            mock.patch.object(build_verifier, "BuildVerifier", verifier),
+            mock.patch.object(build_verifier, "_RETRY_PAUSE_SECONDS", 0.0),
+            mock.patch.object(cli_sessions, "desktop_notification") as notify,
+        ):
+            # The scripted agy outlives the check, which runs beside it on its own thread.
+            code, _, err = self.run_launch("--cwd", str(self.workdir), steps=[{"exit_after": 1.0}])
+        self.assertEqual((code, err), (0, ""))
+        notify.assert_called_once()
+        self.assertIn("自动切换", notify.call_args.args[0])
+        self.assertEqual(notify.call_args.kwargs["title"], "Agy 管家")
+        self.assertEqual(BuildRecord(record_file).result_of(build), "failed")
 
     def test_a_missing_folder_never_starts_agy(self) -> None:
         code = self.launch("--cwd", str(self.tmp / "gone"))

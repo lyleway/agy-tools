@@ -52,10 +52,6 @@ def pids_matching(marker: str) -> set[str]:
     return {line.split()[0] for line in processes_matching(marker)}
 
 
-def generate_calls(cloud: fakecloud._Server) -> int:
-    return sum("generatecontent" in path.lower() for path in cloud.requests)
-
-
 def write_wrapper(scratch: Path) -> Path:
     """The supervisor's agy: logs each launch's arguments, then becomes the real agy."""
     wrapper = scratch / "agy-logged"
@@ -100,7 +96,7 @@ class Observations:
 class Session:
     """The supervisor, and the real agy under it, on a pseudo-terminal."""
 
-    def __init__(self, scratch: Path, sandbox: Sandbox, cloud: fakecloud._Server) -> None:
+    def __init__(self, scratch: Path, sandbox: Sandbox, cloud: fakecloud.Server) -> None:
         self.master = -1
         self.transcript = ""
         if sys.platform == "win32":
@@ -164,7 +160,7 @@ def read_launches(scratch: Path) -> list[str]:
     return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
-def observe(scratch: Path, sandbox: Sandbox, cloud: fakecloud._Server) -> Observations:
+def observe(scratch: Path, sandbox: Sandbox, cloud: fakecloud.Server) -> Observations:
     """Drive the session until the resumed agy has sent its message (or time runs out)."""
     if sys.platform == "win32":
         raise RuntimeError("e2e_tui requires POSIX pty")
@@ -182,15 +178,15 @@ def observe(scratch: Path, sandbox: Sandbox, cloud: fakecloud._Server) -> Observ
         seen.max_connected = max(seen.max_connected, len(connected))
         seen.launches = read_launches(scratch)
         if len(seen.launches) >= 2 and seen.calls_at_relaunch is None:
-            seen.calls_at_relaunch = generate_calls(cloud)
+            seen.calls_at_relaunch = cloud.model_calls
         resumed_sent = (
-            seen.calls_at_relaunch is not None and generate_calls(cloud) > seen.calls_at_relaunch
+            seen.calls_at_relaunch is not None and cloud.model_calls > seen.calls_at_relaunch
         )
         if resumed_sent:
             settled_at = settled_at or time.monotonic()
             if time.monotonic() - settled_at > SETTLE_SECONDS:
                 break
-    seen.calls_at_end = generate_calls(cloud)
+    seen.calls_at_end = cloud.model_calls
     seen.exit_seconds, seen.exit_code = session.stop()
     seen.transcript = session.transcript
     return seen

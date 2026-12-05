@@ -4,7 +4,9 @@
 FAKE_AGY_PLAN names a JSON file:
   {"record": <file>, "keychain": <file>, "launches": [Step, ...]}
 Launch N follows Step N (see the TypedDicts below). Every launch appends
-{"argv", "slot", "events_env", "events_mode", "pid", "helper_pids", "t"} to the record file.
+{"argv", "cwd", "slot", "events_env", "events_mode", "cloud_url", "auto_update", "pid",
+"helper_pids", "t"} to the record file (`events_mode` is null when the events file does not
+exist yet: the supervisor creates it, the self-test leaves that to the hook).
 A step with `status_payload` also runs the status line command of `--settings` on it and
 appends {"stdout", "returncode"} to `<record>.status`, as agy does for its status line.
 """
@@ -12,6 +14,7 @@ appends {"stdout", "returncode"} to `<record>.status`, as agy does for its statu
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os
 import signal
@@ -22,6 +25,7 @@ import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TypedDict
+from urllib.parse import urlsplit
 
 DEFAULT_CONVERSATION = "conv-0001-aaaa"
 
@@ -70,6 +74,8 @@ class Step(TypedDict, total=False):
     login_refresh: str  # refresh token of the new login (default "fresh")
     adopt_email: str  # instead, store a login another session wrote back (known refresh token)
     status_payload: dict[str, object]  # what agy hands its status line at start-up
+    reach_cloud: bool  # make the model call against CLOUD_CODE_URL, before any hook can fire
+    say: str  # printed on stderr at start-up, like an agy that stops with an error
 
 
 def _active_slot_path(argv: list[str], plan: Mapping[str, object]) -> Path:
@@ -194,6 +200,25 @@ def deliver(event: Event) -> None:
         sink.write(json.dumps(payload) + "\n")
 
 
+def call_model(cloud_url: str) -> None:
+    """The model call agy makes against CLOUD_CODE_URL; the refusal it gets back is the point."""
+    target = urlsplit(cloud_url)
+    assert target.hostname is not None
+    connection = http.client.HTTPConnection(target.hostname, target.port, timeout=10)
+    try:
+        connection.request("POST", "/v1internal:streamGenerateContent?alt=sse", body=b"{}")
+        connection.getresponse().read()
+    finally:
+        connection.close()
+
+
+def events_mode(events_env: str | None) -> int | None:
+    """Permissions of the events file as agy finds it at start-up; None if it is not there yet."""
+    if events_env is None or not Path(events_env).exists():
+        return None
+    return Path(events_env).stat().st_mode & 0o777
+
+
 def main() -> None:
     if "--help" in sys.argv[1:]:
         print("Flags:\n  --settings   Settings for this session only, never saved")
@@ -222,7 +247,9 @@ def main() -> None:
         "cwd": str(Path.cwd()),
         "slot": slot_email(slot_file),
         "events_env": events_env,
-        "events_mode": Path(events_env).stat().st_mode & 0o777 if events_env else None,
+        "events_mode": events_mode(events_env),
+        "cloud_url": os.environ.get("CLOUD_CODE_URL"),
+        "auto_update": os.environ.get("AGY_CLI_DISABLE_AUTO_UPDATE"),
         "pid": os.getpid(),
         "helper_pids": [helper.pid for helper in helpers],
         "t": time.time(),
@@ -230,6 +257,10 @@ def main() -> None:
     with record.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry) + "\n")
 
+    if "say" in step:
+        print(step["say"], file=sys.stderr, flush=True)
+    if step.get("reach_cloud"):
+        call_model(os.environ["CLOUD_CODE_URL"])
     if "status_payload" in step:
         run_status_line(sys.argv[1:], step["status_payload"], record)
     log_file = log_file_of(sys.argv[1:])
