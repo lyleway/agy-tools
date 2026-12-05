@@ -4,16 +4,16 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - state/accounts::useAccounts (POS: 账号状态)
- * - state/commands::downloadUpdate, requestApplyUpdate (POS: 更新命令)
+ * - state/commands::downloadUpdate, requestApplyUpdate, showReleaseNotes (POS: 更新命令)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - UpdateBanner: 新版本提醒与一键更新横幅
- * [POS] 更新提醒横幅。展示新版本提示，并直接在应用内完成下载校验与安全重启更新。
+ * [POS] 更新提醒横幅。展示新版本提示与更新内容入口，并直接在应用内完成下载校验与安全重启更新。
  */
 
 import { getBridge } from '../bridge';
 import { useAccounts } from '../state/accounts';
-import { downloadUpdate, requestApplyUpdate } from '../state/commands';
+import { downloadUpdate, requestApplyUpdate, showReleaseNotes } from '../state/commands';
 import { useUi } from '../state/ui';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
@@ -27,6 +27,9 @@ export function UpdateBanner() {
   const dismiss = () => {
     dismissUpdate();
     useAccounts.getState().syncTray();
+  };
+  const showNotes = () => {
+    showReleaseNotes(update);
   };
 
   if (updateState.kind === 'error') {
@@ -57,7 +60,7 @@ export function UpdateBanner() {
         <Button variant="primary" small busy>
           下载中…
         </Button>
-        <Button variant="ghost" small onClick={() => void getBridge().openUrl(update.url)}>
+        <Button variant="ghost" small onClick={showNotes}>
           更新内容
         </Button>
       </div>
@@ -76,9 +79,14 @@ export function UpdateBanner() {
           {restarting ? '重启中…' : '重启并更新'}
         </Button>
         {!restarting && (
-          <Button variant="ghost" small onClick={dismiss}>
-            稍后
-          </Button>
+          <>
+            <Button small onClick={showNotes}>
+              更新内容
+            </Button>
+            <Button variant="ghost" small onClick={dismiss}>
+              稍后
+            </Button>
+          </>
         )}
       </div>
     );
@@ -93,7 +101,7 @@ export function UpdateBanner() {
           <Button variant="primary" small onClick={() => void downloadUpdate()}>
             立即更新
           </Button>
-          <Button small onClick={() => void getBridge().openUrl(update.url)}>
+          <Button small onClick={showNotes}>
             更新内容
           </Button>
         </>

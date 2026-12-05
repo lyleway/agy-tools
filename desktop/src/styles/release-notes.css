@@ -1,0 +1,37 @@
+.release-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-2);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.release-notes h3,
+.release-notes p,
+.release-notes ul {
+  margin: 0;
+}
+.release-notes h3 {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+}
+.release-notes ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 18px;
+}
+.release-notes strong {
+  color: var(--text);
+  font-weight: 650;
+}
+.release-notes code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-hover);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+}

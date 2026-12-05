@@ -5,6 +5,7 @@
  * - components/dialogs/AddAccountDialog::AddAccountDialog (POS: 添加账号对话框)
  * - components/dialogs/ConfirmDialogs::CloseSessionDialog, QuitDialog (POS: 确认对话框)
  * - components/dialogs/NewSessionDialog::NewSessionDialog (POS: 新建会话对话框)
+ * - components/dialogs/ReleaseNotesDialog::ReleaseNotesDialog (POS: 更新内容对话框)
  * - state/ui::Dialog, useUi (POS: 界面状态)
  * [OUTPUT]
  * - DialogHost: 对话框宿主
@@ -18,6 +19,7 @@ import { AccountsDialog } from './dialogs/AccountsDialog';
 import { AddAccountDialog } from './dialogs/AddAccountDialog';
 import { CloseSessionDialog, QuitDialog, ApplyUpdateDialog } from './dialogs/ConfirmDialogs';
 import { NewSessionDialog } from './dialogs/NewSessionDialog';
+import { ReleaseNotesDialog } from './dialogs/ReleaseNotesDialog';
 
 function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
   switch (dialog.kind) {
@@ -35,6 +37,8 @@ function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
       return <QuitDialog inert={inert} />;
     case 'apply-update':
       return <ApplyUpdateDialog inert={inert} />;
+    case 'release-notes':
+      return <ReleaseNotesDialog update={dialog.update} inert={inert} />;
   }
 }
 

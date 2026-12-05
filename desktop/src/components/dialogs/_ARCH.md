@@ -4,7 +4,7 @@
 
 ## Overview
 
-Modal dialogs for starting sessions, managing accounts, signing in new accounts, viewing app info, and confirming destructive actions.
+Modal dialogs for starting sessions, managing accounts, signing in new accounts, viewing app info, reading what a new version changes, and confirming destructive actions.
 New Session dialogs delegate account/model compatibility rules to `domain` so only valid combinations can launch.
 
 ## File Inventory
@@ -29,6 +29,8 @@ New Session dialogs delegate account/model compatibility rules to `domain` so on
 | `NewSessionDialog.tsx` | Core | New Session modal coordinating directory, account, model, optional proxy, and recent conversation selection before launching. | ✅ |
 | `ProxyField.tsx` | Helper | Optional per-session proxy input with validation, recent proxy chips, clear action, and sync-to-default toggle. | ✅ |
 | `RecentConversationPicker.tsx` | Helper | Searchable picker of recent `agy` conversations inside New Session for resuming prior context. | ✅ |
+| `ReleaseNotesDialog.test.tsx` | Test | Release notes modal tests: headings, list items, bold text and code render as text, markup and links in the notes never become elements, GitHub shortcut, and closing. | — |
+| `ReleaseNotesDialog.tsx` | Core | Modal showing a new version's release notes in the app (read through `domain/releaseNotes`), with a shortcut to the release page on GitHub. | ✅ |
 | `useAddAccountFlow.ts` | Core | Hook managing a single OAuth onboarding attempt: launching, tracking streaming events, cancelling cleanly when closed, and checking the added account's quota at once. | ✅ |
 
 ## Module Dependencies

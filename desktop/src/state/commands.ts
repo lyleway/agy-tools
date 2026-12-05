@@ -5,6 +5,7 @@
  * - bridge::getBridge, MenuAction (POS: 后端桥入口)
  * - domain/proxy::parseProxyInput (POS: 网络代理规则)
  * - domain/types::Session (POS: 领域类型)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/prefs::saveDefaultProxy, saveLaunch (POS: 本地偏好)
  * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
@@ -12,7 +13,7 @@
  * [OUTPUT]
  * - openNewSession / openAccounts / openAbout / requestCloseSession / requestQuit: 打开对话框
  * - startSession / resumeSession / applyDefaultProxy: 启动、续接会话与保存默认代理
- * - downloadUpdate / requestApplyUpdate / applyUpdateNow: 应用内下载并重启更新
+ * - showReleaseNotes / downloadUpdate / requestApplyUpdate / applyUpdateNow: 查看更新内容、应用内下载并重启更新
  * - handleMenu: 响应菜单
  * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认与版本更新。
  */
@@ -21,6 +22,7 @@ import { getBridge } from '../bridge';
 import type { MenuAction } from '../bridge';
 import { parseProxyInput } from '../domain/proxy';
 import type { Session } from '../domain/types';
+import type { ReleaseUpdate } from '../domain/updateCheck';
 import { useAccounts } from './accounts';
 import { saveDefaultProxy, saveLaunch } from './prefs';
 import { isAlive, useSessions } from './sessions';
@@ -53,6 +55,12 @@ export function requestQuit(): void {
   if (ui.dialogs.some((dialog) => dialog.kind === 'quit')) return;
   if (useSessions.getState().sessions.some(isAlive)) ui.open({ kind: 'quit' });
   else void getBridge().quit();
+}
+
+/** The notes open in the app; a release published without any can only be read on its page. */
+export function showReleaseNotes(update: ReleaseUpdate): void {
+  if (update.notes) useUi.getState().open({ kind: 'release-notes', update });
+  else void getBridge().openUrl(update.url);
 }
 
 export async function downloadUpdate(): Promise<void> {

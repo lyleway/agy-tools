@@ -29,7 +29,8 @@ export type Dialog =
   | { kind: 'about' }
   | { kind: 'close-session'; id: string }
   | { kind: 'quit' }
-  | { kind: 'apply-update' };
+  | { kind: 'apply-update' }
+  | { kind: 'release-notes'; update: ReleaseUpdate };
 
 export type UpdateState =
   | { kind: 'available'; update: ReleaseUpdate }

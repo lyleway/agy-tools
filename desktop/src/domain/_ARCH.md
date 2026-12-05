@@ -4,7 +4,7 @@
 
 ## Overview
 
-Pure functions and types for quota & health semantics, per-account model catalogs, New Session candidates & model options, proxy URL validation & credential masking, session phase states, Gemini 4 Neon/Carbon capability detection, and display formatting.
+Pure functions and types for quota & health semantics, per-account model catalogs, New Session candidates & model options, proxy URL validation & credential masking, session phase states, Gemini 4 Neon/Carbon capability detection, display formatting, release-notes reading, and the data behind the update prompt.
 Zero dependency on React or the backend, enabling isolated unit testing.
 
 ## File Inventory
@@ -27,6 +27,8 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `quota.ts` | Core | Health/stale semantics (timeout, query error, and login failures read differently), refresh cooldown/due checks including accounts flagged `recheck`, auto-rotation account picking matching the core's rules, and `orderByQuota`, the display order that lists accounts with quota left first (stable, clock-aware, never fed back into picking); `verifyUrlOf` is the one place that decides when Google's verification link is offered. | ✅ |
 | `region.test.ts` | Test | Region restriction mapping and country check URL tests. | — |
 | `region.ts` | Core | Google account region restriction detection (from the quota answer) and the official country check URL builder. | ✅ |
+| `releaseNotes.test.ts` | Test | Release-notes reading tests: headings, list grouping, bold/code spans (code allowed inside bold), Windows line endings, and everything else staying plain text. | — |
+| `releaseNotes.ts` | Core | Turns a release description into headings, lists, and paragraphs of plain-text spans (bold, code, text) so the update prompt can render it without ever injecting markup or links. | ✅ |
 | `session.test.ts` | Test | Tests for session lifecycle phases, active indicators, title fallback, account/mode labels, and connection errors. | — |
 | `session.ts` | Core | Session lifecycle semantics mapping process/status payloads into UI phase, execution animation state, title, and errors. | ✅ |
 | `tier.test.ts` | Test | Subscription tier parsing tests (`Ultra` / `Pro` / `Free`). | — |
@@ -34,6 +36,7 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `tray.test.ts` | Test | Native tray summary tests covering slot label, quota-first account lines, unavailable reasons, and the update label. | — |
 | `tray.ts` | Core | Formats the active slot and each account (accounts with quota left first) into menu bar tray lines with tier, quotas, or the reason an account cannot be used. | ✅ |
 | `types.ts` | Core | Canonical domain interfaces (`Account`, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
+| `updateCheck.ts` | Core | The release the backend found (`ReleaseUpdate`, including its notes), the running app version, and the background/focus update-check intervals. | ✅ |
 
 ## Module Dependencies
 

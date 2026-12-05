@@ -17,6 +17,7 @@ import './styles/sidebar.css';
 import './styles/stage.css';
 import './styles/dialog.css';
 import './styles/dialogs.css';
+import './styles/release-notes.css';
 import './styles/accounts.css';
 import './styles/tray.css';
 

@@ -13,6 +13,7 @@ const RELEASE = {
   url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',
   download_url: 'https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-arm64.tar.gz',
 };
+const RELEASE_WITH_NOTES = { ...RELEASE, notes: '### 本次更新\n- 额度更准确' };
 
 describe('UpdateBanner', () => {
   beforeEach(() => {
@@ -106,5 +107,52 @@ describe('UpdateBanner', () => {
       expect(screen.getByRole('button', { name: '重启并更新' })).toBeInTheDocument();
     });
     expect(prepare).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['available', 'downloading', 'ready'] as const)(
+    'shows what the new version changes in the app from the %s banner',
+    (kind) => {
+      const bridge = installBridge({ update: RELEASE_WITH_NOTES });
+      const openUrl = vi.spyOn(bridge, 'openUrl');
+      useUi.getState().setUpdateState({ kind, update: RELEASE_WITH_NOTES });
+
+      render(
+        <>
+          <UpdateBanner />
+          <DialogHost />
+        </>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: '更新内容' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'v1.0.2 更新内容' });
+      expect(within(dialog).getByText('额度更准确')).toBeInTheDocument();
+      expect(openUrl).not.toHaveBeenCalled();
+    },
+  );
+
+  it('opens the release page when the release has no notes to show', () => {
+    const bridge = installBridge({ update: RELEASE });
+    const openUrl = vi.spyOn(bridge, 'openUrl');
+    useUi.getState().setUpdateState({ kind: 'available', update: RELEASE });
+
+    render(
+      <>
+        <UpdateBanner />
+        <DialogHost />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '更新内容' }));
+
+    expect(openUrl).toHaveBeenCalledWith(RELEASE.url);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('offers no notes while the app is restarting to install', () => {
+    installBridge({ update: RELEASE_WITH_NOTES });
+    useUi.getState().setUpdateState({ kind: 'restarting', update: RELEASE_WITH_NOTES });
+
+    render(<UpdateBanner />);
+
+    expect(screen.queryByRole('button', { name: '更新内容' })).not.toBeInTheDocument();
   });
 });

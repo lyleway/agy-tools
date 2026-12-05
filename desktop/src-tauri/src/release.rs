@@ -3,10 +3,13 @@
 // [INPUT] 无项目内依赖
 // [OUTPUT]
 // - UpdateInfo / parse_release / is_newer_version: 最新版本解析与架构安装包匹配
-// [POS] 发布元数据解析。把 GitHub Releases API 响应解析为目标架构安装包信息与 SHA-256 校验值。
+// [POS] 发布元数据解析。把 GitHub Releases API 响应解析为目标架构安装包信息、SHA-256 校验值与发布说明。
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+/// Longest release description handed to the update prompt, counted in characters.
+const MAX_NOTES_CHARS: usize = 4000;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UpdateInfo {
@@ -14,6 +17,8 @@ pub struct UpdateInfo {
     pub url: String,
     pub download_url: Option<String>,
     pub sha256: Option<String>,
+    /// What the release changes, as written in its description; shown in the update prompt.
+    pub notes: Option<String>,
 }
 
 fn expected_asset_name(os: &str, arch: &str) -> Option<&'static str> {
@@ -48,6 +53,21 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
         (Some(cur), Some(next)) => next > cur,
         _ => false,
     }
+}
+
+/// The release description, trimmed. The API's `body` is nullable, so a missing, null, blank or
+/// non-text `body` all mean there are no notes; a long one is cut with a trailing `…`.
+fn extract_notes(root: &Value) -> Option<String> {
+    let body = root.get("body")?.as_str()?.trim();
+    if body.is_empty() {
+        return None;
+    }
+    let mut chars = body.chars();
+    let mut notes: String = chars.by_ref().take(MAX_NOTES_CHARS).collect();
+    if chars.next().is_some() {
+        notes.push('…');
+    }
+    Some(notes)
 }
 
 fn extract_sha256(asset: &Value) -> Option<String> {
@@ -108,6 +128,7 @@ pub fn parse_release(
         url: html_url.to_string(),
         download_url,
         sha256,
+        notes: extract_notes(&root),
     })
 }
 
@@ -193,5 +214,49 @@ mod tests {
         let no_asset = parse_release("1.0.1", "macos", "aarch64", &sample_release_json("v1.0.2", false))
             .expect("missing asset still yields release url fallback");
         assert_eq!(no_asset.download_url, None);
+    }
+
+    /// The notes `parse_release` finds when the sample release's `body` is `body`.
+    fn notes_for_body(body: Value) -> Option<String> {
+        let mut root: Value = serde_json::from_slice(&sample_release_json("v1.0.2", true)).unwrap();
+        root["body"] = body;
+        let bytes = serde_json::to_vec(&root).unwrap();
+        parse_release("1.0.1", "macos", "aarch64", &bytes)
+            .expect("newer release")
+            .notes
+    }
+
+    #[test]
+    fn carries_the_trimmed_release_description_as_notes() {
+        let body = serde_json::json!("\r\n### What's new\r\n- Faster refresh\r\n\r\n");
+        assert_eq!(
+            notes_for_body(body).as_deref(),
+            Some("### What's new\r\n- Faster refresh")
+        );
+    }
+
+    #[test]
+    fn has_no_notes_without_a_usable_description() {
+        // The API's `body` is nullable: a release published without a description has null.
+        for body in [
+            Value::Null,
+            serde_json::json!(" \r\n\t "),
+            serde_json::json!(42),
+        ] {
+            assert_eq!(notes_for_body(body), None);
+        }
+        let sample = sample_release_json("v1.0.2", true);
+        let release = parse_release("1.0.1", "macos", "aarch64", &sample).expect("newer release");
+        assert_eq!(release.notes, None);
+    }
+
+    #[test]
+    fn cuts_a_long_description_between_characters_and_marks_the_cut() {
+        let limit = "更".repeat(MAX_NOTES_CHARS);
+        let at_limit = notes_for_body(serde_json::json!(limit));
+        assert_eq!(at_limit.as_deref(), Some(limit.as_str()));
+
+        let over_limit = notes_for_body(serde_json::json!(format!("{limit}更")));
+        assert_eq!(over_limit, Some(format!("{limit}…")));
     }
 }

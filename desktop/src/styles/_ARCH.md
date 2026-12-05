@@ -14,6 +14,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |
 | `dialog.css` | Helper | Shared modal dialog container, backdrop, header/footer, and form field styles. | — |
 | `dialogs.css` | Helper | Dialog-specific styling for boot splash, New Session picker, Account Choice cards, and default proxy controls. | — |
+| `release-notes.css` | Helper | Release notes dialog text: headings, lists, bold text, and inline code. | — |
 | `sidebar.css` | Helper | Left sidebar, session list rows, and bottom account summary panel styles. | — |
 | `stage.css` | Helper | Main workspace stage, empty guide, banners, and terminal container styles. | — |
 | `tokens.css` | Helper | CSS custom properties defining dark base palette and system-aware light-mode overrides. | — |
