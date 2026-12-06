@@ -71,6 +71,7 @@
 | `test_probe.py` | Test | `query_usage` and `query_models` tests against scripted fake `agy` binaries, the environment and folder a caller may set for `run_agy`, and a whole report that stays a success when the system refuses the kill that follows it. | — |
 | `test_probe_home.py` | Test | `ProbeHome`: private login copy and shared installation id, a login agy refreshed kept while a new sign-in replaces it, folder naming, mutual exclusion, discard and cancellation. | — |
 | `test_proctree.py` | Test | Live child process tree enumeration and termination cleanup. | — |
+| `test_pty_spawn.py` | Test | `spawn_pty`: a signal that reaches the child right after the fork ends it, instead of running the caller's handler on a copy of the caller's stack, and the caller's signals stay unblocked (run in a fresh interpreter, so that no forked copy of the test runner can carry on running tests). | — |
 | `test_quota.py` | Test | Usage report parsing and serialized quota structures. | — |
 | `test_quota_from_result.py` | Test | Mapping `agy usage` probe exits and stderr messages to account health states. | — |
 | `test_refresh.py` | Test | `refresh_stale` due filtering, bounded concurrency, single-flight, the retry pass, cancellation, live slot isolation invariants, and one-time re-probing of outcomes cached by another version. | — |

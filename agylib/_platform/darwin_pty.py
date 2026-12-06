@@ -4,7 +4,8 @@
 - agylib._platform.contracts::PtySession (POS: 伪终端会话接口)
 [OUTPUT]
 - PosixPtySession / spawn_pty / wait_fd_readable: POSIX PTY 读写与安全终止
-[POS] POSIX PTY 后端。通过 `pty.fork()` 拉起交互式进程，并在停止时先终止进程再关 fd 避免 XNU 阻塞。
+[POS] POSIX PTY 后端。通过 `pty.fork()` 拉起交互式进程（fork 到 exec 之间屏蔽调用方装的信号处理，
+      子进程先复位再放行，提前收到的信号直接结束它），并在停止时先终止进程再关 fd 避免 XNU 阻塞。
 """
 
 from __future__ import annotations
@@ -91,15 +92,31 @@ def _signal_group(pid: int, signum: int) -> None:
         os.killpg(pid, signum)
 
 
+def _handled_signals() -> list[signal.Signals]:
+    return [sig for sig in signal.valid_signals() if callable(signal.getsignal(sig))]
+
+
 def spawn_pty(binary: Path, argv: Sequence[str], env: Mapping[str, str]) -> PtySession:
     if sys.platform == "win32":
         raise RuntimeError("PosixPtySession is only available on POSIX")
     import pty
 
-    pid, master = pty.fork()
-    if pid == 0:  # pragma: no cover - child image is replaced immediately
-        try:
-            os.execve(binary, list(argv), dict(env))
-        finally:
-            os._exit(127)
+    # The child starts as a copy of this process, Python handlers included. A signal reaching it
+    # before exec would run such a handler on a copy of the caller's stack (`exit_on_termination`
+    # raises SystemExit, which then runs the caller's cleanups against what the parent still
+    # uses). So the handled signals stay blocked until the child has the default action back.
+    handled = _handled_signals()
+    mask_before = signal.pthread_sigmask(signal.SIG_BLOCK, handled)
+    try:
+        pid, master = pty.fork()
+        if pid == 0:  # pragma: no cover - child image is replaced immediately
+            try:
+                for sig in handled:
+                    signal.signal(sig, signal.SIG_DFL)
+                signal.pthread_sigmask(signal.SIG_SETMASK, mask_before)
+                os.execve(binary, list(argv), dict(env))
+            finally:
+                os._exit(127)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask_before)
     return PosixPtySession(pid, master)
