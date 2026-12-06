@@ -13,9 +13,11 @@
 | ROT-03 | 测试 `test_sigterm_while_probing_stops_without_relaunching` 在机器繁忙时偶发 `143 != 0` | `263fd40`（2026-11-27） | `96111db` | 1 | 已修复（仅测试） |
 | ROT-04 | agy 自己更新后，自动切换还能不能用没人检查：终端只有一行要手动跑自检才会消失的提示，桌面会话什么提示也没有 | `9cf7ff0`（2026-11-16，只有手动自检和「尚未通过自检」提示）；`1df7752`（2026-11-27，桌面会话入口 `cli_sessions.py` 没有接入） | `d59a6e7`（2026-12-05） | 1 | 已合入 main，尚未发布，未装入本机（本机的 1.0.3 不含） |
 | ROT-05 | 官方报告只列出部分额度窗口（如只有 Gemini 每周）的账号：汇总处的 Gemini 与「最低」显示 `—`，轮换里记为没有额度 | `9cf7ff0`（2026-11-16，核心 `score`）、`09c8fee`（2026-11-18，桌面端 `remaining`），均随 v1.0.0 起发布 | `735c145`（2026-12-06），补测试 `eca176d`，没有数字的分窗口加悬停说明 `3741297` | 1 | 已合入 main；修复含在标签 v1.0.5 里，悬停说明在其后、未发布；未装入本机（本机是 1.0.3） |
+| ROT-06 | 探测已读到完整的额度报告，却被记成失败 `(-1, 'exited')`：agy 在探测最后一次查看与清理之间退出，macOS 对这个还没被回收的进程组拒绝终止信号（`EPERM`），异常把成功的结果改写了；表现为测试 `test_other_open_calls_do_not_fail_the_probe` 偶发失败 | `410fb7c`（2026-11-25，`kill_process_tree` 只忽略「进程组不存在」），首个标签 `v1.0.3`，v1.0.4、v1.0.5 同样含有 | `6a0df28`（2026-12-06） | 1 | 已合入 main，尚未发布，未装入本机（本机的 1.0.3 含有这个缺陷） |
+| ROT-07 | 添加账号的伪终端子进程在 exec 之前收到终止信号，会在子进程里解开调用方栈的副本；表现为测试 `test_the_app_going_away_counts_as_cancelling` 偶发失败（v1.0.5 发布提交的 CI 上出现过一次） | `cd0d0c1`（2026-11-18，添加账号在 `exit_on_termination` 下用 `pty.fork()`，同一提交加入该测试），首个标签 `v1.0.0` | `2fa2905`（2026-12-06） | 1 | 已合入 main，尚未发布，未装入本机 |
 | APP-01 | 安装后启动应用，界面停在「没有找到 Antigravity」，账号为空 | `09c8fee`（2026-11-18）起：`shell_env.rs` 以启动者的环境为底，`HOME` 跟着启动者走 | `5610a0f`（2026-12-04） | 1 | 已修复，随 1.0.3 发布并装入本机，2026-12-05 端到端验证通过；界面补充「已查找」路径（`4c699c4`）2026-12-05 装入本机，随 v1.0.4 发布（2026-12-05） |
 
-这些修复（ROT-01 的第 2 轮、ROT-04 与 ROT-05 除外，见状态列）随 App 1.0.3 发布；装入本机的构建在修复前后都标着 1.0.2，所以本文的「版本」都以提交为准。APP-01 不是选号问题，而是安装 ROT-01、ROT-02 的修复时碰到的桌面端启动问题，同一次安装里暴露，记在同一组。ROT-04 也不是选号错误，是用户问「agy 升级会不会提醒」时查出的缺口，属于同一个自动切换功能，记在同一组。ROT-05 是用户问「这个账号的额度显示不对吧」时查出的：同一个额度判断在桌面端与核心里各有一份，两份读「缺数据」的规则一致地偏严，也记在同一组。
+这些修复（ROT-01 的第 2 轮、ROT-04 至 ROT-07 除外，见状态列）随 App 1.0.3 发布；装入本机的构建在修复前后都标着 1.0.2，所以本文的「版本」都以提交为准。APP-01 不是选号问题，而是安装 ROT-01、ROT-02 的修复时碰到的桌面端启动问题，同一次安装里暴露，记在同一组。ROT-04 也不是选号错误，是用户问「agy 升级会不会提醒」时查出的缺口，属于同一个自动切换功能，记在同一组。ROT-05 是用户问「这个账号的额度显示不对吧」时查出的：同一个额度判断在桌面端与核心里各有一份，两份读「缺数据」的规则一致地偏严，也记在同一组。ROT-06 是 ROT-05 验证时撞上、当时没查出原因的偶发测试失败，ROT-07 是 v1.0.5 发布提交的 CI 上的一次偶发失败；两者都是早就存在的竞态，不是选号逻辑，但前者会让一次成功的探测变成失败，也记在同一组。
 
 ## ROT-01 自动换号误报「其余账号额度均不足」
 
@@ -297,7 +299,7 @@
 2. 新构建已打好，现装的 1.0.3 也已备份（`~/.cache/agy-tools/app-backup/Agy 管家.app.pre-weekly-window-20261206-120429`），但没有装入：本机装的是 1.0.3（`/Applications/Agy 管家.app`，二进制修改于 2026-12-05 15:24），`agy-manager` 正托管两个运行中的会话，它们的核心进程从应用包里读代码，现在替换会打断它们。界面要装新构建后才会显示 98%，也没有在界面里点按确认过。
 3. 档位从 Trial 变成 Starter 的原因、Starter 窗口规则的完整说法没有查到（只有一份报告样本，加官方说明里「Within each group, models share a weekly limit」一句）；规则不依赖这一点，报告列出什么就按什么判断。
 4. 汇总处的 `—`（折叠摘要、选号弹窗、托盘文字）仍没有说明，只有分窗口的 `—` 悬停时会解释。悬停说明用原生 `title`，用例只核对了属性值，没有在真实窗口里看过提示是否出现。
-5. 预先存在的偶发失败：`tests/test_probe.py::QueryUsageTest::test_other_open_calls_do_not_fail_the_probe`，`f82311e` 的干净导出上 1/20 失败，本次改动后同样 1/20，报错相同（`(-1, 'exited') != (0, 'exited')`）；全量 `pytest` 这次通过，没有改它。
+5. 预先存在的偶发失败：`tests/test_probe.py::QueryUsageTest::test_other_open_calls_do_not_fail_the_probe`，`f82311e` 的干净导出上 1/20 失败，本次改动后同样 1/20，报错相同（`(-1, 'exited') != (0, 'exited')`），与本次改动无关；当时没有改它，之后查出是 ROT-06 并修复。
 
 ### 导致了什么（代价与行为变化，不是缺陷）
 
@@ -317,6 +319,30 @@
 
 - 修复轮次 1；提交 3 个（`735c145`、`eca176d`、`3741297`），之后只改本日志的补充提交不计。
 - 同一症状的另一个来源：轮换把有额度的账号当成没额度，进而误报「其余账号额度均不足」（ROT-01）也会从这里来。ROT-01 的根因是把一次拒绝或失败当成账号事实，这次是把「报告没列出」当成「额度未知」；本机因为这个账号不在轮换池里，没有碰到。仍需留意：以后改额度判断，先跑 `tests/test_selection.py` 与 `desktop/src/domain/quota.test.ts` 里「只列出部分窗口」的用例。
+
+## ROT-06 探测已读到完整报告，清理时被拒绝的终止信号把它改写成失败
+
+- 现象：探测拿到了完整的额度报告，结果却是 `AgyResult(-1, "", "[Errno 1] Operation not permitted")`，账号这一次的额度记为 `error`（`account_probe.py:60`）。测试里表现为 `test_other_open_calls_do_not_fail_the_probe` 偶发失败（ROT-05 验证时 `f82311e` 的干净导出上 1/20，当时没查出原因）。
+- 出现版本：`410fb7c`（2026-11-25）加入 `kill_process_tree`，只忽略 `ProcessLookupError`；`v1.0.2` 里没有（`git grep` 无结果），首个包含的标签 `v1.0.3`，v1.0.4、v1.0.5 同样含有。
+- 根因：`probe.py:175-179`：清理（`finally` 里的 `kill_process_tree`）在 `except OSError → AgyResult(-1, "", str(exc))` 之内。agy 在探测最后一次查看与清理之间退出、还没被回收（`ps` 状态 `Z`）时，macOS 对这个进程组的 `killpg` 返回 `EPERM`（`PermissionError`），回收之后才是 `ESRCH`（本机直接验证）；`darwin_pty.py:91`、`darwin_proc.py:143` 早已同时忽略两者，`darwin.py:273` 漏了。
+- 复现：假 agy（`other_open` 场景）在 Python 3.14 下四路并发重复，180 次里 3 次失败，错误都是 `[Errno 1] Operation not permitted`。
+- 修复：`6a0df28`，`kill_process_tree` 同时忽略 `PermissionError`（`darwin.py:273`）；用例 `test_a_kill_the_system_refuses_does_not_turn_a_whole_report_into_a_failure`（`tests/test_probe.py:138`）让 `killpg` 真的杀掉进程组再抛 `EPERM`，报告必须仍是 `(0, 'exited')`、四行。
+- 验证：新用例在旧代码上失败（`(-1, 'exited') != (0, 'exited')`），新代码上通过；变异（把 `PermissionError` 去掉）被抓住；同样的重复运行 360 次 0 失败。全量结果见 ROT-07。
+- 遗漏：没有在真实 agy 上观察到。`probe.py:120-121` 的注释说 agy 打印后还要拆几秒辅助进程，进程组那时多半还有活成员，不会碰到这条错误（推断，没验证）。`run_agy` 的 `except OSError` 仍同时包住启动与清理，清理里别的 `OSError` 仍会盖掉已拿到的结果（没有已知触发，没改）。
+- 经验：把清理放进「把异常变成结果」的 `try` 里，清理的错误会盖掉已经拿到的结果；同一个系统调用的容错在各文件里要一致（pty、proc 都有，只有这一处漏）。
+
+## ROT-07 添加账号的伪终端子进程在 exec 之前收到信号，解开了调用方栈的副本
+
+- 现象：`test_the_app_going_away_counts_as_cancelling` 偶发失败：v1.0.5 发布提交 `f01c9c3` 的 CI（run 47606045707）第 1 次尝试里 macOS 的 Python 任务失败（`1 failed, 780 passed, 7 skipped`；取消本身按预期发生，`tests/test_add_account.py:160` 的 `assert_slot_untouched` 报 `AssertionError: None != '{"token":{"access_token":"backup",…`），重跑通过。本机重复运行 1/80 失败，有两份失败报告：副本的回溯是 `pty.py:95 in fork` → `termination.py:31 SystemExit: 143`，父进程的与 CI 相同（同一行、同样的值）；CI 日志里只有父进程那一份。
+- 出现版本：`cd0d0c1`（2026-11-18）让添加账号在 `exit_on_termination` 下用 `pty.fork()`，同一提交加入该测试；首个标签 `v1.0.0`。
+- 根因：`pty.fork()` 的子进程是调用方的完整副本，Python 层装的处理器一起复制。信号来自父进程自己：测试一开始就关掉命令管道（`tests/test_add_account.py:157`），读到管道结尾即取消（`add_account.py:86-88`），`session.stop()`（`darwin_pty.py:68`）紧接着给子进程发 SIGTERM，而子进程这时可能还没 exec。它继承的 `exit_on_termination()` 处理器抛 `SystemExit(128+signum)`（`termination.py:30-31`），在子进程里解开调用方栈的副本：测试里副本接着跑完 pytest 和它的清理，所以失败报告出现两份；父进程随后读到的槽位是 `None`（推断是副本的清理把文件删了）。
+- 生产里的对应情形：刚拉起 agy 就被取消。窗口只有 fork 到 exec 之间的几行 Python；没有在生产里观察到，副本会经过 `with tempfile.TemporaryDirectory`（`add_account.py:128`）并删掉父进程还在用的临时目录，这一点是读代码得出的推断。
+- 复现：测试加两个低优先级的满载循环，旧代码重复运行：最初 1/80，之后 6/160（那一轮期间机器 1 分钟负载均值 10 到 43），另一轮在前 153 次里失败 4 次；失败的回溯与 CI 一致。
+- 修复：`2fa2905`，`spawn_pty` 在 fork 前屏蔽所有装了 Python 处理器的信号（`darwin_pty.py:95-122`）；子进程先把它们复位成默认动作，再恢复信号掩码，再 exec，提早到达的信号等到默认动作生效就直接结束子进程；父进程在 fork 返回后马上恢复自己的掩码。用例 `tests/test_pty_spawn.py`：在新解释器里让 `forkpty` 的子进程一出生就给自己发 SIGTERM，子进程必须被信号结束（不是带着解开后的状态退出），父进程的掩码事后为空；用新解释器是因为被复制的测试进程会接着跑别的测试。
+- 验证：新用例在旧代码上失败（`'exit 3' != 'signal 15'`）；5 处变异（不屏蔽、子进程保留处理器、子进程不放行、父进程不放行、子进程先放行再复位）全部被抓住，还原后与原文件逐字节一致；原来失败的测试在新代码上重复 3 轮、每轮 160 次，0 失败（第 3 轮开始时机器 1 分钟负载均值 43）。Python 3.12.5 与 3.14.7 上，真实 agy 1.5.25 经 `spawn_pty` 运行 `--version` 退出 0 并打印版本；在非主线程里调用 `spawn_pty` 起一个 shell，子进程照常复位处理器并运行，退出码 7。
+- 全量（本机，两个修复都在）：`ruff check`、`ruff format --check`、`mypy`（主机与 `--platform win32`，132 个文件）通过；`pytest` 783 通过、7 跳过；Python 3.14.7 的 `unittest` 运行 790 个、7 跳过。CI（手动触发，在 `2fa2905` 上，2026-12-06）：run 47614139569 只跑 macOS 的 Python 任务，`ruff`、`mypy`（主机与 win32，132 个文件）通过，`pytest` 783 通过、7 跳过，与本机一致；run 47613576594 默认只跑 Windows，Python 与桌面端任务通过，Windows 的 `pytest` 735 通过、55 跳过（比修复前多出的 2 个跳过，是这两条只在 POSIX 上跑的新用例）。
+- 遗漏：fork 返回之后、`PosixPtySession` 建好之前，父进程自己收到信号的窗口没有动（也没有复现）；没有用真实账号走一遍完整的添加登录；`pytest` 里仍有一条既有的 `DeprecationWarning`（多线程进程里调用 `forkpty`，出在 `test_adding_account_runs_without_clearing_or_locking_active_slot`，旧代码上同样出现）。
+- 经验：`fork` 出来的子进程在 exec 之前是调用方的副本，调用方装的处理器、`finally` 与 `with` 都跟着活着；要么在 fork 前屏蔽信号，要么让子进程先复位再放行。测试里要把这个窗口钉死，只能让子进程一出生就自己给自己发信号，并放在新解释器里跑，免得被复制的测试进程接着跑测试。
 
 ## APP-01 安装后启动应用报「没有找到 Antigravity」
 
