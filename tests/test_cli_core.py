@@ -274,11 +274,11 @@ class LaunchCommandTest(CoreCommandTest):
         notify.assert_called_once()
         self.assertEqual(notify.call_args.kwargs["title"], "Agy 管家")
 
-    def test_the_session_runs_inside_the_background_check_of_the_agy_build(self) -> None:
+    def test_the_session_runs_inside_the_background_watch_of_the_agy_build(self) -> None:
         events: list[str] = []
-        check = mock.MagicMock()
-        check.return_value.__enter__.side_effect = lambda: events.append("check begins")
-        check.return_value.__exit__.side_effect = lambda *_: events.append("check ends")
+        watch = mock.MagicMock()
+        watch.return_value.__enter__.side_effect = lambda: events.append("watch begins")
+        watch.return_value.__exit__.side_effect = lambda *_: events.append("watch ends")
 
         def run(_args: list[str]) -> int:
             events.append("agy runs")
@@ -287,16 +287,21 @@ class LaunchCommandTest(CoreCommandTest):
         supervisor = mock.MagicMock()
         supervisor.return_value.run.side_effect = run
         record_file = self.tmp / "build-record.json"
-        self.env = dataclasses.replace(self.env, build_record_file=record_file)
+        notice_file = self.tmp / "update-notice.json"
+        self.env = dataclasses.replace(
+            self.env, build_record_file=record_file, update_notice_file=notice_file
+        )
         with (
-            mock.patch.object(cli_sessions, "verify_in_background", check),
+            mock.patch.object(cli_sessions, "watch_agy", watch),
             mock.patch.object(cli_sessions, "Supervisor", supervisor),
         ):
             code = self.launch("--cwd", str(self.workdir))
-        self.assertEqual((code, events), (0, ["check begins", "agy runs", "check ends"]))
-        journal, checked_record_file = check.call_args.args
+        self.assertEqual((code, events), (0, ["watch begins", "agy runs", "watch ends"]))
+        journal, agy_bin, watched_record_file, watched_notice_file = watch.call_args.args
         self.assertIs(journal, supervisor.call_args.kwargs["journal"])
-        self.assertEqual(checked_record_file, record_file)
+        # The agy the session runs is the one watched for a newer version.
+        self.assertEqual(agy_bin, supervisor.call_args.kwargs["agy_bin"])
+        self.assertEqual((watched_record_file, watched_notice_file), (record_file, notice_file))
 
     def test_a_build_that_fails_its_check_notifies_in_the_apps_name(self) -> None:
         build = Build(1, 2)

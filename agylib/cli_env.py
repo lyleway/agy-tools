@@ -7,7 +7,7 @@
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::ACCOUNTS_FILE, AGY_BIN, BUILD_RECORD_FILE, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN,
   HOOKS_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MANUAL_ONLY_FILE, MODELS_CACHE,
-  PROBE_HOMES_DIR, QUOTA_CACHE, STATUSLINE_BIN
+  PROBE_HOMES_DIR, QUOTA_CACHE, STATUSLINE_BIN, UPDATE_NOTICE_FILE
   (POS: 文件路径常量)
 [OUTPUT]
 - Environment: 各命令使用的文件与依赖，测试时可替换
@@ -45,6 +45,7 @@ from agylib.paths import (
     PROBE_HOMES_DIR,
     QUOTA_CACHE,
     STATUSLINE_BIN,
+    UPDATE_NOTICE_FILE,
 )
 
 
@@ -72,6 +73,8 @@ class Environment:
     statusline_bin: Path = STATUSLINE_BIN
     # Where the verdict on the installed agy build is kept; None switches the background check off.
     build_record_file: Path | None = BUILD_RECORD_FILE
+    # Where the newest agy version the user heard of is kept; None switches the notice off.
+    update_notice_file: Path | None = UPDATE_NOTICE_FILE
 
 
 Handler = Callable[[argparse.Namespace, Environment], int]

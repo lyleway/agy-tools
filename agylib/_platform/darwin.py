@@ -36,6 +36,7 @@ __all__ = [
     "agy_spawn_env",
     "app_paths",
     "command_for",
+    "curl_binary",
     "descendants",
     "desktop_notification",
     "detached_children",
@@ -219,6 +220,11 @@ def desktop_notification(message: str, title: str) -> None:
 
 def command_for(binary: Path, args: Sequence[str]) -> list[str]:
     return [str(binary), *args]
+
+
+def curl_binary() -> str:
+    """The system's curl by its fixed path, as the app's own update check finds it."""
+    return "/usr/bin/curl"
 
 
 def exec_or_run(binary: Path, args: Sequence[str], env: Mapping[str, str]) -> NoReturn:

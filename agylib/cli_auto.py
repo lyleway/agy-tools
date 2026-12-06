@@ -2,9 +2,9 @@
 
 [INPUT]
 - agylib.accounts::AccountStore, load_accounts, load_rotation_pool (POS: 账号与槽位仓库)
+- agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
 - agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
-- agylib.build_verifier::verify_in_background (POS: agy 构建的后台自检)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
@@ -17,8 +17,8 @@
 - agylib.supervisor::Supervisor (POS: 会话监管器)
 [OUTPUT]
 - main: agy-auto 命令行入口
-[POS] agy-auto 入口。决定是否监管 agy 会话（监管时后台检查新的 agy 构建），并处理钩子安装、
-      手动自检与状态查看等子命令。
+[POS] agy-auto 入口。决定是否监管 agy 会话（监管时后台检查新的 agy 构建、提醒 agy 新版本），
+      并处理钩子安装、手动自检与状态查看等子命令。
 """
 
 from __future__ import annotations
@@ -30,9 +30,9 @@ from typing import NoReturn
 
 from agylib import _platform, guard, hooks, selftest, status
 from agylib.accounts import AccountStore, load_accounts, load_rotation_pool
+from agylib.agy_watch import watch_agy
 from agylib.app_login import AppLoginSync
 from agylib.argv import should_supervise
-from agylib.build_verifier import verify_in_background
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal
 from agylib.live_quota import for_session
@@ -120,7 +120,7 @@ def _launch(args: Sequence[str]) -> int:
         _exec_agy(args)
     if warning := hooks.problem():
         print(f"[agy-auto] {warning}", file=sys.stderr)
-    with verify_in_background(journal):
+    with watch_agy(journal, AGY_BIN):
         return supervisor.run(args)
 
 

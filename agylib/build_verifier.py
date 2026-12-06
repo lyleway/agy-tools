@@ -7,11 +7,11 @@ starts, so a fixed tool is noticed. A check that comes to no conclusion (no netw
 no longer works) leaves a line in the journal and is asked again later.
 
 [INPUT]
-- agylib._platform::DefaultFileLock (POS: 平台文件锁)
 - agylib.build_record::Build, BuildRecord (POS: agy 构建的自检记录)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::BUILD_RECORD_FILE (POS: 文件路径常量)
 - agylib.selftest::Report, check_build, installed_build (POS: 钩子契约自检)
+- agylib.state_file::try_exclusive (POS: 共享状态文件)
 [OUTPUT]
 - BuildVerifier: 在后台检查尚未通过检查的 agy 构建
 - verify_in_background: 在会话运行期间后台检查 agy 构建
@@ -26,11 +26,11 @@ import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from agylib._platform import DefaultFileLock
 from agylib.build_record import Build, BuildRecord
 from agylib.journal import Journal
 from agylib.paths import BUILD_RECORD_FILE
 from agylib.selftest import Report, check_build, installed_build
+from agylib.state_file import try_exclusive
 
 # A failure that outlasts a pause is the build's, not a busy machine's.
 _RETRY_PAUSE_SECONDS = 3.0
@@ -79,7 +79,7 @@ class BuildVerifier:
         try:
             if self._settled():
                 return
-            with self._exclusive() as alone:
+            with try_exclusive(self._lock_file) as alone:
                 # Another session may have judged the build while this one waited for the lock.
                 if alone and not self._settled():
                     self._judge()
@@ -91,20 +91,6 @@ class BuildVerifier:
         """Whether there is nothing to check: no agy, or this build passed already."""
         build = self._installed()
         return build is None or self._record.result_of(build) == "passed"
-
-    @contextlib.contextmanager
-    def _exclusive(self) -> Iterator[bool]:
-        """True while this process alone is checking; False when another one already is."""
-        self._lock_file.parent.mkdir(parents=True, exist_ok=True)
-        lock = DefaultFileLock()
-        with self._lock_file.open("a") as handle:
-            if not lock.try_lock(handle, exclusive=True):
-                yield False
-                return
-            try:
-                yield True
-            finally:
-                lock.unlock(handle)
 
     def _judge(self) -> None:
         # What was reported is not reported again; asking again can only turn it into a pass.

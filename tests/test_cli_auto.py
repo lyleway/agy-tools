@@ -54,17 +54,17 @@ def refused_supervisor() -> mock.Mock:
     return mock.Mock(side_effect=AssertionError("this launch must not be supervised"))
 
 
-def refused_check() -> mock.Mock:
-    """A `verify_in_background` that fails the test calling it: plain agy needs no build check."""
-    return mock.Mock(side_effect=AssertionError("this launch must not check the agy build"))
+def refused_watch() -> mock.Mock:
+    """A `watch_agy` that fails the test calling it: plain agy needs no watching."""
+    return mock.Mock(side_effect=AssertionError("this launch must not watch the agy build"))
 
 
-def recording_check(events: list[str]) -> mock.MagicMock:
-    """A `verify_in_background` that notes in `events` when its block begins and ends."""
-    check = mock.MagicMock()
-    check.return_value.__enter__.side_effect = lambda: events.append("check begins")
-    check.return_value.__exit__.side_effect = lambda *_: events.append("check ends")
-    return check
+def recording_watch(events: list[str]) -> mock.MagicMock:
+    """A `watch_agy` that notes in `events` when its block begins and ends."""
+    watch = mock.MagicMock()
+    watch.return_value.__enter__.side_effect = lambda: events.append("watch begins")
+    watch.return_value.__exit__.side_effect = lambda *_: events.append("watch ends")
+    return watch
 
 
 def supervisor_on(account: str, events: list[str] | None = None) -> mock.MagicMock:
@@ -91,7 +91,7 @@ def session(
     execve: Execve,
     manual_only: Sequence[str] = (),
     supervisor: mock.Mock | None = None,
-    check: mock.Mock | None = None,
+    watch: mock.Mock | None = None,
 ) -> Iterator[tuple[Terminal, Terminal]]:
     out, err = Terminal(stdout_tty), Terminal(stdout_tty)
 
@@ -101,7 +101,7 @@ def session(
     with (
         mock.patch("agylib.accounts.load_accounts", side_effect=listed),
         mock.patch("agylib.cli_auto.Supervisor", supervisor or refused_supervisor()),
-        mock.patch("agylib.cli_auto.verify_in_background", check or refused_check()),
+        mock.patch("agylib.cli_auto.watch_agy", watch or refused_watch()),
         mock.patch("agylib.cli_auto._platform.exec_or_run", execve),
         mock.patch("sys.stdin", Terminal(stdin_tty)),
         contextlib.redirect_stdout(out),
@@ -118,9 +118,9 @@ def run_main(
     execve: Execve = fake_execve,
     manual_only: Sequence[str] = (),
     supervisor: mock.Mock | None = None,
-    check: mock.Mock | None = None,
+    watch: mock.Mock | None = None,
 ) -> Outcome:
-    with session(stdin_tty, stdout_tty, accounts, execve, manual_only, supervisor, check) as (
+    with session(stdin_tty, stdout_tty, accounts, execve, manual_only, supervisor, watch) as (
         out,
         err,
     ):
@@ -186,9 +186,9 @@ class PassThroughTest(unittest.TestCase):
 
 class SupervisedTest(unittest.TestCase):
     def setUp(self) -> None:
-        # In order: the build check beginning, agy running, the build check ending.
+        # In order: the watch beginning, agy running, the watch ending.
         self.events: list[str] = []
-        self.check = recording_check(self.events)
+        self.watch = recording_watch(self.events)
 
     def supervised(
         self,
@@ -200,7 +200,7 @@ class SupervisedTest(unittest.TestCase):
         supervisor = supervisor_on(account, self.events)
         with mock.patch("agylib.cli_auto.hooks.problem", return_value=problem):
             outcome = run_main(
-                args, manual_only=manual_only, supervisor=supervisor, check=self.check
+                args, manual_only=manual_only, supervisor=supervisor, watch=self.watch
             )
         return outcome, supervisor
 
@@ -232,14 +232,15 @@ class SupervisedTest(unittest.TestCase):
         self.assertEqual(outcome.err, "[agy-auto] 钩子缺失\n")
         supervisor.return_value.run.assert_called_once()
 
-    def test_the_session_runs_inside_the_background_check_of_the_agy_build(self) -> None:
+    def test_the_session_runs_inside_the_background_watch_of_the_agy_build(self) -> None:
         self.supervised([])
-        self.assertEqual(self.events, ["check begins", "agy runs", "check ends"])
+        self.assertEqual(self.events, ["watch begins", "agy runs", "watch ends"])
 
-    def test_the_build_check_speaks_through_the_sessions_own_journal(self) -> None:
+    def test_the_watch_speaks_through_the_sessions_own_journal_about_the_agy_it_runs(self) -> None:
         _, supervisor = self.supervised([])
-        (journal,) = self.check.call_args.args
+        journal, agy_bin = self.watch.call_args.args
         self.assertIs(journal, supervisor.call_args.kwargs["journal"])
+        self.assertEqual(agy_bin, AGY_BIN)
 
 
 class HookCommandsTest(unittest.TestCase):

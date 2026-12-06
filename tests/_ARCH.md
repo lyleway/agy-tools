@@ -17,6 +17,7 @@
 | `e2e_tui.py` | Manual | End-to-end PTY check for `agy-auto` against real `agy`: `python -m tests.e2e_tui`. | — |
 | `fake_agy.py` | Helper | Scripted fake `agy` process used by supervisor, launch and self-test tests; records each launch (arguments, folder, and the environment variables the code under test sets), can make the model call against `CLOUD_CODE_URL` or stop with a message, can also run the `--settings` status line command on a scripted payload, as `agy` does, and answers `--help` with the flag list. | — |
 | `fake_usage_agy.py` | Helper | Scripted fake `agy` for quota/model probing tests controlled via `FAKE_USAGE_MODE`; records how it was started (arguments, folder, and the environment variables the probe sets). | — |
+| `fake_version_agy.py` | Helper | Scripted stand-in for `agy --version` controlled via `FAKE_VERSION_MODE` (print, fail, hang); records how it was started (arguments and the self-update switch). | — |
 | `fixtures/agy_models_gemini4.txt` | Fixture | Sample `agy models` output for an account with Gemini 4 access. | — |
 | `fixtures/agy_models_standard.txt` | Fixture | Sample `agy models` output for a standard account without Gemini 4 Neon/Carbon. | — |
 | `fixtures/matrix_quotas.json` | Fixture | Sample multi-account input for matrix view rendering tests. | — |
@@ -32,6 +33,7 @@
 | `golden/stale_color.bin` | Golden | Expected ANSI-colored matrix output with stale cache and failed accounts. | — |
 | `golden/stale_plain.bin` | Golden | Expected plain matrix output with stale cache and failed accounts. | — |
 | `mcp_stub.py` | Helper | Minimal stdio MCP server used to verify subprocess cleanup on `agy` exit. | — |
+| `notice_harness.py` | Helper | The stand-in world of the newer-`agy` reminder tests: versions and builds the stand-ins report (changeable between looks), a journal that collects notifications, the notice record and its lock in a temporary folder, and a notifier built on them. | — |
 | `probe_results.py` | Helper | Canonical `AgyResult` fixtures for probe outcome and catalog tests. | — |
 | `refresh_child.py` | Helper | Child helper for signal interruption tests during an unending quota probe. | — |
 | `refresh_harness.py` | Helper | Shared setup for `refresh_stale` tests with scripted probe outcomes, fake Keychain, temp cache and probe homes. | — |
@@ -41,6 +43,8 @@
 | `test_account_probe.py` | Test | `probe_account` / `usage_of`: one account asked inside its own prepared home under its lock, a login prompt retried once, the model list fetched only when due and the quota is ok, a saved answer ending a waiting probe, cancellation. | — |
 | `test_accounts.py` | Test | Isolated CLI file slot (`FileTokenSlot`), Keychain backup, token harvesting, roster, rotation pool, locks, and macOS Keychain validation tests. | — |
 | `test_add_account.py` | Test | Account onboarding tests against isolated temporary `--gemini_dir` OAuth flows without locking/clearing live slots. | — |
+| `test_agy_release.py` | Test | What is known about `agy`'s releases: version numbers read and compared as numbers, the installed version asked without starting `agy`'s update (a failing, hanging or missing `agy` is unknown), who updates `agy` (only an explicit off counts), which manifest suits a machine, and the newest version read through real `curl` from a local stand-in server (a missing, failing, malformed, oversized, redirected or unreachable manifest is unknown). | — |
+| `test_agy_watch.py` | Test | `watch_agy`: both watches run beside the block in order and end with it, even when it fails, defaults to the files the tools keep, and a file left as none is handed on. | — |
 | `test_app_login.py` | Test | `AppLoginSync` guards, the single-writer guard over `agylib`, and terminal-session switches (rotation, outside-rotation, no-account-left, pinned). | — |
 | `test_argv.py` | Test | Supervised CLI eligibility filtering and `--conversation` / `--model` resume argument builders. | — |
 | `test_backoff.py` | Test | Failure backoff curve timing, doubling caps, and failure counting. | — |
@@ -48,10 +52,11 @@
 | `test_build_verifier.py` | Test | The background build check: a pass recorded and left alone, a failure reported once and looked at again at later starts, a first failure retried once, no verdict when nothing could be judged, one checker at a time across sessions, abandoned when the session ends, never an exception out of the thread. | — |
 | `test_catalog.py` | Test | `ModelCatalog` parsing, per-account capability checks, failure backoff, and JSON persistence. | — |
 | `test_cli_accounts.py` | Test | `agy-core accounts` snapshot schema and inventory aggregation. | — |
-| `test_cli_auto.py` | Test | `agy-auto` entrypoint supervision routing, passthrough, hook management commands, and the build check wrapped around a supervised session. | — |
-| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session and its build check) in isolated environments and Keychains. | — |
+| `test_cli_auto.py` | Test | `agy-auto` entrypoint supervision routing, passthrough, hook management commands, and the watch (build check, newer-`agy` reminder) wrapped around a supervised session. | — |
+| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session and the watch beside it) in isolated environments and Keychains. | — |
 | `test_cli_quota.py` | Test | `agyq` CLI refresh, rendering, and exit behavior. | — |
 | `test_conversation_meta.py` | Test | Conversation ID, title, status, and error tracking from logs and summary databases. | — |
+| `test_curl_binary.py` | Test | The `curl` that fetches the release manifest: the system's own on POSIX whatever the search path holds, the one in `System32` on Windows when it is there and a search-path lookup when it is not. | — |
 | `test_entrypoint.py` | Test | Verification of `bin/agy-core` behavior and Tauri bundling configuration. | — |
 | `test_events.py` | Test | Stop event parsing, classification, and incremental reading. | — |
 | `test_fakecloud.py` | Test | Loopback `fakecloud` tests: the model call gets the quota error and is counted, everything else is canned, nothing is forwarded, and a client that hangs up mid-request leaves stderr clean. | — |
@@ -75,6 +80,7 @@
 | `test_selection.py` | Test | Handoff selection by quota: scoring, ranking, asking again whatever is not a fresh quota report, the last-good fallback (only one that showed some quota), candidates that cannot be judged, and what each candidate showed when none has quota. | — |
 | `test_selection_need.py` | Test | What a session needs from the account it moves to: the quota family of its model, whether the model is held, which accounts are capable, and the shortage notice. | — |
 | `test_selftest.py` | Test | The hook contract check against a scripted fake `agy`: sandbox setup, both runs, what each failure looks like, the cases that judge nothing (no login, a sign-in prompt, an `agy` that stops before the model call, a replaced `agy`, an unusable sandbox), cancellation, nothing left behind, and `agy-auto --selftest`. | — |
+| `test_state_file.py` | Test | The shared state-file helpers: an object read back or none for a missing, damaged or foreign file, replacement that never leaves a half-written file or a stray one, and the non-blocking lock that turns a second taker away until the holder is done or has failed. | — |
 | `test_status.py` | Test | `agy-auto --status` detection of supervised (`agy-auto`, `agy-core launch`) vs. plain `agy` processes. | — |
 | `test_supervisor.py` | Test | Supervisor switch decisions, exhaustion handling (the journal keeps what each candidate showed, the notice stays short), fast-fail stops, and notifications. | — |
 | `test_statusline.py` | Test | The status-line helper script (publishing, the user's command, exit status, privacy) and the `--settings` value built around the user's own status line. | — |
@@ -82,6 +88,8 @@
 | `test_supervisor_live.py` | Test | A supervised session's status line runs through the helper against the fake `agy`: the quota reaches the cache, the user's own line still shows, every agy after a switch reports too. | — |
 | `test_supervisor_models.py` | Test | Model-constrained handoff routing to capable accounts only. | — |
 | `test_supervisor_process.py` | Test | Process lock contention, signal teardown (each signal is sent once agy is up or the probe has started, never after a fixed delay), resume failure handling, and real POSIX signals. | — |
+| `test_update_notice.py` | Test | The newer-`agy` reminder, one look at a time: the three situations (installed already: reopen; not installed and not self-updating: update by hand; not installed but self-updating: wait), nothing when a version cannot be read, one notice per version across sessions, remembered before shown, one session at a time. | — |
+| `test_update_notice_session.py` | Test | The reminder's thread: nothing started without an `agy` to watch, the version a session starts with read once (and not trusted when the file was replaced meanwhile), looks repeated until the session ends, the wait ended with it, never an exception out of the thread, and the watch context that starts and ends it. | — |
 | `test_usage_cache.py` | Test | Quota cache aging (a lifetime per outcome), due detection (including callers that can act only on a quota report), stale views, atomic persistence, and the rule that nothing another cache version wrote is trusted. | — |
 | `test_user_copy.py` | Test | Automated audit ensuring all user-facing strings (errors, give-up reasons, banners, desktop alerts) stay clear, non-technical and in Chinese. | — |
 | `test_versions.py` | Test | The version check behind releases: every file declaring the product version agrees, a matching release tag passes, and a wrong tag or a drifted file is rejected. | — |

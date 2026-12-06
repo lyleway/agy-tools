@@ -45,3 +45,5 @@ STATUSLINE_BIN = STATE_DIR / "bin" / "agy-auto-statusline"
 JOURNAL_FILE = STATE_DIR / "events.log"
 # Which agy build the hook self-test judged last, and what it found.
 BUILD_RECORD_FILE = STATE_DIR / "build-record.json"
+# The newest agy version the user was told about, so each version is announced once.
+UPDATE_NOTICE_FILE = STATE_DIR / "update-notice.json"

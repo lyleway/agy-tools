@@ -9,6 +9,7 @@ has switched hooks on for the account is not part of what it proves.
 
 [INPUT]
 - agylib.accounts::AccountStore (POS: 账号与槽位仓库)
+- agylib.agy_release::NO_AUTO_UPDATE_ENV (POS: agy 的版本信息)
 - agylib.build_record::Build, BuildRecord, identify (POS: agy 构建的自检记录)
 - agylib.errors::ProbeCancelledError (POS: 面向用户的错误)
 - agylib.events::classify, parse_event, reset_hint, StopEvent, Verdict (POS: Stop 事件解析)
@@ -37,6 +38,7 @@ from pathlib import Path
 
 from agylib import fakecloud, hooks, probe
 from agylib.accounts import AccountStore
+from agylib.agy_release import NO_AUTO_UPDATE_ENV
 from agylib.build_record import Build, BuildRecord, identify
 from agylib.errors import ProbeCancelledError
 from agylib.events import StopEvent, Verdict, classify, parse_event, reset_hint
@@ -45,9 +47,6 @@ from agylib.probe import AgyResult
 
 _RUN_TIMEOUT_SECONDS = 90
 _PRINT_TIMEOUT = "45s"
-# agy looks for a newer build as it starts; one swapped in mid-run would be neither the build
-# the checks were asked about nor the one they judged.
-_NO_UPDATE_ENV = "AGY_CLI_DISABLE_AUTO_UPDATE"
 # Onboarding state agy expects to find; copied so the sandbox tracks the installed agy.
 _STATE_FILES = (
     "cache/onboarding.json",
@@ -159,7 +158,9 @@ def _exchange(
         extra_env={
             "CLOUD_CODE_URL": cloud.url,
             hooks.EVENTS_ENV: str(events_file),
-            _NO_UPDATE_ENV: "true",
+            # A build swapped in mid-run would be neither the one the checks were asked about
+            # nor the one they judged.
+            NO_AUTO_UPDATE_ENV: "true",
         },
         cwd=sandbox.work_dir,
     )

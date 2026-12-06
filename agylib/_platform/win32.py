@@ -45,6 +45,7 @@ __all__ = [
     "agy_spawn_env",
     "app_paths",
     "command_for",
+    "curl_binary",
     "descendants",
     "desktop_notification",
     "detached_children",
@@ -203,6 +204,13 @@ def command_for(binary: Path, args: Sequence[str]) -> list[str]:
     if binary.suffix.lower() == ".py" and binary.is_file():
         return [sys.executable, str(binary), *args]
     return [str(binary), *args]
+
+
+def curl_binary() -> str:
+    """The curl Windows ships in System32, as the app's own update check finds it."""
+    root = os.environ.get("SYSTEMROOT") or os.environ.get("WINDIR")
+    system_curl = Path(root, "System32", "curl.exe") if root else None
+    return str(system_curl) if system_curl is not None and system_curl.is_file() else "curl.exe"
 
 
 def exec_or_run(binary: Path, args: Sequence[str], env: Mapping[str, str]) -> NoReturn:
