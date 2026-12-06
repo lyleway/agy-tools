@@ -65,6 +65,7 @@ describe('remaining', () => {
     expect(remaining(sample, 'gemini', NOW)).toBe(35);
     expect(remaining(sample, 'claude', NOW)).toBe(60);
     expect(remaining(sample, null, NOW)).toBe(35);
+    expect(remaining(quota({ gw: 80, g5: 90, cw: 20, c5: 70 }), null, NOW)).toBe(20);
   });
 
   it('treats a window that has reset as full', () => {
