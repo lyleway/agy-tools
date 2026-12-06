@@ -69,6 +69,11 @@ export interface Account {
 export interface AccountsSnapshot {
   slot_email: string | null;
   accounts: Account[];
+  /**
+   * The account the Antigravity app is signed in with. Absent where this app cannot switch it
+   * and while the app has no login (or one that cannot be read).
+   */
+  app_email?: string;
 }
 
 export interface Model {

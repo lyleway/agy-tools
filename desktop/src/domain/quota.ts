@@ -8,8 +8,8 @@
  * - domain/types::Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf / unlistedWindowNote: 额度读取与无数据窗口的说明
- * - healthOf / selectable / rotationPool / autoPick / orderByQuota / staleReason / verifyUrlOf: 健康度、
- *   自动选号、有额度账号优先的排序、失败说明与账号验证链接
+ * - healthOf / selectable / isSpent / rotationPool / autoPick / orderByQuota / staleReason / verifyUrlOf:
+ *   健康度、额度是否全部用尽、自动选号、有额度账号优先的排序、失败说明与账号验证链接
  * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
  * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，选出自动轮换会话应开始的账号（只考虑能
@@ -168,6 +168,17 @@ export function autoPick(
 function familyHasQuota(quota: Quota, family: Family, now: number): boolean {
   const shares = listedShares(quota, familyKeys(family), now);
   return shares.length > 0 && !shares.includes(0);
+}
+
+/**
+ * Whether the account has used up every family: a window of each has been read and is empty.
+ * A family nothing is known about never counts, so this only holds when the answer is certain.
+ */
+export function isSpent(account: Account, now: number): boolean {
+  return (
+    healthOf(account) === 'ok' &&
+    FAMILIES.every((family) => listedShares(account.quota, familyKeys(family), now).includes(0))
+  );
 }
 
 /**

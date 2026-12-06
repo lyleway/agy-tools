@@ -8,7 +8,8 @@
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
 - snapshot: 账号清单 JSON
-[POS] 账号清单快照。汇总桌面应用要展示的账号信息：登录、是否参与轮换、额度与可选模型。
+[POS] 账号清单快照。汇总桌面应用要展示的账号信息：登录、是否参与轮换、额度与可选模型，以及
+      Antigravity 应用正在用的账号。
 """
 
 from __future__ import annotations
@@ -100,8 +101,13 @@ def snapshot(
     manual_only_file: Path = MANUAL_ONLY_FILE,
     cache_path: Path = QUOTA_CACHE,
     catalog_path: Path = MODELS_CACHE,
+    app_email: str | None = None,
 ) -> JsonObject:
-    """Every listed account in list order, and the account the slot holds right now."""
+    """Every listed account in list order, and the account the slot holds right now.
+
+    `app_email`, the account the Antigravity app uses, is left out while the app cannot be
+    switched (unsupported system, or signed out), so the app never offers what cannot be done.
+    """
     pool = load_rotation_pool(accounts_file, manual_only_file)
     cache = UsageCache.load(cache_path)
     catalog = ModelCatalog.load(catalog_path)
@@ -110,7 +116,10 @@ def snapshot(
     except AccountError:
         slot_email = None
     emails = load_accounts(accounts_file)
-    return {
+    data: JsonObject = {
         "slot_email": slot_email,
         "accounts": [_account(store, cache, catalog, pool, email, now) for email in emails],
     }
+    if app_email is not None:
+        data["app_email"] = app_email
+    return data

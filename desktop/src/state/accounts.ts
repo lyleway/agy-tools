@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - bridge::getBridge, RefreshEvent (POS: 后端桥入口)
+ * - bridge::AppSwitchStatus, getBridge, RefreshEvent (POS: 后端桥入口)
  * - domain/palette::assignColors, ColorAssignments (POS: 账号配色)
  * - domain/quota::hasDueAccount, healthOf, needsAutoRefresh, staleReason (POS: 额度读取与自动选号)
  * - domain/region::countryPageUrl (POS: 账号地区)
@@ -11,13 +11,13 @@
  * - useAccounts: 账号状态仓库
  * - accountOf: 按邮箱取账号
  * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
- * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、立即核对某个账号、轮换开关、移除账号
- *       都经桥完成。
+ * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、立即核对某个账号、轮换开关、移除账号、
+ *       让 Antigravity 桌面应用改用某个账号都经桥完成。
  */
 
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
-import type { RefreshEvent } from '../bridge';
+import type { AppSwitchStatus, RefreshEvent } from '../bridge';
 import { localPart } from '../domain/format';
 import { assignColors } from '../domain/palette';
 import type { ColorAssignments } from '../domain/palette';
@@ -43,6 +43,8 @@ interface AccountsState {
   refresh: RefreshProgress | null;
   /** Epoch milliseconds of the last finished refresh. */
   refreshedAt: number;
+  /** The account the Antigravity app is being switched to, while that is under way. */
+  appSwitching: string | null;
   load: () => Promise<void>;
   reload: () => Promise<void>;
   refreshQuota: (force?: boolean, email?: string) => Promise<void>;
@@ -54,6 +56,11 @@ interface AccountsState {
   handleRefresh: (event: RefreshEvent) => void;
   setRotation: (email: string, enabled: boolean) => Promise<void>;
   remove: (email: string) => Promise<void>;
+  /**
+   * Makes the Antigravity app use the account. A running app has to be quit and reopened, which
+   * interrupts its work, so unless `quitRunning` says the user agreed, the confirmation opens.
+   */
+  switchApp: (email: string, quitRunning?: boolean) => Promise<void>;
   /** Opens Google's page naming the country the account is associated with. */
   openCountryPage: (email: string) => Promise<void>;
   syncTray: () => void;
@@ -68,6 +75,18 @@ export function isWindowActive(): boolean {
   if (typeof document === 'undefined') return true;
   if (document.hidden) return false;
   return typeof document.hasFocus !== 'function' || document.hasFocus();
+}
+
+function appSwitchNote(status: Exclude<AppSwitchStatus, 'needs_quit'>, email: string): string {
+  const name = localPart(email);
+  switch (status) {
+    case 'switched':
+      return `已让 Antigravity 使用 ${name}，下次打开时生效`;
+    case 'reopened':
+      return `Antigravity 已重新打开，现在使用 ${name}`;
+    case 'unchanged':
+      return `Antigravity 已经在使用 ${name}`;
+  }
 }
 
 function reportRefreshOutcome(accounts: readonly Account[], exitCode: number | null): void {
@@ -195,6 +214,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     colors: loadColors(),
     refresh: null,
     refreshedAt: 0,
+    appSwitching: null,
 
     load: async () => {
       apply(await getBridge().accounts());
@@ -278,6 +298,27 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       } catch (error) {
         useUi.getState().notify(errorMessage(error), 'error');
       }
+    },
+
+    switchApp: async (email, quitRunning = false) => {
+      if (get().appSwitching !== null) return;
+      set({ appSwitching: email });
+      // Nothing changed when the app is waiting for the user's agreement; after a failure the
+      // login may already have been replaced, so only that one case skips the re-read.
+      let waitingForAgreement = false;
+      try {
+        const status = await getBridge().switchApp(email, quitRunning);
+        if (status === 'needs_quit') {
+          waitingForAgreement = true;
+          useUi.getState().open({ kind: 'switch-app', email });
+        } else {
+          useUi.getState().notify(appSwitchNote(status, email), 'success');
+        }
+      } catch (error) {
+        useUi.getState().notify(errorMessage(error), 'error');
+      }
+      if (!waitingForAgreement) await get().reload();
+      set({ appSwitching: null });
     },
 
     openCountryPage: async (email) => {

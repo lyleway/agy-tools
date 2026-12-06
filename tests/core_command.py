@@ -12,7 +12,7 @@ from unittest import mock
 from agylib import cli_core
 from agylib.accounts import AccountStore
 from agylib.cli_env import Environment
-from tests.support import ACCOUNTS, FAKE_AGY, FileKeychain
+from tests.support import ACCOUNTS, FAKE_AGY, FakeAntigravityApp, FileKeychain
 from tests.tmpdir import TempDirTestCase
 
 A, B, C = ACCOUNTS
@@ -24,9 +24,11 @@ class CoreCommandTest(TempDirTestCase):
         keychain = FileKeychain(self.tmp / "keychain.json")
         keychain.seed(ACCOUNTS, live=A)
         self.keychain = keychain
+        self.app = FakeAntigravityApp(keychain)
         self.env = Environment(
             store=AccountStore(keychain, self.tmp / "slot.lock"),
             app_keychain=keychain,
+            antigravity_app=self.app,
             accounts_file=self.tmp / "accounts.txt",
             manual_only_file=self.tmp / "manual-only.txt",
             cache_path=self.tmp / "quota.json",

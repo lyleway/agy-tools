@@ -7,7 +7,8 @@
 - agylib._platform.win32_proc (POS: Windows 进程与锁)
 [OUTPUT]
 - Win32 platform primitives mirroring `darwin.py`
-[POS] Windows 平台后端。收口 Windows 路径、钩子命令、原生 stub、控制台恢复与通知。
+[POS] Windows 平台后端。收口 Windows 路径、钩子命令、原生 stub、控制台恢复与通知；Antigravity
+      桌面应用的进程控制明确不支持。
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NoReturn
 
-from agylib._platform.contracts import AppPaths, HookCommands, PtySession
+from agylib._platform.contracts import AntigravityApp, AppPaths, HookCommands, PtySession
 from agylib._platform.win32_conpty import spawn_pty as _conpty_spawn
 from agylib._platform.win32_cred import WinCredKeychain
 from agylib._platform.win32_proc import (
@@ -43,6 +44,7 @@ __all__ = [
     "WinCredKeychain",
     "WinFileLock",
     "agy_spawn_env",
+    "antigravity_app",
     "app_paths",
     "command_for",
     "curl_binary",
@@ -138,6 +140,11 @@ def ensure_hook_installed(hook_bin: Path) -> None:
     staged = hook_bin.with_name(f"agy-hook.{os.getpid()}.tmp")
     shutil.copyfile(source, staged)
     staged.replace(hook_bin)
+
+
+def antigravity_app() -> AntigravityApp | None:
+    """Unsupported: how the Windows app stores its login and how it quits are unverified."""
+    return None
 
 
 def has_tty(tty: str) -> bool:

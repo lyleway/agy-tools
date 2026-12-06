@@ -7,6 +7,7 @@
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/Switch::Switch (POS: 开关)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
+ * - components/dialogs/AppAccount::AppInUseNote, AppInUseTag, UseInAppButton (POS: 卡片里的 Antigravity 桌面应用部分)
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
@@ -19,7 +20,7 @@
  * [OUTPUT]
  * - AccountCard: 账号卡片
  * [POS] 账号卡片。一个账号的卡片：会员类型与地区受限提示、Gemini 4 Neon/Carbon 标记、各家族额度、轮换开关、
- *       重新登录与移除。
+ *       Antigravity 桌面应用的使用标记与切换、重新登录与移除。
  */
 
 import { Fragment, useState } from 'react';
@@ -52,6 +53,7 @@ import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
 import { Switch } from '../ui/Switch';
 import { TierBadge } from '../ui/TierBadge';
+import { AppInUseNote, AppInUseTag, UseInAppButton } from './AppAccount';
 
 function QuotaRow({
   account,
@@ -136,6 +138,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
           <span className="account-card__email">{account.email}</span>
           <span className="account-card__meta">
             <TierBadge tier={account.tier} />
+            <AppInUseTag account={account} />
             {region === 'restricted' && (
               <span className={`account-card__region tone-${REGION_MARK[region].tone}`}>
                 {REGION_MARK[region].label}
@@ -201,6 +204,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
               <span>{stale.detail}</span>
             </p>
           )}
+          <AppInUseNote account={account} now={now} />
 
           <div className="account-card__actions">
             {confirming ? (
@@ -226,6 +230,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
               </>
             ) : (
               <>
+                <UseInAppButton account={account} />
                 <Button
                   small
                   variant="ghost"

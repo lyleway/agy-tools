@@ -2,9 +2,10 @@
 
 [INPUT] 无项目内依赖
 [OUTPUT]
-- Keychain / FileLockBackend / PtySession: 平台能力抽象协议
+- Keychain / FileLockBackend / PtySession / AntigravityApp: 平台能力抽象协议
 - AppPaths / HookCommands / ProcessRow: 跨平台路径、钩子命令与进程信息结构
-[POS] 平台契约。统一封装钥匙串、文件锁、伪终端、进程树等平台原语的类型签名。
+[POS] 平台契约。统一封装钥匙串、文件锁、伪终端、进程树与 Antigravity 桌面应用进程控制等平台原语的
+      类型签名。
 """
 
 from __future__ import annotations
@@ -42,6 +43,22 @@ class PtySession(Protocol):
     def close(self) -> None: ...
 
     def stop(self, grace_seconds: float) -> None: ...
+
+
+class AntigravityApp(Protocol):
+    """The Antigravity desktop app as programs the system can run, end and start again."""
+
+    def running(self) -> bool:
+        """Whether any part of the app (windows, helpers, language server) is alive."""
+
+    def quit(self, timeout: float) -> bool:
+        """Ask every part of the app to end and wait; True once none is left.
+
+        The parts are asked, never forced: an app still there after `timeout` is left to the user.
+        """
+
+    def open(self) -> None:
+        """Start the app; raises OSError when the system refuses."""
 
 
 @dataclass(frozen=True)

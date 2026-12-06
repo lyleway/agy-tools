@@ -28,6 +28,7 @@ export type Dialog =
   | { kind: 'add-account' }
   | { kind: 'about' }
   | { kind: 'close-session'; id: string }
+  | { kind: 'switch-app'; email: string }
   | { kind: 'quit' }
   | { kind: 'apply-update' }
   | { kind: 'release-notes'; update: ReleaseUpdate };

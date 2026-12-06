@@ -2,12 +2,15 @@
 
 [INPUT]
 - agylib._platform.contracts (POS: 平台契约)
+- agylib._platform.darwin_app::MacAntigravityApp (POS: macOS 桌面应用进程控制)
 - agylib._platform.darwin_proc (POS: macOS 进程树查询与清理)
 - agylib._platform.darwin_pty (POS: macOS PTY 会话原语)
 - agylib.errors::AccountError (POS: 账户 / Keychain 相关错误)
 [OUTPUT]
 - MacKeychain / PosixFileLock / PosixPtySession 与 macOS 路径、进程、通知原语
-[POS] macOS 平台后端。封装 security CLI、fcntl.flock、PTY 与通知，进程树操作委托给 darwin_proc。
+- antigravity_app: 可控制的 Antigravity 桌面应用
+[POS] macOS 平台后端。封装 security CLI、fcntl.flock、PTY 与通知，进程树操作委托给 darwin_proc，
+      桌面应用进程控制委托给 darwin_app。
 """
 
 from __future__ import annotations
@@ -24,7 +27,8 @@ from pathlib import Path
 from typing import IO, NoReturn
 
 from agylib._platform import darwin_proc as _proc
-from agylib._platform.contracts import AppPaths, HookCommands, ProcessRow
+from agylib._platform.contracts import AntigravityApp, AppPaths, HookCommands, ProcessRow
+from agylib._platform.darwin_app import MacAntigravityApp
 from agylib._platform.darwin_proc import has_tty, reap
 from agylib._platform.darwin_pty import PosixPtySession, spawn_pty, wait_fd_readable
 from agylib.errors import AccountError
@@ -34,6 +38,7 @@ __all__ = [
     "PosixFileLock",
     "PosixPtySession",
     "agy_spawn_env",
+    "antigravity_app",
     "app_paths",
     "command_for",
     "curl_binary",
@@ -94,6 +99,10 @@ def hook_commands() -> HookCommands:
 
 def ensure_hook_installed(_hook_bin: Path) -> None:
     """macOS CLI hooks are installed as scripts in ~/.local/bin by install/setup."""
+
+
+def antigravity_app() -> AntigravityApp | None:
+    return MacAntigravityApp()
 
 
 class MacKeychain:

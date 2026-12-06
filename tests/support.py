@@ -12,7 +12,7 @@ from pathlib import Path
 
 from agylib import _platform
 from agylib.accounts import BACKUP_SERVICE, AccountStore
-from agylib.app_login import APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE, AppLoginSync
+from agylib.app_login import APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal, Notifier
 from agylib.launch import Anchor
@@ -20,7 +20,7 @@ from agylib.live_quota import LiveQuota
 from agylib.session_status import SessionStatus
 from agylib.supervisor import Picker, Supervisor
 from agylib.supervisor_settings import Settings
-from agylib.token_slot import FileTokenSlot
+from agylib.token_slot import FileTokenSlot, email_of
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FAKE_AGY = Path(__file__).parent / "fake_agy.py"
@@ -69,6 +69,56 @@ def sign_in_app(keychain: _platform.Keychain, email: str) -> str:
 def app_login_of(keychain: _platform.Keychain) -> str | None:
     """The login the Antigravity app currently holds in `keychain`."""
     return keychain.read(APP_LOGIN_SERVICE, APP_LOGIN_ACCOUNT)
+
+
+class FakeAntigravityApp:
+    """The Antigravity app as a script, so no test ever touches the real one.
+
+    `calls` lists what was asked of it, each with the account `keychain` named as the app's at that
+    moment: that is how a test sees whether the login changed before or after the app quit.
+    """
+
+    def __init__(
+        self,
+        keychain: _platform.Keychain,
+        *,
+        running: bool = False,
+        leaves_when_asked: bool = True,
+    ) -> None:
+        self._keychain = keychain
+        self.is_running = running
+        self.leaves_when_asked = leaves_when_asked
+        self.listing_error: OSError | None = None
+        self.quit_error: OSError | None = None
+        self.open_error: OSError | None = None
+        # What happens while the app is leaving, e.g. the user signing in elsewhere.
+        self.while_leaving: Callable[[], None] | None = None
+        self.calls: list[tuple[str, str | None]] = []
+
+    def _record(self, call: str) -> None:
+        raw = app_login_of(self._keychain)
+        self.calls.append((call, email_of(raw) if raw else None))
+
+    def running(self) -> bool:
+        if self.listing_error is not None:
+            raise self.listing_error
+        return self.is_running
+
+    def quit(self, timeout: float) -> bool:
+        self._record("quit")
+        if self.quit_error is not None:
+            raise self.quit_error
+        if self.while_leaving is not None:
+            self.while_leaving()
+        if self.leaves_when_asked:
+            self.is_running = False
+        return not self.is_running
+
+    def open(self) -> None:
+        self._record("open")
+        if self.open_error is not None:
+            raise self.open_error
+        self.is_running = True
 
 
 def seed_store(store: AccountStore, emails: list[str], live: str = "") -> AccountStore:
@@ -175,21 +225,12 @@ def make_supervisor(
     status: SessionStatus | None = None,
     say: Callable[[str], None] | None = None,
     catalog: Callable[[], ModelCatalog] = ModelCatalog,
-    app_account: str = "",
     live: LiveQuota | None = None,
 ) -> tuple[Supervisor, AccountStore, FileKeychain]:
-    """A supervisor wired to the fake agy and a keychain shared with it through a file.
-
-    A non-empty `app_account` signs the Antigravity app in as it and lets the supervisor carry
-    automatic switches over to the app; otherwise the supervisor has no access to the app.
-    """
+    """A supervisor wired to the fake agy and a keychain shared with it through a file."""
     keychain = FileKeychain(tmp / "keychain.json")
     keychain.seed(ACCOUNTS, live="a@x.com")
     store = AccountStore(keychain, tmp / "slot.lock")
-    app_login: AppLoginSync | None = None
-    if app_account:
-        sign_in_app(keychain, app_account)
-        app_login = AppLoginSync(keychain, store.backup_raw)
     supervisor = Supervisor(
         agy_bin=agy_bin,
         store=store,
@@ -203,7 +244,6 @@ def make_supervisor(
         pinned=pinned,
         status=status,
         say=say,
-        app_login=app_login,
         live=live,
     )
     return supervisor, store, keychain

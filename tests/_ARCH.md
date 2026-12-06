@@ -12,7 +12,7 @@
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `__init__.py` | Helper | Package guard pointing `probe.AGY_BIN` and the probe homes' installation id at a nonexistent path, so a probe a test forgot to fake fails loudly instead of running the real `agy`. | — |
-| `core_command.py` | Helper | Isolated temporary filesystem & Keychain test harness shared by `agy-core` CLI tests. | — |
+| `core_command.py` | Helper | Isolated temporary filesystem, Keychain and scripted Antigravity app test harness shared by `agy-core` CLI tests. | — |
 | `e2e_guard.py` | Manual | End-to-end check for the `guard` hook against real `agy`: `python -m tests.e2e_guard`. | — |
 | `e2e_tui.py` | Manual | End-to-end PTY check for `agy-auto` against real `agy`: `python -m tests.e2e_tui`. | — |
 | `fake_agy.py` | Helper | Scripted fake `agy` process used by supervisor, launch and self-test tests; records each launch (arguments, folder, and the environment variables the code under test sets), can make the model call against `CLOUD_CODE_URL` or stop with a message, can also run the `--settings` status line command on a scripted payload, as `agy` does, and answers `--help` with the flag list. | — |
@@ -40,19 +40,22 @@
 | `refresh_harness.py` | Helper | Shared setup for `refresh_stale` tests with scripted probe outcomes, fake Keychain, temp cache and probe homes. | — |
 | `scenario.py` | Helper | Supervisor test harness pairing scripted fake `agy` runs with scripted, cancellable account pickers (and, optionally, a live-quota follower). | — |
 | `supervisor_harness.py` | Helper | Subprocess entrypoint running `Supervisor` on fake `agy` for OS signal tests. | — |
-| `support.py` | Helper | Shared test doubles: in-memory/file Keychains, JWT token builders, app sign-in helpers, supervisor factories, and liveness checks. | — |
+| `support.py` | Helper | Shared test doubles: in-memory/file Keychains, JWT token builders, app sign-in helpers, a scripted Antigravity app (so no test touches the real one), supervisor factories, and liveness checks. | — |
 | `test_account_probe.py` | Test | `probe_account` / `usage_of`: one account asked inside its own prepared home under its lock, a login prompt retried once, the model list fetched only when due and the quota is ok, a saved answer ending a waiting probe, cancellation. | — |
 | `test_accounts.py` | Test | Isolated CLI file slot (`FileTokenSlot`), Keychain backup, token harvesting, roster, rotation pool, locks, and macOS Keychain validation tests. | — |
 | `test_add_account.py` | Test | Account onboarding tests against isolated temporary `--gemini_dir` OAuth flows without locking/clearing live slots. | — |
 | `test_agy_release.py` | Test | What is known about `agy`'s releases: version numbers read and compared as numbers, the installed version asked without starting `agy`'s update (a failing, hanging or missing `agy` is unknown), who updates `agy` (only an explicit off counts), which manifest suits a machine, and the newest version read through real `curl` from a local stand-in server (a missing, failing, malformed, oversized, redirected or unreachable manifest is unknown). | — |
 | `test_agy_watch.py` | Test | `watch_agy`: both watches run beside the block in order and end with it, even when it fails, defaults to the files the tools keep, and a file left as none is handed on. | — |
-| `test_app_login.py` | Test | `AppLoginSync` guards, the single-writer guard over `agylib`, and terminal-session switches (rotation, outside-rotation, no-account-left, pinned). | — |
+| `test_antigravity_app.py` | Test | The macOS backend of the app's process control against a fake `ps`/`kill`/`open`: its processes are those running from inside its bundle (found wherever it is installed, others never), each asked once and never forced, a listing that fails is never read as the app being gone, `open` goes through the app's identifier; plus real stand-in processes: the whole bundle ends and nothing else, one that ignores the request is left running. | — |
+| `test_app_login.py` | Test | `AppLogin`: which account the app is signed in as (signed out is none, a damaged login is reported), a saved login handed over only while the login it replaces is still there, a write that did not stick reported and not retried; the single-writer guard over `agylib` and the guard that only the app commands can reach the login. | — |
+| `test_app_switch.py` | Test | `AppSwitch`: a closed app is switched and left closed, a running one is not quit without the user's agreement and is then quit, switched and reopened, an app that will not leave keeps its account, a login made meanwhile is not overwritten, a failed write still reopens the app, and every refusal happens before anything is quit. | — |
 | `test_argv.py` | Test | Supervised CLI eligibility filtering and `--conversation` / `--model` resume argument builders. | — |
 | `test_backoff.py` | Test | Failure backoff curve timing, doubling caps, and failure counting. | — |
 | `test_build_record.py` | Test | The build record: how a build is told apart, one verdict for the latest build only, a damaged or foreign record read as none, atomic writes that leave nothing behind. | — |
 | `test_build_verifier.py` | Test | The background build check: a pass recorded and left alone, a failure reported once and looked at again at later starts, a first failure retried once, no verdict when nothing could be judged, one checker at a time across sessions, abandoned when the session ends, never an exception out of the thread. | — |
 | `test_catalog.py` | Test | `ModelCatalog` parsing, per-account capability checks, failure backoff, and JSON persistence. | — |
 | `test_cli_accounts.py` | Test | `agy-core accounts` snapshot schema and inventory aggregation. | — |
+| `test_cli_app.py` | Test | `agy-core app-switch` and the `app_email` of the account list: the agreement to quit is a flag, failures are worded for the user and journal their cause, and nothing is offered where the platform cannot control the app. | — |
 | `test_cli_auto.py` | Test | `agy-auto` entrypoint supervision routing, passthrough, hook management commands, and the watch (build check, newer-`agy` reminder) wrapped around a supervised session. | — |
 | `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session and the watch beside it) in isolated environments and Keychains. | — |
 | `test_cli_quota.py` | Test | `agyq` CLI refresh, rendering, and exit behavior. | — |
@@ -84,7 +87,7 @@
 | `test_selftest.py` | Test | The hook contract check against a scripted fake `agy`: sandbox setup, both runs, what each failure looks like, the cases that judge nothing (no login, a sign-in prompt, an `agy` that stops before the model call, a replaced `agy`, an unusable sandbox), cancellation, nothing left behind, and `agy-auto --selftest`. | — |
 | `test_state_file.py` | Test | The shared state-file helpers: an object read back or none for a missing, damaged or foreign file, replacement that never leaves a half-written file or a stray one, and the non-blocking lock that turns a second taker away until the holder is done or has failed. | — |
 | `test_status.py` | Test | `agy-auto --status` detection of supervised (`agy-auto`, `agy-core launch`) vs. plain `agy` processes. | — |
-| `test_supervisor.py` | Test | Supervisor switch decisions, exhaustion handling (the journal keeps what each candidate showed, the notice stays short), fast-fail stops, and notifications. | — |
+| `test_supervisor.py` | Test | Supervisor switch decisions (an automatic switch leaves the Antigravity app's login alone), exhaustion handling (the journal keeps what each candidate showed, the notice stays short), fast-fail stops, and notifications. | — |
 | `test_statusline.py` | Test | The status-line helper script (publishing, the user's command, exit status, privacy) and the `--settings` value built around the user's own status line. | — |
 | `test_supervisor_anchor.py` | Test | Login anchoring, pinned quota handling, and live roster updates. | — |
 | `test_supervisor_live.py` | Test | A supervised session's status line runs through the helper against the fake `agy`: the quota reaches the cache, the user's own line still shows, every agy after a switch reports too. | — |

@@ -12,8 +12,8 @@
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
  * - MockOptions / MockControls / MockBridge: 选项与控制类型
- * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、默认代理、额度刷新、
- *       添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。
+ * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
+ *       默认代理、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。
  */
 
 import { AUTO } from '../domain/types';
@@ -44,6 +44,8 @@ export interface MockOptions {
   homeDirectory?: string;
   conversations?: RecentConversation[];
   update?: ReleaseUpdate | null;
+  /** Whether the simulated Antigravity app is open, which makes a switch need the user's consent. */
+  appRunning?: boolean;
 }
 
 export interface MockControls {
@@ -120,6 +122,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   };
   let refreshing = false;
   let addingAccount = false;
+  const appRunning = options.appRunning ?? false;
 
   const later = (ms: number, action: () => void) => {
     const timer = setTimeout(() => {
@@ -227,6 +230,15 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     removeAccount: (email) => {
       snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => item.email !== email) };
       return answer(undefined);
+    },
+    switchApp: (email, quitRunning) => {
+      if (snapshot.app_email === undefined) {
+        return Promise.reject(new Error('Antigravity 还没有登录账号，请先在 Antigravity 里登录一次'));
+      }
+      if (snapshot.app_email === email) return answer('unchanged');
+      if (appRunning && !quitRunning) return answer('needs_quit');
+      snapshot = { ...snapshot, app_email: email };
+      return answer(appRunning ? 'reopened' : 'switched');
     },
     defaultDirectory: () => answer(home),
     pickDirectory: () => answer(`${home}/projects/picked-folder`),

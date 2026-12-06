@@ -1,11 +1,9 @@
-"""The Antigravity app's login: the one thing an automatic switch may carry over, under guards.
+"""The Antigravity app's login: who the app is signed in as, and the one guarded way to change it.
 
-The app keeps its login in the OS credential store under `gemini` / `antigravity`. The user
-alone decides what is there, by signing in. Nothing in agylib writes that item except
-`AppLoginSync`, and it does so only after an automatic switch, when all of these hold:
-both accounts are in the rotation, the app is signed in as the account that just ran out of
-quota, and nobody changed the login between the check and the write. Any other login in the
-app (a manual-only account, another rotation account, signed out) is left exactly as it is.
+The app keeps its login in the OS credential store under `gemini` / `antigravity`. Nothing in
+agylib writes that item except `AppLogin.hand_over`, and only when the user asks to move the app
+to another account. It never creates the item, never deletes it, and never replaces a login other
+than the one the user was shown.
 
 [INPUT]
 - agylib._platform::Keychain (POS: 平台凭据存取)
@@ -13,14 +11,14 @@ app (a manual-only account, another rotation account, signed out) is left exactl
 - agylib.token_slot::email_of (POS: 登录载荷解析)
 [OUTPUT]
 - APP_LOGIN_SERVICE / APP_LOGIN_ACCOUNT: app 登录项在系统凭据库里的位置
-- AppLoginSync: 自动切换后让 app 登录跟随的唯一写入口
-[POS] app 登录同步。自动换号成功后，仅当 app 登录的正是刚耗尽额度的账号、且新旧账号都在
-      自动轮换名单内，才把 app 换到新账号；其余情况一律不碰，并说明原因。
+- AppLogin: 读出 app 登录的账号，以及写入 app 登录的唯一入口
+[POS] app 登录。读出 Antigravity app 当前登录的账号；按用户的要求把 app 换成另一个账号时，写前
+      确认 app 登录仍是用户看到的那个，写后读回核对，写失败不重试，其余情况一律不碰。
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 
 from agylib._platform import Keychain
 from agylib.errors import AccountError
@@ -29,53 +27,54 @@ from agylib.token_slot import email_of
 APP_LOGIN_SERVICE = "gemini"
 APP_LOGIN_ACCOUNT = "antigravity"
 
-_NOT_SYNCED = "没有同步 app 登录："
+_DAMAGED = "Antigravity 的登录信息损坏了，请先在 Antigravity 里重新登录"
+_CHANGED = "Antigravity 的登录刚刚发生了变化，已放弃，请再试一次"
+_NOT_SWITCHED = "没能让 Antigravity 改用新账号，已放弃，请再试一次"
 
-__all__ = ["APP_LOGIN_ACCOUNT", "APP_LOGIN_SERVICE", "AppLoginSync"]
+__all__ = ["APP_LOGIN_ACCOUNT", "APP_LOGIN_SERVICE", "AppLogin"]
 
 
-class AppLoginSync:
-    """Moves the app's login from one rotation account to the next; changes nothing else."""
+class AppLogin:
+    """Reads the app's login and hands it over to another account; changes nothing else."""
 
     def __init__(self, keychain: Keychain, backup_of: Callable[[str], str | None]) -> None:
         """`backup_of(email)` returns that account's saved login, or None when there is none."""
         self._keychain = keychain
         self._backup_of = backup_of
 
-    def follow(self, previous: str, chosen: str, rotation: Sequence[str]) -> str:
-        """Carry an automatic switch from `previous` to `chosen` over to the app.
-
-        Returns the journal line saying what happened. A failure is reported, never raised:
-        the switch itself has already succeeded and must not depend on the app.
-        """
-        try:
-            return self._follow(previous, chosen, rotation)
-        except AccountError as exc:
-            return f"{_NOT_SYNCED}{exc.for_journal()}"
-
     def _read(self) -> str | None:
         return self._keychain.read(APP_LOGIN_SERVICE, APP_LOGIN_ACCOUNT)
 
-    def _follow(self, previous: str, chosen: str, rotation: Sequence[str]) -> str:
-        if previous not in rotation or chosen not in rotation:
-            return f"{_NOT_SYNCED}{previous} 或 {chosen} 不在自动轮换名单内"
-        seen = self._read()
-        if not seen:
-            return f"{_NOT_SYNCED}app 当前没有登录"
-        current = email_of(seen)
-        if current != previous:
-            return f"{_NOT_SYNCED}app 登录的是 {current}，不是刚耗尽额度的 {previous}"
-        target = self._backup_of(chosen)
-        if target is None:
-            return f"{_NOT_SYNCED}找不到 {chosen} 保存的登录信息"
-        # The credential store has no compare-and-swap. Reading again right before the write
-        # shrinks the window in which the user's own sign-in could be overwritten to milliseconds.
-        if self._read() != seen:
-            return f"{_NOT_SYNCED}app 登录刚刚被改动，已放弃"
-        self._keychain.write(APP_LOGIN_SERVICE, APP_LOGIN_ACCOUNT, target)
-        if self._read() != target:
+    def email(self) -> str | None:
+        """The account the app is signed in as; None when it is signed out."""
+        raw = self._read()
+        if not raw:
+            return None
+        try:
+            return email_of(raw)
+        except AccountError as exc:
+            raise AccountError(_DAMAGED, exc.detail) from exc
+
+    def saved(self, email: str) -> str:
+        """`email`'s saved login, the one `hand_over` writes."""
+        login = self._backup_of(email)
+        if login is None:
             raise AccountError(
-                "app 登录写完后再读出来不一样，已放弃",
-                "the app login differs from what was written",
+                f"找不到 {email} 保存的登录信息，请在「账号管理」里重新登录这个账号",
+                f"no backup login for {email}",
             )
-        return f"已把 app 登录从 {previous} 换到 {chosen}"
+        return login
+
+    def hand_over(self, login: str, *, replacing: str) -> None:
+        """Make `login` the app's, provided the app is still signed in as `replacing`.
+
+        The write is never repeated: a second one could land on top of a login the user has
+        just made.
+        """
+        # The credential store has no compare-and-swap. Reading again right before the write
+        # shrinks the window in which a login made meanwhile could be overwritten to milliseconds.
+        if self.email() != replacing:
+            raise AccountError(_CHANGED, "the app login changed between the check and the write")
+        self._keychain.write(APP_LOGIN_SERVICE, APP_LOGIN_ACCOUNT, login)
+        if self._read() != login:
+            raise AccountError(_NOT_SWITCHED, "the app login differs from what was written")

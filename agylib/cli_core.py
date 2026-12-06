@@ -8,6 +8,7 @@ line. `launch` is different: it becomes the terminal session itself.
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError (POS:
   添加账号流程)
+- agylib.cli_app::app_email, switch_app (POS: 桌面应用命令)
 - agylib.cli_env::Environment, Handler, emit, log_error (POS: 命令共用底座)
 - agylib.cli_sessions::launch (POS: 会话命令)
 - agylib.conversation_meta::SummaryReader (POS: 对话元数据只读查询)
@@ -38,6 +39,7 @@ from agylib.add_account import (
     AddAccountCancelledError,
     AddAccountError,
 )
+from agylib.cli_app import app_email, switch_app
 from agylib.cli_env import Environment, Handler, emit, log_error
 from agylib.cli_sessions import launch
 from agylib.conversation_meta import SummaryReader
@@ -85,6 +87,7 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             env.manual_only_file,
             env.cache_path,
             env.models_cache,
+            app_email(env),
         )
     )
     return 0
@@ -203,6 +206,15 @@ def _parser() -> argparse.ArgumentParser:
     remove = commands.add_parser("remove")
     remove.add_argument("email")
     remove.set_defaults(run=_remove)
+
+    switch = commands.add_parser("app-switch")
+    switch.add_argument("email")
+    switch.add_argument(
+        "--quit-running",
+        action="store_true",
+        help="the user agreed to quit and reopen the Antigravity app if it is running",
+    )
+    switch.set_defaults(run=switch_app)
 
     launch_parser = commands.add_parser("launch")
     launch_parser.add_argument("--account", required=True, help="an e-mail, or 'auto' to rotate")

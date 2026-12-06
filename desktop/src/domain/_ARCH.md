@@ -24,7 +24,8 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `proxy.test.ts` | Test | Proxy URL validation, scheme normalization, and credential masking tests. | — |
 | `proxy.ts` | Core | Pure proxy address validation/normalization (`http`/`https`/`socks5`/`socks5h`) and credential-safe UI label formatting. | ✅ |
 | `quota.test.ts` | Test | Quota calculation, health classification, auto-pick scoring, quota-first ordering, refresh gating, and stale-reason tests. | — |
-| `quota.ts` | Core | Health/stale semantics (timeout, query error, and login failures read differently), refresh cooldown/due checks including accounts flagged `recheck`, auto-rotation account picking matching the core's rules, and `orderByQuota`, the display order that lists accounts with quota left first (stable, clock-aware, never fed back into picking); `verifyUrlOf` is the one place that decides when Google's verification link is offered; `unlistedWindowNote` is the one place that decides when a window without a figure is explained as left out of the report. | ✅ |
+| `quota.ts` | Core | Health/stale semantics (timeout, query error, and login failures read differently), refresh cooldown/due checks including accounts flagged `recheck`, auto-rotation account picking matching the core's rules, and `orderByQuota`, the display order that lists accounts with quota left first (stable, clock-aware, never fed back into picking); `verifyUrlOf` is the one place that decides when Google's verification link is offered; `unlistedWindowNote` is the one place that decides when a window without a figure is explained as left out of the report; `isSpent` is the one place that decides when an account counts as having used up every family (certain answers only). | ✅ |
+| `quota.spent.test.ts` | Test | When an account counts as spent: every family has a read, empty window; never while a family can run, after a window has reset, for a family the report does not list, or while the quota was not read. | — |
 | `quota.window.test.ts` | Test | The hover note for a window without a figure: given only for a quota that was read and whose report leaves the window out, never before the quota is read or for a window that has a figure. | — |
 | `region.test.ts` | Test | Region restriction mapping and country check URL tests. | — |
 | `region.ts` | Core | Google account region restriction detection (from the quota answer) and the official country check URL builder. | ✅ |
@@ -36,7 +37,7 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `tier.ts` | Core | Normalizes the plan name `agy` reports for an account into display badges and labels. | ✅ |
 | `tray.test.ts` | Test | Native tray summary tests covering slot label, quota-first account lines, unavailable reasons, and the update label. | — |
 | `tray.ts` | Core | Formats the active slot and each account (accounts with quota left first) into menu bar tray lines with tier, quotas, or the reason an account cannot be used. | ✅ |
-| `types.ts` | Core | Canonical domain interfaces (`Account`, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
+| `types.ts` | Core | Canonical domain interfaces (`Account`, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`, and the snapshot with the account the Antigravity app uses, present only where it can be switched) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
 | `updateCheck.ts` | Core | The release the backend found (`ReleaseUpdate`, including its notes), the running app version, and the background/focus update-check intervals. | ✅ |
 
 ## Module Dependencies

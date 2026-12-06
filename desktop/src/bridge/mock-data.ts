@@ -105,6 +105,7 @@ export function account(email: string, overrides: Partial<Account> = {}): Accoun
 export function sampleSnapshot(): AccountsSnapshot {
   return {
     slot_email: 'alice@gmail.com',
+    app_email: 'bob.work@gmail.com',
     accounts: [
       account('alice@gmail.com', {
         tier: { id: 'g1-ultra-tier', name: 'Google AI Ultra' },

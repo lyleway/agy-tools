@@ -11,7 +11,7 @@
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `commands.rs` | Core | Tauri command handlers delegating short queries (`health`, `accounts`, `conversations`, `set_rotation`, `remove_account`), streaming jobs, PTY sessions, default proxy updates (`set_default_proxy`), and in-app updates off the main thread with human-readable error strings. | ✅ |
+| `commands.rs` | Core | Tauri command handlers delegating short queries (`health`, `accounts`, `conversations`, `set_rotation`, `remove_account`, `switch_app` — which only forwards the user's consent to quit a running Antigravity as a flag), streaming jobs, PTY sessions, default proxy updates (`set_default_proxy`), and in-app updates off the main thread with human-readable error strings. | ✅ |
 | `core.rs` | Core | Python core executor resolving `agy-core` (and bundled/PATH `python.exe` on Windows) to run short JSON commands and build PTY launch args cleanly without flashing console windows. | ✅ |
 | `lib.rs` | Core | App builder registering plugins, managed states (`AppProxy`, `Sessions`, `Streams`, `Updater`), commands, native menu & tray icon, quit confirmation while sessions are live, teardown cleanup, and stale status file pruning. | ✅ |
 | `main.rs` | Helper | Binary entrypoint invoking `lib::run` with Windows console suppression in release builds. | ✅ |

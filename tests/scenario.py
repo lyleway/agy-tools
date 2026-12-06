@@ -29,7 +29,6 @@ from tests.support import (
     ACCOUNTS,
     FAKE_AGY,
     TEST_SETTINGS,
-    app_login_of,
     make_supervisor,
     write_plan,
 )
@@ -66,7 +65,6 @@ class Scenario:
         pinned: bool = False,
         say: Callable[[str], None] | None = None,
         catalog: Callable[[], ModelCatalog] = ModelCatalog,
-        app_account: str = "",
         live: bool = False,
     ) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="agy-sup-"))
@@ -102,7 +100,6 @@ class Scenario:
             else None,
             say,
             catalog,
-            app_account,
             LiveQuota(
                 helper=self.tmp / "statusline",
                 live_file=self.live_file,
@@ -192,6 +189,3 @@ class Scenario:
 
     def slot_raw(self) -> str | None:
         return self.store.slot_raw()
-
-    def app_login_raw(self) -> str | None:
-        return app_login_of(self.keychain)

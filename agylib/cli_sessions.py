@@ -6,7 +6,6 @@ instead.
 [INPUT]
 - agylib.accounts::load_accounts, load_rotation_pool (POS: 账号与槽位仓库)
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
-- agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.cli_env::Environment, log_error (POS: 命令共用底座)
 - agylib.journal::Journal, desktop_notification (POS: 切换日志与提醒)
@@ -32,7 +31,6 @@ from pathlib import Path
 
 from agylib.accounts import load_accounts, load_rotation_pool
 from agylib.agy_watch import watch_agy
-from agylib.app_login import AppLoginSync
 from agylib.catalog import ModelCatalog
 from agylib.cli_env import Environment, log_error
 from agylib.journal import Journal, desktop_notification
@@ -103,7 +101,6 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
         say=_say_nothing,
         app_data_dir=env.cli_data_dir,
         initial_conversation_id=args.resume,
-        app_login=AppLoginSync(env.app_keychain, env.store.backup_raw),
         live=for_session(
             env.cli_data_dir / "settings.json" if env.cli_data_dir else None,
             partial(load_accounts, env.accounts_file),

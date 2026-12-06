@@ -1,0 +1,239 @@
+"""The Antigravity app on macOS: finding all of its processes, asking them to end, opening it."""
+
+from __future__ import annotations
+
+import plistlib
+import signal
+import subprocess
+import sys
+import time
+import unittest
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Literal
+
+from agylib._platform.darwin_app import BUNDLE_ID, MacAntigravityApp
+from tests.support import kill_quietly, process_exists, survivors
+from tests.tmpdir import TempDirTestCase
+
+MAIN = "Contents/MacOS/Antigravity"
+HELPER = "Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper"
+LANGUAGE_SERVER = "Contents/Resources/bin/language_server"
+IGNORES_TERMINATION = "trap '' TERM; echo ready; while :; do sleep 1; done"
+NOT_ON_WINDOWS = unittest.skipIf(sys.platform == "win32", "the macOS backend")
+
+
+def make_bundle(root: Path, name: str, bundle_id: str) -> Path:
+    bundle = root / f"{name}.app"
+    (bundle / "Contents").mkdir(parents=True)
+    with (bundle / "Contents" / "Info.plist").open("wb") as handle:
+        plistlib.dump({"CFBundleIdentifier": bundle_id}, handle)
+    return bundle
+
+
+def ps_line(pid: int, command: str) -> str:
+    return f"{pid:>6} {command}"
+
+
+class FakeSystem:
+    """`ps` and `open` as scripts; each `ps` answers with the next listing, the last one repeats."""
+
+    def __init__(self, *listings: str) -> None:
+        self.listings = list(listings) or [""]
+        self.ps_code = 0
+        self.open_code = 0
+        self.timed_out = False
+        self.commands: list[list[str]] = []
+
+    def __call__(
+        self,
+        args: list[str],
+        /,
+        *,
+        capture_output: bool,
+        text: Literal[True],
+        check: bool,
+        timeout: float | None = None,
+        env: Mapping[str, str] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        self.commands.append(args)
+        if self.timed_out:
+            raise subprocess.TimeoutExpired(args, timeout or 0)
+        if args[0] == "ps":
+            listing = self.listings.pop(0) if len(self.listings) > 1 else self.listings[0]
+            return subprocess.CompletedProcess(
+                args, self.ps_code, listing, "ps failed" if self.ps_code else ""
+            )
+        return subprocess.CompletedProcess(
+            args, self.open_code, "", "no such app" if self.open_code else ""
+        )
+
+
+@NOT_ON_WINDOWS
+class ProcessSetTest(TempDirTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.app_bundle = make_bundle(self.tmp, "Antigravity", BUNDLE_ID)
+        self.other_bundle = make_bundle(self.tmp, "Other", "com.example.other")
+        self.signals: list[tuple[int, int]] = []
+        self.system = FakeSystem()
+
+    def app(self, *listings: str, timeout_error: bool = False) -> MacAntigravityApp:
+        self.system = FakeSystem(*listings)
+        self.system.timed_out = timeout_error
+        return MacAntigravityApp(
+            run_cmd=self.system,
+            send_signal=lambda pid, signum: self.signals.append((pid, signum)),
+        )
+
+    def listing(self, *lines: str) -> str:
+        return "\n".join(lines)
+
+    def full_set(self) -> str:
+        bundle = self.app_bundle
+        return self.listing(
+            ps_line(10, f"{bundle}/{MAIN}"),
+            ps_line(11, f"{bundle}/{HELPER} --type=renderer --lang=en-US"),
+            ps_line(12, f"{bundle}/{LANGUAGE_SERVER} --enable_lsp"),
+            ps_line(20, f"{self.other_bundle}/{MAIN}"),
+            ps_line(21, "/usr/bin/ps -x -U 501 -o pid=,command="),
+            "garbage that is no process",
+        )
+
+    def test_the_apps_processes_are_those_running_from_inside_its_bundle(self) -> None:
+        app = self.app(self.full_set(), "")
+        self.assertTrue(app.quit(5.0))
+        self.assertEqual(sorted(self.signals), [(pid, signal.SIGTERM) for pid in (10, 11, 12)])
+
+    def test_only_the_current_users_processes_are_listed(self) -> None:
+        self.app("").running()
+        (command,) = self.system.commands
+        self.assertEqual(command[:3], ["ps", "-x", "-U"])
+        self.assertTrue(command[3].isdigit())
+
+    def test_the_app_is_found_wherever_it_is_installed_and_whatever_it_is_called(self) -> None:
+        renamed = make_bundle(self.tmp / "My Apps", "Antigravity (copy)", BUNDLE_ID)
+        self.assertTrue(self.app(ps_line(7, f"{renamed}/{MAIN}")).running())
+
+    def test_another_app_is_not_the_app(self) -> None:
+        self.assertFalse(self.app(ps_line(20, f"{self.other_bundle}/{MAIN}")).running())
+
+    def test_a_bundle_whose_identity_cannot_be_read_is_not_the_app(self) -> None:
+        bare = self.tmp / "Bare.app"
+        (bare / "Contents").mkdir(parents=True)
+        broken = make_bundle(self.tmp, "Broken", BUNDLE_ID)
+        (broken / "Contents" / "Info.plist").write_text("not a plist", encoding="utf-8")
+        listing = self.listing(ps_line(30, f"{bare}/{MAIN}"), ps_line(31, f"{broken}/{MAIN}"))
+        self.assertFalse(self.app(listing).running())
+
+    def test_each_process_is_asked_once_and_never_forced(self) -> None:
+        full = self.full_set()
+        app = self.app(full, full, full, "")
+        self.assertTrue(app.quit(5.0))
+        self.assertEqual(sorted(pid for pid, _ in self.signals), [10, 11, 12])
+        self.assertEqual({signum for _, signum in self.signals}, {signal.SIGTERM})
+
+    def test_an_app_that_stays_is_reported_and_still_not_forced(self) -> None:
+        app = self.app(self.full_set())
+        self.assertFalse(app.quit(0.25))
+        self.assertEqual(sorted(pid for pid, _ in self.signals), [10, 11, 12])
+        self.assertEqual({signum for _, signum in self.signals}, {signal.SIGTERM})
+
+    def test_a_process_the_app_starts_while_leaving_is_asked_too(self) -> None:
+        bundle = self.app_bundle
+        before = self.listing(ps_line(10, f"{bundle}/{MAIN}"), ps_line(11, f"{bundle}/{HELPER}"))
+        after = self.listing(ps_line(10, f"{bundle}/{MAIN}"), ps_line(13, f"{bundle}/{HELPER}"))
+        self.assertTrue(self.app(before, after, "").quit(5.0))
+        self.assertEqual(sorted(pid for pid, _ in self.signals), [10, 11, 13])
+
+    def test_a_process_that_has_already_gone_is_no_error(self) -> None:
+        def gone(_pid: int, _signum: int) -> None:
+            raise ProcessLookupError
+
+        app = MacAntigravityApp(run_cmd=FakeSystem(self.full_set(), ""), send_signal=gone)
+        self.assertTrue(app.quit(5.0))
+
+    def test_a_listing_that_fails_is_never_read_as_the_app_being_gone(self) -> None:
+        app = self.app(self.full_set())
+        self.system.ps_code = 1
+        with self.assertRaises(OSError):
+            app.running()
+        with self.assertRaises(OSError):
+            app.quit(5.0)
+        self.assertEqual(self.signals, [])
+
+    def test_a_listing_that_times_out_is_never_read_as_the_app_being_gone(self) -> None:
+        with self.assertRaises(OSError):
+            self.app("", timeout_error=True).running()
+
+    def test_opening_the_app_goes_through_its_identifier(self) -> None:
+        self.app("").open()
+        self.assertEqual(self.system.commands, [["open", "-b", BUNDLE_ID]])
+
+    def test_an_open_the_system_refuses_is_an_error(self) -> None:
+        app = self.app("")
+        self.system.open_code = 1
+        with self.assertRaisesRegex(OSError, "no such app"):
+            app.open()
+
+    def test_an_open_that_times_out_is_an_error(self) -> None:
+        with self.assertRaises(OSError):
+            self.app("", timeout_error=True).open()
+
+
+def wait_until(condition: Callable[[], bool], seconds: float = 5.0) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+@unittest.skipUnless(sys.platform == "darwin", "macOS process listing")
+class RealProcessTest(TempDirTestCase):
+    """Real processes whose command lines sit inside a stand-in bundle, as an app's do."""
+
+    FAKE_ID = "com.example.agy-tools-test-app"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.bundle = make_bundle(self.tmp, "Fake App", self.FAKE_ID)
+        self.app = MacAntigravityApp(self.FAKE_ID)
+
+    def launch(self, command_path: Path, program: str, *args: str) -> subprocess.Popen[str]:
+        """Runs `program` under a command line that names `command_path` instead."""
+        proc = subprocess.Popen(
+            [str(command_path), *args], executable=program, stdout=subprocess.PIPE, text=True
+        )
+        self.addCleanup(self.discard, proc)
+        return proc
+
+    @staticmethod
+    def discard(proc: subprocess.Popen[str]) -> None:
+        kill_quietly(proc.pid)
+        proc.wait()
+        if proc.stdout:
+            proc.stdout.close()
+
+    def test_every_process_of_the_bundle_is_ended_and_nothing_else(self) -> None:
+        main = self.launch(self.bundle / MAIN, "/bin/sleep", "300")
+        helper = self.launch(self.bundle / HELPER, "/bin/sleep", "300")
+        other = make_bundle(self.tmp, "Other", "com.example.other")
+        bystander = self.launch(other / MAIN, "/bin/sleep", "300")
+        self.assertTrue(wait_until(self.app.running))
+        self.assertTrue(self.app.quit(10.0))
+        self.assertEqual(survivors([main.pid, helper.pid]), [])
+        self.assertTrue(process_exists(bystander.pid))
+        self.assertFalse(self.app.running())
+
+    def test_a_process_that_ignores_the_request_is_left_running(self) -> None:
+        stubborn = self.launch(self.bundle / MAIN, "/bin/sh", "-c", IGNORES_TERMINATION)
+        assert stubborn.stdout is not None
+        self.assertEqual(stubborn.stdout.readline().strip(), "ready")
+        self.assertFalse(self.app.quit(0.5))
+        self.assertTrue(process_exists(stubborn.pid))
+
+
+if __name__ == "__main__":
+    unittest.main()

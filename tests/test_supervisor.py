@@ -9,7 +9,7 @@ from unittest import mock
 from agylib.accounts import AccountError
 from agylib.selection import Choice, Shortfall, UnjudgedAccountsError
 from tests.scenario import CONVERSATION, QUOTA, RESUME, Scenario, quota_event
-from tests.support import TEST_SETTINGS, process_exists
+from tests.support import TEST_SETTINGS, app_login_of, process_exists, sign_in_app
 
 
 class SwitchTest(unittest.TestCase):
@@ -32,6 +32,16 @@ class SwitchTest(unittest.TestCase):
             self.assertIn(text, err)
             self.assertIn(text, s.journal())
         self.assertEqual(s.alerts, [])
+
+    def test_an_automatic_switch_leaves_the_antigravity_app_alone(self) -> None:
+        s = Scenario(
+            self, [{"events": [quota_event()]}, {"exit_after": 0.2}], [Choice("b@x.com", 90)]
+        )
+        app_login = sign_in_app(s.keychain, "a@x.com")
+        code, _ = s.run()
+        self.assertEqual(code, 0)
+        self.assertEqual(s.slot_email(), "b@x.com")
+        self.assertEqual(app_login_of(s.keychain), app_login)
 
     def test_a_switch_that_rests_on_an_unconfirmed_report_says_so(self) -> None:
         s = Scenario(

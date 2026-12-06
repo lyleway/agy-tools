@@ -3,7 +3,6 @@
 [INPUT]
 - agylib.accounts::AccountStore, load_accounts, load_rotation_pool (POS: 账号与槽位仓库)
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
-- agylib.app_login::AppLoginSync (POS: app 登录同步)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.hooks (POS: agy 钩子配置)
@@ -31,7 +30,6 @@ from typing import NoReturn
 from agylib import _platform, guard, hooks, selftest, status
 from agylib.accounts import AccountStore, load_accounts, load_rotation_pool
 from agylib.agy_watch import watch_agy
-from agylib.app_login import AppLoginSync
 from agylib.argv import should_supervise
 from agylib.catalog import ModelCatalog
 from agylib.journal import Journal
@@ -104,7 +102,6 @@ def _launch(args: Sequence[str]) -> int:
         catalog=ModelCatalog.load,
         journal=journal,
         events_dir=EVENTS_DIR,
-        app_login=AppLoginSync(_platform.DefaultKeychain(), store.backup_raw),
         live=for_session(CLI_DATA_DIR / "settings.json", load_accounts),
     )
     # A manual-only account is neither rotated to nor away from: the user chose it, so a

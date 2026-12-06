@@ -8,6 +8,7 @@
  * [OUTPUT]
  * - Bridge: 后端桥接口（含默认代理与会话代理控制）
  * - RefreshEvent / AddAccountEvent / MenuAction / Unsubscribe: 事件与订阅类型
+ * - AppSwitchStatus: 让 Antigravity 桌面应用改用某个账号的结果
  * [POS] 后端桥接口。前端对后端的全部要求：命令、默认代理控制、流式事件与订阅；真实桥与模拟桥都实现它。
  */
 
@@ -21,6 +22,12 @@ import type {
 import type { ReleaseUpdate } from '../domain/updateCheck';
 
 export type Unsubscribe = () => void;
+
+/**
+ * How asking the Antigravity app to use an account ended. `needs_quit` changed nothing: the app is
+ * running and was not allowed to be quit. `reopened` means it was quit, switched and started again.
+ */
+export type AppSwitchStatus = 'needs_quit' | 'switched' | 'reopened' | 'unchanged';
 
 export type RefreshEvent =
   | { event: 'progress'; position: number; total: number; email: string }
@@ -59,6 +66,8 @@ export interface Bridge {
   conversations: () => Promise<RecentConversation[]>;
   setRotation: (email: string, enabled: boolean) => Promise<void>;
   removeAccount: (email: string) => Promise<void>;
+  /** A running app is quit and reopened only when `quitRunning` says the user agreed to it. */
+  switchApp: (email: string, quitRunning: boolean) => Promise<AppSwitchStatus>;
   defaultDirectory: () => Promise<string>;
   pickDirectory: (start: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;

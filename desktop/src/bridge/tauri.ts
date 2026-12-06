@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - bridge/types::AddAccountEvent, AppSwitchStatus, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * [OUTPUT]
@@ -22,6 +22,7 @@ import type {
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import type {
   AddAccountEvent,
+  AppSwitchStatus,
   Bridge,
   MenuAction,
   RefreshEvent,
@@ -39,6 +40,10 @@ interface Commands {
   conversations: { args: undefined; result: { conversations: RecentConversation[] } };
   set_rotation: { args: { email: string; enabled: boolean }; result: undefined };
   remove_account: { args: { email: string }; result: undefined };
+  switch_app: {
+    args: { email: string; quitRunning: boolean };
+    result: { status: AppSwitchStatus };
+  };
   default_directory: { args: undefined; result: string };
   set_default_proxy: { args: { proxy: string }; result: string };
   start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
@@ -119,6 +124,8 @@ export const tauriBridge: Bridge = {
   conversations: async () => (await call('conversations')).conversations,
   setRotation: (email, enabled) => call('set_rotation', { email, enabled }),
   removeAccount: (email) => call('remove_account', { email }),
+  switchApp: async (email, quitRunning) =>
+    (await call('switch_app', { email, quitRunning })).status,
   defaultDirectory: () => call('default_directory'),
   pickDirectory: async (start) => {
     const chosen = await open({ directory: true, multiple: false, defaultPath: start });

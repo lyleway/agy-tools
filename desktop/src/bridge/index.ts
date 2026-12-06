@@ -2,7 +2,7 @@
  * [INPUT]
  * - bridge/mock (POS: 模拟后端桥)
  * - bridge/tauri (POS: Tauri 后端桥)
- * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - bridge/types::AddAccountEvent, AppSwitchStatus, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
  * [OUTPUT]
  * - loadBridge / getBridge / setBridge: 取得、读取、替换当前后端桥
  * - Bridge 等类型: 重新导出桥的接口类型
@@ -13,6 +13,7 @@ import type { Bridge } from './types';
 
 export type {
   AddAccountEvent,
+  AppSwitchStatus,
   Bridge,
   MenuAction,
   RefreshEvent,

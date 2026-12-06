@@ -12,6 +12,7 @@
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
 // - health / install_hook / accounts / set_rotation / remove_account: 转交核心的短命令
+// - switch_app: 让 Antigravity 桌面应用改用某个账号（退出、切换、重开由核心完成）
 // - set_default_proxy: 更新应用默认代理
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
 // - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
@@ -69,6 +70,21 @@ pub async fn set_rotation(email: String, enabled: bool) -> Result<Value, String>
 #[tauri::command]
 pub async fn remove_account(email: String) -> Result<Value, String> {
     blocking(move || core::run_json(&["remove", &email])).await
+}
+
+/// A running Antigravity is quit only when the flag is given, so the user's consent is always
+/// named explicitly.
+fn app_switch_args(email: &str, quit_running: bool) -> Vec<&str> {
+    let mut args = vec!["app-switch", email];
+    if quit_running {
+        args.push("--quit-running");
+    }
+    args
+}
+
+#[tauri::command]
+pub async fn switch_app(email: String, quit_running: bool) -> Result<Value, String> {
+    blocking(move || core::run_json(&app_switch_args(&email, quit_running))).await
 }
 
 #[tauri::command]
@@ -212,4 +228,21 @@ pub fn apply_update(app: AppHandle) -> Result<(), String> {
     app.state::<Streams>().shutdown();
     app.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_running_app_is_quit_only_when_the_user_agreed() {
+        assert_eq!(
+            app_switch_args("a@gmail.com", false),
+            ["app-switch", "a@gmail.com"]
+        );
+        assert_eq!(
+            app_switch_args("a@gmail.com", true),
+            ["app-switch", "a@gmail.com", "--quit-running"]
+        );
+    }
 }

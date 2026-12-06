@@ -1,7 +1,8 @@
 """What every agy-core command shares: the injectable environment and the way it answers.
 
 [INPUT]
-- agylib._platform::DefaultKeychain, Keychain (POS: 平台钥匙串)
+- agylib._platform::AntigravityApp, DefaultKeychain, Keychain, antigravity_app
+  (POS: 平台钥匙串与桌面应用进程控制)
 - agylib.accounts::AccountStore (POS: 账号与槽位仓库)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.journal::Journal (POS: 切换日志与提醒)
@@ -25,7 +26,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agylib._platform import DefaultKeychain, Keychain
+from agylib._platform import AntigravityApp, DefaultKeychain, Keychain, antigravity_app
 from agylib.accounts import AccountStore
 from agylib.errors import UserFacingError
 from agylib.journal import Journal
@@ -54,8 +55,10 @@ class Environment:
     """Everything the commands touch outside their own arguments (injected by tests)."""
 
     store: AccountStore = field(default_factory=AccountStore)
-    # The credential store holding the Antigravity app's login (see `AppLoginSync`).
+    # The credential store holding the Antigravity app's login (see `AppLogin`).
     app_keychain: Keychain = field(default_factory=DefaultKeychain)
+    # The Antigravity desktop app as the system runs it; None where it cannot be controlled.
+    antigravity_app: AntigravityApp | None = field(default_factory=antigravity_app)
     accounts_file: Path = ACCOUNTS_FILE
     manual_only_file: Path = MANUAL_ONLY_FILE
     cache_path: Path = QUOTA_CACHE

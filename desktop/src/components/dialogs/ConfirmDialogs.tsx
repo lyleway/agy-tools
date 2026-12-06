@@ -3,15 +3,17 @@
  * - bridge::getBridge (POS: 后端桥入口)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
+ * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::applyUpdateNow (POS: 应用更新命令)
  * - state/sessions::isAlive, useSessions (POS: 会话状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
- * - CloseSessionDialog / QuitDialog / ApplyUpdateDialog: 确认对话框
- * [POS] 确认对话框。结束会话、退出应用与重启更新前的确认。
+ * - CloseSessionDialog / SwitchAppDialog / QuitDialog / ApplyUpdateDialog: 确认对话框
+ * [POS] 确认对话框。结束会话、让正在运行的 Antigravity 退出并改用另一个账号、退出应用与重启更新前的确认。
  */
 
 import { getBridge } from '../../bridge';
+import { useAccounts } from '../../state/accounts';
 import { applyUpdateNow } from '../../state/commands';
 import { useSessions, isAlive } from '../../state/sessions';
 import { useUi } from '../../state/ui';
@@ -45,6 +47,40 @@ export function CloseSessionDialog({ id, inert }: { id: string; inert: boolean }
     >
       <p className="muted">
         「{title ?? '会话'}」还在运行。结束后，里面正在进行的任务会中断。
+      </p>
+    </Dialog>
+  );
+}
+
+export function SwitchAppDialog({ email, inert }: { email: string; inert: boolean }) {
+  const close = useUi((state) => state.close);
+  return (
+    <Dialog
+      title="让 Antigravity 改用这个账号？"
+      inert={inert}
+      onClose={close}
+      width={460}
+      footer={
+        <>
+          <Button onClick={close}>取消</Button>
+          <Button
+            variant="primary"
+            data-autofocus
+            onClick={() => {
+              close();
+              void useAccounts.getState().switchApp(email, true);
+            }}
+          >
+            退出并切换
+          </Button>
+        </>
+      }
+    >
+      <p>
+        要让 Antigravity 改用 <strong>{email}</strong>。
+      </p>
+      <p className="muted">
+        Antigravity 正在运行，需要先退出再重新打开，它正在做的事会被中断。重新打开后，它可能会请你确认一次使用条款。
       </p>
     </Dialog>
   );

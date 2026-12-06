@@ -17,6 +17,7 @@ TEXT_AT = {
     "AccountError": 0,
     "AddAccountCancelledError": 0,
     "AddAccountError": 0,
+    "AppSwitchError": 0,
     "HookConfigError": 0,
     "LaunchError": 0,
     "UnjudgedAccountsError": 0,

@@ -12,6 +12,7 @@ from __future__ import annotations
 import sys
 
 from agylib._platform.contracts import (
+    AntigravityApp,
     AppPaths,
     FileLockBackend,
     HookCommands,
@@ -29,6 +30,7 @@ if sys.platform == "win32":
     )
     from agylib._platform.win32 import (
         agy_spawn_env,
+        antigravity_app,
         app_paths,
         command_for,
         curl_binary,
@@ -61,6 +63,7 @@ else:
     )
     from agylib._platform.darwin import (
         agy_spawn_env,
+        antigravity_app,
         app_paths,
         command_for,
         curl_binary,
@@ -86,6 +89,7 @@ else:
     )
 
 __all__ = [
+    "AntigravityApp",
     "AppPaths",
     "DefaultFileLock",
     "DefaultKeychain",
@@ -95,6 +99,7 @@ __all__ = [
     "ProcessRow",
     "PtySession",
     "agy_spawn_env",
+    "antigravity_app",
     "app_paths",
     "command_for",
     "curl_binary",

@@ -81,6 +81,7 @@ pub fn run() {
             commands::conversations,
             commands::set_rotation,
             commands::remove_account,
+            commands::switch_app,
             commands::default_directory,
             commands::set_default_proxy,
             commands::start_refresh,
