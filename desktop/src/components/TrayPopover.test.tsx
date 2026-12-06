@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, quotaOf, sampleSnapshot } from '../bridge/mock-data';
+import type { Quota } from '../domain/types';
 import { installBridge, resetApp } from '../test/harness';
 import { TrayPopover } from './TrayPopover';
 
@@ -154,5 +155,21 @@ describe('TrayPopover', () => {
       );
     expect(follows('fine', 'spent')).toBe(true);
     expect(follows('spent', 'login')).toBe(true);
+  });
+
+  it('says on hover that the report leaves a window out', async () => {
+    const quota: Quota = {
+      state: 'ok',
+      checked_at: Date.now() / 1000,
+      buckets: { gw: { pct: 98, reset: new Date(Date.now() + 52 * 3_600_000).toISOString() } },
+    };
+    installBridge({ snapshot: { slot_email: null, accounts: [account('erin@gmail.com', { quota })] } });
+
+    render(<TrayPopover />);
+
+    const windowOf = async (name: string) =>
+      (await screen.findByRole('progressbar', { name })).closest('.tray-window');
+    expect(await windowOf('Gemini 5 小时额度')).toHaveAttribute('title', '官方没有给出这项额度');
+    expect(await windowOf('Gemini 每周额度')).not.toHaveAttribute('title');
   });
 });

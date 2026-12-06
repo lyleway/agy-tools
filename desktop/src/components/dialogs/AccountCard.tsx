@@ -10,7 +10,8 @@
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
- *   selectable, staleReason, toneOf, verifyUrlOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ *   selectable, staleReason, toneOf, unlistedWindowNote, verifyUrlOf, WINDOW_LABELS
+ *   (POS: 额度读取与自动选号)
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -37,6 +38,7 @@ import {
   selectable,
   staleReason,
   toneOf,
+  unlistedWindowNote,
   verifyUrlOf,
 } from '../../domain/quota';
 import { REGION_MARK, RESTRICTED_NOTE, regionOf } from '../../domain/region';
@@ -62,11 +64,12 @@ function QuotaRow({
   index: 0 | 1;
   now: number;
 }) {
-  const bucket = account.quota.buckets?.[familyKeys(family)[index]];
+  const key = familyKeys(family)[index];
+  const bucket = account.quota.buckets?.[key];
   const pct = bucketPct(bucket, now);
   const tone = toneOf(pct);
   return (
-    <div className="quota-row">
+    <div className="quota-row" title={unlistedWindowNote(account.quota, key, now)}>
       <span className="quota-row__window">{WINDOW_LABELS[index]}</span>
       <QuotaBar pct={pct} tone={tone} label={`${FAMILY_LABEL[family]} ${WINDOW_LABELS[index]}额度`} />
       <span className={`quota-row__pct tone-${tone}`}>{pct === null ? '—' : `${String(pct)}%`}</span>

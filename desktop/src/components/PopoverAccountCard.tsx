@@ -9,7 +9,7 @@
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
- *   staleReason, toneOf, verifyUrlOf, WINDOW_LABELS (POS: 额度读取与自动选号)
+ *   staleReason, toneOf, unlistedWindowNote, verifyUrlOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * [OUTPUT]
@@ -33,6 +33,7 @@ import {
   remaining,
   staleReason,
   toneOf,
+  unlistedWindowNote,
   verifyUrlOf,
 } from '../domain/quota';
 import type { Account, Family } from '../domain/types';
@@ -56,7 +57,11 @@ function PopoverFamilyRow({ account, family, now }: { account: Account; family: 
           const pct = bucketPct(bucket, now);
           const tone = toneOf(pct);
           return (
-            <div key={keys[index]} className="tray-window">
+            <div
+              key={keys[index]}
+              className="tray-window"
+              title={unlistedWindowNote(account.quota, keys[index], now)}
+            >
               <div className="tray-window__meta">
                 <span className="tray-window__label">{WINDOW_LABELS[index]}</span>
                 <span className={`tray-window__pct tone-${tone}`}>

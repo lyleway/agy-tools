@@ -104,6 +104,21 @@ describe('AccountsPanel', () => {
     expect(within(row('erin')).getAllByText('—')).toHaveLength(4);
   });
 
+  it('says on hover that the report leaves a window out, and keeps the reset time of the others', async () => {
+    const quota: Quota = {
+      state: 'ok',
+      checked_at: Date.now() / 1000,
+      buckets: { gw: { pct: 98, reset: new Date(Date.now() + 52 * HOUR).toISOString() } },
+    };
+    await showPanel({ slot_email: null, accounts: [withQuota('erin@gmail.com', quota)] });
+
+    const cell = (name: string) =>
+      within(row('erin')).getByRole('progressbar', { name }).closest('.window-cell');
+    expect(cell('erin 的 Gemini 5 小时额度')).toHaveAttribute('title', '官方没有给出这项额度');
+    expect(cell('erin 的 Claude · GPT 每周额度')).toHaveAttribute('title', '官方没有给出这项额度');
+    expect(cell('erin 的 Gemini 每周额度')).toHaveAttribute('title', expect.stringMatching(/后重置$/));
+  });
+
   it('names the two windows once above the list', async () => {
     await showPanel();
 

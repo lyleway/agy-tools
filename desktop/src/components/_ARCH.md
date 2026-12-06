@@ -11,14 +11,14 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `AccountRow.tsx` | Core | Sidebar account row highlighting the active session account with live activity wave bars, 5h & weekly family quotas, reset countdowns, and unavailability reasons (an account Google asks to verify says so and points to the account manager, where the verify action lives). | ✅ |
-| `AccountsPanel.test.tsx` | Test | Sidebar account overview tests covering dual-window quotas, countdowns, tooltips, unavailability/stale notices, quota-first ordering (including windows resetting with the clock), refresh, and opening account management. | — |
+| `AccountRow.tsx` | Core | Sidebar account row highlighting the active session account with live activity wave bars, 5h & weekly family quotas, reset countdowns (hovering a window the report leaves out says so), and unavailability reasons (an account Google asks to verify says so and points to the account manager, where the verify action lives). | ✅ |
+| `AccountsPanel.test.tsx` | Test | Sidebar account overview tests covering dual-window quotas, countdowns, tooltips (a window's reset time, a window the report leaves out), unavailability/stale notices, quota-first ordering (including windows resetting with the clock), refresh, and opening account management. | — |
 | `AccountsPanel.tsx` | Core | Sidebar footer account summary: collapsible single-line summary expanding to per-account family details with accounts that have quota left first, freshness, manual refresh, and Account Management access. | ✅ |
 | `BootScreen.tsx` | Helper | Startup splash screen showing progress or actionable blocking errors with retry. | ✅ |
 | `DialogHost.tsx` | Core | Modal stack renderer isolating interaction to the topmost dialog. | ✅ |
 | `EmptyStage.tsx` | Helper | Empty workspace onboarding guiding the user to add an account or start a new session. | ✅ |
 | `HookBanner.tsx` | Helper | Banner alerting when `agy-auto` hooks are missing with a one-click enable action. | ✅ |
-| `PopoverAccountCard.tsx` | Core | One account card of the tray popover: tier, Gemini 4 and rotation badges, collapsible dual-window family quotas with reset countdowns, and refresh, verify, and re-login actions. | ✅ |
+| `PopoverAccountCard.tsx` | Core | One account card of the tray popover: tier, Gemini 4 and rotation badges, collapsible dual-window family quotas with reset countdowns (hovering a window the report leaves out says so), and refresh, verify, and re-login actions. | ✅ |
 | `SessionBanner.tsx` | Core | Contextual session banner shown on quota exhaustion, connection errors, startup failure, or completion with quick recovery actions preserving session proxy across switch/reconnect/retry. | ✅ |
 | `SessionHeader.tsx` | Core | Active session header displaying title, live state badge, directory, clickable mid-session account switcher chip, model name, credential-masked proxy chip, theme switcher, and close action. | ✅ |
 | `SessionList.tsx` | Core | Sidebar session list with account avatar, session title, active badge, working directory, rotation mode, switching, and closing. | ✅ |
@@ -29,7 +29,7 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `TerminalHost.tsx` | Core | Per-session terminal container integrating search bar, jump-to-bottom, clear, context menu, theme syncing, and ResizeObserver fitting. | ✅ |
 | `TerminalContextMenu.tsx` | Helper | Terminal context menu providing copy, paste, select-all, find, and clear actions. | ✅ |
 | `TerminalSearchBar.tsx` | Helper | Floating search bar inside the terminal supporting match navigation and `Esc` focus return. | ✅ |
-| `TrayPopover.test.tsx` | Test | Menu bar tray popover tests covering slot display, collapsible cards, quota-first card order, per-card refresh, verify links, and cooldown-gated auto-refresh. | — |
+| `TrayPopover.test.tsx` | Test | Menu bar tray popover tests covering slot display, collapsible cards, quota-first card order, per-card refresh, verify links, the hover note on a window the report leaves out, and cooldown-gated auto-refresh. | — |
 | `TrayPopover.tsx` | Core | macOS menu bar tray popover syncing persisted default proxy on open and displaying the active Keychain slot and one `PopoverAccountCard` per account (accounts with quota left first), full refresh, the update jump action, and open-window actions. | ✅ |
 | `UpdateBanner.test.tsx` | Test | In-app updater banner tests covering one-click download, idle vs active-session restart confirmation, failure retry fallback, and the release notes entry (in the app, or the release page when there are none). | — |
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases, offering their notes in the app, and driving one-click download, verification, and safe restart updates. | ✅ |

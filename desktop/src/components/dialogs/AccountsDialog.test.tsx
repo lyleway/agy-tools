@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, quotaOf, sampleSnapshot } from '../../bridge/mock-data';
+import type { Quota } from '../../domain/types';
 import { accountOf, useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { installBridge, resetApp } from '../../test/harness';
@@ -47,6 +48,21 @@ describe('AccountsDialog', () => {
     const bob = within(card('bob.work@gmail.com'));
     expect(bob.getByRole('progressbar', { name: 'Gemini 5 小时额度' })).toHaveAttribute('aria-valuenow', '12');
     expect(bob.getByRole('progressbar', { name: 'Claude · GPT 每周额度' })).toHaveAttribute('aria-valuenow', '66');
+  });
+
+  it('says on hover that the report leaves a window out', async () => {
+    const quota: Quota = {
+      state: 'ok',
+      checked_at: Date.now() / 1000,
+      buckets: { gw: { pct: 98, reset: new Date(Date.now() + 52 * 3_600_000).toISOString() } },
+    };
+    await openDialog({ slot_email: null, accounts: [account('erin@gmail.com', { quota })] });
+
+    const erin = within(card('erin@gmail.com'));
+    const windowOf = (name: string) => erin.getByRole('progressbar', { name }).closest('.quota-row');
+    expect(windowOf('Gemini 5 小时额度')).toHaveAttribute('title', '官方没有给出这项额度');
+    expect(windowOf('Claude · GPT 每周额度')).toHaveAttribute('title', '官方没有给出这项额度');
+    expect(windowOf('Gemini 每周额度')).not.toHaveAttribute('title');
   });
 
   it('names, on each card, the models that account itself may use', async () => {

@@ -7,7 +7,7 @@
  * - domain/format::resetPassed (POS: 文案格式化)
  * - domain/types::Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
  * [OUTPUT]
- * - familyOf / familyKeys / remaining / bucketPct / toneOf: 额度读取
+ * - familyOf / familyKeys / remaining / bucketPct / toneOf / unlistedWindowNote: 额度读取与无数据窗口的说明
  * - healthOf / selectable / rotationPool / autoPick / orderByQuota / staleReason / verifyUrlOf: 健康度、
  *   自动选号、有额度账号优先的排序、失败说明与账号验证链接
  * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
@@ -73,6 +73,15 @@ export function remaining(quota: Quota, family: Family | null, now: number): num
   if (quota.state !== 'ok') return null;
   const shares = listedShares(quota, family ? FAMILY_KEYS[family] : ALL_KEYS, now);
   return shares.length > 0 ? Math.min(...shares) : null;
+}
+
+/**
+ * The hover note for a window that shows no figure. A quota that was read leaves the window out of
+ * its report; one that was not read says nothing about any window, so it gets no note.
+ */
+export function unlistedWindowNote(quota: Quota, key: QuotaKey, now: number): string | undefined {
+  if (quota.state !== 'ok' || bucketPct(quota.buckets?.[key], now) !== null) return undefined;
+  return '官方没有给出这项额度';
 }
 
 export function toneOf(pct: number | null): Tone {

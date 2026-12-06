@@ -8,8 +8,8 @@
  * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
- *   familyKeys, HEALTH_TEXT, healthOf, selectable, staleReason, toneOf, verifyUrlOf, WINDOW_LABELS
- *   (POS: 额度读取与自动选号)
+ *   familyKeys, HEALTH_TEXT, healthOf, selectable, staleReason, toneOf, unlistedWindowNote,
+ *   verifyUrlOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/commands::openAccounts (POS: 用户命令)
  * [OUTPUT]
@@ -33,6 +33,7 @@ import {
   selectable,
   staleReason,
   toneOf,
+  unlistedWindowNote,
   verifyUrlOf,
   type AccountHealth,
   type StaleReason,
@@ -53,12 +54,15 @@ interface WindowCellProps {
 }
 
 function WindowCell({ account, family, index, now }: WindowCellProps) {
-  const bucket = account.quota.buckets?.[familyKeys(family)[index]];
+  const key = familyKeys(family)[index];
+  const bucket = account.quota.buckets?.[key];
   const pct = bucketPct(bucket, now);
   const tone = toneOf(pct);
   const label = `${localPart(account.email)} 的 ${FAMILY_LABEL[family]} ${WINDOW_LABELS[index]}额度`;
+  const title =
+    unlistedWindowNote(account.quota, key, now) ?? (bucket ? resetLabel(bucket.reset, now) : undefined);
   return (
-    <span className="window-cell" title={bucket ? resetLabel(bucket.reset, now) : undefined}>
+    <span className="window-cell" title={title}>
       <span className="window-cell__line">
         <span className={`window-cell__pct tone-${tone}`}>
           {pct === null ? '—' : `${String(pct)}%`}
