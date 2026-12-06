@@ -101,9 +101,19 @@ class ProcessSetTest(TempDirTestCase):
         )
 
     def test_the_apps_processes_are_those_running_from_inside_its_bundle(self) -> None:
-        app = self.app(self.full_set(), "")
+        bundle = self.app_bundle
+        without_main = self.listing(
+            ps_line(11, f"{bundle}/{HELPER} --type=renderer --lang=en-US"),
+            ps_line(12, f"{bundle}/{LANGUAGE_SERVER} --enable_lsp"),
+            ps_line(20, f"{self.other_bundle}/{MAIN}"),
+            ps_line(21, "/usr/bin/ps -x -U 501 -o pid=,command="),
+            "garbage that is no process",
+        )
+        app = self.app(self.full_set(), without_main, "")
         self.assertTrue(app.quit(5.0))
-        self.assertEqual(sorted(self.signals), [(pid, signal.SIGTERM) for pid in (10, 11, 12)])
+        asked = [pid for pid, _ in self.signals]
+        self.assertEqual(asked[0], 10)
+        self.assertEqual(sorted(asked[1:]), [11, 12])
 
     def test_only_the_current_users_processes_are_listed(self) -> None:
         self.app("").running()
@@ -126,25 +136,33 @@ class ProcessSetTest(TempDirTestCase):
         listing = self.listing(ps_line(30, f"{bare}/{MAIN}"), ps_line(31, f"{broken}/{MAIN}"))
         self.assertFalse(self.app(listing).running())
 
-    def test_each_process_is_asked_once_and_never_forced(self) -> None:
+    def test_the_main_process_is_asked_once_and_alone_while_it_is_still_there(self) -> None:
+        # Ending the helpers under a main process that is winding them down makes it crash.
         full = self.full_set()
         app = self.app(full, full, full, "")
         self.assertTrue(app.quit(5.0))
-        self.assertEqual(sorted(pid for pid, _ in self.signals), [10, 11, 12])
-        self.assertEqual({signum for _, signum in self.signals}, {signal.SIGTERM})
+        self.assertEqual(self.signals, [(10, signal.SIGTERM)])
 
     def test_an_app_that_stays_is_reported_and_still_not_forced(self) -> None:
         app = self.app(self.full_set())
         self.assertFalse(app.quit(0.25))
-        self.assertEqual(sorted(pid for pid, _ in self.signals), [10, 11, 12])
-        self.assertEqual({signum for _, signum in self.signals}, {signal.SIGTERM})
+        self.assertEqual(self.signals, [(10, signal.SIGTERM)])
 
-    def test_a_process_the_app_starts_while_leaving_is_asked_too(self) -> None:
+    def test_what_the_main_process_leaves_behind_is_asked_once_it_has_gone(self) -> None:
         bundle = self.app_bundle
-        before = self.listing(ps_line(10, f"{bundle}/{MAIN}"), ps_line(11, f"{bundle}/{HELPER}"))
-        after = self.listing(ps_line(10, f"{bundle}/{MAIN}"), ps_line(13, f"{bundle}/{HELPER}"))
-        self.assertTrue(self.app(before, after, "").quit(5.0))
-        self.assertEqual(sorted(pid for pid, _ in self.signals), [10, 11, 13])
+        with_main = self.listing(
+            ps_line(10, f"{bundle}/{MAIN}"),
+            ps_line(11, f"{bundle}/{HELPER}"),
+            ps_line(12, f"{bundle}/{LANGUAGE_SERVER}"),
+        )
+        # The helper left by itself, the server stayed, and a helper was started while leaving.
+        left_behind = self.listing(
+            ps_line(12, f"{bundle}/{LANGUAGE_SERVER}"), ps_line(13, f"{bundle}/{HELPER}")
+        )
+        self.assertTrue(self.app(with_main, left_behind, left_behind, "").quit(5.0))
+        asked = self.signals
+        self.assertEqual(asked[0], (10, signal.SIGTERM))
+        self.assertEqual(sorted(asked[1:]), [(12, signal.SIGTERM), (13, signal.SIGTERM)])
 
     def test_a_process_that_has_already_gone_is_no_error(self) -> None:
         def gone(_pid: int, _signum: int) -> None:

@@ -52,9 +52,9 @@ class AntigravityApp(Protocol):
         """Whether any part of the app (windows, helpers, language server) is alive."""
 
     def quit(self, timeout: float) -> bool:
-        """Ask every part of the app to end and wait; True once none is left.
+        """Ask the app to quit and wait; True once no part of it is left.
 
-        The parts are asked, never forced: an app still there after `timeout` is left to the user.
+        It is asked, never forced: an app still there after `timeout` is left to the user.
         """
 
     def open(self) -> None:
