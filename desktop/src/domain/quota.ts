@@ -57,17 +57,22 @@ export function bucketPct(bucket: Bucket | undefined, now: number): number | nul
   return resetPassed(bucket.reset, now) ? 100 : bucket.pct;
 }
 
-/** The smallest share left across the family's windows; every window when no family is given. */
+/** The shares left in those of `keys` that the report lists; a window it leaves out is not one. */
+function listedShares(quota: Quota, keys: readonly QuotaKey[], now: number): number[] {
+  return keys
+    .map((key) => bucketPct(quota.buckets?.[key], now))
+    .filter((share): share is number => share !== null);
+}
+
+/**
+ * The smallest share left across the family's windows that the report lists (every window when
+ * no family is given); null when it lists none. A plan may lack a window of some kind (a
+ * weekly-only one has no 5-hour window), which then says nothing either way.
+ */
 export function remaining(quota: Quota, family: Family | null, now: number): number | null {
   if (quota.state !== 'ok') return null;
-  const keys = family ? FAMILY_KEYS[family] : ALL_KEYS;
-  const shares = keys.map((key) => bucketPct(quota.buckets?.[key], now));
-  let lowest = 100;
-  for (const share of shares) {
-    if (share === null) return null;
-    lowest = Math.min(lowest, share);
-  }
-  return lowest;
+  const shares = listedShares(quota, family ? FAMILY_KEYS[family] : ALL_KEYS, now);
+  return shares.length > 0 ? Math.min(...shares) : null;
 }
 
 export function toneOf(pct: number | null): Tone {
@@ -152,9 +157,7 @@ export function autoPick(
  * A window that cannot be read says nothing either way (a free account has no 5-hour one).
  */
 function familyHasQuota(quota: Quota, family: Family, now: number): boolean {
-  const shares = familyKeys(family)
-    .map((key) => bucketPct(quota.buckets?.[key], now))
-    .filter((share): share is number => share !== null);
+  const shares = listedShares(quota, familyKeys(family), now);
   return shares.length > 0 && !shares.includes(0);
 }
 

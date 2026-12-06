@@ -40,6 +40,16 @@ describe('traySummary', () => {
     ]);
   });
 
+  it('reads an account whose plan lists only the weekly window by that window', () => {
+    const weeklyOnly = account('starter@gmail.com', {
+      quota: { state: 'ok', buckets: { gw: { pct: 99, reset: '2026-11-25T00:00:00Z' } } },
+    });
+
+    expect(traySummary({ slot_email: null, accounts: [weeklyOnly] }, NOW).lines).toEqual([
+      '○ starter@gmail.com · G 99% · C —',
+    ]);
+  });
+
   it('handles signed-out slot, empty account list, and optional update label', () => {
     expect(traySummary({ slot_email: null, accounts: [] }, NOW, '1.1.0')).toEqual({
       slot_label: '当前槽位：未登录',

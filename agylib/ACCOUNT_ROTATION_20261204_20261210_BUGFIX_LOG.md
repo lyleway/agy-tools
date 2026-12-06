@@ -55,12 +55,12 @@
 
 ### 修复了什么
 
-- `agylib/selection.py`：除新鲜的 `ok` 报告外，候选账号的任何回答（失败、拒绝、没登录，无论多新）都用 `refresh_stale(need_report=True)` 重新询问；重问仍失败时，用最后一份显示过额度的好报告兜底（`Choice.confirmed=False`，切换提示写明「这次没能确认」），登录失效（`auth_failed`）与「上次显示已用完」不兜底（`selection.py:149-163`）；没有可用账号且有候选没查清时抛 `UnjudgedAccountsError`，「额度均不足」只在每个候选都给出新鲜报告且都没额度时才说（`selection.py:223-227`）；`rank` 把已拒绝账号排到最后而不是丢掉。
+- `agylib/selection.py`：除新鲜的 `ok` 报告外，候选账号的任何回答（失败、拒绝、没登录，无论多新）都用 `refresh_stale(need_report=True)` 重新询问；重问仍失败时，用最后一份显示过额度的好报告兜底（`Choice.confirmed=False`，切换提示写明「这次没能确认」），登录失效（`auth_failed`）与「上次显示已用完」不兜底（`selection.py:154-168`）；没有可用账号且有候选没查清时抛 `UnjudgedAccountsError`，「额度均不足」只在每个候选都给出新鲜报告且都没额度时才说（`selection.py:228-232`）；`rank` 把已拒绝账号排到最后而不是丢掉。
 - `agylib/usage_cache.py`、`agylib/quota.py`：`unsupported_region` 不再按 24 小时缓存，和报告一样 30 分钟，只有 `ineligible` 保持 24 小时；`needs_probe` 新增 `need_report`（`usage_cache.py:126`）。
 - `agylib/supervisor_settings.py`：放弃后的冷却从 600 秒降到 60 秒（`supervisor_settings.py:32`）。
 - `agylib/supervisor_messages.py`：切换提示区分「剩余 X%」与「上次查到剩余 X%，这次没能确认」。
-- `desktop/src/domain/quota.ts`：`unsupported_region` 与核心保持同一有效期（`quota.ts:259-262`）。
-- 第 2 轮（`1f240ee`、`8f9b886`，2026-12-05）：`agylib/selection.py` 的 `pick_account` 在每个候选都给出新鲜报告且都没额度时返回 `Shortfall`（原来返回 `None`），`detail` 逐个写出候选在该模型家族各窗口的剩余额度，报告里没有数据的窗口写「无数据」（`selection.py:47-51`、`166-171`、`227`）；`agylib/supervisor.py` 把它写进事件日志，接在照旧的提示后面（`supervisor.py:330`）。桌面通知和会话状态里的提示文字不变，选号结果与询问顺序不变。四个窗口的显示名收进 `agylib/quota.py` 的 `BUCKET_LABELS`，终端的额度视图 `render.py` 共用；`BUCKET_KEYS` 由它推出（`8f9b886`），两处不会分叉，否则放弃时拼日志会因缺显示名抛 `KeyError`。
+- `desktop/src/domain/quota.ts`：`unsupported_region` 与核心保持同一有效期（`quota.ts:262-265`）。
+- 第 2 轮（`1f240ee`、`8f9b886`，2026-12-05）：`agylib/selection.py` 的 `pick_account` 在每个候选都给出新鲜报告且都没额度时返回 `Shortfall`（原来返回 `None`），`detail` 逐个写出候选在该模型家族各窗口的剩余额度，报告里没有数据的窗口写「无数据」（`selection.py:47-51`、`171-176`、`232`）；`agylib/supervisor.py` 把它写进事件日志，接在照旧的提示后面（`supervisor.py:330`）。桌面通知和会话状态里的提示文字不变，选号结果与询问顺序不变。四个窗口的显示名收进 `agylib/quota.py` 的 `BUCKET_LABELS`，终端的额度视图 `render.py` 共用；`BUCKET_KEYS` 由它推出（`8f9b886`），两处不会分叉，否则放弃时拼日志会因缺显示名抛 `KeyError`。
 
 ### 回放结果
 
@@ -78,7 +78,7 @@
 ### 解决了什么
 
 - S1、S1b、S2、S3、S4 五种情形不再被说成「额度均不足」：能再问的再问，问不到时用上次显示过额度的报告，再不行就如实说「没能确认」，并把每个候选的状态写进日志。
-- 「其余账号额度均不足」现在只在每个候选都给出新鲜报告、且报告里这个模型家族没有可用额度时才出现。「没有可用额度」包括用尽，也包括报告里根本没有该家族的额度行（`score` 记为 -1，`selection.py:111-125`）：2026-12-05 本机缓存里 `yululiu2018`（Trial）的 Claude 两行就是这样，按这条规则它不会被选去接 Claude 会话。
+- 「其余账号额度均不足」现在只在每个候选都给出新鲜报告、且报告里这个模型家族没有可用额度时才出现。「没有可用额度」包括用尽，也包括报告里根本没有该家族的额度行（`score` 记为 -1，`selection.py:111-130`）：2026-12-05 本机缓存里 `yululiu2018`（Trial）的 Claude 两行就是这样，按这条规则它不会被选去接 Claude 会话。
 - 区域拒绝不再被锁 24 小时；放弃后 60 秒内就会重新判断。
 - 「其余账号额度均不足」再次出现时，事件日志同一行的括号里写着每个候选在该家族各窗口剩多少，能当场分清是真用尽（0%）还是该家族没有额度行（无数据），不必再拿事后会被刷新覆盖的缓存去核对。格式例（按本机 2026-12-05 的缓存生成，不是真实事件）：`yululiu2018@gmail.com: Gemini 每周 0%, Gemini 5小时 100%`。
 

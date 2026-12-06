@@ -59,6 +59,17 @@ describe('AccountChoice', () => {
     expect(onChange).toHaveBeenLastCalledWith('full@gmail.com');
   });
 
+  it('shows an account whose plan lists only the weekly window with the share that window has', () => {
+    const weeklyOnly = account('starter@gmail.com', {
+      quota: { state: 'ok', buckets: { gw: { pct: 99, reset: '2099-01-01T00:00:00Z' } } },
+    });
+    show([weeklyOnly], null);
+
+    expect(screen.getByText('99%')).toBeInTheDocument();
+    // Only Claude, which the plan lists nothing for, stays a dash.
+    expect(screen.getAllByText('—')).toHaveLength(1);
+  });
+
   it('starts auto rotation on the same account whatever order the list is shown in', () => {
     show([allSpent('b@gmail.com'), geminiSpent('a@gmail.com')], null);
 

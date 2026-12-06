@@ -72,10 +72,22 @@ describe('remaining', () => {
     expect(remaining(quota({ gw: 80, g5: 3 }, EARLIER), 'gemini', NOW)).toBe(100);
   });
 
-  it('is unknown when any window is unknown or the quota is not ok', () => {
-    expect(remaining(quota({ gw: 80, g5: -1 }), 'gemini', NOW)).toBeNull();
-    expect(remaining(quota({ gw: 80 }), 'gemini', NOW)).toBeNull();
+  it('leaves out a window the report does not list, as a weekly-only plan has no 5-hour one', () => {
+    expect(remaining(quota({ gw: 80, g5: -1 }), 'gemini', NOW)).toBe(80);
+    expect(remaining(quota({ gw: 80 }), 'gemini', NOW)).toBe(80);
+    expect(remaining(quota({ gw: 80 }), null, NOW)).toBe(80);
+    expect(remaining(quota({ gw: 0 }), 'gemini', NOW)).toBe(0);
+  });
+
+  it('is unknown when the report lists no window of the family', () => {
+    expect(remaining(quota({ gw: 80 }), 'claude', NOW)).toBeNull();
+    expect(remaining(quota({ gw: -1, g5: -1 }), 'gemini', NOW)).toBeNull();
+    expect(remaining({ state: 'ok', buckets: {} }, null, NOW)).toBeNull();
+  });
+
+  it('is unknown while the quota is not ok, whatever windows it carries', () => {
     expect(remaining({ state: 'unknown' }, 'gemini', NOW)).toBeNull();
+    expect(remaining({ ...quota({ gw: 80, g5: 35 }), state: 'timeout' }, 'gemini', NOW)).toBeNull();
   });
 });
 
@@ -164,6 +176,14 @@ describe('autoPick', () => {
     const unknown = account('unknown', { quota: { state: 'unknown' } });
     expect(autoPick([unknown], 'gemini', NOW)?.email).toBe('unknown');
     expect(autoPick([unknown, low], 'gemini', NOW)?.email).toBe('low');
+  });
+
+  it('judges an account whose plan lists only some windows by the ones it lists', () => {
+    const weeklyOnly = account('weekly-only', { quota: quota({ gw: 95 }) });
+
+    expect(autoPick([low, weeklyOnly], 'gemini', NOW)?.email).toBe('weekly-only');
+    // It lists nothing for Claude, so the other account comes first whatever the list order.
+    expect(autoPick([weeklyOnly, low], 'claude', NOW)?.email).toBe('low');
   });
 
   it('excludes refused accounts from rotationPool and autoPick', () => {

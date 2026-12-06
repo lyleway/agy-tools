@@ -26,6 +26,7 @@
 | `fixtures/usage.json` | Fixture | Single-account usage report fixture matching `agy usage --json`. | — |
 | `fixtures/usage_gemini4.json` | Fixture | Sample `agy usage --json` output for a Gemini 4-capable account. | — |
 | `fixtures/usage_real.json` | Fixture | Captured real-account `agy usage --json` output. | — |
+| `fixtures/usage_weekly_only.json` | Fixture | Captured real `agy usage --json` output of a plan with one limit only (Gemini weekly; no 5-hour window, no Claude/GPT group), with nothing that names the account. | — |
 | `golden/matrix_color.bin` | Golden | Expected ANSI-colored matrix view terminal output. | — |
 | `golden/matrix_plain.bin` | Golden | Expected plain non-TTY matrix view output. | — |
 | `golden/single_color.bin` | Golden | Expected ANSI-colored single-account view output. | — |
@@ -77,7 +78,7 @@
 | `test_refresh_process.py` | Test | Slot integrity guarantees when quota refresh is terminated mid-probe. | — |
 | `test_render.py` | Test | Byte-for-byte CLI rendering verification against golden binaries. | — |
 | `test_roster.py` | Test | Account roster and rotation pool file editing. | — |
-| `test_selection.py` | Test | Handoff selection by quota: scoring, ranking, asking again whatever is not a fresh quota report, the last-good fallback (only one that showed some quota), candidates that cannot be judged, and what each candidate showed when none has quota. | — |
+| `test_selection.py` | Test | Handoff selection by quota: scoring (a bucket the report lacks is left out, so a weekly-only plan is judged by its weekly window), ranking, asking again whatever is not a fresh quota report, the last-good fallback (only one that showed some quota), candidates that cannot be judged, and what each candidate showed when none has quota. | — |
 | `test_selection_need.py` | Test | What a session needs from the account it moves to: the quota family of its model, whether the model is held, which accounts are capable, and the shortage notice. | — |
 | `test_selftest.py` | Test | The hook contract check against a scripted fake `agy`: sandbox setup, both runs, what each failure looks like, the cases that judge nothing (no login, a sign-in prompt, an `agy` that stops before the model call, a replaced `agy`, an unusable sandbox), cancellation, nothing left behind, and `agy-auto --selftest`. | — |
 | `test_state_file.py` | Test | The shared state-file helpers: an object read back or none for a missing, damaged or foreign file, replacement that never leaves a half-written file or a stray one, and the non-blocking lock that turns a second taker away until the holder is done or has failed. | — |

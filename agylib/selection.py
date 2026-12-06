@@ -111,18 +111,23 @@ def need_of(model_id: str, catalog: ModelCatalog, listed_on: Sequence[str]) -> N
 def _family_pcts(quota: AccountQuota, family: Family | None) -> dict[str, int]:
     """Remaining share of each bucket the family draws from; -1 where the report has no figure.
 
-    An unfamiliar model is judged by all four buckets, the conservative choice.
+    An unfamiliar model is judged by all four buckets: the tightest figure of either family
+    counts, the conservative choice.
     """
     keys = _FAMILY_KEYS[family] if family else BUCKET_KEYS
     return {key: quota.buckets[key].pct if key in quota.buckets else -1 for key in keys}
 
 
 def score(quota: AccountQuota, family: Family | None) -> int:
-    """Smallest remaining share across the family's buckets; -1 if unusable or unknown."""
+    """Smallest remaining share across the buckets the report has a figure for; -1 if none.
+
+    A plan may lack a window of some kind (a weekly-only one has no 5-hour window), so a bucket
+    without a figure says nothing: it neither limits the account nor rules it out. An account
+    that is not usable, or whose report has no figure at all for the family, scores -1.
+    """
     if quota.status != "ok":
         return -1
-    lowest = min(_family_pcts(quota, family).values())
-    return lowest if lowest >= 0 else -1
+    return min((pct for pct in _family_pcts(quota, family).values() if pct >= 0), default=-1)
 
 
 def rank(

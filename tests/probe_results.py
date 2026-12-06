@@ -7,6 +7,9 @@ from tests.support import FIXTURES
 
 REAL_USAGE = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
 GOOD = AgyResult(0, REAL_USAGE, "")
+# An account whose plan has one limit only: Gemini's weekly one, with no 5-hour window and no
+# Claude/GPT group.
+WEEKLY_ONLY = AgyResult(0, (FIXTURES / "usage_weekly_only.json").read_text(encoding="utf-8"), "")
 # What `agy models` prints for an account without Gemini 4.
 STANDARD_LIST = (FIXTURES / "agy_models_standard.txt").read_text(encoding="utf-8")
 MODELS_OK = AgyResult(0, STANDARD_LIST, "")

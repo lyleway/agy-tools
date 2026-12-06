@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from agylib import refresh, selection
+from agylib.account_probe import quota_from_result
 from agylib.accounts import AccountStore
 from agylib.probe import AgyResult
 from agylib.quota import AccountQuota, Bucket, Status
@@ -21,7 +22,7 @@ from agylib.selection import (
     score,
 )
 from agylib.usage_cache import CACHE_TTL_SECONDS, UsageCache, advance
-from tests.probe_results import LOCATION_REFUSAL, LOGIN_PROMPT, REAL_USAGE, TIMED_OUT
+from tests.probe_results import LOCATION_REFUSAL, LOGIN_PROMPT, REAL_USAGE, TIMED_OUT, WEEKLY_ONLY
 from tests.refresh_harness import NOW, A, B, C, RefreshHarness
 from tests.support import ACCOUNTS, FakeKeychain
 
@@ -58,14 +59,32 @@ class ScoreTest(unittest.TestCase):
         for status in UNUSABLE:
             self.assertEqual(score(AccountQuota(status, ok().buckets), "gemini"), -1, status)
 
-    def test_an_unknown_bucket_of_the_family_disqualifies(self) -> None:
+    def test_a_bucket_the_report_lacks_neither_limits_nor_disqualifies(self) -> None:
+        # A plan may have no window of some kind (a weekly-only one has no 5-hour window), so a
+        # bucket without a figure says nothing: it is not 0% either.
         partial = AccountQuota(
             "ok", {"gw": Bucket(90), "g5": Bucket(-1), "cw": Bucket(90), "c5": Bucket(90)}
         )
-        self.assertEqual(score(partial, "gemini"), -1)
+        self.assertEqual(score(partial, "gemini"), 90)
         self.assertEqual(score(partial, "claude"), 90)
-        missing = AccountQuota("ok", {"gw": Bucket(90)})
-        self.assertEqual(score(missing, "gemini"), -1)
+        weekly_only = AccountQuota("ok", {"gw": Bucket(90)})
+        self.assertEqual(score(weekly_only, "gemini"), 90)
+        self.assertEqual(score(weekly_only, None), 90)
+        self.assertEqual(score(AccountQuota("ok", {"gw": Bucket(0)}), "gemini"), 0)
+
+    def test_a_family_the_report_has_no_figure_for_is_unknown(self) -> None:
+        weekly_only = AccountQuota("ok", {"gw": Bucket(90)})
+        self.assertEqual(score(weekly_only, "claude"), -1)
+        self.assertEqual(score(AccountQuota("ok"), "gemini"), -1)
+        unread = AccountQuota("ok", {"gw": Bucket(-1), "g5": Bucket(-1)})
+        self.assertEqual(score(unread, "gemini"), -1)
+        self.assertEqual(score(unread, None), -1)
+
+    def test_the_weekly_only_plan_agy_reports_is_judged_by_its_weekly_window(self) -> None:
+        quota = quota_from_result(WEEKLY_ONLY)
+        self.assertEqual(score(quota, "gemini"), 98)
+        self.assertEqual(score(quota, "claude"), -1)
+        self.assertEqual(score(quota, None), 98)
 
 
 class RankTest(unittest.TestCase):
@@ -208,6 +227,14 @@ class PickTest(unittest.TestCase):
         answers = {"a": ok(gw=5), "b": ok(gw=15), "c": ok(gw=0), "d": AccountQuota("error")}
         self.assertEqual(self._pick(answers, {}), Choice("b", 15))
         self.assertEqual(sorted(self.asked), ["a", "b", "c", "d"])
+
+    def test_an_account_with_only_a_weekly_window_takes_over_by_what_that_window_has(self) -> None:
+        weekly_only = AccountQuota("ok", {"gw": Bucket(98)})
+        answers = {"a": ok(gw=10, g5=10), "b": weekly_only}
+        self.assertEqual(self._pick(answers, {}), Choice("b", 98))
+        # It lists nothing for Claude, so it has no Claude quota to take over with.
+        shown = "a: Claude 每周 无数据, Claude 5小时 无数据"
+        self.assertEqual(self._pick({"a": weekly_only}, {}, "claude"), Shortfall(shown))
 
     def test_no_account_has_quota_when_every_candidate_reported_none(self) -> None:
         answers = {"a": ok(gw=0, g5=40), "b": ok(gw=0, g5=0)}
