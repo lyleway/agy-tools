@@ -49,8 +49,6 @@ There is no prebuilt installer yet, so build it from source (needs `pnpm`, `carg
 
 ## Disclaimer
 
-Unofficial community project, not affiliated with Google. Quota and plan data come from `agy` itself; this tool makes no request to Google with your tokens.
-
-Each account's login is kept in your OS credential store and moved into `agy`'s own login file when a session switches. An automatic switch can also move your Antigravity app's login, only between your rotation accounts. Whether that is within Google's terms for Antigravity is Google's call, not this project's; use it at your own risk.
+Unofficial community project, not affiliated with Google. It is a thin layer around the official `agy` CLI: all quota, plan and model data comes from `agy` itself, and this tool makes no request to Google with your tokens.
 
 Developers: see [ARCHITECTURE.md](ARCHITECTURE.md). Licensed under [MIT](LICENSE).
