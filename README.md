@@ -39,7 +39,7 @@ There is no prebuilt installer yet, so build it from source (needs `pnpm`, `carg
 ## Features
 
 - **One account per session**: pick one or let it rotate, with each account's plan and quota in view.
-- **Automatic switch when quota runs out**: the session reopens the same conversation on the next account that supports the model and sends `继续` ("continue") to pick up.
+- **Automatic switch when quota runs out** (auto-rotation sessions): the session reopens the same conversation on the next account that supports the model and sends `继续` ("continue") to pick up. A session pinned to one account stops and tells you instead.
 - **Switch mid-session** from the account chip in the session header.
 - **Quota at a glance**: 5-hour and weekly limits for Gemini and Claude/GPT, with reset countdowns.
 - **Fix an account in place**: refresh it, re-login, or open Google's verification link.
