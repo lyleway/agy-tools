@@ -12,7 +12,7 @@
 | ROT-02 | AUTO 启动会话时轮换池账号都被缓存标为已拒绝，`choose_account` 抛 `IndexError` | `bc3977d`（2026-11-21），`b56094d` 同样含有 | `a3ccc97` | 1 | 已修复，2026-12-04 装入本机，随 1.0.3 发布 |
 | ROT-03 | 测试 `test_sigterm_while_probing_stops_without_relaunching` 在机器繁忙时偶发 `143 != 0` | `263fd40`（2026-11-27） | `96111db` | 1 | 已修复（仅测试） |
 | ROT-04 | agy 自己更新后，自动切换还能不能用没人检查：终端只有一行要手动跑自检才会消失的提示，桌面会话什么提示也没有 | `9cf7ff0`（2026-11-16，只有手动自检和「尚未通过自检」提示）；`1df7752`（2026-11-27，桌面会话入口 `cli_sessions.py` 没有接入） | `d59a6e7`（2026-12-05） | 1 | 已合入 main，尚未发布，未装入本机（本机的 1.0.3 不含） |
-| ROT-05 | 官方报告只列出部分额度窗口（如只有 Gemini 每周）的账号：汇总处的 Gemini 与「最低」显示 `—`，轮换里记为没有额度 | `9cf7ff0`（2026-11-16，核心 `score`）、`09c8fee`（2026-11-18，桌面端 `remaining`），均随 v1.0.0 起发布 | `735c145`（2026-12-06），补测试 `eca176d` | 1 | 已合入 main，尚未发布，未装入本机（本机是 1.0.3） |
+| ROT-05 | 官方报告只列出部分额度窗口（如只有 Gemini 每周）的账号：汇总处的 Gemini 与「最低」显示 `—`，轮换里记为没有额度 | `9cf7ff0`（2026-11-16，核心 `score`）、`09c8fee`（2026-11-18，桌面端 `remaining`），均随 v1.0.0 起发布 | `735c145`（2026-12-06），补测试 `eca176d`，没有数字的分窗口加悬停说明 `3741297` | 1 | 已合入 main；修复含在标签 v1.0.5 里，悬停说明在其后、未发布；未装入本机（本机是 1.0.3） |
 | APP-01 | 安装后启动应用，界面停在「没有找到 Antigravity」，账号为空 | `09c8fee`（2026-11-18）起：`shell_env.rs` 以启动者的环境为底，`HOME` 跟着启动者走 | `5610a0f`（2026-12-04） | 1 | 已修复，随 1.0.3 发布并装入本机，2026-12-05 端到端验证通过；界面补充「已查找」路径（`4c699c4`）2026-12-05 装入本机，随 v1.0.4 发布（2026-12-05） |
 
 这些修复（ROT-01 的第 2 轮、ROT-04 与 ROT-05 除外，见状态列）随 App 1.0.3 发布；装入本机的构建在修复前后都标着 1.0.2，所以本文的「版本」都以提交为准。APP-01 不是选号问题，而是安装 ROT-01、ROT-02 的修复时碰到的桌面端启动问题，同一次安装里暴露，记在同一组。ROT-04 也不是选号错误，是用户问「agy 升级会不会提醒」时查出的缺口，属于同一个自动切换功能，记在同一组。ROT-05 是用户问「这个账号的额度显示不对吧」时查出的：同一个额度判断在桌面端与核心里各有一份，两份读「缺数据」的规则一致地偏严，也记在同一组。
@@ -60,7 +60,7 @@
 - `agylib/usage_cache.py`、`agylib/quota.py`：`unsupported_region` 不再按 24 小时缓存，和报告一样 30 分钟，只有 `ineligible` 保持 24 小时；`needs_probe` 新增 `need_report`（`usage_cache.py:126`）。
 - `agylib/supervisor_settings.py`：放弃后的冷却从 600 秒降到 60 秒（`supervisor_settings.py:32`）。
 - `agylib/supervisor_messages.py`：切换提示区分「剩余 X%」与「上次查到剩余 X%，这次没能确认」。
-- `desktop/src/domain/quota.ts`：`unsupported_region` 与核心保持同一有效期（`quota.ts:262-265`）。
+- `desktop/src/domain/quota.ts`：`unsupported_region` 与核心保持同一有效期（`quota.ts:271-274`）。
 - 第 2 轮（`1f240ee`、`8f9b886`，2026-12-05）：`agylib/selection.py` 的 `pick_account` 在每个候选都给出新鲜报告且都没额度时返回 `Shortfall`（原来返回 `None`），`detail` 逐个写出候选在该模型家族各窗口的剩余额度，报告里没有数据的窗口写「无数据」（`selection.py:47-51`、`171-176`、`232`）；`agylib/supervisor.py` 把它写进事件日志，接在照旧的提示后面（`supervisor.py:330`）。桌面通知和会话状态里的提示文字不变，选号结果与询问顺序不变。四个窗口的显示名收进 `agylib/quota.py` 的 `BUCKET_LABELS`，终端的额度视图 `render.py` 共用；`BUCKET_KEYS` 由它推出（`8f9b886`），两处不会分叉，否则放弃时拼日志会因缺显示名抛 `KeyError`。
 
 ### 回放结果
@@ -244,7 +244,7 @@
 用户问「yululiu2018 这个账号的额度显示不对吧？怎么显示 - 呢」（2026-12-06）。核对后分成两件事：
 
 - 分窗口的 `—` 没有错。本机缓存（2026-12-06）里这个账号只有 Gemini 每周 98%（重置 `2026-12-13T03:13:15Z`），Gemini 5小时、Claude 每周、Claude 5小时都没有数字，档位 `Antigravity Starter Quota`，模型只有 `Gemini 4 Hydrogen`。实机运行 `agy usage --json` 的原文与此一致：一个分组 `Gemini Models`、一个桶 `gemini-weekly`（`remaining_fraction` 0.9792），没有 5 小时窗口，也没有 Claude/GPT 分组（已存为 `tests/fixtures/usage_weekly_only.json`）。官方没给的数字，界面如实写 `—`。
-- 汇总处是错的。选号弹窗（`AccountChoice.tsx:186`）、托盘（`tray.ts:29-30`）、卡片折叠摘要（`AccountCard.tsx:125-126`、`PopoverAccountCard.tsx:89-90`）、紧凑行（`AccountRow.tsx:113`）对这个账号的 Gemini 与「最低」都显示 `—`，而它唯一的窗口还剩 98%；面板折叠摘要的「最低」（`AccountsPanel.tsx:65-72`、`109-115`）则把它排除在外。原因是 `remaining()` 在家族里有一个窗口没列出时就返回未知（`f82311e:desktop/src/domain/quota.ts:61-71`）。核心里的同一条规则（`f82311e:agylib/selection.py:120-125` 的 `score`）把这个账号记成 -1，选号会当它没有额度。
+- 汇总处是错的（下列行号取自修复前的 `f82311e`）。选号弹窗（`AccountChoice.tsx:186`）、托盘（`tray.ts:29-30`）、卡片折叠摘要（`AccountCard.tsx:125-126`、`PopoverAccountCard.tsx:89-90`）、紧凑行（`AccountRow.tsx:113`）对这个账号的 Gemini 与「最低」都显示 `—`，而它唯一的窗口还剩 98%；面板折叠摘要的「最低」（`AccountsPanel.tsx:65-72`、`109-115`）则把它排除在外。原因是 `remaining()` 在家族里有一个窗口没列出时就返回未知（`f82311e:desktop/src/domain/quota.ts:61-71`）。核心里的同一条规则（`f82311e:agylib/selection.py:120-125` 的 `score`）把这个账号记成 -1，选号会当它没有额度。
 - 同一账号 2026-12-05 的缓存档位是 Trial，报告里有 `Gemini 5小时 100%`（见 ROT-01「解决了什么」）；12-06 变成 Starter，5 小时窗口不再列出。档位为什么变、官方对 Starter 的窗口还有没有别的说法，没有查（本机没有留下当时的完整报告）；修复不依赖这一点。
 
 ### 出现版本与时间
@@ -255,20 +255,21 @@
 
 ### 修复版本与时间
 
-`735c145`（2026-12-06）：代码、测试和文档在同一个提交；`eca176d`（同日）补了一条测试断言（见「验证」中的变异结果）。
+`735c145`（2026-12-06）：代码、测试和文档在同一个提交；`eca176d`（同日）补了一条测试断言（见「验证」中的变异结果）；`3741297`（同日）给没有数字的分窗口加悬停说明（见「修复了什么」最后一条）。标签 `v1.0.5`（`f01c9c3`）含前两个提交，不含最后一个。
 
 ### 根因
 
-「报告里没有这个窗口」被当成了「这个家族的额度未知」。一个账号可以没有某一类窗口（`agylib/live_quota.py:70-71` 写着试用档位只列 Gemini；本机 12-06 的 Starter 报告只列 Gemini 每周），没列出的窗口本来什么也不说明。仓库里别处早就这样读它：`desktop/src/domain/quota.ts:155-162` 的 `familyHasQuota` 注释写着「读不到的窗口什么也不说明（免费账号没有 5 小时窗口）」；只有 `remaining` 与 `score` 用了更严的规则，同一个概念在代码里有两种约定。
+「报告里没有这个窗口」被当成了「这个家族的额度未知」。一个账号可以没有某一类窗口（`agylib/live_quota.py:70-71` 写着试用档位只列 Gemini；本机 12-06 的 Starter 报告只列 Gemini 每周），没列出的窗口本来什么也不说明。仓库里别处早就这样读它：`desktop/src/domain/quota.ts:164-171` 的 `familyHasQuota` 注释写着「A window that cannot be read says nothing either way (a free account has no 5-hour one)」；只有 `remaining` 与 `score` 用了更严的规则，同一个概念在代码里有两种约定。
 
 ### 修复了什么
 
 规则统一为：某个范围（一个家族，或不指定家族时的全部窗口）剩余的份额，取报告里列出的窗口中最小的一个；一个都没列出就是未知；账号状态不是 ok 也是未知。桌面端另把已过重置时间的窗口算作 100%（原有行为，没改）。
 
 - `agylib/selection.py:111-130`：`score` 只在报告列出的桶里取最小值，一个都没有（或状态不是 ok）记 -1；不熟悉的模型仍看四个桶，取最紧的那个。
-- `desktop/src/domain/quota.ts:60-76`：新增 `listedShares`，`remaining` 与 `familyHasQuota`（`:159-162`）共用，两处不会再各读各的。
+- `desktop/src/domain/quota.ts:60-76`：新增 `listedShares`，`remaining` 与 `familyHasQuota`（`:168-171`）共用，两处不会再各读各的。
 - 新夹具 `tests/fixtures/usage_weekly_only.json`（实机 `agy usage --json` 的原文，不含账号信息）；用例在 `tests/test_selection.py`、`desktop/src/domain/quota.test.ts`、`tray.test.ts`、`AccountChoice.test.tsx`。
 - `agylib/ACCOUNT_ROTATION_SYSTEM.md` 的 Selection 一条写明了这条规则。
+- 没有数字的分窗口，悬停时说明原因（`3741297`）：`desktop/src/domain/quota.ts:78-85` 的 `unlistedWindowNote` 在账号额度已读到（状态 ok）而报告没列出该窗口（或列出但没有数字）时，给出「官方没有给出这项额度」；额度没读到时不给，那时 `—` 说明不了任何一个窗口。账号管理卡片（`AccountCard.tsx:72`）、托盘（`PopoverAccountCard.tsx:63`）、侧栏行（`AccountRow.tsx:62-63`，有数字的窗口仍显示重置时间）共用它。汇总处的 `—`（折叠摘要、选号弹窗、托盘文字）没有这条说明。
 
 ### 回放结果
 
@@ -286,13 +287,16 @@
 - 全量（本机）：`ruff check`、`ruff format --check`、`mypy`（主机与 `--platform win32`，131 个文件）、`tsc`、`eslint` 通过；`pytest` 781 通过、7 跳过；`vitest` 33 个文件 350 个用例通过。
 - 干净导出：`735c145` 的 `git archive` 导出里，6 个相关 Python 测试文件 123 个用例、3 个相关前端测试文件 42 个用例通过，`ruff check` 通过，说明提交没有漏文件（新夹具在内）。
 - CI（手动触发，Python 与桌面端任务，macOS 与 Windows，在推送后的 `735c145` 上，2026-12-06，run 47604856967）：四个任务全部通过。Python：`ruff`、`mypy`（主机与 win32，131 个文件）通过；macOS 的 `pytest` 781 通过、7 跳过，与本机一致，Windows 735 通过、53 跳过。桌面端：`tsc`、`eslint` 通过，前端 33 个测试文件通过，Rust 外壳的 `cargo test` 与 `clippy` 通过。
+- 悬停说明（`3741297`）：新增 6 个用例（`quota.window.test.ts` 3 个，三个视图各 1 个）。本机 `tsc`、`eslint` 通过，`vitest` 34 个文件 356 个用例通过。变异 12 处（没读到额度时也给说明；有数字的窗口也给说明；状态判断取反；有数字判断取反；换了文字；账号管理卡片、托盘各去掉说明；侧栏行忽略说明、侧栏行丢掉重置时间；三个视图各读错窗口），每处改完跑 4 个相关测试文件（65 个用例），全部被抓住，还原后 `git status` 干净。
+- CI（手动触发，只跑桌面端任务，macOS 与 Windows，在 `3741297` 上，run 47606250924）：两个任务通过，各自的前端为 34 个测试文件通过。
+- 构建（本机，`3741297`，`cargo tauri build --bundles app`，退出码 0）：产物版本 1.0.5；包里 61 个 `.py` 与 `agy-core` 和仓库逐字节一致，`selection.py:130` 是新的 `score`；前端入口 `index-BZ99qmzm.js` 含说明文字，二进制里嵌的是同名入口；ad-hoc 签名与现装版一致，`codesign --verify --deep --strict` 通过。
 
 ### 遗漏了什么
 
 1. 没有真实的「额度用尽 → 自动换号」端到端演练，只有用例、回放和真实缓存的只读核对。
-2. 桌面应用没有重新打包安装：本机装的是 1.0.3（`/Applications/Agy 管家.app`，二进制修改于 2026-12-05 15:24），不含这个修复，界面要装新构建后才会显示 98%；也没有在界面里点按确认。
+2. 新构建已打好，现装的 1.0.3 也已备份（`~/.cache/agy-tools/app-backup/Agy 管家.app.pre-weekly-window-20261206-120429`），但没有装入：本机装的是 1.0.3（`/Applications/Agy 管家.app`，二进制修改于 2026-12-05 15:24），`agy-manager` 正托管两个运行中的会话，它们的核心进程从应用包里读代码，现在替换会打断它们。界面要装新构建后才会显示 98%，也没有在界面里点按确认过。
 3. 档位从 Trial 变成 Starter 的原因、Starter 窗口规则的完整说法没有查到（只有一份报告样本，加官方说明里「Within each group, models share a weekly limit」一句）；规则不依赖这一点，报告列出什么就按什么判断。
-4. 分窗口里的 `—` 仍可能被读成「读取失败」或「没有这一项」，界面没有区分；这次没改展示。
+4. 汇总处的 `—`（折叠摘要、选号弹窗、托盘文字）仍没有说明，只有分窗口的 `—` 悬停时会解释。悬停说明用原生 `title`，用例只核对了属性值，没有在真实窗口里看过提示是否出现。
 5. 预先存在的偶发失败：`tests/test_probe.py::QueryUsageTest::test_other_open_calls_do_not_fail_the_probe`，`f82311e` 的干净导出上 1/20 失败，本次改动后同样 1/20，报错相同（`(-1, 'exited') != (0, 'exited')`）；全量 `pytest` 这次通过，没有改它。
 
 ### 导致了什么（代价与行为变化，不是缺陷）
@@ -306,12 +310,12 @@
 
 1. 同一个概念（「这个家族还剩多少」）在代码里有两种约定时，它们对「缺数据」的读法迟早分叉：`familyHasQuota` 早已把没列出的窗口当作什么也不说明，`remaining` 与 `score` 却当作未知。改额度判断时，同类函数要一起核对。
 2. 用「某一份报告里有哪些窗口」去推断「所有账号都有这些窗口」不可靠：同一账号一天之内档位变了，窗口就变了。
-3. 数据判对了，呈现还会让人起疑：`—` 同时像「读取失败」与「没有这一项」。
+3. 数据判对了，呈现还会让人起疑：`—` 同时像「读取失败」与「没有这一项」。分窗口现在悬停说明，汇总处还没有。
 4. 变异验证的样本要让最低值在每个家族里各出现一次；最低值恰好落在某一个家族，会让「只看这个家族」的错误活下来。
 
 ### 修复统计与根治反思
 
-- 修复轮次 1；提交 2 个（`735c145`、`eca176d`），之后只改本日志的补充提交不计。
+- 修复轮次 1；提交 3 个（`735c145`、`eca176d`、`3741297`），之后只改本日志的补充提交不计。
 - 同一症状的另一个来源：轮换把有额度的账号当成没额度，进而误报「其余账号额度均不足」（ROT-01）也会从这里来。ROT-01 的根因是把一次拒绝或失败当成账号事实，这次是把「报告没列出」当成「额度未知」；本机因为这个账号不在轮换池里，没有碰到。仍需留意：以后改额度判断，先跑 `tests/test_selection.py` 与 `desktop/src/domain/quota.test.ts` 里「只列出部分窗口」的用例。
 
 ## APP-01 安装后启动应用报「没有找到 Antigravity」
