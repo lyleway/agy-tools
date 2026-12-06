@@ -15,7 +15,7 @@ CLI entrypoints live in `bin`, automated tests live in `tests`, and full archite
 | `.github/` | Config | GitHub Actions: CI checks for Python, Rust, and desktop; the macOS release build that drafts a GitHub release from a version tag; and the desktop toolchain setup (`actions/setup-desktop`) both of them share. | — |
 | `ARCHITECTURE.md` | Doc | System architecture: three-layer design, module navigation, data flows, storage locations, dependencies, build-from-source steps, and invariants. | — |
 | `LICENSE` | Doc | MIT open-source license. | — |
-| `README.md` | Doc | Product page for users: what the app does, screenshots, requirements and install, features, and the disclaimer. Implementation details live in `ARCHITECTURE.md`. | — |
+| `README.md` | Doc | Product page for users: what the app does, screenshots, requirements and install, features, community support, and the disclaimer. Implementation details live in `ARCHITECTURE.md`. | — |
 | `assets/` | Asset | Preview screenshots referenced in repository documentation. | — |
 | `install.ps1` | Script | Windows one-line installer: downloads and installs the per-user NSIS installer from Releases or builds from source with `-Build`. | — |
 | `install.sh` | Script | macOS one-line installer: downloads and installs the prebuilt app bundle to `/Applications` by default, or builds from source with `--build`. | — |

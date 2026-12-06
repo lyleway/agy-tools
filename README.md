@@ -47,6 +47,10 @@ There is no prebuilt installer yet, so build it from source (needs `pnpm`, `carg
 - **Menu bar tray** (macOS): the active account, each account's quota, and refresh.
 - **Workspace**: multiple session tabs, terminal search, dark/light theme.
 
+## Community Support
+
+[LINUX DO](https://linux.do/): share your experience, report issues and suggestions.
+
 ## Disclaimer
 
 Unofficial community project, not affiliated with Google. It is a thin layer around the official `agy` CLI: all quota, plan and model data comes from `agy` itself, and this tool makes no request to Google with your tokens.
