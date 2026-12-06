@@ -30,7 +30,8 @@ from agylib.errors import UserFacingError
 # app already used the account.
 SwitchOutcome = Literal["needs_quit", "switched", "reopened", "unchanged"]
 
-# The app has been seen leaving in about five seconds; the rest is room for a loaded machine.
+# The app has been seen leaving in under seven seconds (it gives its language server five); the
+# rest is room for a loaded machine.
 _QUIT_TIMEOUT_SECONDS = 30.0
 
 __all__ = ["AppSwitch", "AppSwitchError", "SwitchOutcome"]
