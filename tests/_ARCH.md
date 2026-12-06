@@ -68,7 +68,7 @@
 | `test_launch.py` | Test | Session startup account selection, authentication confirmation, and slot restoration. | — |
 | `test_package.py` | Test | Minimum Python version enforcement on `agylib` package import. | — |
 | `test_live_quota.py` | Test | Status payload → account, plan and quota (limits it does not list stay unknown), folded into the cache only when listed and newer, with plan and models kept; the follower thread, final sync and cleanup; argument wrapping. | — |
-| `test_probe.py` | Test | `query_usage` and `query_models` tests against scripted fake `agy` binaries, and the environment and folder a caller may set for `run_agy`. | — |
+| `test_probe.py` | Test | `query_usage` and `query_models` tests against scripted fake `agy` binaries, the environment and folder a caller may set for `run_agy`, and a whole report that stays a success when the system refuses the kill that follows it. | — |
 | `test_probe_home.py` | Test | `ProbeHome`: private login copy and shared installation id, a login agy refreshed kept while a new sign-in replaces it, folder naming, mutual exclusion, discard and cancellation. | — |
 | `test_proctree.py` | Test | Live child process tree enumeration and termination cleanup. | — |
 | `test_quota.py` | Test | Usage report parsing and serialized quota structures. | — |

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import sys
@@ -132,6 +133,23 @@ class QueryUsageTest(unittest.TestCase):
         self.assertEqual(self._rows(result), 4)
         self.assertLess(elapsed, 10)
         self.assertEqual(survivors(self._pids()), [])
+
+    @unittest.skipIf(sys.platform == "win32", "process groups are POSIX")
+    def test_a_kill_the_system_refuses_does_not_turn_a_whole_report_into_a_failure(self) -> None:
+        if sys.platform == "win32":
+            return
+        # agy can exit between the probe's last look and its kill; macOS then refuses the
+        # signal (EPERM) although the group is gone.
+        kill = os.killpg
+
+        def kill_then_refuse(pgid: int, signum: int) -> None:
+            kill(pgid, signum)
+            raise PermissionError(errno.EPERM, os.strerror(errno.EPERM))
+
+        with mock.patch.object(os, "killpg", kill_then_refuse):
+            result = self._run("linger")
+        self.assertEqual((result.code, result.outcome), (0, "exited"))
+        self.assertEqual(self._rows(result), 4)
 
     def test_a_report_arriving_in_pieces_is_awaited_until_whole(self) -> None:
         result = self._run("chunked")

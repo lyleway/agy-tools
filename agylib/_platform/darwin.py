@@ -269,7 +269,8 @@ def kill_process_tree(proc: subprocess.Popen[bytes]) -> None:
             proc.kill()
         return
     if proc.poll() is None:
-        with contextlib.suppress(ProcessLookupError):
+        # A group whose last member has exited but is not reaped yet is refused with EPERM.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(proc.pid, signal.SIGKILL)
 
 
