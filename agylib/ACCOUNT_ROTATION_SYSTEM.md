@@ -77,7 +77,7 @@ flowchart TB
 - **Guards** (any failure leaves the item untouched and journals `没有同步 app 登录：<reason>`): both accounts are in the rotation list read at that moment; the app is currently signed in as `previous`; the backup of `chosen` exists; the item did not change between the check and the write (the credential store has no compare-and-swap, so it is read again right before writing); the written value reads back identical. A failed read-back is reported and never retried, because a second write could land on top of a login the user just made.
 - **Never raises**: credential-store failures are reported in the journal and the session continues.
 - **Single-writer guard**: `SingleWriterTest` in [test_app_login.py](../tests/test_app_login.py) fails if any other module spells the item's location or performs a different set of operations on it.
-- **Limit**: the new login is guaranteed to be in the Keychain; whether an already-running app notices it without a restart is up to the app.
+- **Limit**: the new login is guaranteed to be in the Keychain, not that the app is using it. An app that is already running did not pick it up within the 90 seconds watched (Antigravity 2.38, macOS). The next start runs as the new account, and the app then shows its own terms card ("One last thing before getting started…") once per account change, because it remembers only the last account that confirmed it. Nothing here answers that card.
 
 ### Quota Through the Official `agy` & Cache
 
