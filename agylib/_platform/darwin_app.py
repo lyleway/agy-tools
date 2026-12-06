@@ -1,9 +1,9 @@
 """The Antigravity desktop app on macOS: find every process of it, quit it, open it again.
 
 The app is a bundle of about ten processes (main, helpers, a language server). Only the main
-process is asked to quit: it winds the others down in order and the whole bundle is gone within
-a few seconds. Ending its helpers underneath it makes it crash on the way out, so they are asked
-only if they outlive it.
+process is asked to quit: it winds the others down itself and the whole bundle is gone within
+a few seconds. Asked together with its helpers, the real app crashed on the way out or hung, so
+they are asked only if they outlive it.
 
 [INPUT]
 - agylib._platform.darwin_proc::RunCommand (POS: macOS 进程树查询与清理)
@@ -11,7 +11,7 @@ only if they outlive it.
 - BUNDLE_ID: Antigravity 桌面应用的 bundle 标识
 - MacAntigravityApp: macOS 上的 Antigravity 桌面应用
 [POS] macOS 桌面应用进程控制。按 bundle 标识找出应用的全部进程，只请主进程退出（绝不强杀），由它
-      有序收掉其余进程，主进程走后仍残留的才逐个请求退出；需要时用系统的 `open` 重新打开。
+      自己收掉其余进程，主进程走后仍残留的才逐个请求退出；需要时用系统的 `open` 重新打开。
 """
 
 from __future__ import annotations
@@ -73,8 +73,8 @@ class MacAntigravityApp:
             main, rest = self._processes(identified)
             if not main and not rest:
                 return True
-            # The main process goes first and alone. Helpers that vanish underneath it make it
-            # crash (a crash report each time), and it takes them with it when left to itself.
+            # The main process goes first and alone: asked together with its helpers the real app
+            # crashed or hung, asked alone it takes them with it.
             pids = (main or rest) - asked
             for pid in pids:
                 with contextlib.suppress(ProcessLookupError):

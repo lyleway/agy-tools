@@ -137,7 +137,7 @@ class ProcessSetTest(TempDirTestCase):
         self.assertFalse(self.app(listing).running())
 
     def test_the_main_process_is_asked_once_and_alone_while_it_is_still_there(self) -> None:
-        # Ending the helpers under a main process that is winding them down makes it crash.
+        # Asked together with its helpers the real app crashed or hung; alone it takes them along.
         full = self.full_set()
         app = self.app(full, full, full, "")
         self.assertTrue(app.quit(5.0))

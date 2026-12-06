@@ -101,11 +101,14 @@ describe('the Antigravity app on the account cards', () => {
     expect(screen.queryByRole('dialog', { name: '让 Antigravity 改用这个账号？' })).not.toBeInTheDocument();
   });
 
-  it('says on the account the app uses that its quota is spent, and only then', async () => {
+  it('says on the account the app uses that its quota is spent, and on no other spent one', async () => {
     const spent = sampleSnapshot();
-    const inUse = spent.accounts.find((account) => account.email === 'bob.work@gmail.com');
-    if (!inUse) throw new Error('the sample has no bob.work');
-    inUse.quota = quotaOf({ gw: 0, g5: 0, cw: 0, c5: 0 });
+    const none = quotaOf({ gw: 0, g5: 0, cw: 0, c5: 0 });
+    for (const account of spent.accounts) {
+      if (account.email === 'bob.work@gmail.com' || account.email === 'alice@gmail.com') {
+        account.quota = none;
+      }
+    }
     await openAccounts(spent);
 
     expect(within(card('bob.work@gmail.com')).getByText(/额度已经用完/)).toBeInTheDocument();
