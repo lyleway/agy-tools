@@ -13,8 +13,8 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | --- | --- | --- | --- |
 | `catalog.test.ts` | Test | Per-account model catalog compatibility rule tests. | — |
 | `catalog.ts` | Core | Checks whether an account can run a given model ID; avoids false negatives when catalog is unknown; `capable` keeps the accounts of a pool that offer a model, deciding whether the model is held over the whole roster like the core does. | ✅ |
-| `format.test.ts` | Test | Tests for reset countdowns, compact durations, freshness ages, and path formatting. | — |
-| `format.ts` | Helper | Presentation helpers formatting timestamps, countdown durations, filesystem paths, and account display labels. | ✅ |
+| `format.test.ts` | Test | Tests for reset countdowns, compact durations, freshness ages, path formatting, and the label naming the account being refreshed. | — |
+| `format.ts` | Helper | Presentation helpers formatting timestamps, countdown durations, filesystem paths, account display labels, and the label naming the account being refreshed. | ✅ |
 | `gemini4.test.ts` | Test | Tests for Gemini 4 Neon/Carbon capability checks and aggregate account counts. | — |
 | `gemini4.ts` | Core | Determines whether an account's model catalog supports both Gemini 4 Neon and Gemini 4 Carbon (`null` when unknown). | ✅ |
 | `modelChoices.test.ts` | Test | Tests for New Session candidate filtering (an account or a rotation group), where a group starts and whether it can start on the model chosen, and grouped model option generation. | — |

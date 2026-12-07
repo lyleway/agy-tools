@@ -4,7 +4,7 @@
  * - components/PopoverAccountCard::PopoverAccountCard (POS: 状态栏账号卡片)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
- * - domain/format::ageLabel, localPart (POS: 文案格式化)
+ * - domain/format::ageLabel, localPart, refreshingLabel (POS: 文案格式化)
  * - domain/quota::orderByQuota (POS: 额度读取与自动选号)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
@@ -18,7 +18,7 @@
 
 import { useEffect, useState } from 'react';
 import { getBridge, loadBridge } from '../bridge';
-import { ageLabel, localPart } from '../domain/format';
+import { ageLabel, localPart, refreshingLabel } from '../domain/format';
 import { orderByQuota } from '../domain/quota';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from '../state/accounts';
@@ -100,7 +100,7 @@ export function TrayPopover() {
   const checkedAt = Math.max(0, ...accounts.map((account) => account.quota.checked_at ?? 0));
   const freshLabel =
     refresh?.targetEmail !== undefined
-      ? `正在刷新 ${localPart(refresh.targetEmail)}…`
+      ? refreshingLabel(refresh.targetEmail)
       : busy && refresh.total > 0
         ? `正在刷新 ${String(refresh.position)}/${String(refresh.total)}…`
         : busy

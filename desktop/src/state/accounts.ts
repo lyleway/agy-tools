@@ -13,8 +13,8 @@
  * - useAccounts: 账号状态仓库
  * - accountOf: 按邮箱取账号
  * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
- * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、立即核对某个账号、设置轮换分组、移除账号、
- *       让 Antigravity 桌面应用改用某个账号都经桥完成。
+ * [POS] 账号状态。账号快照、账号颜色与额度刷新进度（单个账号的刷新记着是哪一个，结束时的提示只说它）；
+ *       刷新、立即核对某个账号、设置轮换分组、移除账号、让 Antigravity 桌面应用改用某个账号都经桥完成。
  */
 
 import { create } from 'zustand';
@@ -97,9 +97,19 @@ function appSwitchNote(status: Exclude<AppSwitchStatus, 'needs_quit'>, email: st
   }
 }
 
-function reportRefreshOutcome(accounts: readonly Account[], exitCode: number | null): void {
+/**
+ * Tells the user how a manual refresh ended. A refresh asked for one account speaks of that account
+ * alone: the others were not asked, so how they stand is not its outcome.
+ */
+function reportRefreshOutcome(
+  accounts: readonly Account[],
+  exitCode: number | null,
+  targetEmail?: string,
+): void {
   const ui = useUi.getState();
-  const relogin = accounts.filter(
+  const covered =
+    targetEmail === undefined ? accounts : accounts.filter((account) => account.email === targetEmail);
+  const relogin = covered.filter(
     (account) => healthOf(account) === 'login' || staleReason(account.quota)?.suggestRelogin === true,
   );
   if (relogin.length > 0) {
@@ -107,19 +117,29 @@ function reportRefreshOutcome(accounts: readonly Account[], exitCode: number | n
     ui.notify(`账号登录已失效（${names}），请到账号管理重新登录`, 'error');
     return;
   }
-  const failed = accounts.filter(
+  const failed = covered.filter(
     (account) => healthOf(account) === 'unreachable' || staleReason(account.quota) !== null,
   );
   if (failed.length > 0) {
     const names = failed.map((account) => localPart(account.email)).join('、');
-    ui.notify(`部分账号额度刷新失败（${names}），请检查网络或代理`, 'error');
+    ui.notify(
+      targetEmail === undefined
+        ? `部分账号额度刷新失败（${names}），请检查网络或代理`
+        : `${names} 的额度刷新失败，请检查网络或代理`,
+      'error',
+    );
     return;
   }
   if (exitCode !== null && exitCode !== 0) {
     ui.notify('刷新额度没有成功，请检查网络后重试', 'error');
     return;
   }
-  ui.notify('已刷新全部账号额度', 'success');
+  if (targetEmail === undefined) {
+    ui.notify('已刷新全部账号额度', 'success');
+  } else if (covered.length > 0) {
+    // An account removed while it was refreshed has nothing left to report.
+    ui.notify(`已刷新 ${localPart(targetEmail)} 的额度`, 'success');
+  }
 }
 
 export const useAccounts = create<AccountsState>()((set, get) => {
@@ -263,6 +283,8 @@ export const useAccounts = create<AccountsState>()((set, get) => {
         case 'exit': {
           const wasManual = manualRefresh;
           const wasYielded = yieldedRefresh;
+          // Read before the next queued check replaces the progress: the outcome is of this refresh.
+          const targetEmail = get().refresh?.targetEmail;
           manualRefresh = false;
           yieldedRefresh = false;
           set(wasYielded ? { refresh: null } : { refresh: null, refreshedAt: Date.now() });
@@ -273,7 +295,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
             .then(() => {
               if (!wasManual) return;
               const accounts = get().snapshot?.accounts ?? [];
-              reportRefreshOutcome(accounts, event.code);
+              reportRefreshOutcome(accounts, event.code, targetEmail);
             });
           break;
         }

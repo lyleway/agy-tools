@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, quotaOf, sampleSnapshot } from '../bridge/mock-data';
 import type { Quota } from '../domain/types';
+import { useAccounts } from '../state/accounts';
 import { installBridge, resetApp } from '../test/harness';
 import { TrayPopover } from './TrayPopover';
 
@@ -130,6 +131,30 @@ describe('TrayPopover', () => {
     const secondLocal = second.email.split('@')[0] ?? second.email;
     await user.click(screen.getByRole('button', { name: `刷新 ${secondLocal}` }));
     expect(startRefresh).toHaveBeenCalledWith(true, second.email);
+  });
+
+  it('names the account being refreshed, and spins the refresh-all button only for a full refresh', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'startRefresh').mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('槽位：alice')).toBeInTheDocument();
+    });
+    const refreshAll = () => screen.getByRole('button', { name: '刷新额度' });
+
+    await user.click(screen.getByRole('button', { name: '刷新 bob.work' }));
+    expect(screen.getByText('正在刷新 bob.work…')).toBeInTheDocument();
+    expect(refreshAll()).toBeDisabled();
+    expect(refreshAll().querySelector('.spin')).toBeNull();
+
+    await act(async () => {
+      useAccounts.getState().handleRefresh({ event: 'exit', code: 0 });
+      await Promise.resolve();
+    });
+    await user.click(refreshAll());
+    expect(screen.getByText('正在刷新额度…')).toBeInTheDocument();
+    expect(refreshAll().querySelector('.spin')).not.toBeNull();
   });
 
   it('lists the accounts with quota left before the ones without', async () => {
