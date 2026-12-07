@@ -4,7 +4,7 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
  * - domain/releaseNotes::NoteSpan, parseReleaseNotes (POS: 发布说明解析)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - ReleaseNotesDialog: 更新内容对话框

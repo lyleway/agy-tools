@@ -1,7 +1,7 @@
 """Process-tree helpers: stopping agy must not leave its helper processes behind.
 
 [INPUT]
-- agylib._platform (POS: 平台进程树实现)
+- agylib._platform (POS: 平台分发入口)
 [OUTPUT]
 - descendants / detached_children / live_pids / reap: 列出、检测独立进程并回收后代进程
 [POS] 进程树工具。取进程的后代并回收，确保停止 agy 不留辅助进程，并识别后台脚本子进程。

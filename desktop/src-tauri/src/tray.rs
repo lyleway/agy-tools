@@ -1,13 +1,13 @@
 //! The macOS menu bar tray icon and rich popover window.
 
-// [INPUT]
-// - serde::Deserialize
+// [INPUT] 无项目内依赖
 // [OUTPUT]
+// - TRAY_WINDOW_LABEL: 悬浮窗的窗口标签
 // - TraySummary: 前端传入的托盘摘要结构
 // - build: 初始化系统托盘图标、右键菜单与悬浮窗
 // - update: 更新托盘图标的提示文字（悬浮窗在打开时自行同步）
 // - handle_window_event: 处理悬浮窗失焦自动隐藏与关闭拦截
-// - show_main_window / open_tray: 唤起主窗口或切换托盘悬浮窗
+// - show_main_window: 唤起主窗口（还原最小化、显示并聚焦）
 // [POS] 状态栏托盘。左键点击图标弹出精美的账号额度悬浮卡片，右键提供快捷菜单。
 
 use serde::Deserialize;

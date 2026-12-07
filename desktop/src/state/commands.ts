@@ -5,7 +5,7 @@
  * - bridge::getBridge, MenuAction (POS: 后端桥入口)
  * - domain/proxy::parseProxyInput (POS: 网络代理规则)
  * - domain/types::Session (POS: 领域类型)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/prefs::saveDefaultProxy, saveLaunch (POS: 本地偏好)
  * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)

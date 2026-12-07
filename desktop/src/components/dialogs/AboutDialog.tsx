@@ -5,7 +5,7 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
  * - components/ui/Icon::Icon (POS: 图标)
- * - domain/updateCheck::CURRENT_VERSION (POS: 当前应用版本)
+ * - domain/updateCheck::CURRENT_VERSION (POS: 更新检查的数据与节奏)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AboutDialog: 关于应用对话框

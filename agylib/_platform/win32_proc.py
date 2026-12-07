@@ -1,9 +1,13 @@
 """Windows process snapshot, LockFileEx, and Win32 process tree primitives.
 
 [INPUT]
-- agylib._platform.contracts::ProcessRow (POS: 进程行结构)
+- agylib._platform.contracts::ProcessRow (POS: 平台契约)
 [OUTPUT]
-- WinFileLock / descendants / detached_children / live_pids / reap / status & ancestor helpers
+- WinFileLock: 基于 LockFileEx 的共享与独占非阻塞文件锁
+- descendants / detached_children / live_pids: 一个进程的全部后代、不与它共用控制台的直接子进程、
+  仍存活的进程
+- reap: 先短暂等一批进程自行退出，仍在的强制结束并等它们消失
+- ps_status_rows / ps_ancestor_row: 进程表与单个进程的父进程、控制台宿主、启动时间、命令行
 [POS] Windows 进程与锁后端。基于 Toolhelp32、LockFileEx 与 Win32 句柄操作。
 """
 

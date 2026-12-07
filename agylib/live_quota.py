@@ -5,7 +5,7 @@ into the cache means the account in use needs no probe of its own, and every rea
 cache sees its numbers as fresh as agy does.
 
 [INPUT]
-- agylib._platform::command_for (POS: 平台命令构造)
+- agylib._platform::command_for (POS: 平台分发入口)
 - agylib.argv::has_flag (POS: 命令行参数判定)
 - agylib.paths::LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN (POS: 文件路径常量)
 - agylib.quota::AccountQuota, Bucket, percent_of (POS: 额度模型与解析)

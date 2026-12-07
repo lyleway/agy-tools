@@ -3,7 +3,11 @@
  *
  * [INPUT] 无项目内依赖
  * [OUTPUT]
- * - Account / Quota / Bucket / Model / Session 等类型
+ * - Account / AccountsSnapshot / TierInfo / Quota / Bucket / QuotaState / QuotaKey / Family / ModelGroups:
+ *   账号、额度与模型分组的数据形状
+ * - Model / Health / RecentConversation: 模型、健康检查与最近对话
+ * - Session / SessionStatus / SessionState / SessionActivity / ConnectionProblem / SessionRequest:
+ *   会话及核心报告的会话状态
  * [POS] 领域类型。账号、额度、模型、会话与健康检查的数据形状，与核心的 JSON 一致。
  */
 

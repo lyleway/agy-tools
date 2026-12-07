@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - components/ui/WaveBars::WaveBars (POS: 运行中律动动画)
+ * - components/ui/WaveBars::WaveBars (POS: 运行指示)
  * - domain/session::statePresentation (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * [OUTPUT]

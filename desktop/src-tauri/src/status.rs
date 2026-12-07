@@ -1,6 +1,7 @@
 //! The status file each session's core process keeps up to date.
 
-// [INPUT] 无项目内依赖
+// [INPUT]
+// - platform::EnvMap, status_dir (POS: 跨平台原生原语层)
 // [OUTPUT]
 // - Watch: 每次变化只报告一次，读到还不完整的文件时稍后重试
 // - directory / path_for: 状态文件位置

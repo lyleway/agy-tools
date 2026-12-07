@@ -6,7 +6,7 @@ exactly what agy would install. Whatever goes wrong (no network, no curl, a mani
 changed shape) comes back as "unknown", never as a wrong answer.
 
 [INPUT]
-- agylib._platform::agy_spawn_env, command_for, curl_binary (POS: 平台命令与环境)
+- agylib._platform::agy_spawn_env, command_for, curl_binary (POS: 平台分发入口)
 [OUTPUT]
 - Version / parse_version: agy 的版本号及其解析
 - NO_AUTO_UPDATE_ENV / auto_update_enabled: agy 是否自己检查更新

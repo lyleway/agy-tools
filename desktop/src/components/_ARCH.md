@@ -19,6 +19,7 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `EmptyStage.tsx` | Helper | Empty workspace onboarding guiding the user to add an account or start a new session. | ✅ |
 | `HookBanner.tsx` | Helper | Banner alerting when `agy-auto` hooks are missing with a one-click enable action. | ✅ |
 | `PopoverAccountCard.tsx` | Core | One account card of the tray popover: tier, Gemini 4 and rotation group badges, collapsible dual-window family quotas with reset countdowns (hovering a window the report leaves out says so), and refresh, verify, and re-login actions. | ✅ |
+| `SessionBanner.test.tsx` | Test | Session banner connection-problem tests covering the hidden banner of a healthy session, account switch and accounts dialog on a 401 auth failure, one-click reconnect and dismissal on a network failure, and the session proxy kept across both. | — |
 | `SessionBanner.tsx` | Core | Contextual session banner shown on quota exhaustion, connection errors, startup failure, or completion with quick recovery actions preserving session proxy across switch/reconnect/retry. | ✅ |
 | `SessionHeader.tsx` | Core | Active session header displaying title, live state badge, directory, clickable mid-session account switcher chip, how the session is run (pinned, or rotating in which group), model name, credential-masked proxy chip, theme switcher, and close action. | ✅ |
 | `SessionList.tsx` | Core | Sidebar session list with account avatar, session title, active badge, working directory, rotation mode (and the group it rotates in), switching, and closing. | ✅ |
@@ -33,11 +34,11 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `TrayPopover.tsx` | Core | macOS menu bar tray popover syncing persisted default proxy on open and displaying the active Keychain slot and one `PopoverAccountCard` per account (accounts with quota left first), full refresh, the update jump action, and open-window actions. | ✅ |
 | `UpdateBanner.test.tsx` | Test | In-app updater banner tests covering one-click download, idle vs active-session restart confirmation, failure retry fallback, and the release notes entry (in the app, or the release page when there are none). | — |
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases, offering their notes in the app, and driving one-click download, verification, and safe restart updates. | ✅ |
-| `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, About, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |
+| `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, About, release notes, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |
 | `ui/` | Submodule | `ui` — Pure presentational primitives (`Button`, `Dialog`, `Icon`, `QuotaBar`, `Avatar`, `TierBadge`, `Gemini4Badge`, `Toasts`). | [_ARCH.md](ui/_ARCH.md) |
 
 ## Module Dependencies
 
-- Depends on: [`desktop/src/bridge`](../bridge/_ARCH.md), [`desktop/src/components/dialogs`](dialogs/_ARCH.md), [`desktop/src/components/ui`](ui/_ARCH.md), [`desktop/src/domain`](../domain/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/terminal`](../terminal/_ARCH.md)
+- Depends on: [`desktop/src/bridge`](../bridge/_ARCH.md), [`desktop/src/components/dialogs`](dialogs/_ARCH.md), [`desktop/src/components/ui`](ui/_ARCH.md), [`desktop/src/domain`](../domain/_ARCH.md), [`desktop/src/platform`](../platform/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/terminal`](../terminal/_ARCH.md)
 - Used by: [`desktop/src`](../_ARCH.md)
 - External libraries: `react`

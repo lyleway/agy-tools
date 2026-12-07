@@ -5,14 +5,21 @@
 live in OS Keychain / Credential Manager service `gemini-agy-backup` keyed by email.
 
 [INPUT]
-- agylib._platform (POS: 平台凭据与文件锁)
-- agylib.app_login::APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE (POS: app 登录项位置，这里只读)
+- agylib._platform (POS: 平台分发入口)
+- agylib._platform.darwin::MacKeychain (POS: macOS 平台后端)
+- agylib._platform.win32_cred::WinCredKeychain (POS: Windows 凭据后端)
+- agylib.app_login::APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE (POS: app 登录)
 - agylib.paths::ACCOUNTS_FILE, CLI_OAUTH_TOKEN_FILE, KEYRING_UNAVAILABLE_MARKER, LOCK_FILE
   (POS: 文件路径常量)
-- agylib.token_slot (POS: CLI 文件槽位读写与登录载荷解析)
+- agylib.token_slot (POS: 独立 CLI 文件槽位存储)
 [OUTPUT]
-- AccountStore / Keychain / MacKeychain / WinCredKeychain / AccountError / Login
-- email_of / parse_login / load_accounts
+- AccountStore: 活跃文件槽位、各账号备份凭据与跨进程互斥的统一入口
+- load_accounts / email_of / parse_login: 读取账号名单；从登录载荷读出邮箱与登录信息
+- BACKUP_SERVICE / LOCK_TIMEOUT_SECONDS: 备份凭据的钥匙串服务名；取得跨进程互斥的默认等待秒数
+- Login / AccountError: 登录信息结构与账号凭据错误（转出自 token_slot）
+- SlotBackend / FileTokenSlot / MemoryTokenSlot: 活跃槽位的存储接口及其文件、内存实现
+  （转出自 token_slot）
+- Keychain / MacKeychain / WinCredKeychain: 备份凭据的钥匙串接口及其 macOS、Windows 实现（转出）
 [POS] 账号与槽位仓库。管理独立 CLI 文件活跃槽位与按账号保存的备份凭据，自动回收刷新后的令牌，
       并提供跨进程互斥与交互优先门闩。
 """

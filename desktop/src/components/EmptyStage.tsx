@@ -3,6 +3,7 @@
  * - components/ui/BrandMark::BrandMark (POS: 应用品牌徽标)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
+ * - platform/env::modShortcut (POS: 前端平台工具)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::openAccounts, openNewSession (POS: 用户命令)
  * - state/ui::useUi (POS: 界面状态)

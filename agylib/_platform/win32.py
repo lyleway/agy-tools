@@ -2,11 +2,23 @@
 
 [INPUT]
 - agylib._platform.contracts (POS: 平台契约)
-- agylib._platform.win32_conpty (POS: Windows ConPTY)
-- agylib._platform.win32_cred (POS: Windows 凭据管理器)
-- agylib._platform.win32_proc (POS: Windows 进程与锁)
+- agylib._platform.win32_conpty (POS: Windows 伪终端)
+- agylib._platform.win32_cred (POS: Windows 凭据后端)
+- agylib._platform.win32_proc (POS: Windows 进程与锁后端)
+- agylib.errors::UserFacingError (POS: 面向用户的错误)
 [OUTPUT]
-- Win32 platform primitives mirroring `darwin.py`
+- WinCredKeychain / WinFileLock: 凭据管理器钥匙串与 LockFileEx 文件锁（转出自 win32_cred、
+  win32_proc）
+- spawn_pty / wait_fd_readable / exec_or_run / probe_popen_kwargs / has_tty: ConPTY 伪终端、管道可读
+  探测与子进程的启动
+- descendants / detached_children / live_pids / reap / kill_process_tree / ps_status_rows /
+  ps_ancestor_row: 进程树的查询、回收与结束
+- termination_signals / supervisor_signals / terminal_sane / desktop_notification:
+  要处理的信号（含 SIGBREAK）、控制台模式恢复与 toast 通知
+- app_paths / hook_commands / ensure_hook_installed / agy_spawn_env / command_for / curl_binary /
+  install_browser_stub: 路径、钩子命令与 agy-hook.exe 的安装、agy 启动环境、System32 的 curl 与
+  浏览器拦截 stub
+- antigravity_app: 不支持，恒为 None
 [POS] Windows 平台后端。收口 Windows 路径、钩子命令、原生 stub、控制台恢复与通知；Antigravity
       桌面应用的进程控制明确不支持。
 """

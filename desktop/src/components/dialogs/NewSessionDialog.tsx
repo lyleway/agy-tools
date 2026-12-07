@@ -1,10 +1,12 @@
 /**
  * [INPUT]
+ * - bridge::getBridge (POS: 后端桥入口)
  * - components/dialogs/AccountChoice::AccountChoice (POS: 账号选择)
  * - components/dialogs/DefaultProxyBar::DefaultProxyBar (POS: 默认代理配置条)
  * - components/dialogs/DirectoryField::DirectoryField (POS: 目录选择)
  * - components/dialogs/ModelField::ModelField (POS: 模型选择)
  * - components/dialogs/ProxyField::ProxyField (POS: 代理选择)
+ * - components/dialogs/RecentConversationPicker::RecentConversationPicker (POS: 历史对话选择器)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
  * - components/ui/Icon::Icon (POS: 图标)

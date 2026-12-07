@@ -1,8 +1,7 @@
 """What every agy-core command shares: the injectable environment and the way it answers.
 
 [INPUT]
-- agylib._platform::AntigravityApp, DefaultKeychain, Keychain, antigravity_app
-  (POS: 平台钥匙串与桌面应用进程控制)
+- agylib._platform::AntigravityApp, DefaultKeychain, Keychain, antigravity_app (POS: 平台分发入口)
 - agylib.accounts::AccountStore (POS: 账号与槽位仓库)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.journal::Journal (POS: 切换日志与提醒)

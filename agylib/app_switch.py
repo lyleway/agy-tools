@@ -5,7 +5,7 @@ so a switch of a running app is quit, switch, reopen, and quitting interrupts wh
 doing: it happens only when the caller says the user agreed to it.
 
 [INPUT]
-- agylib._platform::AntigravityApp (POS: 桌面应用进程控制)
+- agylib._platform::AntigravityApp (POS: 平台分发入口)
 - agylib.app_login::AppLogin (POS: app 登录)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 [OUTPUT]

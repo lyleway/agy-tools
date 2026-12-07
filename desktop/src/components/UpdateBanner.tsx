@@ -4,7 +4,7 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - state/accounts::useAccounts (POS: 账号状态)
- * - state/commands::downloadUpdate, requestApplyUpdate, showReleaseNotes (POS: 更新命令)
+ * - state/commands::downloadUpdate, requestApplyUpdate, showReleaseNotes (POS: 用户命令)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - UpdateBanner: 新版本提醒与一键更新横幅

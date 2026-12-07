@@ -5,7 +5,7 @@ mid-session; the journal file and a desktop notification are the channels that s
 work then.
 
 [INPUT]
-- agylib._platform::desktop_notification (POS: 平台桌面通知)
+- agylib._platform::desktop_notification (POS: 平台分发入口)
 - agylib.errors::with_detail (POS: 面向用户的错误)
 - agylib.paths::JOURNAL_FILE (POS: 文件路径常量)
 [OUTPUT]

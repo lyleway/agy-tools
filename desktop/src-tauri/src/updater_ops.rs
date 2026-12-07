@@ -1,10 +1,13 @@
 //! Platform-specific update target resolution, payload staging, and apply command builders.
 
 // [INPUT]
-// - platform::detach_background (POS: 后台进程脱离控制终端)
+// - platform::detach_background (POS: 跨平台原生原语层)
 // - proc::run (POS: 带期限的子进程)
 // [OUTPUT]
-// - current_install_target / stage_payload / build_apply_command / verify_sha256: 平台更新原语
+// - current_install_target / bundle_from_exe: 定位当前安装目标（macOS 的 .app 包、Windows 的可执行文件）
+// - verify_sha256 / finalize_download: 校验 SHA-256；下载并校验安装包，落成可应用的更新（解包后的 .app
+//   或格式正确的安装器）
+// - build_apply_command: 构造在应用退出后替换安装并按需重新启动的命令
 // [POS] 应用内更新平台后端。负责定位当前安装目标、校验 SHA-256、解包或校验安装器与构造应用替换命令。
 
 use crate::{platform, proc};

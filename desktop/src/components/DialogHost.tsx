@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - components/dialogs/AboutDialog::AboutDialog (POS: 关于应用对话框)
+ * - components/dialogs/AboutDialog::AboutDialog (POS: 关于对话框)
  * - components/dialogs/AccountsDialog::AccountsDialog (POS: 账号管理对话框)
  * - components/dialogs/AddAccountDialog::AddAccountDialog (POS: 添加账号对话框)
  * - components/dialogs/ConfirmDialogs::ApplyUpdateDialog, CloseSessionDialog, QuitDialog, SwitchAppDialog (POS: 确认对话框)

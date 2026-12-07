@@ -7,7 +7,7 @@ instead.
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
-- agylib.cli_env::Environment, log_error (POS: 命令共用底座)
+- agylib.cli_env::Environment, log_error (POS: agy-core 命令的共用底座)
 - agylib.journal::Journal, desktop_notification (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, auto_group, choose_account (POS: 会话启动)
 - agylib.live_quota::for_session (POS: 会话实时额度)

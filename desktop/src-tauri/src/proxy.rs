@@ -1,7 +1,8 @@
 //! Proxy URL validation, normalization, and child-process environment injection.
 
 // [INPUT]
-// - shell_env::EnvMap (POS: 登录 shell 环境映射)
+// - pty::open, size (POS: 伪终端子进程)
+// - shell_env::EnvMap (POS: 登录 shell 环境)
 // [OUTPUT]
 // - AppProxy: 应用默认代理状态（供额度刷新、添加账号与更新器使用）
 // - normalize_and_validate / apply_proxy_env / env_with_proxy: 代理地址校验规范化与环境变量注入

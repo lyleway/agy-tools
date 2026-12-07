@@ -6,9 +6,9 @@ to another account. It never creates the item, never deletes it, and never repla
 than the one the user was shown.
 
 [INPUT]
-- agylib._platform::Keychain (POS: 平台凭据存取)
+- agylib._platform::Keychain (POS: 平台分发入口)
 - agylib.errors::AccountError (POS: 面向用户的错误)
-- agylib.token_slot::email_of (POS: 登录载荷解析)
+- agylib.token_slot::email_of (POS: 独立 CLI 文件槽位存储)
 [OUTPUT]
 - APP_LOGIN_SERVICE / APP_LOGIN_ACCOUNT: app 登录项在系统凭据库里的位置
 - AppLogin: 读出 app 登录的账号，以及写入 app 登录的唯一入口

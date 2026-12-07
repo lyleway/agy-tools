@@ -9,7 +9,7 @@
  * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
  * - domain/rotation::autoGroup, GROUP_NAME_MAX (POS: 轮换分组)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
  * - MockOptions / MockControls / MockBridge: 选项与控制类型

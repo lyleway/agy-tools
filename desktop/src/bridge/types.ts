@@ -4,11 +4,12 @@
  *
  * [INPUT]
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
  * - Bridge: 后端桥接口（含默认代理与会话代理控制）
  * - RefreshEvent / AddAccountEvent / MenuAction / Unsubscribe: 事件与订阅类型
  * - AppSwitchStatus: 让 Antigravity 桌面应用改用某个账号的结果
+ * - TraySummary: 托盘菜单的内容（当前槽位标签、各账号行、可选的更新提示）
  * [POS] 后端桥接口。前端对后端的全部要求：命令、默认代理控制、流式事件与订阅；真实桥与模拟桥都实现它。
  */
 

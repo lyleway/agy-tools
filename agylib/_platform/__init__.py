@@ -1,9 +1,21 @@
 """Platform selector exposing a unified backend for macOS and Windows.
 
 [INPUT]
-- agylib._platform.darwin / agylib._platform.win32 (POS: 平台后端实现)
+- agylib._platform.contracts::AntigravityApp, AppPaths, FileLockBackend, HookCommands, Keychain,
+  ProcessRow, PtySession (POS: 平台契约)
+- agylib._platform.darwin (POS: macOS 平台后端)
+- agylib._platform.win32 (POS: Windows 平台后端)
 [OUTPUT]
-- backend helpers selected once according to `sys.platform`
+- DefaultKeychain / DefaultFileLock: 当前系统的钥匙串与文件锁
+- spawn_pty / wait_fd_readable / exec_or_run / probe_popen_kwargs / has_tty: 伪终端与子进程的启动
+- descendants / detached_children / live_pids / reap / kill_process_tree / ps_status_rows /
+  ps_ancestor_row: 进程树的查询、回收与结束
+- termination_signals / supervisor_signals / terminal_sane / desktop_notification:
+  要处理的信号、终端复位与桌面通知
+- app_paths / hook_commands / ensure_hook_installed / agy_spawn_env / command_for / curl_binary /
+  install_browser_stub / antigravity_app: 路径、钩子、agy 启动环境、curl、浏览器拦截与桌面应用控制
+- Keychain / FileLockBackend / PtySession / AntigravityApp / AppPaths / HookCommands / ProcessRow:
+  平台契约类型
 [POS] 平台分发入口。根据操作系统选择 macOS 或 Windows 后端实现，避免业务模块充斥平台分支。
 """
 

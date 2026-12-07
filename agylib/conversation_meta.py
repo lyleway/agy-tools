@@ -1,6 +1,7 @@
 """Track a session's active conversation id, title, and live run state.
 
 [INPUT]
+- agylib.events::ConnectionProblem (POS: Stop 事件解析)
 - agylib.session_status::SessionActivity (POS: 会话状态文件)
 [OUTPUT]
 - ConversationLogTail: 增量追踪 agy 日志里的当前对话 id 与数据目录

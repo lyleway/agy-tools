@@ -1,9 +1,12 @@
 /**
  * [INPUT] 无项目内依赖
  * [OUTPUT]
- * - TERMINAL_FONT / TERMINAL_FONT_SIZE / TERMINAL_FONT_SIZE_MIN / TERMINAL_FONT_SIZE_MAX
- * - TERMINAL_LINE_HEIGHT / TERMINAL_THEME / TERMINAL_LIGHT_THEME
- * - TerminalAppearance / clampTerminalFontSize / resolveTerminalTheme / systemPrefersDark
+ * - TERMINAL_FONT / TERMINAL_LINE_HEIGHT: 终端字体栈与行高
+ * - TERMINAL_FONT_SIZE / TERMINAL_FONT_SIZE_MIN / TERMINAL_FONT_SIZE_MAX / clampTerminalFontSize:
+ *   默认字号、字号范围与夹取
+ * - TERMINAL_THEME / TERMINAL_LIGHT_THEME: 深色与浅色配色
+ * - TerminalAppearance / resolveTerminalTheme / systemPrefersDark: 外观选项（跟随系统、深色、浅色）；
+ *   按外观与系统偏好选配色；系统是否偏好深色
  * [POS] 终端外观。终端的字体、行高、字号范围与深浅双色配色方案。
  */
 

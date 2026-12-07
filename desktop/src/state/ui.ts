@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * - terminal/geometry::Box (POS: 终端尺寸估算)
  * [OUTPUT]
  * - useUi: 界面状态仓库

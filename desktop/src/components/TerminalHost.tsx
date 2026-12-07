@@ -7,6 +7,7 @@
  * - domain/format::localPart (POS: 文案格式化)
  * - domain/session::isRotating, phaseOf (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
+ * - platform/env::isPrimaryMod (POS: 前端平台工具)
  * - state/ui::useUi (POS: 界面状态)
  * - terminal/managed::terminalOf (POS: 托管终端)
  * [OUTPUT]

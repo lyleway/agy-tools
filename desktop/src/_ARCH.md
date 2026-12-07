@@ -17,14 +17,14 @@ UI layers communicate with the backend exclusively through `bridge` (Tauri bridg
 | `bridge/` | Submodule | `bridge` — Backend bridge: sole boundary to backend via `types`, Tauri implementation (`tauri`), and browser mock (`mock`, `mock-data`). | [_ARCH.md](bridge/_ARCH.md) |
 | `components/` | Submodule | `components` — UI views for sidebar, stage, and sessions, with modals under `dialogs` and shared primitives under `ui`. | [_ARCH.md](components/_ARCH.md) |
 | `domain/` | Submodule | `domain` — Pure domain rules: quota & health calculation, model catalogs, rotation groups, New Session candidates & model choices, proxy validation & credential masking, session phase semantics, Gemini 4 Neon/Carbon detection, and formatting. | [_ARCH.md](domain/_ARCH.md) |
-| `platform/` | Submodule | `platform` — Platform fixes compensating for macOS trackpad out-of-order mouseup/mousedown events. | [_ARCH.md](platform/_ARCH.md) |
+| `platform/` | Submodule | `platform` — Platform adapters: macOS vs. Windows shortcut modifiers and labels, and the macOS trackpad out-of-order mouseup/mousedown tap fix. | [_ARCH.md](platform/_ARCH.md) |
 | `state/` | Submodule | `state` — Zustand state stores (`ui`, `accounts`, `sessions`), user commands, backend event wiring, and local preferences. | [_ARCH.md](state/_ARCH.md) |
 | `styles/` | Submodule | `styles` — Ordered global CSS layers: design tokens and base layout, shared controls, and feature panels. | [_ARCH.md](styles/_ARCH.md) |
 | `terminal/` | Submodule | `terminal` — Managed xterm terminal instances kept outside React alongside themes and size estimation. | [_ARCH.md](terminal/_ARCH.md) |
-| `test/` | Submodule | `test` — Frontend Vitest helpers: global setup, mock bridge harness, terminal stubs, and New Session dialog fixtures. | [_ARCH.md](test/_ARCH.md) |
+| `test/` | Submodule | `test` — Frontend Vitest helpers: global setup, mock bridge harness, terminal stubs, and New Session and Account Management dialog fixtures. | [_ARCH.md](test/_ARCH.md) |
 
 ## Module Dependencies
 
-- Depends on: [`desktop/src/bridge`](bridge/_ARCH.md), [`desktop/src/components`](components/_ARCH.md), [`desktop/src/components/ui`](components/ui/_ARCH.md), [`desktop/src/platform`](platform/_ARCH.md), [`desktop/src/state`](state/_ARCH.md)
+- Depends on: [`desktop/src/bridge`](bridge/_ARCH.md), [`desktop/src/components`](components/_ARCH.md), [`desktop/src/components/ui`](components/ui/_ARCH.md), [`desktop/src/platform`](platform/_ARCH.md), [`desktop/src/state`](state/_ARCH.md), [`desktop/src/terminal`](terminal/_ARCH.md)
 - Used by: None
 - External libraries: `react`, `react-dom`

@@ -7,6 +7,7 @@
  * - domain/format::folderName, localPart (POS: 文案格式化)
  * - domain/session::currentAccount, isRotating, modeLabel, statePresentation (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
+ * - platform/env::modShortcut (POS: 前端平台工具)
  * - state/commands::requestCloseSession (POS: 用户命令)
  * - state/sessions::useSessions (POS: 会话状态)
  * [OUTPUT]

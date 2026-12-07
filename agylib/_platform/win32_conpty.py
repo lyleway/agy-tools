@@ -4,7 +4,7 @@ Mirrors `portable-pty`'s `STARTF_USESTDHANDLES + INVALID_HANDLE_VALUE` wiring so
 console applications bind cleanly to the pseudo console even when stdout/stderr are piped.
 
 [INPUT]
-- agylib._platform.contracts::PtySession (POS: 伪终端会话协议)
+- agylib._platform.contracts::PtySession (POS: 平台契约)
 [OUTPUT]
 - WinPtySession / spawn_pty: Windows ConPTY 会话与启动函数
 [POS] Windows 伪终端。用原生 CreatePseudoConsole 启动 agy.exe 交互登录，零第三方依赖。

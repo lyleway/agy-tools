@@ -1,12 +1,12 @@
 /**
  * [INPUT]
  * - components/ui/Avatar::Avatar (POS: 账号头像)
- * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
+ * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 Neon, Gemini 4 Carbon 徽标)
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - domain/format::localPart (POS: 文案格式化)
- * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
+ * - domain/gemini4::hasGemini4 (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
  * - domain/modelChoices::canStartOn, groupStart (POS: 新会话候选与模型选项)
  * - domain/quota::FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL, HEALTH_TEXT, healthOf,
  *   orderByQuota, remaining, selectable, toneOf (POS: 额度读取与自动选号)

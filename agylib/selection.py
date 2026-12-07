@@ -12,7 +12,7 @@
 - UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 一次切换所需的模型与家族，以及没人能接手时的原因
 - rank / score: 按额度给候选排序
-- family_of: 模型名所属的家族
+- Family / family_of: 模型家族（gemini、claude）与模型名所属的家族
 [POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按额度排序，查不清时据实说明。
 """
 

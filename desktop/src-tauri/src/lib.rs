@@ -2,14 +2,18 @@
 // - commands (POS: 窗口命令)
 // - core (POS: Python 核心调用)
 // - menu::build (POS: 原生菜单栏)
+// - platform (POS: 跨平台原生原语层)
 // - proc (POS: 带期限的子进程)
 // - proxy::AppProxy (POS: 网络代理支持)
 // - pty (POS: 伪终端子进程)
+// - release (POS: 发布元数据解析)
 // - sessions::Sessions (POS: 终端会话管理)
-// - shell_env::home (POS: 登录 shell 环境)
+// - shell_env::get (POS: 登录 shell 环境)
 // - status::directory, remove_stale (POS: 会话状态文件)
 // - stream::Streams (POS: 流式核心命令)
+// - tray::build, handle_window_event (POS: 状态栏托盘)
 // - updater::Updater (POS: 应用内更新器)
+// - updater_ops (POS: 应用内更新平台后端)
 // [OUTPUT]
 // - run: 启动 Tauri 应用
 // [POS] 应用装配。注册插件、窗口命令与菜单；还有会话在运行时，关窗或退出先请窗口确认；

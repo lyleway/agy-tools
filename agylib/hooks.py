@@ -1,12 +1,16 @@
 """The agy lifecycle hooks agy-auto installs: Stop events for the supervisor, a guard warning.
 
 [INPUT]
-- agylib._platform (POS: 平台钩子命令与二进制安装)
+- agylib._platform (POS: 平台分发入口)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.paths::HOOK_BIN, HOOKS_FILE (POS: 文件路径常量)
+- agylib.token_slot::ensure_keyring_bypass_marker, remove_keyring_bypass_marker
+  (POS: 独立 CLI 文件槽位存储)
 [OUTPUT]
 - install / uninstall: 写入和移除钩子配置
 - problem: 钩子目前无法生效时给出原因，已就位则返回 None
+- hook_entry / HookConfigError: 钩子在 hooks.json 里的内容；设置文件读不了或不符合要求时的
+  面向用户错误
 - HOOK_NAME / EVENTS_ENV / PASSTHROUGH_ENV: 钩子名与环境变量约定
 [POS] agy 钩子配置。安装、移除并检查 agy-auto 使用的 Stop 钩子与 guard 钩子。
 """

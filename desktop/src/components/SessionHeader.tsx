@@ -9,9 +9,11 @@
  * - domain/proxy::maskProxyCredentials, proxyLabel (POS: 网络代理规则)
  * - domain/session::currentAccount, isRotating, modeLabel (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
+ * - platform/env::modShortcut (POS: 前端平台工具)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::requestCloseSession (POS: 用户命令)
  * - state/ui::useUi (POS: 界面状态)
+ * - terminal/theme::TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
  * - SessionHeader: 会话标题栏
  * [POS] 会话标题栏。当前会话的标题栏：标题、目录、所用账号与模型、脱敏代理标签，以及关闭按钮。

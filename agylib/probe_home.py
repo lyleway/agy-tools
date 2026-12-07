@@ -5,7 +5,7 @@ starts with a valid access token instead of refreshing again, which is the step 
 on a bad network. No session slot is involved, and only one process at a time runs agy in a home.
 
 [INPUT]
-- agylib._platform::DefaultFileLock, FileLockBackend (POS: 平台文件锁)
+- agylib._platform::DefaultFileLock, FileLockBackend (POS: 平台分发入口)
 - agylib.errors::AccountError, ProbeCancelledError (POS: 面向用户的错误)
 - agylib.paths::INSTALLATION_ID_FILE, PROBE_HOMES_DIR (POS: 文件路径常量)
 - agylib.token_slot::FileTokenSlot, token_signature (POS: 独立 CLI 文件槽位存储)

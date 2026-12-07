@@ -7,8 +7,10 @@
 //! accounts and the data this app works with live in the account's real home.
 
 // [INPUT]
+// - platform::windows_registry_path (POS: 跨平台原生原语层)
 // - proc::run (POS: 带期限的子进程)
 // [OUTPUT]
+// - EnvMap: 环境变量表
 // - get: 登录 shell 环境
 // - home: 账号主目录
 // [POS] 登录 shell 环境。取得用户登录 shell 的环境（补全 PATH 与 UTF-8 locale，HOME 固定为账号

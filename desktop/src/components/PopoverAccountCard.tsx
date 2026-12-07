@@ -2,12 +2,12 @@
  * [INPUT]
  * - bridge::getBridge (POS: 后端桥入口)
  * - components/ui/Avatar::Avatar (POS: 账号头像)
- * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
+ * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 Neon, Gemini 4 Carbon 徽标)
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
- * - domain/gemini4::hasGemini4 (POS: Gemini 4 支持判定)
+ * - domain/gemini4::hasGemini4 (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
  *   selectable, staleReason, toneOf, unlistedWindowNote, verifyUrlOf, WINDOW_LABELS
  *   (POS: 额度读取与自动选号)

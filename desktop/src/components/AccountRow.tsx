@@ -1,13 +1,13 @@
 /**
  * [INPUT]
  * - components/ui/Avatar::Avatar (POS: 账号头像)
- * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
+ * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 Neon, Gemini 4 Carbon 徽标)
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
- * - components/ui/WaveBars::WaveBars (POS: 运行中律动动画)
+ * - components/ui/WaveBars::WaveBars (POS: 运行指示)
  * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
- * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 支持判定)
+ * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
  * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
  *   familyKeys, HEALTH_TEXT, healthOf, selectable, staleReason, toneOf, unlistedWindowNote,
  *   verifyUrlOf, WINDOW_LABELS (POS: 额度读取与自动选号)

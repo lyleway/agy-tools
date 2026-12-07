@@ -3,11 +3,20 @@
 [INPUT]
 - agylib._platform.contracts (POS: 平台契约)
 - agylib._platform.darwin_app::MacAntigravityApp (POS: macOS 桌面应用进程控制)
-- agylib._platform.darwin_proc (POS: macOS 进程树查询与清理)
-- agylib._platform.darwin_pty (POS: macOS PTY 会话原语)
-- agylib.errors::AccountError (POS: 账户 / Keychain 相关错误)
+- agylib._platform.darwin_proc (POS: macOS 进程树后端)
+- agylib._platform.darwin_pty (POS: POSIX PTY 后端)
+- agylib.errors::AccountError (POS: 面向用户的错误)
 [OUTPUT]
-- MacKeychain / PosixFileLock / PosixPtySession 与 macOS 路径、进程、通知原语
+- MacKeychain / PosixFileLock: 用 security 命令与 flock 实现的钥匙串与文件锁
+- PosixPtySession / spawn_pty / wait_fd_readable / has_tty / exec_or_run / probe_popen_kwargs:
+  伪终端、终端判定与子进程的启动
+- descendants / detached_children / live_pids / reap / kill_process_tree / ps_status_rows /
+  ps_ancestor_row: 进程树的查询、回收与结束
+- termination_signals / supervisor_signals / terminal_sane / desktop_notification:
+  要处理的信号、终端复位与桌面通知
+- app_paths / hook_commands / ensure_hook_installed / agy_spawn_env / command_for / curl_binary /
+  install_browser_stub: 路径、钩子命令（钩子文件由安装脚本放置，ensure_hook_installed 不做事）、
+  agy 启动环境、curl 与浏览器拦截 stub
 - antigravity_app: 可控制的 Antigravity 桌面应用
 [POS] macOS 平台后端。封装 security CLI、fcntl.flock、PTY 与通知，进程树操作委托给 darwin_proc，
       桌面应用进程控制委托给 darwin_app。

@@ -1,9 +1,13 @@
 """macOS / POSIX process-tree inspection, child reaping, and signal probing helpers.
 
 [INPUT]
-- agylib._platform.contracts::ProcessRow (POS: 进程行结构)
+- agylib._platform.contracts::ProcessRow (POS: 平台契约)
 [OUTPUT]
-- descendants / detached_children / live_pids / reap / ps_status_rows / ps_ancestor_row
+- descendants / detached_children / live_pids: 一个进程的全部后代、脱离其进程组的直接子进程、
+  仍存活的进程
+- reap: 请求一批进程退出，宽限期后仍在的强制结束
+- ps_status_rows / ps_ancestor_row / has_tty: 进程表与单个进程的父进程、终端、命令行；是否有控制终端
+- RunCommand: 进程表查询所用命令执行器的类型
 [POS] macOS 进程树后端。封装基于 `ps` 与 `os.killpg` 的进程查询、孤儿探测与优雅清理。
 """
 

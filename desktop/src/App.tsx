@@ -6,6 +6,7 @@
  * - components/Sidebar::Sidebar (POS: 侧栏)
  * - components/Stage::Stage (POS: 舞台)
  * - components/ui/Toasts::Toasts (POS: 轻提示列表)
+ * - platform/env::isMacOS, isPrimaryMod (POS: 前端平台工具)
  * - platform/swappedClicks::repairSwappedClicks (POS: 触控板点击修复)
  * - state/prefs::clampSidebarWidth, loadSidebarWidth, loadTerminalAppearance,
  *   loadTerminalFontSize, saveSidebarWidth, saveTerminalAppearance, saveTerminalFontSize (POS: 本地偏好)

@@ -4,7 +4,7 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
  * - state/accounts::useAccounts (POS: 账号状态)
- * - state/commands::applyUpdateNow (POS: 应用更新命令)
+ * - state/commands::applyUpdateNow (POS: 用户命令)
  * - state/sessions::isAlive, useSessions (POS: 会话状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]

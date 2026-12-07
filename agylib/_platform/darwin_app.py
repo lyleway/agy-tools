@@ -6,7 +6,7 @@ a few seconds. Asked together with its helpers, the real app crashed on the way 
 they are asked only if they outlive it.
 
 [INPUT]
-- agylib._platform.darwin_proc::RunCommand (POS: macOS 进程树查询与清理)
+- agylib._platform.darwin_proc::RunCommand (POS: macOS 进程树后端)
 [OUTPUT]
 - BUNDLE_ID: Antigravity 桌面应用的 bundle 标识
 - MacAntigravityApp: macOS 上的 Antigravity 桌面应用

@@ -1,6 +1,7 @@
 //! Running a child process to completion with a deadline.
 
-// [INPUT] 无项目内依赖
+// [INPUT]
+// - platform::hide_console_window (POS: 跨平台原生原语层)
 // [OUTPUT]
 // - run: 运行并等待
 // - Output: 退出状态与两路输出

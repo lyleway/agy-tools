@@ -6,9 +6,12 @@
  * - domain/rotation::autoGroup (POS: 轮换分组)
  * - domain/types::Session, SessionState (POS: 领域类型)
  * [OUTPUT]
- * - phaseOf / displayStateOf / statePresentation / sessionTitle / currentAccount / isRotating / modeLabel /
- *   connectionProblemOf
- * [POS] 会话状态语义。会话对用户呈现的状态：处于生命周期的哪一段、当前用的是哪个账号。
+ * - phaseOf / displayStateOf / statePresentation: 会话处于生命周期的哪一段；显示状态；是否在跑及其文案与色调
+ * - sessionTitle / currentAccount: 会话标题（核心报告的优先，否则用文件夹名）；会话此刻在用的账号
+ * - isRotating / modeLabel: 会话是否按轮换分组自动换号；「固定账号」或「自动轮换 · 分组名」的标签
+ * - connectionProblemOf: 核心报告且用户没有忽略的连接问题
+ * - Phase / DisplayState / StateTone / StatePresentation: 状态与呈现的类型
+ * [POS] 会话状态语义。会话对用户呈现的状态：处于生命周期的哪一段、固定账号还是自动轮换、当前用的是哪个账号。
  */
 
 import { folderName } from './format';

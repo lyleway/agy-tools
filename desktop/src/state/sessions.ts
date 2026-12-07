@@ -10,6 +10,7 @@
  * - state/ui::useUi (POS: 界面状态)
  * - terminal/geometry::estimateGrid (POS: 终端尺寸估算)
  * - terminal/managed::disposeTerminal, ManagedTerminal, registerTerminal (POS: 托管终端)
+ * - terminal/theme::resolveTerminalTheme, systemPrefersDark (POS: 终端外观)
  * [OUTPUT]
  * - useSessions: 会话状态仓库
  * - isAlive: 会话是否仍在运行

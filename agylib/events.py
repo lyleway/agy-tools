@@ -4,9 +4,12 @@
 [OUTPUT]
 - parse_event / classify: 解析并分类事件
 - StopEvent / Verdict: 事件与判定结果
+- ConnectionProblem / connection_problem_of: 事件携带的连接故障（认证失败、资格检查的网络故障）
+  及其判定
 - EventTail: 增量读取事件文件
 - reset_hint: 从错误信息里取出「Resets in …」的剩余时间文字
-[POS] Stop 事件解析。解析 agy 钩子送来的 Stop 事件并判定是否额度耗尽，按行增量读取事件文件。
+[POS] Stop 事件解析。解析 agy 钩子送来的 Stop 事件并判定是否额度耗尽或遇到连接故障，
+      按行增量读取事件文件。
 """
 
 from __future__ import annotations

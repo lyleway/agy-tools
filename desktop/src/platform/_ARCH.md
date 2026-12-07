@@ -18,4 +18,4 @@ Workarounds and abstractions for host WebView/OS behavior: macOS vs. Windows sho
 ## Module Dependencies
 
 - Depends on: None
-- Used by: [`desktop/src`](../_ARCH.md)
+- Used by: [`desktop/src`](../_ARCH.md), [`desktop/src/components`](../components/_ARCH.md), [`desktop/src/terminal`](../terminal/_ARCH.md)

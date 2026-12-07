@@ -4,7 +4,8 @@
  * - components/SessionList::SessionList (POS: 会话列表)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
- * - domain/updateCheck::CURRENT_VERSION (POS: 当前应用版本)
+ * - domain/updateCheck::CURRENT_VERSION (POS: 更新检查的数据与节奏)
+ * - platform/env::modShortcut (POS: 前端平台工具)
  * - state/commands::openAbout, openNewSession (POS: 用户命令)
  * - state/prefs::SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN (POS: 本地偏好)
  * [OUTPUT]

@@ -6,7 +6,7 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::ageLabel, localPart (POS: 文案格式化)
  * - domain/quota::orderByQuota (POS: 额度读取与自动选号)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
+ * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/prefs::loadDefaultProxy (POS: 本地偏好)
  * - state/ui::useUi (POS: 界面状态)

@@ -4,7 +4,8 @@
  * [INPUT]
  * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
  * - domain/quota::AUTO_REFRESH_COOLDOWN_MS (POS: 额度读取与自动选号)
- * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS (POS: 更新检查)
+ * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS
+ *   (POS: 更新检查的数据与节奏)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
  * - state/prefs::loadDefaultProxy (POS: 本地偏好)

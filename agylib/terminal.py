@@ -1,7 +1,7 @@
 """Terminal hygiene around agy child processes.
 
 [INPUT]
-- agylib._platform (POS: 平台终端复位)
+- agylib._platform (POS: 平台分发入口)
 [OUTPUT]
 - sane: 复位终端
 [POS] 终端复位。agy 子进程被杀或崩溃后复位终端模式。

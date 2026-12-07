@@ -1,12 +1,14 @@
 //! The Python core (`agy-core`): where it lives and how short commands are run.
 
 // [INPUT]
+// - platform::hide_console_window, python_not_windows_alias (POS: 跨平台原生原语层)
 // - proc::run (POS: 带期限的子进程)
 // - shell_env::get, home, EnvMap (POS: 登录 shell 环境)
 // [OUTPUT]
 // - locate: 定位 agy-core
 // - command: 带登录 shell 环境的核心命令
 // - command_with_env: 带指定环境变量的核心命令
+// - invocation_with_env: 核心的启动程序与参数（Windows 上经 Python 运行），供终端会话启动
 // - run_json: 运行短命令并解析其输出的 JSON
 // [POS] Python 核心调用。找到 agy-core（应用包内，开发版回退到源码目录），以用户的登录 shell
 //       环境运行短命令并取回 JSON。

@@ -5,6 +5,7 @@
 
 // [INPUT]
 // - core::command_with_env (POS: Python 核心调用)
+// - platform::terminate_pid (POS: 跨平台原生原语层)
 // - proxy::env_with_proxy (POS: 网络代理支持)
 // - shell_env::get (POS: 登录 shell 环境)
 // [OUTPUT]

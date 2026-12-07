@@ -1,7 +1,7 @@
 """Making termination signals run `finally` blocks.
 
 [INPUT]
-- agylib._platform (POS: 平台信号列表)
+- agylib._platform (POS: 平台分发入口)
 [OUTPUT]
 - exit_on_termination: 上下文管理器，信号转为 SystemExit
 [POS] 终止信号处理。让终止信号触发 finally，避免槽位停在被借用的登录上。

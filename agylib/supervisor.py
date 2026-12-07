@@ -9,10 +9,12 @@ A session may instead be anchored to one account (see `launch`), and pinned to i
 an exhausted quota is reported, never worked around.
 
 [INPUT]
+- agylib._platform (POS: 平台分发入口)
 - agylib.accounts::AccountError, AccountStore (POS: 账号与槽位仓库)
 - agylib.agy_process::AgyProcess (POS: agy 子进程)
 - agylib.argv::resume_args (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.errors::ProbeCancelledError (POS: 面向用户的错误)
 - agylib.events::classify, StopEvent, Verdict (POS: Stop 事件解析)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)

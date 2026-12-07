@@ -9,15 +9,17 @@
 // - sessions::NewSession, Sessions (POS: 终端会话管理)
 // - shell_env::home (POS: 登录 shell 环境)
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
+// - tray::show_main_window, TRAY_WINDOW_LABEL, TraySummary, update (POS: 状态栏托盘)
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
-// - health / install_hook / accounts / set_rotation_group / remove_account: 转交核心的短命令
+// - health / install_hook / accounts / conversations / set_rotation_group / remove_account: 转交核心的短命令
 // - switch_app: 让 Antigravity 桌面应用改用某个账号（退出、切换、重开由核心完成）
 // - set_default_proxy: 更新应用默认代理
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
 // - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
 // - default_directory / quit_app: 用户主目录与退出应用
+// - update_tray / show_main: 更新托盘图标的提示文字；收起托盘悬浮窗并唤起主窗口
 // [POS] 窗口命令。窗口能让后端做的事：短命令转交核心，流式任务与终端会话交给各自的管理器；
 //       任何会等待进程或登录 shell 的工作都不占主线程，失败以用户能读懂的句子返回。
 

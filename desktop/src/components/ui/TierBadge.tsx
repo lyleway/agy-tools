@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - domain/tier::tierMark (POS: 会员类型判定与显示文案)
+ * - domain/tier::tierMark (POS: 会员类型)
  * - domain/types::TierInfo (POS: 领域类型)
  * [OUTPUT]
  * - TierBadge: 会员等级徽标

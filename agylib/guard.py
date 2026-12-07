@@ -12,6 +12,7 @@ the `agy-auto-guard` shell script before Python starts; print mode and subcomman
 skipped here, since an error row would fail a script's `agy -p`.
 
 [INPUT]
+- agylib._platform (POS: 平台分发入口)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::GUARD_DIR (POS: 文件路径常量)

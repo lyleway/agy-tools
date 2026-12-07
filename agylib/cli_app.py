@@ -4,7 +4,7 @@
 - agylib.accounts::AccountError (POS: 账号与槽位仓库)
 - agylib.app_login::AppLogin (POS: app 登录)
 - agylib.app_switch::AppSwitch, AppSwitchError (POS: app 切号编排)
-- agylib.cli_env::Environment, emit (POS: 命令共用底座)
+- agylib.cli_env::Environment, emit (POS: agy-core 命令的共用底座)
 [OUTPUT]
 - app_email: 桌面应用当前用的账号
 - switch_app: `app-switch` 命令

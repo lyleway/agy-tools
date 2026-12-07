@@ -5,8 +5,10 @@
  * - components/SessionBanner::SessionBanner (POS: 会话提示条)
  * - components/SessionHeader::SessionHeader (POS: 会话标题栏)
  * - components/TerminalHost::TerminalHost (POS: 终端视图)
+ * - components/UpdateBanner::UpdateBanner (POS: 更新提醒横幅)
  * - state/sessions::useSessions (POS: 会话状态)
  * - state/ui::useUi (POS: 界面状态)
+ * - terminal/theme::TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
  * - Stage: 主区域
  * [POS] 舞台。右侧主区域：钩子横幅、当前会话的标题与提示，以及全部会话的终端（仅当前可见）；

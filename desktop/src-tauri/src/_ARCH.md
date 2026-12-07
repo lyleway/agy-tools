@@ -16,11 +16,11 @@
 | `lib.rs` | Core | App builder registering plugins, managed states (`AppProxy`, `Sessions`, `Streams`, `Updater`), commands, native menu & tray icon, quit confirmation while sessions are live, teardown cleanup, and stale status file pruning. | ✅ |
 | `main.rs` | Helper | Binary entrypoint invoking `lib::run` with Windows console suppression in release builds. | ✅ |
 | `menu.rs` | Helper | Adaptive macOS (App/Session/Edit/View/Window) & Windows (File/Session/Edit/View/Help) native menu bar builder forwarding selections via `lib.rs` menu events. | ✅ |
-| `platform.rs` | Helper | Isolated OS primitives (`CREATE_NO_WINDOW`, detached spawns, signal/taskkill process-tree teardown, Windows Registry `PATH`, system `curl`, platform status paths). | ✅ |
+| `platform.rs` | Helper | Isolated OS primitives (`CREATE_NO_WINDOW`, detached spawns, signal/taskkill process-tree teardown, Windows Registry `PATH`, the Microsoft Store `python.exe` alias check, system `curl`, platform status paths). | ✅ |
 | `proc.rs` | Helper | Bounded-timeout process runner suppressing child console windows on Windows and collecting stdout/stderr cleanly without hanging on orphaned pipe holders. | ✅ |
 | `proxy.rs` | Core | Network proxy URL validation/normalization (`http`/`https`/`socks5`/`socks5h`), shared default proxy state (`AppProxy`), and loopback-safe env injection. | ✅ |
 | `pty.rs` | Core | Cross-platform PTY spawner opening pseudo-terminal pairs with explicit environment, cwd, initial dimensions, read/write streams, and resize handles. | ✅ |
-| `release.rs` | Core | Pure GitHub Releases metadata parser, semver comparator, and macOS/Windows asset, SHA-256 and release-notes extractor (notes trimmed, absent when blank, cut at 4000 characters). | — |
+| `release.rs` | Core | Pure GitHub Releases metadata parser, semver comparator, and macOS/Windows asset, SHA-256 and release-notes extractor (notes trimmed, absent when blank, cut at 4000 characters). | ✅ |
 | `sessions.rs` | Core | Active session manager pairing one PTY running `agy-core launch` per session (injecting optional session proxy env), forwarding raw terminal bytes via Tauri channels, watching status files, and gracefully stopping `agy` or process trees. | ✅ |
 | `shell_env.rs` | Core | Environment resolver capturing login-shell `PATH` + UTF-8 locale on macOS (run with `HOME` pinned to the account's home directory from the system, whatever `$HOME` the app was opened with) and Windows Registry/user `PATH` + `PYTHONUTF8=1` once. | ✅ |
 | `status.rs` | Core | Watches per-session `SessionStatus` JSON files emitted by the core, emits changes to the UI, and prunes expired state files. | ✅ |

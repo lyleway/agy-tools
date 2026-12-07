@@ -1,9 +1,11 @@
 /**
  * [INPUT]
  * - bridge::AppSwitchStatus, getBridge, RefreshEvent (POS: 后端桥入口)
+ * - domain/format::localPart (POS: 文案格式化)
  * - domain/palette::assignColors, ColorAssignments (POS: 账号配色)
  * - domain/quota::hasDueAccount, healthOf, needsAutoRefresh, staleReason (POS: 额度读取与自动选号)
  * - domain/region::countryPageUrl (POS: 账号地区)
+ * - domain/tray::traySummary (POS: 状态栏摘要)
  * - domain/types::Account, AccountsSnapshot (POS: 领域类型)
  * - state/prefs::loadColors, saveColors (POS: 本地偏好)
  * - state/ui::errorMessage, useUi (POS: 界面状态)

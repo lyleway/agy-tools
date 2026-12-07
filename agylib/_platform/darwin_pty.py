@@ -1,7 +1,7 @@
 """POSIX pseudo-terminal subprocess helper used by interactive CLI flows.
 
 [INPUT]
-- agylib._platform.contracts::PtySession (POS: 伪终端会话接口)
+- agylib._platform.contracts::PtySession (POS: 平台契约)
 [OUTPUT]
 - PosixPtySession / spawn_pty / wait_fd_readable: POSIX PTY 读写与安全终止
 [POS] POSIX PTY 后端。通过 `pty.fork()` 拉起交互式进程（fork 到 exec 之间屏蔽调用方装的信号处理，

@@ -1,13 +1,16 @@
 """CLI active file token storage and login payload helpers, physically isolated from IDE Keychain.
 
 [INPUT]
-- agylib.errors::AccountError (POS: 账户与凭据槽位错误)
+- agylib.errors::AccountError (POS: 面向用户的错误)
 - agylib.paths::CLI_OAUTH_TOKEN_FILE, KEYRING_UNAVAILABLE_MARKER (POS: 文件路径常量)
 [OUTPUT]
-- AccountError / Login / SlotBackend / FileTokenSlot / MemoryTokenSlot
-- decode_login_payload / parse_login / email_of / token_signature
-- format_file_slot / format_backup_payload
-- ensure_keyring_bypass_marker / remove_keyring_bypass_marker
+- Login / SlotBackend: 登录载荷里的邮箱、登录方式与刷新令牌；活跃登录存储的读写清除接口
+- FileTokenSlot / MemoryTokenSlot: 0600 文件活跃槽位；测试用的内存槽位
+- decode_login_payload / parse_login / email_of / token_signature: 解码登录载荷，取出登录信息、
+  邮箱与令牌新旧签名
+- format_file_slot / format_backup_payload: 把登录载荷编码成 agy 直接读取的槽位文本与备份凭据文本
+- ensure_keyring_bypass_marker / remove_keyring_bypass_marker: 写入或移除防钥匙串弹窗标记
+- AccountError: 账号与凭据槽位错误（转出自 errors）
 [POS] 独立 CLI 文件槽位存储。把命令行活跃登录凭据隔离到 `antigravity-oauth-token`（权限 0600），
       并自动维护防钥匙串弹窗标记与令牌刷新回收解析，绝不写入系统钥匙串活跃槽位。
 """

@@ -9,6 +9,7 @@ network stretches every one of them.
 - agylib.account_probe::ProbeResult, probe_account (POS: 单账号探测)
 - agylib.accounts::AccountError, AccountStore (POS: 账号与槽位仓库)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.errors::ProbeCancelledError (POS: 面向用户的错误)
 - agylib.paths::MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE (POS: 文件路径常量)
 - agylib.probe_home::ProbeHome (POS: 探测专用配置目录)
 - agylib.quota::AccountQuota (POS: 额度模型与解析)

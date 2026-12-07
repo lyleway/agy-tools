@@ -1,7 +1,8 @@
 /**
  * [INPUT]
+ * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::localPart (POS: 文案格式化)
- * - domain/gemini4::modelsOf (POS: Gemini 4 支持判定)
+ * - domain/gemini4::modelsOf (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
  * - domain/modelChoices::baseModelGroups, BaseModelOption, ModelChoices, ModelVariant, pickVariant
  *   (POS: 新会话候选与模型选项)
  * - domain/quota::autoPick (POS: 额度读取与自动选号)

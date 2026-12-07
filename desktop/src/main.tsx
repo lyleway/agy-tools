@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - App::App (POS: 应用根组件)
+ * - components/TrayPopover::TrayPopover (POS: 状态栏悬浮卡片)
  * [OUTPUT]
  * - 页面挂载：把 App 渲染进 #root
  * [POS] 前端入口。加载样式并把 App 挂到页面根节点。

@@ -4,13 +4,20 @@
  *
  * [INPUT]
  * - domain/palette::ColorAssignments (POS: 账号配色)
+ * - terminal/theme::clampTerminalFontSize, TERMINAL_FONT_SIZE, TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
- * - loadLaunch / saveLaunch: 上次启动的目录、账号、模型与代理
+ * - loadLaunch / saveLaunch / LaunchPrefs: 上次启动的目录、账号、模型与代理，及最近用过的目录与代理
  * - loadDefaultProxy / saveDefaultProxy: 应用默认代理
  * - loadColors / saveColors: 账号颜色
- * - LaunchPrefs: 启动偏好类型
- * [POS] 本地偏好。用 localStorage 记住上次的启动选择、默认代理与账号颜色；读不出来就用默认值，绝不阻止
- *       应用启动。
+ * - loadSidebarWidth / saveSidebarWidth / clampSidebarWidth: 侧栏宽度，夹在 SIDEBAR_WIDTH_MIN 与
+ *   SIDEBAR_WIDTH_MAX 之间（默认 SIDEBAR_WIDTH_DEFAULT）
+ * - loadAccountsCollapsed / saveAccountsCollapsed / loadAccountsCompact / saveAccountsCompact:
+ *   账号面板的折叠与紧凑状态
+ * - loadTerminalAppearance / saveTerminalAppearance / loadTerminalFontSize / saveTerminalFontSize:
+ *   终端外观与字号
+ * - loadSavedSessions / saveSavedSessions / SavedSession: 上次运行时有对话的会话，供下次启动时恢复
+ * [POS] 本地偏好。用 localStorage 记住上次的启动选择、默认代理、账号颜色、界面布局、终端外观与待恢复的
+ *       会话；读不出来就用默认值，绝不阻止应用启动。
  */
 
 import type { ColorAssignments } from '../domain/palette';

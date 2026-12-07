@@ -4,7 +4,7 @@ Every session reads and writes the same few files, so a reader must never meet h
 and a job all of them would repeat (a check, a notice) is done by one of them at a time.
 
 [INPUT]
-- agylib._platform::DefaultFileLock (POS: 平台文件锁)
+- agylib._platform::DefaultFileLock (POS: 平台分发入口)
 [OUTPUT]
 - read_object / replace_object: 读取、整体替换一个 JSON 状态文件
 - try_exclusive: 同一时刻只让一个进程做某件事

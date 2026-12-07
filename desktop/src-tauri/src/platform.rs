@@ -5,9 +5,12 @@
 
 // [INPUT] 无项目内依赖
 // [OUTPUT]
-// - hide_console_window / detach_background: 子进程无窗与脱离控制终端配置
-// - signal_session / kill_process_tree / terminate_pid: 跨平台进程与进程树终止
-// - status_dir / resolve_env / curl_command: 平台状态目录、环境继承与内置 curl 定位
+// - EnvMap: 子进程环境变量表
+// - hide_console_window / detach_background: 子进程不弹控制台窗口、脱离控制终端的配置
+// - terminate_pid / signal_session: 终止一个进程；向会话进程（组）发温和或强制的终止信号
+// - status_dir / curl_command: 会话状态文件目录；系统自带 curl 的命令（环境完全由调用方给定）
+// - windows_registry_path / python_not_windows_alias: Windows 注册表里的 PATH 目录（其它系统为空）；
+//   判定 python.exe 是真实解释器而非应用商店的占位别名（仅 Windows）
 // [POS] 跨平台原生原语层。集中收口 macOS 与 Windows 在信号、进程树、注册表环境与更新执行上的差异。
 
 use std::collections::HashMap;

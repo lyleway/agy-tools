@@ -4,7 +4,7 @@ Matches zalando/go-keyring's Windows layout (`TargetName = service + ":" + accou
 raw UTF-8 `CredentialBlob`, 2560-byte API limit).
 
 [INPUT]
-- agylib.errors::AccountError (POS: 面向用户的账号凭据错误)
+- agylib.errors::AccountError (POS: 面向用户的错误)
 [OUTPUT]
 - WinCredKeychain: Windows 凭据管理器读写删除后端
 [POS] Windows 凭据后端。纯标准库 ctypes 调用 Advapi32.CredReadW/CredWriteW/CredDeleteW。

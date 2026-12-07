@@ -1,10 +1,12 @@
 """agy-auto: run agy and keep the session going when an account runs out of quota.
 
 [INPUT]
+- agylib._platform (POS: 平台分发入口)
 - agylib.accounts::AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.guard (POS: 未监管会话提示)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.live_quota::for_session (POS: 会话实时额度)

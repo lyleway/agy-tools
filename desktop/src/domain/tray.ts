@@ -4,7 +4,7 @@
  * [INPUT]
  * - bridge/types::TraySummary (POS: 后端桥接口)
  * - domain/quota::HEALTH_TEXT, healthOf, orderByQuota, remaining, selectable (POS: 额度读取与自动选号)
- * - domain/tier::tierMark (POS: 账号会员等级)
+ * - domain/tier::tierMark (POS: 会员类型)
  * - domain/types::Account, AccountsSnapshot (POS: 领域类型)
  * [OUTPUT]
  * - traySummary: 生成托盘菜单摘要

@@ -1,11 +1,11 @@
 """Conversation metadata, turn activity, and connection error tracking for a session.
 
 [INPUT]
-- agylib.agy_process::Launch (POS: 当前运行中的 agy 启动句柄)
+- agylib.agy_process::Launch (POS: agy 子进程)
 - agylib.conversation_meta::ConversationLogTail, SummaryReader, app_data_dir_from_transcript,
   normalize_title (POS: 对话元数据)
 - agylib.events::ConnectionProblem, StopEvent, connection_problem_of (POS: Stop 事件解析)
-- agylib.proctree::detached_children, live_pids (POS: 进程树独立子进程检测)
+- agylib.proctree::detached_children, live_pids (POS: 进程树工具)
 - agylib.session_status::SessionActivity, SessionStatus (POS: 会话状态文件)
 [OUTPUT]
 - TurnTracker: 维护当前会话 ID、标题、忙碌/空闲状态、后台脚本进程与连接异常

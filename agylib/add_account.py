@@ -6,7 +6,7 @@ credential is stored in `gemini-agy-backup` and the active CLI slot is touched o
 existed yet.
 
 [INPUT]
-- agylib._platform (POS: 跨平台 PTY 与进程原语)
+- agylib._platform (POS: 平台分发入口)
 - agylib.accounts::AccountError, AccountStore, LOCK_TIMEOUT_SECONDS, parse_login
   (POS: 账号与槽位仓库)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
@@ -17,7 +17,9 @@ existed yet.
 - agylib.token_slot::FileTokenSlot (POS: 独立 CLI 文件槽位存储)
 [OUTPUT]
 - AccountAdder: 在临时配置目录中驱动一次隔离登录并保存账号
-- Added / AddAccountError / AddAccountCancelledError
+- Added: 一次成功添加的结果（邮箱、是否新账号、登录方式）
+- AddAccountError / AddAccountCancelledError: 没有新增账号就结束的面向用户错误；用户中途放弃的
+  单独区分
 [POS] 添加账号流程。在临时 `--gemini_dir` 中运行 `agy` 登录，零锁零清理不影响当前会话。
 """
 

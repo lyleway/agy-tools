@@ -58,7 +58,7 @@
 | `test_cli_accounts.py` | Test | `agy-core accounts` snapshot schema (each account's rotation group) and inventory aggregation. | — |
 | `test_cli_app.py` | Test | `agy-core app-switch` and the `app_email` of the account list: the agreement to quit is a flag, failures are worded for the user and journal their cause, and nothing is offered where the platform cannot control the app. | — |
 | `test_cli_auto.py` | Test | `agy-auto` entrypoint supervision routing, passthrough, hook management commands, and the watch (build check, newer-`agy` reminder) wrapped around a supervised session. | — |
-| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (including the `launch` terminal session and the watch beside it) in isolated environments and Keychains. | — |
+| `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (the `group` command with its name rules, an account leaving its group when removed, and `launch`: the terminal session, an automatic session starting inside its group or refused for a group too small to rotate, and the watch beside it) in isolated environments and Keychains. | — |
 | `test_cli_quota.py` | Test | `agyq` CLI refresh, rendering, and exit behavior. | — |
 | `test_conversation_meta.py` | Test | Conversation ID, title, status, and error tracking from logs and summary databases. | — |
 | `test_curl_binary.py` | Test | The `curl` that fetches the release manifest: the system's own on POSIX whatever the search path holds, the one in `System32` on Windows when it is there and a search-path lookup when it is not. | — |

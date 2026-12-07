@@ -1,12 +1,12 @@
 //! Self-contained macOS & Windows in-app updater backed by GitHub Releases.
 
 // [INPUT]
-// - platform::curl_command (POS: 跨平台 curl 调用)
+// - platform::curl_command (POS: 跨平台原生原语层)
 // - proc::run (POS: 带期限的子进程)
-// - proxy::env_with_proxy (POS: 网络代理环境构造)
+// - proxy::env_with_proxy (POS: 网络代理支持)
 // - release::parse_release, UpdateInfo (POS: 发布元数据解析)
-// - shell_env::get (POS: 登录或系统环境)
-// - updater_ops (POS: 平台目标定位、SHA-256 校验与替换命令构造)
+// - shell_env::get (POS: 登录 shell 环境)
+// - updater_ops (POS: 应用内更新平台后端)
 // [OUTPUT]
 // - UpdateInfo / Updater: 更新检查、下载校验与重启安装器
 // [POS] 应用内更新器。检查 GitHub Releases 新版本、下载并校验安装包，在用户确认重启后应用更新。

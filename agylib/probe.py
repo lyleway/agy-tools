@@ -4,7 +4,7 @@ Every quota and model-list query is one `agy` process: agy refreshes its own log
 Google itself and prints the answer, so this tool never presents a credential to Google.
 
 [INPUT]
-- agylib._platform (POS: 平台浏览器拦截、环境变量与进程树清理)
+- agylib._platform (POS: 平台分发入口)
 - agylib.errors::ProbeCancelledError (POS: 面向用户的错误)
 - agylib.paths::AGY_BIN, PROBE_BIN_DIR (POS: 文件路径常量)
 - agylib.quota::parse_usage (POS: 额度模型与解析)
@@ -12,6 +12,7 @@ Google itself and prints the answer, so this tool never presents a credential to
 - run_agy / query_usage / query_models: 运行 agy 并取回结果
 - AgyResult: 一次运行的结果与结束方式
 - install_open_stub / OAUTH_MARKER_ENV: 拦截 agy 的浏览器登录
+- AGY_BIN: 官方 agy 可执行文件的路径（转出自 paths）
 [POS] agy 探测运行。在指定的私有配置目录里运行官方 agy（取额度、模型清单、钩子自检）：
       拦截浏览器登录、输出完整即收，并判定结束方式。
 """

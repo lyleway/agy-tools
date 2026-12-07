@@ -5,11 +5,15 @@ loaded the `agy` alias (a terminal tab opened earlier) is plain agy, and nothing
 shows that; this lists the difference.
 
 [INPUT]
+- agylib._platform (POS: 平台分发入口)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.rotation_groups::RotationGroups, load_rotation_groups (POS: 轮换分组)
 [OUTPUT]
-- run / find_sessions / parse_processes: 列出会话并标明是否受监管
-[POS] 监管状态查看。agy-auto --status：区分进程表里受监管与未受监管的 agy 会话。
+- run / render: 输出自动轮换分组、钩子状态与各 agy 会话是否受监管
+- find_sessions / parse_processes: 从进程表找出用户面前的 agy 会话及其上层的监管者
+- Process / Session: 进程表里的一个进程；一个 agy 会话及其监管者
+[POS] 监管状态查看。agy-auto --status：列出自动轮换分组与钩子状态，并区分进程表里受监管与未受监管的
+      agy 会话。
 """
 
 from __future__ import annotations

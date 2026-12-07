@@ -1,9 +1,16 @@
 """Filesystem locations shared by every agy tool.
 
 [INPUT]
-- agylib._platform::app_paths (POS: 平台路径解析)
+- agylib._platform::app_paths (POS: 平台分发入口)
 [OUTPUT]
-- 路径常量: ACCOUNTS_FILE、ROTATION_GROUPS_FILE、QUOTA_CACHE、MODELS_CACHE、STATE_DIR、LIVE_DIR 等
+- SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / PROBE_HOMES_DIR: 账号名册、轮换分组与各账号
+  私有探测目录的位置
+- AGY_BIN / HOOK_BIN / GUARD_BIN / REAL_GEMINI_DIR / CLI_DATA_DIR / CLI_OAUTH_TOKEN_FILE /
+  INSTALLATION_ID_FILE / KEYRING_UNAVAILABLE_MARKER / HOOKS_FILE: agy 本体、钩子与守卫程序、
+  agy 自身数据的位置
+- STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / QUOTA_CACHE / EVENTS_DIR /
+  LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN / JOURNAL_FILE /
+  BUILD_RECORD_FILE / UPDATE_NOTICE_FILE: 运行状态、缓存与日志的位置
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
 

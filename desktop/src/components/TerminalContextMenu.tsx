@@ -1,5 +1,6 @@
 /**
- * [INPUT] 无项目内依赖
+ * [INPUT]
+ * - platform/env::modShortcut (POS: 前端平台工具)
  * [OUTPUT]
  * - TerminalContextMenu: 终端右键快捷菜单
  * - TerminalMenuAction: 菜单动作类型

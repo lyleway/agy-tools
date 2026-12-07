@@ -5,7 +5,7 @@ behind: MCP servers that were still starting, and everything under an agy that h
 killed. Their pids are noted while agy runs, since once agy exits they cannot be traced.
 
 [INPUT]
-- agylib._platform (POS: 平台环境变量约定)
+- agylib._platform (POS: 平台分发入口)
 - agylib.events::EventTail (POS: Stop 事件解析)
 - agylib.hooks::EVENTS_ENV (POS: agy 钩子配置)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)

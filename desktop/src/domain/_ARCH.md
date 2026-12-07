@@ -45,5 +45,5 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 
 ## Module Dependencies
 
-- Depends on: None
+- Depends on: [`desktop/src/bridge`](../bridge/_ARCH.md) (only the `TraySummary` type, in `tray.ts`)
 - Used by: [`desktop/src/bridge`](../bridge/_ARCH.md), [`desktop/src/components`](../components/_ARCH.md), [`desktop/src/components/dialogs`](../components/dialogs/_ARCH.md), [`desktop/src/components/ui`](../components/ui/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md)

@@ -18,6 +18,6 @@ xterm.js integration layer holding one `ManagedTerminal` instance per session ou
 
 ## Module Dependencies
 
-- Depends on: None
-- Used by: [`desktop/src/components`](../components/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/test`](../test/_ARCH.md)
+- Depends on: [`desktop/src/platform`](../platform/_ARCH.md)
+- Used by: [`desktop/src`](../_ARCH.md), [`desktop/src/components`](../components/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/test`](../test/_ARCH.md)
 - External libraries: `@xterm/addon-fit`, `@xterm/addon-web-links`, `@xterm/xterm`

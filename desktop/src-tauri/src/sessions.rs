@@ -5,7 +5,8 @@
 //! asking it to stop (it stops agy) and, failing that, killing its process group.
 
 // [INPUT]
-// - core::locate (POS: Python 核心调用)
+// - core::invocation_with_env (POS: Python 核心调用)
+// - platform::signal_session (POS: 跨平台原生原语层)
 // - proxy::env_with_proxy (POS: 网络代理支持)
 // - pty::open, Pty, size (POS: 伪终端子进程)
 // - shell_env::get, home (POS: 登录 shell 环境)

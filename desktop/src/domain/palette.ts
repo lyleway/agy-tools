@@ -4,7 +4,7 @@
  *
  * [INPUT] 无项目内依赖
  * [OUTPUT]
- * - assignColors / colorOf: 分配与读取账号颜色
+ * - assignColors / colorOf / ColorAssignments: 分配与读取账号颜色，以及账号邮箱到色板序号的映射
  * - PALETTE / NEUTRAL: 色板与中性色
  * [POS] 账号配色。给每个账号一个固定颜色，会话与额度条处处一致。
  */
