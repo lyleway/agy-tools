@@ -28,7 +28,7 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual((second["argv"], second["slot"]), (RESUME, "b@x.com"))
         self.assertEqual(s.pick_calls, [("a@x.com", "gemini")])
         self.assertEqual(s.slot_email(), "b@x.com")
-        for text in ("a 额度已用尽", "33m32s", "切换到 b", "剩余 90%", CONVERSATION[:8]):
+        for text in ("a 额度已用尽", "约 33 分钟后恢复", "切换到 b", "剩余 90%", CONVERSATION[:8]):
             self.assertIn(text, err)
             self.assertIn(text, s.journal())
         self.assertEqual(s.alerts, [])

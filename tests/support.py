@@ -14,6 +14,7 @@ from agylib import _platform
 from agylib.accounts import BACKUP_SERVICE, AccountStore
 from agylib.app_login import APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE
 from agylib.catalog import ModelCatalog
+from agylib.exhaustion import QuotaLedger
 from agylib.journal import Journal, Notifier
 from agylib.launch import Anchor
 from agylib.live_quota import LiveQuota
@@ -245,6 +246,7 @@ def make_supervisor(
     say: Callable[[str], None] | None = None,
     catalog: Callable[[], ModelCatalog] = ModelCatalog,
     live: LiveQuota | None = None,
+    ledger: QuotaLedger | None = None,
 ) -> tuple[Supervisor, AccountStore, FileKeychain]:
     """A supervisor wired to the fake agy and a keychain shared with it through a file."""
     keychain = FileKeychain(tmp / "keychain.json")
@@ -264,6 +266,7 @@ def make_supervisor(
         status=status,
         say=say,
         live=live,
+        ledger=ledger,
     )
     return supervisor, store, keychain
 

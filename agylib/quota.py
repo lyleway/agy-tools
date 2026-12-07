@@ -6,7 +6,9 @@
 - percent_of: 0..1 比例换算成整数百分比
 - AccountQuota / Bucket: 单账号额度与各窗口额度
 - BUCKET_KEYS / BUCKET_LABELS: 四个额度窗口的键与显示名
+- bucket_key: 某个家族的某个窗口对应的键
 - family_of_group: 额度分组名所属的家族（gemini 或 claude）
+- reset_epoch: 窗口重置时间文字对应的时刻
 [POS] 额度模型与解析。额度的数据结构，以及 agy usage 报告的解析器。
 """
 
@@ -15,6 +17,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Literal, NamedTuple, cast, get_args
 
 # Gemini/Claude(+GPT) x Weekly/Five-hour, the four buckets `/usage` reports, with the name the
@@ -60,6 +63,24 @@ REFUSED_STATUSES: frozenset[str] = frozenset({"ineligible"})
 def family_of_group(name: str) -> str:
     """Which of the two limit families agy's group belongs to."""
     return "gemini" if "gemini" in name.lower() else "claude"
+
+
+def bucket_key(family: str, window: str) -> str:
+    """The key of one of `family`'s two limits; `window` is agy's name for it ("weekly", "5h")."""
+    return ("g" if family == "gemini" else "c") + _WINDOW_LETTER[window]
+
+
+def reset_epoch(reset: str) -> float | None:
+    """The moment (epoch seconds) a bucket's `reset` text names; None for text that names none.
+
+    A window nobody has used has no reset text, and a time without a zone cannot be placed on the
+    clock either.
+    """
+    try:
+        moment = datetime.fromisoformat(reset.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment.timestamp() if moment.tzinfo is not None else None
 
 
 @dataclass(frozen=True)
@@ -161,8 +182,7 @@ class Usage:
         for row in self.rows:
             if row.group in self.separate:
                 continue
-            letter = "g" if family_of_group(row.group) == "gemini" else "c"
-            buckets[letter + _WINDOW_LETTER[row.window]] = Bucket(row.pct, row.reset)
+            buckets[bucket_key(family_of_group(row.group), row.window)] = Bucket(row.pct, row.reset)
         return buckets
 
 

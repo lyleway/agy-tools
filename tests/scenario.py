@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import json
 import os
@@ -20,6 +21,7 @@ from unittest import mock
 from agylib.accounts import AccountStore
 from agylib.catalog import ModelCatalog
 from agylib.errors import ProbeCancelledError
+from agylib.exhaustion import QuotaLedger
 from agylib.launch import Anchor
 from agylib.live_quota import LiveQuota
 from agylib.rotation_groups import RotationGroups
@@ -29,6 +31,7 @@ from agylib.supervisor_settings import Settings
 from tests.support import (
     ACCOUNTS,
     FAKE_AGY,
+    FIXTURES,
     ONE_GROUP,
     TEST_SETTINGS,
     make_supervisor,
@@ -40,8 +43,19 @@ QUOTA = (
     "generating and executing: RESOURCE_EXHAUSTED (code 429): Individual quota reached. "
     "Please upgrade your subscription to increase your limits. Resets in 33m32s."
 )
+# The limit the Claude and GPT models share, as agy words it (the error of a captured event).
+THIRD_PARTY = (
+    "generating and executing: transport error (ResourceExhausted, HTTP 429): Third-party quota "
+    "reached. Please switch to Gemini models or upgrade your subscription to increase your "
+    "limits. Resets in 4h59m45s.: RESOURCE_EXHAUSTED (code 429): Third-party quota reached. "
+    "Please switch to Gemini models or upgrade your subscription to increase your limits. "
+    "Resets in 4h59m45s."
+)
 RESUME = [f"--conversation={CONVERSATION}", "-i", "继续"]
 WATCHDOG_SECONDS = 30.0
+_STATUS_PAYLOAD: dict[str, object] = json.loads(
+    (FIXTURES / "status_payload.json").read_text(encoding="utf-8")
+)
 
 # What the picker does on a call: offer an account, report that none has quota, or fail.
 Pick = Choice | Shortfall | Exception
@@ -49,6 +63,28 @@ Pick = Choice | Shortfall | Exception
 
 def quota_event(after: float = 0.1, **extra: object) -> dict[str, object]:
     return {"after": after, "reason": "ERROR", "error": QUOTA, **extra}
+
+
+def third_party_event(after: float = 0.1, **extra: object) -> dict[str, object]:
+    return {
+        "after": after,
+        "reason": "ERROR",
+        "error": THIRD_PARTY,
+        "model_name": "claude-opus-5-5-high",
+        **extra,
+    }
+
+
+def status_payload(
+    email: str = "a@x.com", gemini_5h_left: float | None = None
+) -> dict[str, object]:
+    """What agy hands its status line, as captured: Gemini's windows in use, Claude / GPT's not."""
+    payload = copy.deepcopy(_STATUS_PAYLOAD)
+    limits = payload["quota"]
+    assert isinstance(limits, dict)
+    if gemini_5h_left is not None:
+        limits["gemini-5h"]["remaining_fraction"] = gemini_5h_left
+    return {**payload, "email": email}
 
 
 class Scenario:
@@ -68,6 +104,7 @@ class Scenario:
         say: Callable[[str], None] | None = None,
         catalog: Callable[[], ModelCatalog] = ModelCatalog,
         live: bool = False,
+        ledger: bool = False,
     ) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="agy-sup-"))
         test.addCleanup(shutil.rmtree, self.tmp, True)
@@ -111,6 +148,7 @@ class Scenario:
             )
             if live
             else None,
+            QuotaLedger(lambda: ACCOUNTS, self.cache_path) if ledger else None,
         )
 
     def _write_wrapper(self) -> None:

@@ -8,7 +8,8 @@ Launch N follows Step N (see the TypedDicts below). Every launch appends
 "helper_pids", "t"} to the record file (`events_mode` is null when the events file does not
 exist yet: the supervisor creates it, the self-test leaves that to the hook).
 A step with `status_payload` also runs the status line command of `--settings` on it and
-appends {"stdout", "returncode"} to `<record>.status`, as agy does for its status line.
+appends {"stdout", "returncode"} to `<record>.status`, as agy does for its status line; its
+`status_refreshes` do so again, each with its own payload, at their times.
 """
 
 from __future__ import annotations
@@ -55,6 +56,13 @@ class DetachedHelper(TypedDict):
     duration: float
 
 
+class StatusRefresh(TypedDict):
+    """The status line run again while the session lives, as agy redraws it."""
+
+    after: float
+    payload: dict[str, object]
+
+
 class Step(TypedDict, total=False):
     events: list[Event]
     log_lines: list[LogLine]
@@ -74,6 +82,7 @@ class Step(TypedDict, total=False):
     login_refresh: str  # refresh token of the new login (default "fresh")
     adopt_email: str  # instead, store a login another session wrote back (known refresh token)
     status_payload: dict[str, object]  # what agy hands its status line at start-up
+    status_refreshes: list[StatusRefresh]
     reach_cloud: bool  # make the model call against CLOUD_CODE_URL, before any hook can fire
     say: str  # printed on stderr at start-up, like an agy that stops with an error
 
@@ -281,11 +290,12 @@ def main() -> None:
         else []
     )
     helpers_to_run = sorted(step.get("detached_helpers", []), key=lambda item: item["after"])
-    actions: list[tuple[float, int, Event | LogLine | DetachedHelper]] = [
+    actions: list[tuple[float, int, Event | LogLine | DetachedHelper | StatusRefresh]] = [
         (item["after"], 0, item) for item in logs_to_run
     ]
     actions.extend((item["after"], 1, item) for item in helpers_to_run)
     actions.extend((item["after"], 2, item) for item in events_to_run)
+    actions.extend((item["after"], 3, item) for item in step.get("status_refreshes", []))
     detached_procs: list[subprocess.Popen[bytes]] = []
     for after, kind, payload in sorted(actions, key=lambda entry: (entry[0], entry[1])):
         time.sleep(max(0.0, started + after - time.monotonic()))
@@ -308,6 +318,9 @@ def main() -> None:
             del start_new
         elif kind == 2:
             deliver(payload)  # type: ignore[arg-type]
+        elif kind == 3:
+            refresh: StatusRefresh = payload  # type: ignore[assignment]
+            run_status_line(sys.argv[1:], refresh["payload"], record)
 
     for proc in detached_procs:
         proc.wait()

@@ -5,21 +5,10 @@ from __future__ import annotations
 import json
 import sys
 import unittest
-from pathlib import Path
 
 from agylib.selection import Choice
 from agylib.usage_cache import UsageCache
-from tests.scenario import RESUME, Scenario, quota_event
-
-PAYLOAD: dict[str, object] = json.loads(
-    (Path(__file__).parent / "fixtures" / "status_payload.json").read_text(encoding="utf-8")
-)
-
-
-def _payload(email: str, fraction: float) -> dict[str, object]:
-    limits = {name: dict(window) for name, window in dict(PAYLOAD["quota"]).items()}  # type: ignore[call-overload]
-    limits["gemini-5h"]["remaining_fraction"] = fraction
-    return {**PAYLOAD, "email": email, "quota": limits}
+from tests.scenario import RESUME, Scenario, quota_event, status_payload
 
 
 def _argv(launch: dict[str, object]) -> list[str]:
@@ -43,7 +32,9 @@ class LiveSessionTest(unittest.TestCase):
 
     def test_the_quota_agy_reports_reaches_the_cache_and_the_report_is_cleaned_up(self) -> None:
         s = Scenario(
-            self, [{"status_payload": _payload("a@x.com", 0.38), "exit_after": 0.3}], live=True
+            self,
+            [{"status_payload": status_payload("a@x.com", 0.38), "exit_after": 0.3}],
+            live=True,
         )
         code, _ = s.run()
         self.assertEqual(code, 0)
@@ -51,13 +42,13 @@ class LiveSessionTest(unittest.TestCase):
         self.assertFalse(s.live_file.exists())
 
     def test_without_a_status_line_of_the_user_the_helper_shows_nothing(self) -> None:
-        s = Scenario(self, [{"status_payload": PAYLOAD, "exit_after": 0.3}], live=True)
+        s = Scenario(self, [{"status_payload": status_payload(), "exit_after": 0.3}], live=True)
         s.run()
         self.assertEqual(s.status_lines(), [{"stdout": "", "returncode": 0}])
         self.assertIs(_settings_of(s.launches()[0])["statusLine"]["stack_with_default"], True)
 
     def test_the_users_own_status_line_is_still_shown(self) -> None:
-        s = Scenario(self, [{"status_payload": PAYLOAD, "exit_after": 0.3}], live=True)
+        s = Scenario(self, [{"status_payload": status_payload(), "exit_after": 0.3}], live=True)
         s.user_settings.write_text(
             json.dumps({"statusLine": {"command": "cat >/dev/null; echo mine", "padding": 1}}),
             encoding="utf-8",
@@ -72,8 +63,8 @@ class LiveSessionTest(unittest.TestCase):
         s = Scenario(
             self,
             [
-                {"status_payload": _payload("a@x.com", 0.01), "events": [quota_event()]},
-                {"status_payload": _payload("b@x.com", 0.9), "exit_after": 0.3},
+                {"status_payload": status_payload("a@x.com", 0.01), "events": [quota_event()]},
+                {"status_payload": status_payload("b@x.com", 0.9), "exit_after": 0.3},
             ],
             [Choice("b@x.com", 90)],
             live=True,

@@ -4,6 +4,7 @@
  * [INPUT]
  * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
  * - domain/quota::AUTO_REFRESH_COOLDOWN_MS (POS: 额度读取与自动选号)
+ * - domain/session::reportsQuotaLimit (POS: 会话状态语义)
  * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS
  *   (POS: 更新检查的数据与节奏)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
@@ -14,12 +15,13 @@
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
  * - connect / boot / checkForUpdate / startQuotaTimer / startUpdateTimer / repairHook: 订阅、启动、定时器、修复钩子
- * [POS] 后端接线。连接应用与后端：订阅事件、让桌面应用自动换号的任务跟随所选分组、启动检查与默认代理同步、
- *       额度定时刷新、更新检查与钩子修复。
+ * [POS] 后端接线。连接应用与后端：订阅事件（会话报告额度用尽时立即重读账号额度）、让桌面应用自动换号的任务
+ *       跟随所选分组、启动检查与默认代理同步、额度定时刷新、更新检查与钩子修复。
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
 import { AUTO_REFRESH_COOLDOWN_MS } from '../domain/quota';
+import { reportsQuotaLimit } from '../domain/session';
 import { UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from './accounts';
 import { useAppAuto } from './appAuto';
@@ -34,7 +36,11 @@ export function connect(bridge: Bridge): Unsubscribe {
       useAccounts.getState().handleRefresh(event);
     }),
     bridge.onSessionStatus((id, status) => {
+      const before = useSessions.getState().sessions.find((session) => session.id === id)?.status;
       useSessions.getState().applyStatus(id, status);
+      // A session writes the quota it ran out of into the cache before it says so: show it now,
+      // not at the next refresh.
+      if (reportsQuotaLimit(status, before ?? null)) void useAccounts.getState().reload();
     }),
     bridge.onSessionExit((id, code) => {
       useSessions.getState().applyExit(id, code);

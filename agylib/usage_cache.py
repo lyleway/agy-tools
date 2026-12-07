@@ -3,12 +3,13 @@
 [INPUT]
 - agylib.backoff::retry_delay (POS: 失败退避)
 - agylib.paths::QUOTA_CACHE (POS: 文件路径常量)
-- agylib.quota::AccountQuota (POS: 额度模型与解析)
+- agylib.quota::AccountQuota, Bucket (POS: 额度模型与解析)
 [OUTPUT]
-- UsageCache: 读写缓存并给出各账号的展示视图
+- UsageCache: 读写缓存、记下某个额度窗口已用尽，并给出各账号的展示视图
 - Entry / AccountView: 一个账号的缓存记录（最新探测、最近一次成功探测、连续失败次数）与它的展示视图
 - needs_probe: 判断一次刷新请求是否需要重新探测该账号；只认报告的调用方，非报告的回答也重探
 - advance: 用新的探测结果推进一个账号的记录
+- updating: 读出缓存供改写，同一进程里各线程的读-改-写排队进行，不会互相覆盖
 [POS] 额度缓存。每个账号的额度缓存：每次探测的结果、按结果分档的新鲜度，以及某次失败时显示什么。
 """
 
@@ -17,13 +18,14 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-from collections.abc import Iterable, Mapping, Sequence
+import threading
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from agylib.backoff import retry_delay
 from agylib.paths import QUOTA_CACHE
-from agylib.quota import AccountQuota
+from agylib.quota import AccountQuota, Bucket
 
 # A quota answer, "no credentials" or a refused location is reused this long. Quota only moves
 # while the account is used, so the number of an idle account can only be older than the truth,
@@ -259,6 +261,22 @@ class UsageCache:
     def record(self, email: str, quota: AccountQuota, at: float) -> None:
         self._entries[email] = advance(self._entries.get(email), quota, at)
 
+    def exhaust(self, email: str, bucket: str, reset: str, at: float) -> bool:
+        """Record that `bucket` of `email` ran out and comes back at `reset`; whether it was.
+
+        The rest of the quota stays as it was known. Only an account whose quota is known can be
+        updated that way: one never probed, or whose entry another cache version wrote, has
+        nothing to build on, and is left for its own probe.
+        """
+        entry = self._entries.get(email)
+        if entry is None or entry.legacy:
+            return False
+        known = _best_known(entry)
+        if known.status != "ok":
+            return False
+        self.record(email, replace(known, buckets={**known.buckets, bucket: Bucket(0, reset)}), at)
+        return True
+
     def retain(self, accounts: Iterable[str]) -> None:
         """Forget accounts that are no longer configured."""
         keep = set(accounts)
@@ -294,3 +312,17 @@ class UsageCache:
     def last_known(self) -> dict[str, AccountQuota]:
         """Best known quota per account, for ranking: a failed probe keeps older data usable."""
         return {email: _best_known(entry) for email, entry in self._entries.items()}
+
+
+_UPDATING = threading.Lock()
+
+
+@contextlib.contextmanager
+def updating(path: Path = QUOTA_CACHE) -> Iterator[UsageCache]:
+    """The saved cache at `path`, for a change the caller makes and saves before leaving.
+
+    The threads of a process take turns: two that each loaded, changed and saved would let the
+    later save undo the earlier change.
+    """
+    with _UPDATING:
+        yield UsageCache.load(path)

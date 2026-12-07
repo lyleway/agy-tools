@@ -6,6 +6,7 @@
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.exhaustion::QuotaLedger (POS: 额度报错处置)
 - agylib.guard (POS: 未监管会话提示)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
@@ -35,6 +36,7 @@ from agylib.accounts import AccountStore, load_accounts
 from agylib.agy_watch import watch_agy
 from agylib.argv import should_supervise
 from agylib.catalog import ModelCatalog
+from agylib.exhaustion import QuotaLedger
 from agylib.journal import Journal
 from agylib.live_quota import for_session
 from agylib.paths import (
@@ -112,6 +114,7 @@ def _launch(args: Sequence[str]) -> int:
         journal=journal,
         events_dir=EVENTS_DIR,
         live=for_session(CLI_DATA_DIR / "settings.json", load_accounts),
+        ledger=QuotaLedger(load_accounts),
     )
     # An account outside every group, or alone in its group, is neither rotated to nor away from:
     # the user chose it, so a session on it is plain agy. The slot is read once other tools have

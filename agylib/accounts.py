@@ -14,7 +14,8 @@ live in OS Keychain / Credential Manager service `gemini-agy-backup` keyed by em
 - agylib.token_slot (POS: 独立 CLI 文件槽位存储)
 [OUTPUT]
 - AccountStore: 活跃文件槽位、各账号备份凭据与跨进程互斥的统一入口
-- load_accounts / email_of / parse_login: 读取账号名单；从登录载荷读出邮箱与登录信息
+- load_accounts / listed_as / email_of / parse_login: 读取账号名单；名单里某邮箱的写法；
+  从登录载荷读出邮箱与登录信息
 - BACKUP_SERVICE / LOCK_TIMEOUT_SECONDS: 备份凭据的钥匙串服务名；取得跨进程互斥的默认等待秒数
 - Login / AccountError: 登录信息结构与账号凭据错误（转出自 token_slot）
 - SlotBackend / FileTokenSlot / MemoryTokenSlot: 活跃槽位的存储接口及其文件、内存实现
@@ -29,7 +30,7 @@ from __future__ import annotations
 import contextlib
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -77,6 +78,7 @@ __all__ = [
     "SlotBackend",
     "WinCredKeychain",
     "email_of",
+    "listed_as",
     "load_accounts",
     "parse_login",
 ]
@@ -89,6 +91,12 @@ def load_accounts(path: Path = ACCOUNTS_FILE) -> list[str]:
     except OSError:
         return []
     return [line.strip() for line in lines if line.strip()]
+
+
+def listed_as(accounts: Iterable[str], email: str) -> str | None:
+    """`email` as `accounts` spells it, whatever its letter case; None for one not among them."""
+    wanted = email.lower()
+    return next((listed for listed in accounts if listed.lower() == wanted), None)
 
 
 class AccountStore:

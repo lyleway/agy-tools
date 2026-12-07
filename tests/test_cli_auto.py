@@ -12,6 +12,7 @@ from typing import NoReturn
 from unittest import mock
 
 from agylib import cli_auto
+from agylib.exhaustion import QuotaLedger
 from agylib.hooks import PASSTHROUGH_ENV, HookConfigError
 from agylib.paths import AGY_BIN, EVENTS_DIR
 from agylib.rotation_groups import RotationGroups
@@ -219,6 +220,10 @@ class SupervisedTest(unittest.TestCase):
         self.assertEqual((kwargs["agy_bin"], supervisor.groups_seen), (AGY_BIN, GROUPS))
         self.assertEqual(kwargs["events_dir"], EVENTS_DIR)
         supervisor.return_value.run.assert_called_once_with(["--model", "m"])
+
+    def test_a_quota_error_of_the_session_is_written_to_the_quota_cache(self) -> None:
+        _, supervisor = self.supervised([])
+        self.assertIsInstance(supervisor.call_args.kwargs["ledger"], QuotaLedger)
 
     def test_a_slot_with_no_readable_account_is_still_supervised(self) -> None:
         _, supervisor = self.supervised([], account="")

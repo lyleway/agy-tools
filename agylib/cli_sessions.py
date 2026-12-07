@@ -8,6 +8,7 @@ instead.
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.cli_env::Environment, log_error (POS: agy-core 命令的共用底座)
+- agylib.exhaustion::QuotaLedger (POS: 额度报错处置)
 - agylib.journal::Journal, desktop_notification (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, auto_group, choose_account (POS: 会话启动)
 - agylib.live_quota::for_session (POS: 会话实时额度)
@@ -34,6 +35,7 @@ from agylib.accounts import load_accounts
 from agylib.agy_watch import watch_agy
 from agylib.catalog import ModelCatalog
 from agylib.cli_env import Environment, log_error
+from agylib.exhaustion import QuotaLedger
 from agylib.journal import Journal, desktop_notification
 from agylib.launch import Anchor, LaunchError, auto_group, choose_account
 from agylib.live_quota import for_session
@@ -71,11 +73,12 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
     pinned = auto_group(args.account) is None
     status = SessionStatus(status_file, "pinned" if pinned else "auto", args.model)
     load_groups = partial(load_rotation_groups, env.accounts_file, env.rotation_groups_file)
+    accounts = partial(load_accounts, env.accounts_file)
     try:
         email = choose_account(
             args.account,
             args.model,
-            load_accounts(env.accounts_file),
+            accounts(),
             load_groups(),
             UsageCache.load(env.cache_path).last_known(),
             ModelCatalog.load(env.models_cache),
@@ -107,13 +110,14 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
         initial_conversation_id=args.resume,
         live=for_session(
             env.cli_data_dir / "settings.json" if env.cli_data_dir else None,
-            partial(load_accounts, env.accounts_file),
+            accounts,
             env.cache_path,
             live_dir=env.live_dir,
             helper=env.statusline_bin,
             # The app's terminal hands the mouse to agy, which uses it in full screen mode only.
             full_screen=True,
         ),
+        ledger=QuotaLedger(accounts, env.cache_path),
     )
     agy_args = ["--model", args.model] if args.model else []
     if args.resume:

@@ -6,6 +6,7 @@ import {
   isRotating,
   modeLabel,
   phaseOf,
+  reportsQuotaLimit,
   sessionTitle,
   statePresentation,
 } from './session';
@@ -113,6 +114,30 @@ describe('isRotating and modeLabel', () => {
 
   it('read a session saved before groups existed as pinned, not as a rotating one', () => {
     expect(isRotating(session({ account: 'auto' }))).toBe(false);
+  });
+});
+
+describe('reportsQuotaLimit', () => {
+  const running = status('running', 'a@x.com');
+  const stuck = status('exhausted', 'a@x.com', { message: 'Claude / GPT 额度已用尽' });
+
+  it('is news when a session runs into a limit or starts to move on from it', () => {
+    expect(reportsQuotaLimit(stuck, running)).toBe(true);
+    expect(reportsQuotaLimit(status('switching', 'a@x.com'), running)).toBe(true);
+    expect(reportsQuotaLimit(stuck, null)).toBe(true);
+  });
+
+  it('is news again when a session already at a limit reports another', () => {
+    expect(reportsQuotaLimit({ ...stuck, message: 'Gemini 额度已用尽' }, stuck)).toBe(true);
+    expect(reportsQuotaLimit(status('switching', 'a@x.com'), stuck)).toBe(true);
+  });
+
+  it('is no news when the report repeats the last one, or tells of nothing running out', () => {
+    expect(reportsQuotaLimit({ ...stuck, activity: 'busy', updated_at: 9 }, stuck)).toBe(false);
+    for (const state of ['starting', 'running', 'failed'] as const) {
+      expect(reportsQuotaLimit(status(state, 'a@x.com'), stuck)).toBe(false);
+      expect(reportsQuotaLimit(status(state), null)).toBe(false);
+    }
   });
 });
 

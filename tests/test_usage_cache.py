@@ -8,7 +8,7 @@ from pathlib import Path
 
 from agylib import quota
 from agylib.backoff import MAX_RETRY_AFTER_SECONDS, RETRY_AFTER_SECONDS
-from agylib.quota import AccountQuota
+from agylib.quota import AccountQuota, Bucket
 from agylib.usage_cache import (
     CACHE_TTL_SECONDS,
     CACHE_VERSION,
@@ -329,6 +329,61 @@ class PersistenceTest(unittest.TestCase):
             with self.subTest(email=email):
                 self.assertFalse(needs_probe(reloaded.get(email), NOW + 2, NOW + 2, force=False))
         self.assertEqual(reloaded.get("a@x.com"), loaded.get("a@x.com"))
+
+
+class ExhaustTest(unittest.TestCase):
+    RESET = "2026-12-07T16:41:44Z"
+
+    def _known(self, cache: UsageCache) -> AccountQuota:
+        entry = cache.get("a@x.com")
+        assert entry is not None
+        return entry.latest.quota
+
+    def test_the_window_that_ran_out_is_empty_until_its_reset_and_the_rest_is_kept(self) -> None:
+        cache = UsageCache({"a@x.com": advance(None, OK, 1.0)})
+        self.assertTrue(cache.exhaust("a@x.com", "c5", self.RESET, NOW))
+        known = self._known(cache)
+        self.assertEqual(known.buckets["c5"], Bucket(0, self.RESET))
+        self.assertEqual(
+            {key: bucket for key, bucket in known.buckets.items() if key != "c5"},
+            {key: bucket for key, bucket in OK.buckets.items() if key != "c5"},
+        )
+        self.assertEqual(known.members, OK.members)
+        self.assertEqual(
+            cache.get("a@x.com"), Entry(Snapshot(known, NOW), good=Snapshot(known, NOW))
+        )
+
+    def test_a_failed_probe_gives_way_to_the_last_good_report_it_builds_on(self) -> None:
+        cache = UsageCache({"a@x.com": advance(advance(None, OK, 1.0), TIMEOUT, 2.0)})
+        self.assertTrue(cache.exhaust("a@x.com", "g5", self.RESET, NOW))
+        entry = cache.get("a@x.com")
+        assert entry is not None
+        self.assertEqual((entry.latest.quota.status, entry.failures), ("ok", 0))
+        self.assertEqual(entry.latest.quota.buckets["g5"], Bucket(0, self.RESET))
+        self.assertEqual(entry.latest.quota.buckets["gw"], OK.buckets["gw"])
+
+    def test_an_account_whose_quota_is_not_known_is_left_for_its_own_probe(self) -> None:
+        unknown = (
+            advance(None, TIMEOUT, 1.0),
+            *(advance(advance(None, OK, 1.0), settled, 2.0) for settled in SETTLED),
+            Entry(Snapshot(OK, 1.0), good=Snapshot(OK, 1.0), legacy=True),
+        )
+        for entry in unknown:
+            cache = UsageCache({"a@x.com": entry})
+            self.assertFalse(cache.exhaust("a@x.com", "c5", self.RESET, NOW))
+            self.assertEqual(cache.get("a@x.com"), entry)
+        self.assertFalse(UsageCache().exhaust("a@x.com", "c5", self.RESET, NOW))
+        self.assertEqual(UsageCache().last_known(), {})
+
+    def test_it_survives_a_save_and_a_reload(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "quota.json"
+            cache = UsageCache({"a@x.com": advance(None, OK, 1.0)}, path)
+            cache.exhaust("a@x.com", "cw", self.RESET, NOW)
+            cache.save()
+            self.assertEqual(
+                self._known(UsageCache.load(path)).buckets["cw"], Bucket(0, self.RESET)
+            )
 
 
 if __name__ == "__main__":

@@ -6,14 +6,16 @@ cache sees its numbers as fresh as agy does.
 
 [INPUT]
 - agylib._platform::command_for (POS: 平台分发入口)
+- agylib.accounts::listed_as (POS: 账号与槽位仓库)
 - agylib.argv::has_flag (POS: 命令行参数判定)
 - agylib.paths::LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN (POS: 文件路径常量)
-- agylib.quota::AccountQuota, Bucket, percent_of (POS: 额度模型与解析)
+- agylib.quota::AccountQuota, Bucket, percent_of, reset_epoch (POS: 额度模型与解析)
 - agylib.rendering::default_rendering (POS: 渲染模式默认值)
 - agylib.statusline::install_helper, status_line_settings (POS: 状态栏接管)
-- agylib.usage_cache::UsageCache (POS: 额度缓存)
+- agylib.usage_cache::updating (POS: 额度缓存)
 [OUTPUT]
-- LiveQuota: 让一次监管会话的状态栏载荷汇入额度缓存，并备好这次运行的 `--settings`
+- LiveQuota: 让一次监管会话的状态栏载荷汇入额度缓存（不让滞后的载荷冲掉缓存里已知用尽的窗口），
+  并备好这次运行的 `--settings`
 - for_session: 为当前监管会话创建 LiveQuota，可令会话默认全屏渲染；不支持的平台返回 None
 - quota_from_status: 状态栏载荷中的账号与额度
 [POS] 会话实时额度。把 agy 在状态栏里给出的额度并入额度缓存，使正在使用的账号无需单独探测。
@@ -33,17 +35,21 @@ from dataclasses import replace
 from pathlib import Path
 
 from agylib import _platform
+from agylib.accounts import listed_as
 from agylib.argv import has_flag
 from agylib.paths import LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN
-from agylib.quota import AccountQuota, Bucket, percent_of
+from agylib.quota import AccountQuota, Bucket, percent_of, reset_epoch
 from agylib.rendering import default_rendering
 from agylib.statusline import install_helper, status_line_settings
-from agylib.usage_cache import UsageCache
+from agylib.usage_cache import updating
 
 # agy's names for the four limits, and the bucket each fills.
 _BUCKETS = {"gemini-weekly": "gw", "gemini-5h": "g5", "3p-weekly": "cw", "3p-5h": "c5"}
 # The reset time agy gives a window nobody has used yet: there is nothing to count down to.
 _UNUSED_WINDOW_RESET = "1970-01-01"
+# Two reports name the end of one window within this many seconds of each other; the windows
+# of one limit end hours apart.
+_SAME_WINDOW_SECONDS = 60.0
 _SYNC_INTERVAL_SECONDS = 10.0
 _JOIN_TIMEOUT_SECONDS = 2.0
 _HELP_TIMEOUT_SECONDS = 10.0
@@ -87,6 +93,39 @@ def quota_from_status(text: str) -> tuple[str, AccountQuota] | None:
         return None
     plan = status.get("plan_tier")
     return email, AccountQuota("ok", buckets, tier_name=plan if isinstance(plan, str) else "")
+
+
+def _not_older(reported: Bucket, held: Bucket | None, at: float) -> Bucket:
+    """`reported`, unless it says more is left of a window than the cache knows is.
+
+    agy's status line lags behind what the account used: once a limit has run out it keeps showing
+    the window as unused, or with what was left before. A window gets nothing back before it ends,
+    so a report that says so is older than the cache's figure, not newer.
+    """
+    if held is None or held.pct < 0 or reported.pct < 0:
+        return reported
+    ends = reset_epoch(held.reset)
+    if ends is None or ends <= at:
+        return reported  # the held window is over: what is reported belongs to the next one
+    if not reported.reset:
+        return held  # an unused window is no window yet, and the held one is still running
+    reported_ends = reset_epoch(reported.reset)
+    same_window = reported_ends is not None and abs(reported_ends - ends) <= _SAME_WINDOW_SECONDS
+    return held if same_window and reported.pct > held.pct else reported
+
+
+def _folded(reported: AccountQuota, known: AccountQuota | None, at: float) -> AccountQuota:
+    """`reported` taken into what the cache knows.
+
+    A status line never lists the models of a family, and it can be behind on a window.
+    """
+    if known is None:
+        return reported
+    buckets = {
+        key: _not_older(bucket, known.buckets.get(key), at)
+        for key, bucket in reported.buckets.items()
+    }
+    return replace(reported, buckets=buckets, members=known.members)
 
 
 def _lists_settings_flag(agy_bin: Path) -> bool:
@@ -191,27 +230,19 @@ class LiveQuota:
                 return
             self._synced_stamp = stamp
             reported = quota_from_status(text)
-            email = self._listed(reported[0]) if reported else None
+            email = listed_as(self._accounts(), reported[0]) if reported else None
             if reported is None or email is None:
                 return
-            cache = UsageCache.load(self._cache_path)
-            entry, at = cache.get(email), stamp / 1e9
-            if entry is not None and entry.latest.at >= at:
-                return
-            known = cache.last_known().get(email)
-            cache.record(
-                email, replace(reported[1], members=known.members) if known else reported[1], at
-            )
-            cache.save()
+            with updating(self._cache_path) as cache:
+                entry, at = cache.get(email), stamp / 1e9
+                if entry is not None and entry.latest.at >= at:
+                    return
+                cache.record(email, _folded(reported[1], cache.last_known().get(email), at), at)
+                cache.save()
 
     def _follow(self) -> None:
         while not self._done.wait(_SYNC_INTERVAL_SECONDS):
             self.sync()
-
-    def _listed(self, email: str) -> str | None:
-        """`email` as the account list spells it; None for an account that is not on it."""
-        wanted = email.lower()
-        return next((listed for listed in self._accounts() if listed.lower() == wanted), None)
 
     def _prune_abandoned(self) -> None:
         cutoff = time.time() - _ABANDONED_AFTER_SECONDS

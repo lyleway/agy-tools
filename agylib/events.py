@@ -7,9 +7,9 @@
 - ConnectionProblem / connection_problem_of: 事件携带的连接故障（认证失败、资格检查的网络故障）
   及其判定
 - EventTail: 增量读取事件文件
-- reset_hint: 从错误信息里取出「Resets in …」的剩余时间文字
-[POS] Stop 事件解析。解析 agy 钩子送来的 Stop 事件并判定是否额度耗尽或遇到连接故障，
-      按行增量读取事件文件。
+- reset_hint / reset_seconds: 从错误信息里取出「Resets in …」的剩余时间文字及其秒数
+[POS] Stop 事件解析。解析 agy 钩子送来的 Stop 事件并判定是否额度耗尽（个人额度，或 Claude / GPT
+      共用的第三方额度）或遇到连接故障，按行增量读取事件文件。
 """
 
 from __future__ import annotations
@@ -24,11 +24,17 @@ from typing import Literal
 
 ConnectionProblem = Literal["auth", "network"]
 
-# The only per-account quota failure seen in agy's logs; anything else that merely
-# mentions quota is reported as SUSPECT so message drift is noticed, never acted on.
+# The two quota failures agy words alike: the account's own limit, and the one its Claude and GPT
+# models share. Anything else that merely mentions quota is reported as SUSPECT so message drift
+# is noticed, never acted on.
 _QUOTA = re.compile(r"RESOURCE_EXHAUSTED \(code 429\):\s*Individual quota reached", re.IGNORECASE)
+_THIRD_PARTY = re.compile(
+    r"RESOURCE_EXHAUSTED \(code 429\):\s*Third-party quota reached", re.IGNORECASE
+)
 _SUSPECT = re.compile(r"RESOURCE_EXHAUSTED|\b429\b|quota", re.IGNORECASE)
-_RESET = re.compile(r"Resets in ([0-9hms]+)")
+_RESET = re.compile(r"Resets in ((?:\d+[hms])+)")
+_RESET_PART = re.compile(r"(\d+)([hms])")
+_UNIT_SECONDS = {"h": 3600, "m": 60, "s": 1}
 _AUTH_401 = re.compile(
     r"(?:UNAUTHENTICATED\s*\(code\s*401\)|Unauthenticated,\s*HTTP\s*401)",
     re.IGNORECASE,
@@ -41,7 +47,8 @@ _NETWORK_ELIGIBILITY = re.compile(
 
 class Verdict(enum.Enum):
     IGNORE = "ignore"
-    QUOTA = "quota"
+    QUOTA = "quota"  # the account's own limit: the session moves on to another account
+    THIRD_PARTY = "third_party"  # the Claude / GPT limit: noted and told, the session stays put
     SUSPECT = "suspect"
 
 
@@ -86,6 +93,8 @@ def classify(event: StopEvent) -> Verdict:
         return Verdict.IGNORE
     if _QUOTA.search(event.error):
         return Verdict.QUOTA
+    if _THIRD_PARTY.search(event.error):
+        return Verdict.THIRD_PARTY
     if _SUSPECT.search(event.error):
         return Verdict.SUSPECT
     return Verdict.IGNORE
@@ -95,6 +104,14 @@ def reset_hint(error: str) -> str | None:
     """The "33m32s" in "Resets in 33m32s", if present."""
     match = _RESET.search(error)
     return match.group(1) if match else None
+
+
+def reset_seconds(error: str) -> int | None:
+    """The time the error says is left until the reset, in seconds: "4h59m45s" is 17985."""
+    hint = reset_hint(error)
+    if hint is None:
+        return None
+    return sum(int(count) * _UNIT_SECONDS[unit] for count, unit in _RESET_PART.findall(hint))
 
 
 def connection_problem_of(event: StopEvent) -> ConnectionProblem | None:

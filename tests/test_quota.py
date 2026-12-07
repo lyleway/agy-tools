@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import unittest
 from collections.abc import Sequence
+from datetime import datetime, timezone
 from typing import get_args
 
 from agylib import quota
-from agylib.quota import AccountQuota, Bucket, Status, Usage, UsageRow
+from agylib.quota import AccountQuota, Bucket, Status, Usage, UsageRow, bucket_key, reset_epoch
 from tests.support import FIXTURES
 
 REAL_USAGE = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
@@ -208,6 +209,36 @@ class QuotaJsonTest(unittest.TestCase):
         self.assertEqual(refused, {"ineligible"})
         # A refusal is a settled answer, never a failure to be retried.
         self.assertFalse(any(AccountQuota(status).failed for status in refused))
+
+
+class WindowTest(unittest.TestCase):
+    def test_each_of_the_four_limits_has_its_key(self) -> None:
+        keys = {
+            (family, window): bucket_key(family, window)
+            for family in ("gemini", "claude")
+            for window in ("weekly", "5h")
+        }
+        self.assertEqual(
+            keys,
+            {
+                ("gemini", "weekly"): "gw",
+                ("gemini", "5h"): "g5",
+                ("claude", "weekly"): "cw",
+                ("claude", "5h"): "c5",
+            },
+        )
+        self.assertEqual(set(keys.values()), set(quota.BUCKET_KEYS))
+
+    def test_a_reset_time_is_the_moment_it_names(self) -> None:
+        moment = datetime(2026, 12, 7, 16, 41, 44, tzinfo=timezone.utc).timestamp()
+        self.assertEqual(reset_epoch("2026-12-07T16:41:44Z"), moment)
+        self.assertEqual(reset_epoch("2026-12-07T16:41:44+00:00"), moment)
+        self.assertEqual(reset_epoch("2026-12-08T00:41:44+08:00"), moment)
+        self.assertEqual(reset_epoch("1970-01-01T00:00:00Z"), 0.0)
+
+    def test_text_that_names_no_moment_is_none(self) -> None:
+        for text in ("", "soon", "2026-12-07", "2026-12-07T16:41:44"):
+            self.assertIsNone(reset_epoch(text), text)
 
 
 if __name__ == "__main__":

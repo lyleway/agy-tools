@@ -13,11 +13,14 @@ from agylib.events import (
     connection_problem_of,
     parse_event,
     reset_hint,
+    reset_seconds,
 )
 from tests.support import FIXTURES
 
-# A Stop payload captured from the real agy hook (see tests/fixtures).
+# Stop payloads captured from the real agy hook (see tests/fixtures): the account's own limit
+# and the one its Claude and GPT models share.
 REAL_LINE = (FIXTURES / "stop_quota_payload.json").read_text(encoding="utf-8").strip()
+THIRD_PARTY_LINE = (FIXTURES / "stop_third_party_payload.json").read_text(encoding="utf-8").strip()
 
 
 def _event(reason: str = "ERROR", error: str = "") -> StopEvent:
@@ -33,6 +36,14 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(event.termination_reason, "ERROR")
         self.assertEqual(classify(event), Verdict.QUOTA)
         self.assertEqual(reset_hint(event.error), "33m32s")
+
+    def test_real_third_party_payload(self) -> None:
+        event = parse_event(THIRD_PARTY_LINE)
+        assert event is not None
+        self.assertEqual(event.model_name, "claude-opus-5-5-high")
+        self.assertEqual(classify(event), Verdict.THIRD_PARTY)
+        self.assertEqual(reset_hint(event.error), "4h59m45s")
+        self.assertEqual(reset_seconds(event.error), 17985)
 
     def test_hook_flattening_does_not_change_the_event(self) -> None:
         pretty = json.dumps(json.loads(REAL_LINE), indent=2)
@@ -71,12 +82,26 @@ class ClassifyTest(unittest.TestCase):
         "Please upgrade your subscription to increase your limits. Resets in 33m32s."
     )
 
+    THIRD_PARTY = (
+        "generating and executing: RESOURCE_EXHAUSTED (code 429): Third-party quota reached. "
+        "Please switch to Gemini models or upgrade your subscription to increase your limits. "
+        "Resets in 4h59m45s."
+    )
+
     def test_quota_error_is_actionable(self) -> None:
         self.assertEqual(classify(_event(error=self.QUOTA)), Verdict.QUOTA)
 
+    def test_the_third_party_limit_is_told_apart_from_the_accounts_own(self) -> None:
+        self.assertEqual(classify(_event(error=self.THIRD_PARTY)), Verdict.THIRD_PARTY)
+        self.assertEqual(
+            classify(_event(error=self.THIRD_PARTY.replace("Third-party", "third-PARTY"))),
+            Verdict.THIRD_PARTY,
+        )
+
     def test_only_errors_count(self) -> None:
         for reason in ("NO_TOOL_CALL", "USER_CANCELED", "MAX_INVOCATIONS", ""):
-            self.assertEqual(classify(_event(reason, self.QUOTA)), Verdict.IGNORE, reason)
+            for error in (self.QUOTA, self.THIRD_PARTY):
+                self.assertEqual(classify(_event(reason, error)), Verdict.IGNORE, reason)
 
     def test_unrelated_errors_are_ignored(self) -> None:
         for error in (
@@ -99,6 +124,20 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(reset_hint("... Resets in 2h5m."), "2h5m")
         self.assertEqual(reset_hint("Resets in 45s"), "45s")
         self.assertIsNone(reset_hint("no hint"))
+        self.assertIsNone(reset_hint("Resets in soon"))
+
+    def test_reset_seconds_adds_up_every_part_of_the_hint(self) -> None:
+        for error, seconds in (
+            ("Resets in 4h59m45s.", 17985),
+            ("... Resets in 33m32s.", 2012),
+            ("Resets in 2h", 7200),
+            ("Resets in 2h5m.", 7500),
+            ("Resets in 45s", 45),
+            ("Resets in 70h12m", 252720),
+        ):
+            self.assertEqual(reset_seconds(error), seconds, error)
+        for error in ("no hint", "Resets in soon", "Resets in 2d3h"):
+            self.assertIsNone(reset_seconds(error), error)
 
     def test_connection_problem_of_only_matches_error_turns(self) -> None:
         auth_err = "UNAUTHENTICATED (code 401): Request had invalid authentication credentials"

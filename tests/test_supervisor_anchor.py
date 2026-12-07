@@ -129,7 +129,7 @@ class PinnedSessionTest(unittest.TestCase):
         status = s.status()
         self.assertEqual((status["state"], status["account"]), ("exhausted", B))
         self.assertIn("固定使用", str(status["message"]))
-        self.assertIn("33m32s", str(status["message"]))
+        self.assertIn("约 33 分钟后恢复", str(status["message"]))
         self.assertEqual(status["conversation_id"], "conv-0001-aaaa")
         self.assertEqual(len(s.alerts), 1)
 

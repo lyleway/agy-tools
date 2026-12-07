@@ -108,6 +108,30 @@ describe('connect', () => {
     stop();
   });
 
+  it('reads the accounts again each time a session reports that a quota ran out', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    const id = await useSessions.getState().start({ account: 'auto:Pro', model: '', cwd: '/Users/me/demo' });
+    await vi.advanceTimersByTimeAsync(1000);
+    const read = vi.spyOn(bridge, 'accounts');
+
+    bridge.writeSession(id, '/exhaust\r');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // The same news again, and a session that carries on, are no reason to read.
+    bridge.writeSession(id, '/exhaust\r');
+    bridge.writeSession(id, '继续\r');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(useSessions.getState().sessions[0]?.status?.state).toBe('running');
+    expect(read).toHaveBeenCalledTimes(1);
+
+    bridge.writeSession(id, '/exhaust\r');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
   it('opens the dialogs the menu asks for', () => {
     const bridge = installBridge();
     const stop = connect(bridge);

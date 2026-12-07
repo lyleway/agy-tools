@@ -25,8 +25,8 @@ Stores call `bridge` for backend actions and delegate business rules to `domain`
 | `sessions.ts` | Core | Sessions Zustand store managing active tab list, startup, per-session proxy propagation, restoration on reload, backend status/exit events, and terminal lifecycle. | ✅ |
 | `ui.ts` | Core | UI Zustand store tracking modal stack (including the Antigravity switch confirmation), toast queue, default proxy, startup readiness, and workspace stage dimensions. | ✅ |
 | `useNow.ts` | Helper | Periodic clock hook keeping relative timestamps and reset countdowns live. | ✅ |
-| `wiring.test.ts` | Test | Integration tests for startup health checks, default proxy boot sync, hook auto-fix, event listeners, refresh timers, and periodic/focus update checks. | — |
-| `wiring.ts` | Core | Connects frontend stores to backend event streams (the app auto-switch task follows the group in the snapshot, from the first read on), initial checks (a missing agy stops the start and names where it was looked for), boot default proxy sync, foreground refresh/update timers, and hook repairs. | ✅ |
+| `wiring.test.ts` | Test | Integration tests for startup health checks, default proxy boot sync, hook auto-fix, event listeners (a session reporting that a quota ran out makes the accounts be read again, once per report), refresh timers, and periodic/focus update checks. | — |
+| `wiring.ts` | Core | Connects frontend stores to backend event streams (the app auto-switch task follows the group in the snapshot, from the first read on; a session that reports a quota running out makes the accounts be read again at once), initial checks (a missing agy stops the start and names where it was looked for), boot default proxy sync, foreground refresh/update timers, and hook repairs. | ✅ |
 
 ## Module Dependencies
 

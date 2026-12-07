@@ -6,7 +6,9 @@ picks an account with quota left, stops agy, and starts a fresh agy that reopens
 same conversation (`--conversation=<id>`) and sends a first message.
 
 A session may instead be anchored to one account (see `launch`), and pinned to it: then
-an exhausted quota is reported, never worked around.
+an exhausted quota is reported, never worked around. So is a limit the Claude and GPT models
+share ("Third-party quota reached"): a new account would be sent the whole conversation
+uncached.
 
 [INPUT]
 - agylib._platform (POS: 平台分发入口)
@@ -16,6 +18,7 @@ an exhausted quota is reported, never worked around.
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.errors::ProbeCancelledError (POS: 面向用户的错误)
 - agylib.events::classify, StopEvent, Verdict (POS: Stop 事件解析)
+- agylib.exhaustion::QuotaIncidents, QuotaLedger (POS: 额度报错处置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)
@@ -49,6 +52,7 @@ from agylib.argv import resume_args
 from agylib.catalog import ModelCatalog
 from agylib.errors import ProbeCancelledError
 from agylib.events import StopEvent, Verdict, classify
+from agylib.exhaustion import QuotaIncidents, QuotaLedger
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.live_quota import LiveQuota
@@ -85,6 +89,7 @@ class Supervisor:
         app_data_dir: Path | None = None,
         initial_conversation_id: str = "",
         live: LiveQuota | None = None,
+        ledger: QuotaLedger | None = None,
     ) -> None:
         """`groups` is asked afresh at every switch, so changes to it apply to running sessions:
         a session only moves to another account of its current account's group.
@@ -98,7 +103,8 @@ class Supervisor:
         by default); the app passes one that prints nothing, as its banner says it instead.
 
         With `live`, each agy reports its quota through its status line, and the quota cache
-        follows it while the session runs.
+        follows it while the session runs. With a `ledger`, a quota error also tells the cache
+        which window ran out, as soon as it happens.
         """
         self._say = say or _print_to_terminal
         self._store = store
@@ -118,7 +124,7 @@ class Supervisor:
         self._fast_failures = 0
         self._cooldown_until = 0.0
         self._notes: list[str] = []
-        self._suspects: set[str] = set()
+        self._incidents = QuotaIncidents(journal, ledger)
         self._tracker = TurnTracker(
             log_file=anchor.log_file if anchor is not None else None,
             app_data_dir=app_data_dir,
@@ -231,12 +237,13 @@ class Supervisor:
         for index, event in enumerate(events):
             self._tracker.observe_stop(event, launch)
             verdict = classify(event)
+            stuck = self._incidents.handle(event, verdict, self._account, time.time())
             if verdict is Verdict.QUOTA and launch.child.poll() is None:
                 launch.tail.requeue(events[index + 1 :])
                 self._tracker.sync(self._status, write=False, poll_log=False)
                 return event
-            if verdict is Verdict.SUSPECT:
-                self._warn_suspect(event)
+            if stuck is not None and launch.child.poll() is None:
+                self._report("exhausted", stuck)
             elif (
                 verdict is Verdict.IGNORE
                 and self._tracker.observe_ignored_stop(event)
@@ -262,13 +269,6 @@ class Supervisor:
 
     def _exhausted(self) -> bool:
         return self._status is not None and self._status.state == "exhausted"
-
-    def _warn_suspect(self, event: StopEvent) -> None:
-        if event.error not in self._suspects:
-            self._suspects.add(event.error)
-            self._journal.alert(
-                "额度可能已用完，但没能确认原因，自动切换没有启动", event.error[:160]
-            )
 
     # -- switching --------------------------------------------------------------------
 
