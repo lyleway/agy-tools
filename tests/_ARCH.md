@@ -107,6 +107,6 @@
 
 ## Module Dependencies
 
-- Depends on: [`agylib`](../agylib/_ARCH.md)
+- Depends on: [`agylib`](../agylib/_ARCH.md), [`agylib/_platform`](../agylib/_platform/_ARCH.md), [`scripts`](../scripts/_ARCH.md)
 - Used by: None
 - Notes: Tests also inspect `bin/agy-core` (entrypoint script) and `desktop/src-tauri/tauri.conf.json` (packaging config), and run `scripts/check_versions.py` against the repository's version declarations.

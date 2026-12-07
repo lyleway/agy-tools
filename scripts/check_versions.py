@@ -5,6 +5,13 @@ The in-app updater compares the Rust crate's version with the latest release, so
 files disagree would offer the same update forever.
 
 Usage: check_versions.py [vX.Y.Z]
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- declared_versions: 各声明版本号的文件及其版本
+- main: 版本一致性检查入口；声明不一致或与发布标签不符时退出码为 1
+[POS] 发布版本校验。核对 pyproject.toml、uv.lock、原生钩子与桌面应用各清单里声明的产品版本是否一致，
+      发布时再核对它与版本标签。
 """
 
 from __future__ import annotations

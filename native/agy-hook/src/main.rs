@@ -1,3 +1,13 @@
+//! The native hook program: `agy`'s `Stop` and `PreInvocation` hooks, and a stand-in for
+//! `rundll32` that catches the browser login.
+
+// [INPUT] 无项目内依赖
+// [OUTPUT]
+// - main: 按可执行文件名与第一个参数分流：stop 追加 Stop 事件，guard 做未监管提示，rundll32 记下浏览器登录请求
+// [POS] 原生钩子程序。Windows 上没有 shell 钩子脚本，由它承担两个钩子：Stop 事件追加进监管器的事件文件，
+//       PreInvocation 交给同目录的 agy-auto --guard（找不到再退到 agy-core guard）；还作为 rundll32 的替身，
+//       记下 agy 的浏览器登录请求。
+
 use std::env;
 use std::fs::OpenOptions;
 use std::io::{self, Read, Write};

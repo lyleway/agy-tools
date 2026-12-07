@@ -16,7 +16,7 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 | `ACCOUNT_ROTATION_SYSTEM.md` | Doc | Account rotation architecture: exhaustion detection, rotation groups, selection, slot swapping, and pinned vs. automatic modes. | — |
 | `MODEL_CATALOG_SYSTEM.md` | Doc | Per-account model catalog design: data sources, cache cadence, and selection rules across launch, handoff, and UI. | — |
 | `__init__.py` | Helper | Package entrypoint; validates Python minimum version on import with a clear error message. | ✅ |
-| `_platform/` | Submodule | Platform abstraction (`contracts`, `darwin`, `darwin_app`, `darwin_proc`, `darwin_pty`, `win32`, `win32_cred`, `win32_proc`, `win32_conpty`) isolating OS Keychain/WinCred, flock/LockFileEx, PTY/ConPTY, signals/process trees, the Antigravity app's process control (macOS only), paths, and the system `curl`. | — |
+| `_platform/` | Submodule | `_platform` — Platform abstraction (`contracts`, `darwin`, `darwin_app`, `darwin_proc`, `darwin_pty`, `win32`, `win32_cred`, `win32_proc`, `win32_conpty`) isolating OS Keychain/WinCred, flock/LockFileEx, PTY/ConPTY, signals/process trees, the Antigravity app's process control (macOS only), paths, and the system `curl`. | [_ARCH.md](_platform/_ARCH.md) |
 | `accounts.py` | Core | Isolated CLI file slot (`FileTokenSlot`), encrypted Keychain/WinCred backups (`gemini-agy-backup`), Day-1 migration, fresher token harvesting, roster loading, and cross-process slot lock. | ✅ |
 | `add_account.py` | Core | Zero-interference account onboarding: runs `agy --gemini_dir <temp>` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and keyring bypass marker to drive Google OAuth login and save backup + roster without locking/clearing active slots. | ✅ |
 | `account_probe.py` | Core | Asks the official `agy` for one account's quota and model list inside that account's private probe home, and judges how the run ended (quota, refusal, login prompt, timeout). | ✅ |
@@ -74,6 +74,6 @@ Cross-module designs are documented in [MODEL_CATALOG_SYSTEM.md](MODEL_CATALOG_S
 
 ## Module Dependencies
 
-- Depends on: None
+- Depends on: [`agylib/_platform`](_platform/_ARCH.md)
 - Used by: [`bin`](../bin/_ARCH.md), [`tests`](../tests/_ARCH.md)
 - External libraries: None (Python standard library only)

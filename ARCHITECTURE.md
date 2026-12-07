@@ -31,8 +31,12 @@ flowchart TB
 
 | Module | Responsibility | Doc |
 | --- | --- | --- |
+| `.` (repository root) | Installers, CI workflows, project configuration, and top-level docs | [_ARCH.md](_ARCH.md) |
 | `agylib` | Python core | [_ARCH.md](agylib/_ARCH.md); designs: [MODEL_CATALOG_SYSTEM.md](agylib/MODEL_CATALOG_SYSTEM.md), [ACCOUNT_ROTATION_SYSTEM.md](agylib/ACCOUNT_ROTATION_SYSTEM.md) |
+| `agylib/_platform` | macOS and Windows backends: credential storage, file locks, pseudo-terminals, process trees, signals, paths | [_ARCH.md](agylib/_platform/_ARCH.md) |
 | `bin` | CLI entrypoints and hook scripts | [_ARCH.md](bin/_ARCH.md) |
+| `native/agy-hook` | Native hook program for Windows: the `Stop` and `PreInvocation` hooks and the browser-login stand-in | [_ARCH.md](native/agy-hook/src/_ARCH.md) |
+| `scripts` | Build and release helpers: portable Python staging, version consistency check | [_ARCH.md](scripts/_ARCH.md) |
 | `tests` | Python tests, fixtures, and golden files | [_ARCH.md](tests/_ARCH.md) |
 | `desktop` | Desktop app build & lint configuration | [_ARCH.md](desktop/_ARCH.md) |
 | `desktop/src` | Frontend | [_ARCH.md](desktop/src/_ARCH.md) |
@@ -40,8 +44,15 @@ flowchart TB
 | `desktop/src/state` | Zustand stores, user commands, backend wiring, local preferences | [_ARCH.md](desktop/src/state/_ARCH.md) |
 | `desktop/src/bridge` | Frontend-to-backend bridge interface, Tauri & mock implementations | [_ARCH.md](desktop/src/bridge/_ARCH.md) |
 | `desktop/src/components` | UI components (`dialogs` modals, `ui` shared primitives) | [_ARCH.md](desktop/src/components/_ARCH.md) |
+| `desktop/src/components/dialogs` | Modal dialogs | [_ARCH.md](desktop/src/components/dialogs/_ARCH.md) |
+| `desktop/src/components/ui` | Shared UI primitives | [_ARCH.md](desktop/src/components/ui/_ARCH.md) |
 | `desktop/src/terminal` | Managed xterm terminal layer | [_ARCH.md](desktop/src/terminal/_ARCH.md) |
+| `desktop/src/platform` | Platform adapters: shortcut modifiers, macOS trackpad tap fix | [_ARCH.md](desktop/src/platform/_ARCH.md) |
+| `desktop/src/styles` | Global stylesheets | [_ARCH.md](desktop/src/styles/_ARCH.md) |
+| `desktop/src/test` | Frontend test support | [_ARCH.md](desktop/src/test/_ARCH.md) |
 | `desktop-tauri` (`desktop/src-tauri`) | Rust shell | [_ARCH.md](desktop/src-tauri/_ARCH.md) |
+| `desktop/src-tauri/src` | Rust shell source | [_ARCH.md](desktop/src-tauri/src/_ARCH.md) |
+| `desktop/src-tauri/tests` | Rust integration tests | [_ARCH.md](desktop/src-tauri/tests/_ARCH.md) |
 
 ## Key Data Flows
 

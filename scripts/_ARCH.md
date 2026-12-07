@@ -1,0 +1,22 @@
+# scripts — Build and Release Helpers
+
+> Overall Architecture: [ARCHITECTURE.md](../ARCHITECTURE.md) · Parent Module: [agy-tools Root](../_ARCH.md)
+
+## Overview
+
+Helpers that the Windows build and the release workflow call; the app never runs them.
+`fetch-win-python.ps1` stages the portable Python that the Windows installer bundles, and `check_versions.py` stops a release whose version declarations disagree.
+
+## File Inventory
+
+| File | Role | Responsibility | I/O/P |
+| --- | --- | --- | --- |
+| `check_versions.py` | Script | Reads the version declared by `pyproject.toml`, `uv.lock`, the hook crate, `desktop/package.json`, `tauri.conf.json` and the shell crate with its lock, prints them, and exits 1 when they disagree or when a release tag given as the argument is not `v` plus that version. | ✅ |
+| `fetch-win-python.ps1` | Script | Stages a trimmed portable CPython 3.12 (python-build-standalone, SHA-256 checked, GUI, test and packaging modules removed, smoke-tested) into `desktop/src-tauri/build/win-python` for the Windows installer; does nothing when it is already staged. | — |
+
+## Module Dependencies
+
+- Depends on: None
+- Used by: [`tests`](../tests/_ARCH.md)
+- Notes: `check_versions.py` runs in the release workflow (`.github/workflows/release.yml`); `fetch-win-python.ps1` runs in the Windows build of the CI workflow (`.github/workflows/ci.yml`) and in `install.ps1 -Build`.
+- External libraries: None (Python standard library only; `curl.exe` and `tar.exe` for the PowerShell helper)

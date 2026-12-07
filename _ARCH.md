@@ -23,8 +23,8 @@ CLI entrypoints live in `bin`, automated tests live in `tests`, and full archite
 | `agylib/` | Submodule | `agylib` — Python core (stdlib-only): cross-platform credential slot & quotas, per-account model catalogs, session supervision & rotation, hooks, and CLI core. | [_ARCH.md](agylib/_ARCH.md) |
 | `bin/` | Submodule | `bin` — CLI entrypoints: puts repo root on `sys.path` and dispatches into `agylib`; `agy-core` is bundled inside the desktop app. | [_ARCH.md](bin/_ARCH.md) |
 | `desktop/` | Submodule | `desktop` — Tauri v2 desktop app: React frontend (`src`) communicating via Tauri commands/events with the Rust shell (`src-tauri`), which drives `agy-core`. | [_ARCH.md](desktop/_ARCH.md) |
-| `native/` | Submodule | `native/agy-hook` — Standalone Rust multi-call binary for fast `Stop`/`PreInvocation` hooks and Windows OAuth browser stubbing. | — |
-| `scripts/` | Submodule | Build helpers: `fetch-win-python.ps1` stages trimmed portable CPython for Windows NSIS bundles; `check_versions.py` verifies that every version declaration agrees and matches the release tag. | — |
+| `native/` | Submodule | `native/agy-hook` — Standalone Rust multi-call binary for fast `Stop`/`PreInvocation` hooks and Windows OAuth browser stubbing. | [_ARCH.md](native/agy-hook/src/_ARCH.md) |
+| `scripts/` | Submodule | `scripts` — Build helpers: `fetch-win-python.ps1` stages trimmed portable CPython for Windows NSIS bundles; `check_versions.py` verifies that every version declaration agrees and matches the release tag. | [_ARCH.md](scripts/_ARCH.md) |
 | `tests/` | Submodule | `tests` — Python test suite: `unittest` coverage for unit, process, scripted fake-`agy` supervisor, and real-fixture golden tests. | [_ARCH.md](tests/_ARCH.md) |
 
 ## Module Dependencies
