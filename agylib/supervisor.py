@@ -20,7 +20,7 @@ an exhausted quota is reported, never worked around.
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)
 - agylib.rotation_groups::RotationGroups (POS: 轮换分组)
-- agylib.selection::Choice, Family, Shortfall, need_of (POS: 换号选择)
+- agylib.selection::Picker, Shortfall, need_of (POS: 换号选择)
 - agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
 - agylib.supervisor_messages::pinned_exhausted, short, switched (POS: 监管提示文案)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
@@ -53,15 +53,11 @@ from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.live_quota import LiveQuota
 from agylib.rotation_groups import RotationGroups
-from agylib.selection import Choice, Family, Shortfall, need_of
+from agylib.selection import Picker, Shortfall, need_of
 from agylib.session_status import SessionState, SessionStatus
 from agylib.supervisor_messages import pinned_exhausted, short, switched
 from agylib.supervisor_settings import Settings
 from agylib.turn_tracker import TurnTracker
-
-Picker = Callable[
-    [AccountStore, Sequence[str], str, Family | None, threading.Event], Choice | Shortfall
-]
 
 _HANDLED_SIGNALS = _platform.supervisor_signals()
 

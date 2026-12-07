@@ -8,10 +8,11 @@ they are asked only if they outlive it.
 [INPUT]
 - agylib._platform.darwin_proc::RunCommand (POS: macOS 进程树后端)
 [OUTPUT]
-- BUNDLE_ID: Antigravity 桌面应用的 bundle 标识
+- BUNDLE_ID / APP_FOLDERS: Antigravity 桌面应用的 bundle 标识与常规安装位置
 - MacAntigravityApp: macOS 上的 Antigravity 桌面应用
 [POS] macOS 桌面应用进程控制。按 bundle 标识找出应用的全部进程，只请主进程退出（绝不强杀），由它
-      自己收掉其余进程，主进程走后仍残留的才逐个请求退出；需要时用系统的 `open` 重新打开。
+      自己收掉其余进程，主进程走后仍残留的才逐个请求退出；需要时用系统的 `open` 重新打开；
+      是否装有这个应用，先看常规安装位置，找不到再问系统的应用登记（LaunchServices）。
 """
 
 from __future__ import annotations
@@ -24,20 +25,31 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from xml.parsers.expat import ExpatError
 
 from agylib._platform.darwin_proc import RunCommand
 
 BUNDLE_ID = "com.google.antigravity"
+# Where the app is normally installed; anywhere else it is looked up through the system.
+APP_FOLDERS = (Path("/Applications"), Path.home() / "Applications")
 
 # Every process of a bundle runs from a path inside its outermost `.app` directory; helpers sit in
 # nested `.app`s, so the first `.app/Contents/` ends the bundle itself.
 _BUNDLE_OF_COMMAND = re.compile(r"(/.+?\.app)/Contents/")
+_APP_NAME = "Antigravity.app"
 _PS_TIMEOUT_SECONDS = 15.0
 _OPEN_TIMEOUT_SECONDS = 30.0
+_LOOKUP_TIMEOUT_SECONDS = 15.0
 _POLL_SECONDS = 0.1
+# Asks LaunchServices, which knows an app wherever it lives (Spotlight does not list every
+# install); the bundle identifier arrives as an argument, never spliced into the script.
+_INSTALLED_SCRIPT = (
+    'function run(argv) { ObjC.import("AppKit");'
+    " var url = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier(argv[0]);"
+    ' return url.isNil() ? "" : ObjC.unwrap(url.path); }'
+)
 
 
 def _own_uid() -> str:
@@ -55,14 +67,37 @@ class MacAntigravityApp:
         *,
         run_cmd: RunCommand = subprocess.run,
         send_signal: Callable[[int, int], None] = os.kill,
+        app_folders: Sequence[Path] = APP_FOLDERS,
     ) -> None:
         self._bundle_id = bundle_id
         self._run = run_cmd
         self._send_signal = send_signal
+        self._app_folders = app_folders
+
+    def installed(self) -> bool:
+        # Looking at the usual place costs a file read; the system lookup starts a process.
+        if any(self._is_the_app(str(folder / _APP_NAME)) for folder in self._app_folders):
+            return True
+        try:
+            result = self._run(
+                ["osascript", "-l", "JavaScript", "-e", _INSTALLED_SCRIPT, self._bundle_id],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=_LOOKUP_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise OSError("osascript did not return in time") from exc
+        if result.returncode != 0:
+            raise OSError(result.stderr.strip() or f"osascript exited with {result.returncode}")
+        return bool(result.stdout.strip())
 
     def running(self) -> bool:
+        return bool(self.process_ids())
+
+    def process_ids(self) -> frozenset[int]:
         main, rest = self._processes({})
-        return bool(main or rest)
+        return frozenset(main | rest)
 
     def quit(self, timeout: float) -> bool:
         identified: dict[str, bool] = {}

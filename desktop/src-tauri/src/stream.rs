@@ -1,4 +1,5 @@
-//! Core commands that report progress while they run (refreshing quota, adding an account).
+//! Core commands that report while they run (refreshing quota, adding an account, looking after
+//! the Antigravity app's account).
 //!
 //! Each prints one JSON object per line; every line is forwarded to the window as an event.
 //! After the process has ended the window gets one last `{"event": "exit", "code": ...}`.
@@ -9,10 +10,11 @@
 // - proxy::env_with_proxy (POS: 网络代理支持)
 // - shell_env::get (POS: 登录 shell 环境)
 // [OUTPUT]
-// - Streams: 启动、向进程发送输入、退出时收尾
+// - Streams: 启动、停止、向进程发送输入、退出时收尾
 // - Kind / Started: 任务种类与启动结果
-// [POS] 流式核心命令。按可选默认代理环境运行边执行边逐行汇报进度的核心命令（刷新额度、添加账号），
-//       每行 JSON 转发给窗口，进程结束后再发一条 exit 事件；添加账号还能接收窗口的输入。
+// [POS] 流式核心命令。按可选默认代理环境运行边执行边逐行汇报的核心命令（刷新额度、添加账号、
+//       看管 Antigravity 应用的账号），每行 JSON 转发给窗口，进程结束后再发一条 exit 事件；
+//       添加账号还能接收窗口的输入，看管应用的任务可由窗口随时停止。
 
 use crate::{core, platform, proxy, shell_env};
 use serde_json::{json, Value};
@@ -29,13 +31,17 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 pub enum Kind {
     Refresh,
     AddAccount,
+    AppAuto,
 }
+
+const KINDS: [Kind; 3] = [Kind::Refresh, Kind::AddAccount, Kind::AppAuto];
 
 impl Kind {
     fn event(self) -> &'static str {
         match self {
             Kind::Refresh => "refresh",
             Kind::AddAccount => "add-account",
+            Kind::AppAuto => "app-auto",
         }
     }
 
@@ -63,6 +69,7 @@ type Slot = Mutex<Option<Running>>;
 pub struct Streams {
     refresh: Slot,
     add_account: Slot,
+    app_auto: Slot,
 }
 
 fn lock(slot: &Slot) -> MutexGuard<'_, Option<Running>> {
@@ -74,6 +81,7 @@ impl Streams {
         match kind {
             Kind::Refresh => &self.refresh,
             Kind::AddAccount => &self.add_account,
+            Kind::AppAuto => &self.app_auto,
         }
     }
 
@@ -135,8 +143,16 @@ impl Streams {
             .is_ok()
     }
 
+    /// Asks the process of `kind` to end: its slot is freed and the window hears `exit` once it
+    /// has. Nothing happens when none is running.
+    pub fn stop(&self, kind: Kind) {
+        if let Some(running) = lock(self.slot(kind)).as_ref() {
+            platform::terminate_pid(running.pid);
+        }
+    }
+
     fn is_running(&self) -> bool {
-        [Kind::Refresh, Kind::AddAccount]
+        KINDS
             .into_iter()
             .any(|kind| lock(self.slot(kind)).is_some())
     }
@@ -149,10 +165,8 @@ impl Streams {
         while lock(&self.add_account).is_some() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(25));
         }
-        for kind in [Kind::Refresh, Kind::AddAccount] {
-            if let Some(running) = lock(self.slot(kind)).as_ref() {
-                platform::terminate_pid(running.pid);
-            }
+        for kind in KINDS {
+            self.stop(kind);
         }
         let deadline = Instant::now() + SHUTDOWN_GRACE;
         while self.is_running() && Instant::now() < deadline {
@@ -200,10 +214,7 @@ mod tests {
             c.args(["-c", script]);
             c
         };
-        let mut child = command
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("spawns");
+        let mut child = command.stdout(Stdio::piped()).spawn().expect("spawns");
         let stdout = child.stdout.take().expect("piped");
         (child, stdout)
     }
@@ -248,6 +259,67 @@ mod tests {
             events.into_inner(),
             vec![json!({"event": "exit", "code": null})]
         );
+    }
+
+    #[test]
+    fn every_kind_has_its_own_event_and_its_own_slot() {
+        let events: Vec<&str> = KINDS.into_iter().map(Kind::event).collect();
+        assert_eq!(events, ["refresh", "add-account", "app-auto"]);
+        let streams = Streams::default();
+        let slots: Vec<*const Slot> = KINDS
+            .into_iter()
+            .map(|kind| streams.slot(kind) as *const Slot)
+            .collect();
+        for (index, slot) in slots.iter().enumerate() {
+            assert!(!slots[index + 1..].contains(slot));
+        }
+    }
+
+    #[test]
+    fn only_adding_an_account_takes_input() {
+        let interactive: Vec<Kind> = KINDS
+            .into_iter()
+            .filter(|kind| kind.interactive())
+            .collect();
+        assert_eq!(interactive, [Kind::AddAccount]);
+    }
+
+    #[test]
+    fn stopping_without_a_running_process_is_nothing() {
+        let streams = Streams::default();
+        streams.stop(Kind::AppAuto);
+        assert!(!streams.is_running());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stopping_ends_that_process_and_only_that_one() {
+        let streams = Streams::default();
+        let spawn_sleeper = || {
+            Command::new("/bin/sleep")
+                .arg("30")
+                .stdout(Stdio::piped())
+                .spawn()
+                .expect("spawns")
+        };
+        let mut watched = spawn_sleeper();
+        let mut refreshing = spawn_sleeper();
+        *lock(&streams.app_auto) = Some(Running {
+            pid: watched.id(),
+            stdin: None,
+        });
+        *lock(&streams.refresh) = Some(Running {
+            pid: refreshing.id(),
+            stdin: None,
+        });
+
+        streams.stop(Kind::AppAuto);
+
+        // Ended by the signal: no exit code. The other one is still there to be ended by hand.
+        assert_eq!(watched.wait().expect("waits").code(), None);
+        assert!(refreshing.try_wait().expect("polls").is_none());
+        refreshing.kill().expect("kills");
+        refreshing.wait().expect("waits");
     }
 
     #[test]

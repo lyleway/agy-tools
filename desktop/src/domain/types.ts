@@ -76,6 +76,11 @@ export interface AccountsSnapshot {
    * and while the app has no login (or one that cannot be read).
    */
   app_email?: string;
+  /**
+   * The rotation group the Antigravity app switches within by itself. Absent while none is
+   * chosen, or once the chosen group has no account left.
+   */
+  app_auto_group?: string;
 }
 
 export interface Model {

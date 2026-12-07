@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - bridge/types::AddAccountEvent, AppSwitchStatus, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
@@ -22,6 +22,7 @@ import type {
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import type {
   AddAccountEvent,
+  AppAutoEvent,
   AppSwitchStatus,
   Bridge,
   MenuAction,
@@ -47,12 +48,15 @@ interface Commands {
     args: { email: string; quitRunning: boolean };
     result: { status: AppSwitchStatus };
   };
+  set_app_auto_group: { args: { group: string }; result: { group: string | null } };
   default_directory: { args: undefined; result: string };
   set_default_proxy: { args: { proxy: string }; result: string };
   start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
   start_add_account: { args: undefined; result: undefined };
   submit_auth_code: { args: { code: string }; result: undefined };
   cancel_add_account: { args: undefined; result: undefined };
+  start_app_auto: { args: undefined; result: undefined };
+  stop_app_auto: { args: undefined; result: undefined };
   create_session: {
     args: { request: SessionRequest; onData: Channel<ArrayBuffer | number[]> };
     result: string;
@@ -95,6 +99,7 @@ function ignore(): void {
 interface Events {
   refresh: RefreshEvent;
   'add-account': AddAccountEvent;
+  'app-auto': AppAutoEvent;
   'session-status': { id: string; status: SessionStatus };
   'session-exit': { id: string; code: number | null };
   menu: MenuAction;
@@ -130,6 +135,9 @@ export const tauriBridge: Bridge = {
   removeAccount: (email) => call('remove_account', { email }),
   switchApp: async (email, quitRunning) =>
     (await call('switch_app', { email, quitRunning })).status,
+  setAppAutoGroup: async (group) => (await call('set_app_auto_group', { group })).group,
+  startAppAuto: () => call('start_app_auto'),
+  stopAppAuto: () => call('stop_app_auto'),
   defaultDirectory: () => call('default_directory'),
   pickDirectory: async (start) => {
     const chosen = await open({ directory: true, multiple: false, defaultPath: start });
@@ -172,6 +180,7 @@ export const tauriBridge: Bridge = {
     handler();
   }),
   onAddAccount: (handler) => subscribe('add-account', handler),
+  onAppAuto: (handler) => subscribe('app-auto', handler),
   onSessionStatus: (handler) =>
     subscribe('session-status', ({ id, status }) => {
       handler(id, status);

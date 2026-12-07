@@ -9,7 +9,7 @@
 [OUTPUT]
 - snapshot: 账号清单 JSON
 [POS] 账号清单快照。汇总桌面应用要展示的账号信息：登录、所在的轮换分组、额度与可选模型，以及
-      Antigravity 应用正在用的账号。
+      Antigravity 应用正在用的账号和它自动换号所用的分组。
 """
 
 from __future__ import annotations
@@ -96,12 +96,15 @@ def snapshot(
     cache_path: Path = QUOTA_CACHE,
     catalog_path: Path = MODELS_CACHE,
     app_email: str | None = None,
+    app_auto_group: str | None = None,
 ) -> JsonObject:
     """Every listed account in list order, and the account the slot holds right now.
 
     `rotation_group` is the group the account is in, or null when it is in none.
     `app_email`, the account the Antigravity app uses, is left out while the app cannot be
-    switched (unsupported system, or signed out), so the app never offers what cannot be done.
+    switched (unsupported system, not installed, or signed out), so the app never offers what
+    cannot be done. `app_auto_group`, the group the Antigravity app switches within by itself, goes
+    with it and is left out when it names no group that exists.
     """
     groups = load_rotation_groups(accounts_file, groups_file)
     cache = UsageCache.load(cache_path)
@@ -117,4 +120,6 @@ def snapshot(
     }
     if app_email is not None:
         data["app_email"] = app_email
+        if app_auto_group is not None and app_auto_group in groups.members:
+            data["app_auto_group"] = app_auto_group
     return data

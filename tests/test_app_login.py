@@ -39,6 +39,15 @@ class AppLoginTest(unittest.TestCase):
     def test_a_signed_out_app_has_no_account(self) -> None:
         self.assertIsNone(self.login.email())
 
+    def test_the_login_can_be_taken_exactly_as_the_app_stores_it(self) -> None:
+        stored = self.sign_in(A)
+        self.assertEqual(self.login.held(), stored)
+
+    def test_a_signed_out_app_holds_no_login(self) -> None:
+        self.assertIsNone(self.login.held())
+        self.keychain.items[APP_LOGIN_PLACE] = ""
+        self.assertIsNone(self.login.held())
+
     def test_a_damaged_login_is_reported_with_its_cause_kept_for_the_journal(self) -> None:
         self.keychain.items[APP_LOGIN_PLACE] = "go-keyring-base64:@@@"
         with self.assertRaises(AccountError) as damaged:
@@ -93,7 +102,11 @@ class AppLoginTest(unittest.TestCase):
 
 
 class SingleWriterTest(unittest.TestCase):
-    """Only `app_login.py` writes the app's login, and only the app commands can reach it."""
+    """Only `app_login.py` writes the app's login, and only switching the app itself reaches it.
+
+    No CLI session's automatic switching does: the supervisor, the launcher and the choice of an
+    account know nothing of the app.
+    """
 
     @staticmethod
     def sources() -> dict[str, ast.Module]:
@@ -141,7 +154,7 @@ class SingleWriterTest(unittest.TestCase):
         }
         self.assertEqual(spelled, {"app_login.py"})
 
-    def test_automatic_switching_cannot_reach_the_app(self) -> None:
+    def test_only_switching_the_app_itself_reaches_the_app(self) -> None:
         guarded = {"agylib.app_login", "agylib.app_switch"}
         importers = {
             name: found
@@ -152,6 +165,7 @@ class SingleWriterTest(unittest.TestCase):
             importers,
             {
                 "accounts.py": {"agylib.app_login"},
+                "app_auto.py": {"agylib.app_switch"},
                 "app_switch.py": {"agylib.app_login"},
                 "cli_app.py": {"agylib.app_login", "agylib.app_switch"},
             },

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import type { MockBridge, MockOptions } from './bridge/mock';
+import type { MockBridge, MockOptions } from './bridge/mock-types';
 import { account, sampleSnapshot } from './bridge/mock-data';
 import { useSessions } from './state/sessions';
 import { useUi } from './state/ui';

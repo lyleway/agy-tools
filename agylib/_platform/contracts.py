@@ -48,8 +48,14 @@ class PtySession(Protocol):
 class AntigravityApp(Protocol):
     """The Antigravity desktop app as programs the system can run, end and start again."""
 
+    def installed(self) -> bool:
+        """Whether the system knows the app; raises OSError when it cannot tell."""
+
     def running(self) -> bool:
         """Whether any part of the app (windows, helpers, language server) is alive."""
+
+    def process_ids(self) -> frozenset[int]:
+        """Every live process of the app (main, helpers, language server); raises OSError."""
 
     def quit(self, timeout: float) -> bool:
         """Ask the app to quit and wait; True once no part of it is left.

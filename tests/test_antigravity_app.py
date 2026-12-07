@@ -42,6 +42,9 @@ class FakeSystem:
         self.listings = list(listings) or [""]
         self.ps_code = 0
         self.open_code = 0
+        # What the system lookup of the installed app answers: its path, or nothing.
+        self.lookup_output = ""
+        self.lookup_code = 0
         self.timed_out = False
         self.commands: list[list[str]] = []
 
@@ -64,6 +67,13 @@ class FakeSystem:
             return subprocess.CompletedProcess(
                 args, self.ps_code, listing, "ps failed" if self.ps_code else ""
             )
+        if args[0] == "osascript":
+            return subprocess.CompletedProcess(
+                args,
+                self.lookup_code,
+                self.lookup_output,
+                "no scripting" if self.lookup_code else "",
+            )
         return subprocess.CompletedProcess(
             args, self.open_code, "", "no such app" if self.open_code else ""
         )
@@ -84,6 +94,7 @@ class ProcessSetTest(TempDirTestCase):
         return MacAntigravityApp(
             run_cmd=self.system,
             send_signal=lambda pid, signum: self.signals.append((pid, signum)),
+            app_folders=[self.tmp / "Applications"],
         )
 
     def listing(self, *lines: str) -> str:
@@ -184,6 +195,40 @@ class ProcessSetTest(TempDirTestCase):
         with self.assertRaises(OSError):
             self.app("", timeout_error=True).running()
 
+    def test_the_ids_of_every_process_of_the_app_are_listed(self) -> None:
+        self.assertEqual(self.app(self.full_set()).process_ids(), frozenset({10, 11, 12}))
+        self.assertEqual(self.app("").process_ids(), frozenset())
+
+    def test_an_app_in_the_usual_place_is_installed_without_asking_the_system(self) -> None:
+        make_bundle(self.tmp / "Applications", "Antigravity", BUNDLE_ID)
+        self.assertTrue(self.app("").installed())
+        self.assertEqual(self.system.commands, [])
+
+    def test_a_bundle_of_that_name_that_is_another_app_is_not_taken_for_it(self) -> None:
+        make_bundle(self.tmp / "Applications", "Antigravity", "com.example.other")
+        self.assertFalse(self.app("").installed())
+        self.assertEqual(self.system.commands[0][:4], ["osascript", "-l", "JavaScript", "-e"])
+
+    def test_an_app_installed_elsewhere_is_found_through_the_system(self) -> None:
+        app = self.app("")
+        self.system.lookup_output = "/Users/someone/Tools/Antigravity.app\n"
+        self.assertTrue(app.installed())
+        # The identifier is an argument of the script, never part of its text.
+        (command,) = self.system.commands
+        self.assertEqual(command[-1], BUNDLE_ID)
+        self.assertNotIn(BUNDLE_ID, command[4])
+
+    def test_an_app_the_system_does_not_know_is_not_installed(self) -> None:
+        self.assertFalse(self.app("").installed())
+
+    def test_a_lookup_that_fails_is_an_error_and_not_taken_for_an_absence(self) -> None:
+        app = self.app("")
+        self.system.lookup_code = 1
+        with self.assertRaisesRegex(OSError, "no scripting"):
+            app.installed()
+        with self.assertRaises(OSError):
+            self.app("", timeout_error=True).installed()
+
     def test_opening_the_app_goes_through_its_identifier(self) -> None:
         self.app("").open()
         self.assertEqual(self.system.commands, [["open", "-b", BUNDLE_ID]])
@@ -244,6 +289,10 @@ class RealProcessTest(TempDirTestCase):
         self.assertEqual(survivors([main.pid, helper.pid]), [])
         self.assertTrue(process_exists(bystander.pid))
         self.assertFalse(self.app.running())
+
+    def test_the_system_lookup_runs_and_knows_no_app_of_an_unknown_identifier(self) -> None:
+        # The one real call the installed check makes: it must at least run and answer.
+        self.assertFalse(MacAntigravityApp(self.FAKE_ID, app_folders=[]).installed())
 
     def test_a_process_that_ignores_the_request_is_left_running(self) -> None:
         stubborn = self.launch(self.bundle / MAIN, "/bin/sh", "-c", IGNORES_TERMINATION)

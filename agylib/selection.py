@@ -8,7 +8,8 @@
 - agylib.rotation_groups::Peers (POS: 轮换分组)
 - agylib.usage_cache::Entry, UsageCache (POS: 额度缓存)
 [OUTPUT]
-- pick_account / Choice / Shortfall: 选出下一个账号及其剩余额度；都没有额度时说明各账号还剩多少
+- pick_account / Choice / Shortfall / Picker: 选出下一个账号及其剩余额度；都没有额度时说明各账号
+  还剩多少；选号函数的类型
 - UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 一次切换所需的模型与家族，以及没人能接手时的原因
 - rank / score: 按额度给候选排序
@@ -19,7 +20,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, NamedTuple
 
@@ -55,6 +56,13 @@ class Shortfall:
 
 class UnjudgedAccountsError(AccountError):
     """Nobody took over because candidates could not be judged, not for lack of quota."""
+
+
+# The shape of `pick_account`: the store, the candidates, the current account, the model family
+# the account must serve (None: all of them) and the signal that gives the choice up.
+Picker = Callable[
+    [AccountStore, Sequence[str], str, Family | None, threading.Event], Choice | Shortfall
+]
 
 
 def family_of(model_name: str) -> Family | None:

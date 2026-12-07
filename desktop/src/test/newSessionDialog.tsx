@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
-import type { MockBridge } from '../bridge/mock';
+import type { MockBridge } from '../bridge/mock-types';
 import { useAccounts } from '../state/accounts';
 import { useUi } from '../state/ui';
 import type { SessionPreset } from '../state/ui';

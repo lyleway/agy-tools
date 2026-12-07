@@ -17,6 +17,7 @@ TEXT_AT = {
     "AccountError": 0,
     "AddAccountCancelledError": 0,
     "AddAccountError": 0,
+    "AppEngineError": 0,
     "AppSwitchError": 0,
     "GroupError": 0,
     "HookConfigError": 0,
@@ -24,6 +25,7 @@ TEXT_AT = {
     "UnjudgedAccountsError": 0,
     "_give_up": 0,
     "_report": 1,
+    "_stuck": 0,
     "alert": 0,
 }
 JARGON = re.compile(

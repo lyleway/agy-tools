@@ -7,12 +7,13 @@
  * - domain/types::Session (POS: 领域类型)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * - state/accounts::useAccounts (POS: 账号状态)
+ * - state/appAuto::useAppAuto (POS: 桌面应用自动换号)
  * - state/prefs::saveDefaultProxy, saveLaunch (POS: 本地偏好)
  * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
  * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
  * [OUTPUT]
  * - openNewSession / openAccounts / openAbout / requestCloseSession / requestQuit: 打开对话框
- * - startSession / resumeSession / applyDefaultProxy: 启动、续接会话与保存默认代理
+ * - startSession / resumeSession / applyDefaultProxy: 启动、续接会话与保存默认代理（后台任务随之换用新代理）
  * - showReleaseNotes / downloadUpdate / requestApplyUpdate / applyUpdateNow: 查看更新内容、应用内下载并重启更新
  * - handleMenu: 响应菜单
  * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认与版本更新。
@@ -24,6 +25,7 @@ import { parseProxyInput } from '../domain/proxy';
 import type { Session } from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import { useAccounts } from './accounts';
+import { useAppAuto } from './appAuto';
 import { saveDefaultProxy, saveLaunch } from './prefs';
 import { isAlive, useSessions } from './sessions';
 import type { StartOptions } from './sessions';
@@ -113,6 +115,8 @@ export async function applyDefaultProxy(rawProxy: string): Promise<string> {
   const applied = await getBridge().setDefaultProxy(parsed.value);
   saveDefaultProxy(applied);
   useUi.getState().setDefaultProxy(applied);
+  // A task already running keeps the proxy it started with.
+  useAppAuto.getState().restart();
   return applied;
 }
 

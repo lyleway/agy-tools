@@ -43,7 +43,8 @@ There is no prebuilt installer yet, so build it from source (needs `pnpm`, `carg
 - **Automatic switch when quota runs out** (auto-rotation sessions): the session reopens the same conversation on the next account of its group that supports the model and sends `继续` ("continue") to pick up. A session pinned to one account stops and tells you instead.
 - **Switch mid-session** from the account chip in the session header.
 - **Quota at a glance**: 5-hour and weekly limits for Gemini and Claude/GPT, with reset countdowns.
-- **Switch the Antigravity app's account** (macOS): the account the app uses is tagged in account management, and any other account has a "让 Antigravity 使用此账号" action. A running app is quit and reopened only after you confirm; automatic rotation never touches the app.
+- **Switch the Antigravity app's account** (macOS): the account the app uses is tagged in account management, and any other account has a "让 Antigravity 使用此账号" action. A running app switches in place, with no restart; only when it cannot is it quit and reopened, and only after you confirm.
+- **Antigravity app auto-switch** (macOS): choose a rotation group for the app under "Antigravity 自动换号" in account management, and when the account the app uses runs out of quota it moves to another account of that group by itself, with no restart. It works while Agy 管家 is running. With no group chosen the app is never switched on its own, and the rotation of `agy` sessions never touches the app.
 - **Fix an account in place**: refresh it, re-login, or open Google's verification link.
 - **Proxy**: per session, or a default one.
 - **Menu bar tray** (macOS): the active account, each account's quota, and refresh.

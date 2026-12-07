@@ -90,6 +90,8 @@ function appSwitchNote(status: Exclude<AppSwitchStatus, 'needs_quit'>, email: st
       return `已让 Antigravity 使用 ${name}，下次打开时生效`;
     case 'reopened':
       return `Antigravity 已重新打开，现在使用 ${name}`;
+    case 'live':
+      return `Antigravity 已换成 ${name}，无需重启`;
     case 'unchanged':
       return `Antigravity 已经在使用 ${name}`;
   }

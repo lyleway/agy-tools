@@ -1,38 +1,50 @@
-"""Move the Antigravity app to another account: ask first, quit, switch, open it again.
+"""Move the Antigravity app to another account: in place when it can be, otherwise quit and reopen.
 
-The app reads its login once, when it starts. A running app therefore never notices a new login,
-so a switch of a running app is quit, switch, reopen, and quitting interrupts what the app is
-doing: it happens only when the caller says the user agreed to it.
+A running app does not notice a new login by itself, but its language server takes it in as soon
+as it is asked to read the login again (`AppEngine`): the app then serves the new account at once
+and nothing it is doing is interrupted. Only when that is not possible, because the server cannot
+be reached or does not follow, is the app quit and opened again, which does interrupt it, so that
+happens only when the caller says the user agreed to it.
 
 [INPUT]
 - agylib._platform::AntigravityApp (POS: 平台分发入口)
+- agylib.app_engine::AppEngine, AppEngineError, AppLink (POS: app 语言服务)
 - agylib.app_login::AppLogin (POS: app 登录)
-- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.errors::AccountError, UserFacingError (POS: 面向用户的错误)
 [OUTPUT]
 - AppSwitch: 让 app 改用另一个账号的完整流程
 - AppSwitchError: 切换没有发生或没有完成
 - SwitchOutcome: 流程的结果
-[POS] app 切号编排。先确认能写（目标账号有保存的登录、app 有登录），app 在运行时只有得到同意才
-      退出；退干净了才写登录，写失败也把 app 按原样重新打开；成功后重新打开 app。
+[POS] app 切号编排。先确认能写（目标账号有保存的登录、app 有登录）；app 在运行时优先让它的语言服务
+      原地改用新账号，核对到它确实改用了才算成功，否则把登录原样放回；原地换不了且得到同意才退出
+      app，退干净了才写登录，写失败也把 app 按原样重新打开；成功后重新打开 app。
 """
 
 from __future__ import annotations
 
 import contextlib
+import time
 from typing import Literal
 
 from agylib._platform import AntigravityApp
+from agylib.app_engine import AppEngine, AppEngineError, AppLink
 from agylib.app_login import AppLogin
-from agylib.errors import UserFacingError
+from agylib.errors import AccountError, UserFacingError
 
-# What a run ended in: the app is running and the user has not agreed to quit it, the login was
-# changed and the app was not running, the login was changed and the app opened again, or the
-# app already used the account.
-SwitchOutcome = Literal["needs_quit", "switched", "reopened", "unchanged"]
+# What a run ended in: the app is running and could not be moved without the user's agreement to
+# quit it, the login was changed and the app was not running, the login was changed and the app
+# opened again, the running app now serves the account in place, or it already did.
+SwitchOutcome = Literal["needs_quit", "switched", "reopened", "live", "unchanged"]
 
 # The app has been seen leaving in under seven seconds (it gives its language server five); the
 # rest is room for a loaded machine.
 _QUIT_TIMEOUT_SECONDS = 30.0
+# The server answers once it has taken a new login in, which was seen to last about four seconds
+# on a busy machine.
+_FOLLOW_SECONDS = 20.0
+_POLL_SECONDS = 0.25
+
+_NOT_FOLLOWED = "Antigravity 没有改用新账号"
 
 __all__ = ["AppSwitch", "AppSwitchError", "SwitchOutcome"]
 
@@ -42,9 +54,18 @@ class AppSwitchError(UserFacingError):
 
 
 class AppSwitch:
-    def __init__(self, login: AppLogin, app: AntigravityApp) -> None:
+    def __init__(
+        self,
+        login: AppLogin,
+        app: AntigravityApp,
+        engine: AppEngine,
+        *,
+        follow_seconds: float = _FOLLOW_SECONDS,
+    ) -> None:
         self._login = login
         self._app = app
+        self._engine = engine
+        self._follow_seconds = follow_seconds
 
     def run(self, email: str, *, quit_running: bool) -> SwitchOutcome:
         """Make the app use `email`; a running app is quit and reopened only if `quit_running`.
@@ -62,6 +83,8 @@ class AppSwitch:
             return "unchanged"
         login = self._login.saved(email)
         running = self._running()
+        if running and self._switch_in_place(login, replacing, email):
+            return "live"
         if running and not quit_running:
             return "needs_quit"
         if running:
@@ -87,6 +110,51 @@ class AppSwitch:
                 "没能确认 Antigravity 是否在运行，账号没有改动",
                 f"listing the app's processes failed: {exc}",
             ) from exc
+
+    def _switch_in_place(self, login: str, replacing: str, email: str) -> bool:
+        """Whether the running app now serves `email`; if it does not, `replacing` is back."""
+        link = self._engine.connect()
+        if link is None:
+            return False
+        previous = self._login.held()
+        self._login.hand_over(login, replacing=replacing)
+        try:
+            link.reread_login()
+            self._wait_until_serving(link, email)
+        except AppEngineError:
+            self._put_back(link, previous, email)
+            return False
+        except BaseException:
+            self._put_back(link, previous, email)
+            raise
+        return True
+
+    def _wait_until_serving(self, link: AppLink, email: str) -> None:
+        deadline = time.monotonic() + self._follow_seconds
+        problem = "no answer yet"
+        while True:
+            try:
+                served = link.status().email
+            except AppEngineError as exc:
+                problem = exc.for_journal()
+            else:
+                if served == email:
+                    return
+                problem = f"the app still serves {served}"
+            if time.monotonic() >= deadline:
+                raise AppEngineError(_NOT_FOLLOWED, problem)
+            time.sleep(_POLL_SECONDS)
+
+    def _put_back(self, link: AppLink, previous: str | None, email: str) -> None:
+        """Give the app its former login again, in the store and in the server's memory.
+
+        Best effort: a login someone else has set meanwhile is left alone, as everywhere.
+        """
+        if previous is None:
+            return
+        with contextlib.suppress(AccountError, AppEngineError):
+            self._login.hand_over(previous, replacing=email)
+            link.reread_login()
 
     def _quit(self) -> None:
         try:

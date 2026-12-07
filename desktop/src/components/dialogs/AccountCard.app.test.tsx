@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { quotaOf, sampleSnapshot } from '../../bridge/mock-data';
+import type { MockApp } from '../../bridge/mock-types';
 import type { AccountsSnapshot } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
@@ -11,8 +12,8 @@ import { DialogHost } from '../DialogHost';
 const IN_USE = 'Antigravity 使用中';
 const SWITCH = '让 Antigravity 使用此账号';
 
-async function openAccounts(snapshot: AccountsSnapshot = sampleSnapshot(), appRunning = false) {
-  const bridge = installBridge({ snapshot, appRunning });
+async function openAccounts(snapshot: AccountsSnapshot = sampleSnapshot(), app: MockApp = 'closed') {
+  const bridge = installBridge({ snapshot, app });
   await useAccounts.getState().load();
   useUi.getState().open({ kind: 'accounts' });
   render(<DialogHost />);
@@ -73,8 +74,23 @@ describe('the Antigravity app on the account cards', () => {
     ]);
   });
 
-  it('asks before quitting a running app, and switches it only once the user agrees', async () => {
-    const { bridge, user } = await openAccounts(sampleSnapshot(), true);
+  it('switches a running app with one click, in place', async () => {
+    const { bridge, user } = await openAccounts(sampleSnapshot(), 'live');
+
+    await user.click(within(card('alice@gmail.com')).getByRole('button', { name: SWITCH }));
+
+    await waitFor(() => {
+      expect(within(card('alice@gmail.com')).getByText(IN_USE)).toBeInTheDocument();
+    });
+    expect((await bridge.accounts()).app_email).toBe('alice@gmail.com');
+    expect(screen.queryByRole('dialog', { name: '让 Antigravity 改用这个账号？' })).not.toBeInTheDocument();
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual([
+      'Antigravity 已换成 alice，无需重启',
+    ]);
+  });
+
+  it('asks before quitting a running app that cannot switch in place, and switches it only once the user agrees', async () => {
+    const { bridge, user } = await openAccounts(sampleSnapshot(), 'reopen');
 
     await user.click(within(card('alice@gmail.com')).getByRole('button', { name: SWITCH }));
     const dialog = await screen.findByRole('dialog', { name: '让 Antigravity 改用这个账号？' });

@@ -70,3 +70,35 @@ describe('setRotationGroup', () => {
     await expect(tauriBridge.setRotationGroup('a@gmail.com', 'x'.repeat(25))).rejects.toThrow(refusal);
   });
 });
+
+describe('the Antigravity app switching by itself', () => {
+  it('sends the group as typed and gives back the one the core chose', async () => {
+    invoke.mockResolvedValue({ group: 'Pro' });
+
+    await expect(tauriBridge.setAppAutoGroup(' pro ')).resolves.toBe('Pro');
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_app_auto_group', { group: ' pro ' });
+  });
+
+  it('gives back nothing once it is turned off', async () => {
+    invoke.mockResolvedValue({ group: null });
+
+    await expect(tauriBridge.setAppAutoGroup('')).resolves.toBeNull();
+  });
+
+  it('starts and stops the task that does it', async () => {
+    invoke.mockResolvedValue(undefined);
+
+    await tauriBridge.startAppAuto();
+    await tauriBridge.stopAppAuto();
+
+    expect(invoke.mock.calls).toEqual([['start_app_auto', undefined], ['stop_app_auto', undefined]]);
+  });
+
+  it('passes on the sentence the core gave when it refuses the group', async () => {
+    const refusal = '没有名为「Nope」的分组';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.setAppAutoGroup('Nope')).rejects.toThrow(refusal);
+  });
+});

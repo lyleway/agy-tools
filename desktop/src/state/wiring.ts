@@ -7,19 +7,22 @@
  * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS
  *   (POS: 更新检查的数据与节奏)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
+ * - state/appAuto::useAppAuto (POS: 桌面应用自动换号)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
  * - state/prefs::loadDefaultProxy (POS: 本地偏好)
  * - state/sessions::useSessions (POS: 会话状态)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
  * - connect / boot / checkForUpdate / startQuotaTimer / startUpdateTimer / repairHook: 订阅、启动、定时器、修复钩子
- * [POS] 后端接线。连接应用与后端：订阅事件、启动检查与默认代理同步、额度定时刷新、更新检查与钩子修复。
+ * [POS] 后端接线。连接应用与后端：订阅事件、让桌面应用自动换号的任务跟随所选分组、启动检查与默认代理同步、
+ *       额度定时刷新、更新检查与钩子修复。
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
 import { AUTO_REFRESH_COOLDOWN_MS } from '../domain/quota';
 import { UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from './accounts';
+import { useAppAuto } from './appAuto';
 import { handleMenu, requestQuit } from './commands';
 import { loadDefaultProxy } from './prefs';
 import { useSessions } from './sessions';
@@ -36,8 +39,18 @@ export function connect(bridge: Bridge): Unsubscribe {
     bridge.onSessionExit((id, code) => {
       useSessions.getState().applyExit(id, code);
     }),
+    bridge.onAppAuto((event) => {
+      useAppAuto.getState().handleEvent(event);
+    }),
     bridge.onMenu(handleMenu),
     bridge.onCloseRequested(requestQuit),
+    // The task that switches the Antigravity app's account runs while a group is chosen, from
+    // the first read of the accounts on.
+    useAccounts.subscribe((state, previous) => {
+      if (state.snapshot?.app_auto_group !== previous.snapshot?.app_auto_group) {
+        useAppAuto.getState().sync();
+      }
+    }),
   ];
   return () => {
     subscriptions.forEach((unsubscribe) => {

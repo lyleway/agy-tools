@@ -3,63 +3,40 @@
  * tests. In a simulated session, typing `/exhaust`, `/fail` or `/exit` plays those endings.
  *
  * [INPUT]
- * - bridge/mock-data::account, quotaOf, sampleSnapshot (POS: 模拟桥样例数据)
- * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - bridge/mock-data::account, quotaOf, sampleConversations, sampleSnapshot (POS: 模拟桥样例数据)
+ * - bridge/mock-types::MockApp, MockBridge, MockControls, MockOptions (POS: 模拟桥类型)
+ * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, MenuAction, RefreshEvent, Unsubscribe
+ *   (POS: 后端桥接口)
  * - domain/proxy::parseProxyInput (POS: 网络代理规则)
  * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
- * - domain/rotation::autoGroup, GROUP_NAME_MAX (POS: 轮换分组)
- * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
+ * - domain/rotation::autoGroup, groupNames, withAppAutoGroup, GROUP_NAME_MAX (POS: 轮换分组)
+ * - domain/types::SessionRequest, SessionStatus (POS: 领域类型)
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
- * - MockOptions / MockControls / MockBridge: 选项与控制类型
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
- *       默认代理、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。
+ *       默认代理、桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。
  */
 
 import { parseProxyInput } from '../domain/proxy';
-import type {
-  AccountsSnapshot,
-  Health,
-  RecentConversation,
-  SessionRequest,
-  SessionStatus,
-} from '../domain/types';
-import type { ReleaseUpdate } from '../domain/updateCheck';
+import type { SessionRequest, SessionStatus } from '../domain/types';
 import { autoPick, familyOf } from '../domain/quota';
-import { GROUP_NAME_MAX, autoGroup } from '../domain/rotation';
-import { account, quotaOf, sampleSnapshot } from './mock-data';
+import { GROUP_NAME_MAX, autoGroup, groupNames, withAppAutoGroup } from '../domain/rotation';
+import { account, quotaOf, sampleConversations, sampleSnapshot } from './mock-data';
+import type { MockApp, MockBridge, MockControls, MockOptions } from './mock-types';
 import type {
   AddAccountEvent,
-  Bridge,
+  AppAutoEvent,
+  AppSwitchStatus,
   MenuAction,
   RefreshEvent,
   Unsubscribe,
 } from './types';
 
-export interface MockOptions {
-  /** Artificial latency of every call, in milliseconds. */
-  delay?: number;
-  snapshot?: AccountsSnapshot;
-  health?: Health;
-  homeDirectory?: string;
-  conversations?: RecentConversation[];
-  update?: ReleaseUpdate | null;
-  /** Whether the simulated Antigravity app is open, which makes a switch need the user's consent. */
-  appRunning?: boolean;
-}
-
-export interface MockControls {
-  emitMenu: (action: MenuAction) => void;
-  requestClose: () => void;
-  /** Everything typed into each session, in order. */
-  typed: Map<string, string[]>;
-  closed: string[];
-  /** Cancels whatever the simulation still has scheduled. */
-  dispose: () => void;
-  /** Most recent default proxy applied via `setDefaultProxy`. */
-  getDefaultProxy: () => string;
-}
+const APP_SWITCHED: Record<MockApp, AppSwitchStatus> = {
+  closed: 'switched',
+  live: 'live',
+  reopen: 'reopened',
+};
 
 interface LiveSession {
   request: SessionRequest;
@@ -68,8 +45,6 @@ interface LiveSession {
   onOutput: (bytes: Uint8Array) => void;
   line: string;
 }
-
-export type MockBridge = Bridge & { controls: MockControls };
 
 class Listeners<A extends unknown[]> {
   private readonly handlers = new Set<(...args: A) => void>();
@@ -99,6 +74,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   let snapshot = options.snapshot ?? sampleSnapshot();
   const refresh = new Listeners<[RefreshEvent]>();
   const adding = new Listeners<[AddAccountEvent]>();
+  const appAuto = new Listeners<[AppAutoEvent]>();
   const status = new Listeners<[string, SessionStatus]>();
   const exits = new Listeners<[string, number | null]>();
   const menu = new Listeners<[MenuAction]>();
@@ -106,6 +82,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   const live = new Map<string, LiveSession>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let defaultProxy = '';
+  let appAutoRunning = false;
   const controls: MockControls = {
     emitMenu: (action) => {
       menu.emit(action);
@@ -120,10 +97,14 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       timers.clear();
     },
     getDefaultProxy: () => defaultProxy,
+    emitAppAuto: (event) => {
+      appAuto.emit(event);
+    },
+    appAutoRunning: () => appAutoRunning,
   };
   let refreshing = false;
   let addingAccount = false;
-  const appRunning = options.appRunning ?? false;
+  const app = options.app ?? 'closed';
 
   const later = (ms: number, action: () => void) => {
     const timer = setTimeout(() => {
@@ -201,24 +182,15 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     health: () =>
       answer(options.health ?? { agy_installed: true, agy_path: `${home}/.local/bin/agy`, hook_problem: null }),
     installHook: () => answer(undefined),
-    accounts: () => answer(structuredClone(snapshot)),
-    conversations: () =>
-      answer(
-        options.conversations ?? [
-          {
-            conversation_id: 'conv-recent-1',
-            title: '重构会话认证与自动重试链路',
-            cwd: `${home}/projects/demo`,
-            updated_at: Date.now() / 1000 - 1800,
-          },
-          {
-            conversation_id: 'conv-recent-2',
-            title: '排查接口超时与连接池泄漏',
-            cwd: `${home}/projects/api-gateway`,
-            updated_at: Date.now() / 1000 - 7200,
-          },
-        ],
-      ),
+    accounts: () => {
+      const current = structuredClone(snapshot);
+      // Like the core: the app's group counts only while it still has an account.
+      if (current.app_auto_group !== undefined && !groupNames(current.accounts).includes(current.app_auto_group)) {
+        delete current.app_auto_group;
+      }
+      return answer(current);
+    },
+    conversations: () => answer(options.conversations ?? sampleConversations(home)),
     setRotationGroup: (email, group) => {
       // Like the core: spaces collapse, and a name spelled like an existing group joins it.
       const name = group.split(/\s+/).filter(Boolean).join(' ');
@@ -246,9 +218,33 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
         return Promise.reject(new Error('Antigravity 还没有登录账号，请先在 Antigravity 里登录一次'));
       }
       if (snapshot.app_email === email) return answer('unchanged');
-      if (appRunning && !quitRunning) return answer('needs_quit');
+      if (app === 'reopen' && !quitRunning) return answer('needs_quit');
       snapshot = { ...snapshot, app_email: email };
-      return answer(appRunning ? 'reopened' : 'switched');
+      return answer(APP_SWITCHED[app]);
+    },
+    setAppAutoGroup: (group) => {
+      const name = group.split(/\s+/).filter(Boolean).join(' ');
+      const existing = groupNames(snapshot.accounts).find(
+        (item) => item.toLowerCase() === name.toLowerCase(),
+      );
+      if (name !== '' && existing === undefined) {
+        return Promise.reject(new Error(`没有名为「${name}」的分组`));
+      }
+      snapshot = withAppAutoGroup(snapshot, existing ?? null);
+      return answer(existing ?? null);
+    },
+    startAppAuto: () => {
+      appAutoRunning = true;
+      return answer(undefined);
+    },
+    stopAppAuto: () => {
+      if (appAutoRunning) {
+        appAutoRunning = false;
+        later(10, () => {
+          appAuto.emit({ event: 'exit', code: 143 });
+        });
+      }
+      return answer(undefined);
     },
     defaultDirectory: () => answer(home),
     pickDirectory: () => answer(`${home}/projects/picked-folder`),
@@ -382,6 +378,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
 
     onRefresh: (handler) => refresh.add(handler),
     onAddAccount: (handler) => adding.add(handler),
+    onAppAuto: (handler) => appAuto.add(handler),
     onSessionStatus: (handler) => status.add(handler),
     onSessionExit: (handler) => exits.add(handler),
     onMenu: (handler) => menu.add(handler),

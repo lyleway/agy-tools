@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from agylib._platform import DefaultFileLock
-from agylib.state_file import read_object, replace_object, try_exclusive
+from agylib.state_file import read_object, replace_object, try_exclusive, wait_exclusive
 from tests.tmpdir import TempDirTestCase
 
 
@@ -122,6 +123,48 @@ class TryExclusiveTest(TempDirTestCase):
             with try_exclusive(self.lock_file) as alone:
                 self.assertFalse(alone)
             lock.unlock(other)
+
+
+class WaitExclusiveTest(TempDirTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.lock_file = self.tmp / "state" / "job.lock"
+
+    def test_a_free_lock_is_taken_at_once(self) -> None:
+        with wait_exclusive(self.lock_file, 5.0) as alone:
+            self.assertTrue(alone)
+
+    def test_a_lock_that_stays_held_is_given_up_after_the_wait(self) -> None:
+        with (
+            try_exclusive(self.lock_file),
+            mock.patch("agylib.state_file.time.sleep") as slept,
+            mock.patch("agylib.state_file.time.monotonic", side_effect=[0.0, 0.0, 6.0]),
+            wait_exclusive(self.lock_file, 5.0) as alone,
+        ):
+            self.assertFalse(alone)
+        slept.assert_called_once()
+
+    def test_a_lock_released_meanwhile_is_taken(self) -> None:
+        holding, release = threading.Event(), threading.Event()
+
+        def hold() -> None:
+            with try_exclusive(self.lock_file):
+                holding.set()
+                release.wait(5.0)
+
+        holder = threading.Thread(target=hold)
+        holder.start()
+        self.addCleanup(holder.join)
+        self.assertTrue(holding.wait(5.0))
+        threading.Timer(0.1, release.set).start()
+        with wait_exclusive(self.lock_file, 5.0) as alone:
+            self.assertTrue(alone)
+
+    def test_the_lock_is_free_again_afterwards(self) -> None:
+        with wait_exclusive(self.lock_file, 5.0):
+            pass
+        with try_exclusive(self.lock_file) as again:
+            self.assertTrue(again)
 
 
 if __name__ == "__main__":

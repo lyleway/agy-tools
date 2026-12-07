@@ -1,7 +1,8 @@
 import { setBridge } from '../bridge';
 import { createMockBridge } from '../bridge/mock';
-import type { MockBridge, MockOptions } from '../bridge/mock';
+import type { MockBridge, MockOptions } from '../bridge/mock-types';
 import { useAccounts } from '../state/accounts';
+import { useAppAuto } from '../state/appAuto';
 import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
 import { forgetTerminals } from './fakeTerminal';
@@ -24,5 +25,6 @@ export function resetApp(): void {
   forgetTerminals();
   useUi.setState(useUi.getInitialState(), true);
   useAccounts.setState(useAccounts.getInitialState(), true);
+  useAppAuto.setState(useAppAuto.getInitialState(), true);
   useSessions.setState(useSessions.getInitialState(), true);
 }

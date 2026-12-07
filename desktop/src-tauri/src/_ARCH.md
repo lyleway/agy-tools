@@ -11,7 +11,7 @@
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `commands.rs` | Core | Tauri command handlers delegating short queries (`health`, `accounts`, `conversations`, `set_rotation_group`, `remove_account`, `switch_app` — which only forwards the user's consent to quit a running Antigravity as a flag), streaming jobs, PTY sessions, default proxy updates (`set_default_proxy`), and in-app updates off the main thread with human-readable error strings. | ✅ |
+| `commands.rs` | Core | Tauri command handlers delegating short queries (`health`, `accounts`, `conversations`, `set_rotation_group`, `remove_account`, `switch_app` — which only forwards the user's consent to quit a running Antigravity as a flag, `set_app_auto_group`), streaming jobs (including starting and stopping the task that switches the Antigravity app's account by itself), PTY sessions, default proxy updates (`set_default_proxy`), and in-app updates off the main thread with human-readable error strings. | ✅ |
 | `core.rs` | Core | Python core executor resolving `agy-core` (and bundled/PATH `python.exe` on Windows) to run short JSON commands and build PTY launch args cleanly without flashing console windows. | ✅ |
 | `lib.rs` | Core | App builder registering plugins, managed states (`AppProxy`, `Sessions`, `Streams`, `Updater`), commands, native menu & tray icon, quit confirmation while sessions are live, teardown cleanup, and stale status file pruning. | ✅ |
 | `main.rs` | Helper | Binary entrypoint invoking `lib::run` with Windows console suppression in release builds. | ✅ |
@@ -24,7 +24,7 @@
 | `sessions.rs` | Core | Active session manager pairing one PTY running `agy-core launch` per session (injecting optional session proxy env), forwarding raw terminal bytes via Tauri channels, watching status files, and gracefully stopping `agy` or process trees. | ✅ |
 | `shell_env.rs` | Core | Environment resolver capturing login-shell `PATH` + UTF-8 locale on macOS (run with `HOME` pinned to the account's home directory from the system, whatever `$HOME` the app was opened with) and Windows Registry/user `PATH` + `PYTHONUTF8=1` once. | ✅ |
 | `status.rs` | Core | Watches per-session `SessionStatus` JSON files emitted by the core, emits changes to the UI, and prunes expired state files. | ✅ |
-| `stream.rs` | Core | Streaming task manager running `agy-core refresh` and `agy-core add-account` under the configured `AppProxy` env, emitting JSONL lines and final `exit` events, and piping auth codes/cancellations to stdin. | ✅ |
+| `stream.rs` | Core | Streaming task manager running `agy-core refresh`, `agy-core add-account` and `agy-core app-auto` under the configured `AppProxy` env, emitting JSONL lines and final `exit` events, piping auth codes/cancellations to stdin, and ending the app's auto-switch task on request. | ✅ |
 | `tray.rs` | Core | Menu bar / system tray icon, dynamic summary tooltip, adaptive popover positioning (above bottom taskbars on Windows, below menu bar on macOS), a resync notice to the popover each time it opens (never on tooltip updates, which the popover itself pushes), and context menu. | ✅ |
 | `updater.rs` | Core | Self-contained macOS & Windows in-app updater orchestrating version checks, staged downloads, and detached update apply on restart. | ✅ |
 | `updater_ops.rs` | Helper | Platform-specific update target checks, pure-Rust `sha2` SHA-256 verification, macOS `.app` tar/ditto swap, and Windows NSIS `/S` apply command builder. | ✅ |

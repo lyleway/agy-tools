@@ -33,8 +33,21 @@ describe('switchApp', () => {
     expect(useAccounts.getState().appSwitching).toBeNull();
   });
 
-  it('asks before quitting a running app, and changes nothing meanwhile', async () => {
-    const bridge = installBridge({ appRunning: true });
+  it('switches a running app in place, without asking or quitting it', async () => {
+    const bridge = installBridge({ app: 'live' });
+    await useAccounts.getState().load();
+    const asked = vi.spyOn(bridge, 'switchApp');
+
+    await useAccounts.getState().switchApp('alice@gmail.com');
+
+    expect(asked).toHaveBeenCalledExactlyOnceWith('alice@gmail.com', false);
+    expect(appEmail()).toBe('alice@gmail.com');
+    expect(toasts()).toEqual([{ message: 'Antigravity 已换成 alice，无需重启', tone: 'success' }]);
+    expect(useUi.getState().dialogs).toEqual([]);
+  });
+
+  it('asks before quitting a running app that cannot switch in place, and changes nothing meanwhile', async () => {
+    const bridge = installBridge({ app: 'reopen' });
     await useAccounts.getState().load();
     const asked = vi.spyOn(bridge, 'switchApp');
 
@@ -48,7 +61,7 @@ describe('switchApp', () => {
   });
 
   it('quits and reopens a running app once the user has agreed', async () => {
-    installBridge({ appRunning: true });
+    installBridge({ app: 'reopen' });
     await useAccounts.getState().load();
 
     await useAccounts.getState().switchApp('alice@gmail.com', true);
@@ -61,7 +74,7 @@ describe('switchApp', () => {
   });
 
   it('says so when the app already uses the account, and quits nothing', async () => {
-    installBridge({ appRunning: true });
+    installBridge({ app: 'reopen' });
     await useAccounts.getState().load();
 
     await useAccounts.getState().switchApp('bob.work@gmail.com');
@@ -85,7 +98,7 @@ describe('switchApp', () => {
   });
 
   it('does not read the accounts again while only waiting for the user’s agreement', async () => {
-    const bridge = installBridge({ appRunning: true });
+    const bridge = installBridge({ app: 'reopen' });
     await useAccounts.getState().load();
     const reads = vi.spyOn(bridge, 'accounts');
 

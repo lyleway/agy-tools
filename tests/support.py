@@ -18,8 +18,9 @@ from agylib.journal import Journal, Notifier
 from agylib.launch import Anchor
 from agylib.live_quota import LiveQuota
 from agylib.rotation_groups import RotationGroups
+from agylib.selection import Picker
 from agylib.session_status import SessionStatus
-from agylib.supervisor import Picker, Supervisor
+from agylib.supervisor import Supervisor
 from agylib.supervisor_settings import Settings
 from agylib.token_slot import FileTokenSlot, email_of
 
@@ -89,8 +90,13 @@ class FakeAntigravityApp:
         leaves_when_asked: bool = True,
     ) -> None:
         self._keychain = keychain
+        self.is_installed = True
         self.is_running = running
         self.leaves_when_asked = leaves_when_asked
+        # This process stands in for the app's, so a hub file naming it passes for a live part of
+        # the app while `is_running`.
+        self.pids = frozenset({os.getpid()})
+        self.installed_error: OSError | None = None
         self.listing_error: OSError | None = None
         self.quit_error: OSError | None = None
         self.open_error: OSError | None = None
@@ -102,10 +108,20 @@ class FakeAntigravityApp:
         raw = app_login_of(self._keychain)
         self.calls.append((call, email_of(raw) if raw else None))
 
+    def installed(self) -> bool:
+        if self.installed_error is not None:
+            raise self.installed_error
+        return self.is_installed
+
     def running(self) -> bool:
         if self.listing_error is not None:
             raise self.listing_error
         return self.is_running
+
+    def process_ids(self) -> frozenset[int]:
+        if self.listing_error is not None:
+            raise self.listing_error
+        return self.pids if self.is_running else frozenset()
 
     def quit(self, timeout: float) -> bool:
         self._record("quit")

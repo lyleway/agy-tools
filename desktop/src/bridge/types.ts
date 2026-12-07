@@ -7,7 +7,7 @@
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
  * - Bridge: 后端桥接口（含默认代理与会话代理控制）
- * - RefreshEvent / AddAccountEvent / MenuAction / Unsubscribe: 事件与订阅类型
+ * - RefreshEvent / AddAccountEvent / AppAutoEvent / MenuAction / Unsubscribe: 事件与订阅类型
  * - AppSwitchStatus: 让 Antigravity 桌面应用改用某个账号的结果
  * - TraySummary: 托盘菜单的内容（当前槽位标签、各账号行、可选的更新提示）
  * [POS] 后端桥接口。前端对后端的全部要求：命令、默认代理控制、流式事件与订阅；真实桥与模拟桥都实现它。
@@ -26,9 +26,10 @@ export type Unsubscribe = () => void;
 
 /**
  * How asking the Antigravity app to use an account ended. `needs_quit` changed nothing: the app is
- * running and was not allowed to be quit. `reopened` means it was quit, switched and started again.
+ * running and was not allowed to be quit. `live` means the running app took the account without
+ * being quit; `reopened` means it was quit, switched and started again.
  */
-export type AppSwitchStatus = 'needs_quit' | 'switched' | 'reopened' | 'unchanged';
+export type AppSwitchStatus = 'needs_quit' | 'switched' | 'reopened' | 'live' | 'unchanged';
 
 export type RefreshEvent =
   | { event: 'progress'; position: number; total: number; email: string }
@@ -42,6 +43,16 @@ export type AddAccountEvent =
   | { event: 'added'; email: string; is_new: boolean; auth_method: string }
   | { event: 'error'; message: string }
   | { event: 'cancelled' }
+  | { event: 'exit'; code: number | null };
+
+/**
+ * What the task that looks after the Antigravity app's account has to tell: `switched` moved the
+ * app to `email`, `stuck` found it needing a move that no account could take. `message` is a
+ * sentence for the user. `exit` ends the stream.
+ */
+export type AppAutoEvent =
+  | { event: 'switched'; message: string; email: string }
+  | { event: 'stuck'; message: string; email: string }
   | { event: 'exit'; code: number | null };
 
 export type MenuAction =
@@ -74,6 +85,14 @@ export interface Bridge {
   removeAccount: (email: string) => Promise<void>;
   /** A running app is quit and reopened only when `quitRunning` says the user agreed to it. */
   switchApp: (email: string, quitRunning: boolean) => Promise<AppSwitchStatus>;
+  /**
+   * Chooses the rotation group the Antigravity app switches within by itself; an empty name
+   * turns that off. Resolves with the group chosen, spelled as the core keeps it.
+   */
+  setAppAutoGroup: (group: string) => Promise<string | null>;
+  /** The task that does the switching; events arrive through `onAppAuto`. Harmless to repeat. */
+  startAppAuto: () => Promise<void>;
+  stopAppAuto: () => Promise<void>;
   defaultDirectory: () => Promise<string>;
   pickDirectory: (start: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;
@@ -102,6 +121,7 @@ export interface Bridge {
   onRefresh: (handler: (event: RefreshEvent) => void) => Unsubscribe;
   onTraySync?: (handler: () => void) => Unsubscribe;
   onAddAccount: (handler: (event: AddAccountEvent) => void) => Unsubscribe;
+  onAppAuto: (handler: (event: AppAutoEvent) => void) => Unsubscribe;
   onSessionStatus: (handler: (id: string, status: SessionStatus) => void) => Unsubscribe;
   onSessionExit: (handler: (id: string, code: number | null) => void) => Unsubscribe;
   onMenu: (handler: (action: MenuAction) => void) => Unsubscribe;

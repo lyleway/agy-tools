@@ -2,14 +2,22 @@
  * Sample data for the simulated bridge: shaped like the core's answers.
  *
  * [INPUT]
- * - domain/types::Account, AccountsSnapshot, Model, ModelGroups, Quota, QuotaKey (POS: 领域类型)
+ * - domain/types::Account, AccountsSnapshot, Model, ModelGroups, Quota, QuotaKey, RecentConversation (POS: 领域类型)
  * [OUTPUT]
- * - account / quotaOf / sampleSnapshot: 构造样例账号、额度与快照
+ * - account / quotaOf / sampleSnapshot / sampleConversations: 构造样例账号、额度、快照与最近会话
  * - STANDARD_LIST / GEMINI_4_LIST / STANDARD_MODELS / GEMINI_4_MODELS: 两种账号的模型清单
  * [POS] 模拟桥样例数据。模拟桥使用的账号、额度与模型清单样例，形状与核心的回答一致。
  */
 
-import type { Account, AccountsSnapshot, Model, ModelGroups, Quota, QuotaKey } from '../domain/types';
+import type {
+  Account,
+  AccountsSnapshot,
+  Model,
+  ModelGroups,
+  Quota,
+  QuotaKey,
+  RecentConversation,
+} from '../domain/types';
 
 const HOUR = 3_600_000;
 
@@ -127,4 +135,22 @@ export function sampleSnapshot(): AccountsSnapshot {
       }),
     ],
   };
+}
+
+/** The conversations the new-session dialog offers to continue, newest first. */
+export function sampleConversations(home: string): RecentConversation[] {
+  return [
+    {
+      conversation_id: 'conv-recent-1',
+      title: '重构会话认证与自动重试链路',
+      cwd: `${home}/projects/demo`,
+      updated_at: Date.now() / 1000 - 1800,
+    },
+    {
+      conversation_id: 'conv-recent-2',
+      title: '排查接口超时与连接池泄漏',
+      cwd: `${home}/projects/api-gateway`,
+      updated_at: Date.now() / 1000 - 7200,
+    },
+  ];
 }

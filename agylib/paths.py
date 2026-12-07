@@ -3,14 +3,14 @@
 [INPUT]
 - agylib._platform::app_paths (POS: 平台分发入口)
 [OUTPUT]
-- SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / PROBE_HOMES_DIR: 账号名册、轮换分组与各账号
-  私有探测目录的位置
+- SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / APP_AUTO_FILE / PROBE_HOMES_DIR:
+  账号名册、轮换分组、桌面应用的自动换号分组与各账号私有探测目录的位置
 - AGY_BIN / HOOK_BIN / GUARD_BIN / REAL_GEMINI_DIR / CLI_DATA_DIR / CLI_OAUTH_TOKEN_FILE /
-  INSTALLATION_ID_FILE / KEYRING_UNAVAILABLE_MARKER / HOOKS_FILE: agy 本体、钩子与守卫程序、
-  agy 自身数据的位置
-- STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / QUOTA_CACHE / EVENTS_DIR /
-  LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN / JOURNAL_FILE /
-  BUILD_RECORD_FILE / UPDATE_NOTICE_FILE: 运行状态、缓存与日志的位置
+  INSTALLATION_ID_FILE / KEYRING_UNAVAILABLE_MARKER / HOOKS_FILE / APP_DAEMON_DIR: agy 本体、
+  钩子与守卫程序、agy 自身数据与桌面应用语言服务登记目录的位置
+- STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
+  EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN /
+  JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE: 运行状态、缓存与日志的位置
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
 
@@ -25,6 +25,9 @@ ACCOUNTS_FILE = SPARKLE_DIR / "agy-accounts.txt"
 # Which rotation group each account is in (`{e-mail: group}`); an account in none is only ever
 # used when chosen by hand.
 ROTATION_GROUPS_FILE = SPARKLE_DIR / "agy-rotation-groups.json"
+# The one rotation group the Antigravity app switches between by itself (`{"group": name}`); kept
+# apart from the CLI's own switching, and no group means the app is never switched on its own.
+APP_AUTO_FILE = SPARKLE_DIR / "agy-app-auto.json"
 # One private gemini dir per account: `agy usage` runs there so no session slot is touched.
 PROBE_HOMES_DIR = SPARKLE_DIR / "agy-probe"
 
@@ -37,11 +40,15 @@ CLI_OAUTH_TOKEN_FILE = CLI_DATA_DIR / "antigravity-oauth-token"
 INSTALLATION_ID_FILE = CLI_DATA_DIR / "installation_id"
 KEYRING_UNAVAILABLE_MARKER = CLI_DATA_DIR / "cache" / "antigravity-keyring-unavailable"
 HOOKS_FILE = REAL_GEMINI_DIR / "config/hooks.json"
+# Each Antigravity language server leaves a `hub_<port>.json` here that says how to reach it.
+APP_DAEMON_DIR = REAL_GEMINI_DIR / "antigravity/daemon"
 
 STATE_DIR = _PATHS.state_dir
 CLI_MIGRATED_FLAG = STATE_DIR / "cli-slot-migrated"
 PROBE_BIN_DIR = STATE_DIR / "probe-bin"
 LOCK_FILE = STATE_DIR / "slot.lock"
+# Held while the Antigravity app is being checked for a switch, so two managers never both do it.
+APP_AUTO_LOCK = STATE_DIR / "app-auto.lock"
 QUOTA_CACHE = STATE_DIR / "quota_cache.json"
 EVENTS_DIR = STATE_DIR / "events"
 LAUNCH_LOG_DIR = STATE_DIR / "launch-logs"

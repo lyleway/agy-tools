@@ -13,9 +13,11 @@
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
 // - health / install_hook / accounts / conversations / set_rotation_group / remove_account: 转交核心的短命令
-// - switch_app: 让 Antigravity 桌面应用改用某个账号（退出、切换、重开由核心完成）
+// - switch_app: 让 Antigravity 桌面应用改用某个账号（原地切换，必要时退出重开，都由核心完成）
+// - set_app_auto_group: 选定 Antigravity 桌面应用自动换号用的轮换分组（空则关闭）
 // - set_default_proxy: 更新应用默认代理
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
+// - start_app_auto / stop_app_auto: 开始、停止看管 Antigravity 应用账号额度的长任务
 // - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
 // - default_directory / quit_app: 用户主目录与退出应用
@@ -103,6 +105,21 @@ pub async fn switch_app(email: String, quit_running: bool) -> Result<Value, Stri
     blocking(move || core::run_json(&app_switch_args(&email, quit_running))).await
 }
 
+/// `--name=value` here too; an empty name turns the app's automatic switching off.
+fn app_auto_group_args(group: &str) -> Vec<String> {
+    vec!["app-auto-group".to_string(), format!("--name={group}")]
+}
+
+#[tauri::command]
+pub async fn set_app_auto_group(group: String) -> Result<Value, String> {
+    blocking(move || {
+        let args = app_auto_group_args(&group);
+        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        core::run_json(&arg_refs)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn default_directory() -> Result<String, String> {
     blocking(|| Ok(shell_env::home())).await
@@ -172,6 +189,23 @@ pub fn submit_auth_code(streams: State<'_, Streams>, code: String) -> Result<(),
 #[tauri::command]
 pub fn cancel_add_account(streams: State<'_, Streams>) {
     streams.send(Kind::AddAccount, &json!({ "cmd": "cancel" }));
+}
+
+/// Starting it again while it runs changes nothing.
+#[tauri::command]
+pub async fn start_app_auto(app: AppHandle, app_proxy: State<'_, AppProxy>) -> Result<(), String> {
+    let proxy_url = app_proxy.get();
+    blocking(move || {
+        app.state::<Streams>()
+            .start(&app, Kind::AppAuto, &["app-auto"], &proxy_url)
+            .map(|_| ())
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn stop_app_auto(streams: State<'_, Streams>) {
+    streams.stop(Kind::AppAuto);
 }
 
 #[tauri::command]
@@ -260,6 +294,13 @@ mod tests {
             app_switch_args("a@gmail.com", true),
             ["app-switch", "a@gmail.com", "--quit-running"]
         );
+    }
+
+    #[test]
+    fn the_apps_group_name_is_one_argument_too() {
+        assert_eq!(app_auto_group_args("Pro"), ["app-auto-group", "--name=Pro"]);
+        assert_eq!(app_auto_group_args("-x"), ["app-auto-group", "--name=-x"]);
+        assert_eq!(app_auto_group_args(""), ["app-auto-group", "--name="]);
     }
 
     #[test]

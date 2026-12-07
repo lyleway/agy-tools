@@ -1,14 +1,15 @@
 """agy-core: the command line the desktop app drives everything through.
 
 Short commands print one JSON object when they finish (`{"error": ...}` and exit status 1 on
-failure). Long tasks (`refresh`, `add-account`) print one `{"event": ...}` JSON object per
-line. `launch` is different: it becomes the terminal session itself.
+failure). Long tasks (`refresh`, `add-account`, `app-auto`) print one `{"event": ...}` JSON object
+per line. `launch` is different: it becomes the terminal session itself.
 
 [INPUT]
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError (POS:
   添加账号流程)
-- agylib.cli_app::app_email, switch_app (POS: agy-core 的桌面应用命令)
+- agylib.cli_app::app_auto_group, app_email, set_app_auto_group, switch_app, watch_app
+  (POS: agy-core 的桌面应用命令)
 - agylib.cli_env::Environment, Handler, emit, log_error (POS: agy-core 命令的共用底座)
 - agylib.cli_sessions::launch (POS: agy-core 的会话命令)
 - agylib.conversation_meta::SummaryReader (POS: 对话元数据)
@@ -41,7 +42,13 @@ from agylib.add_account import (
     AddAccountCancelledError,
     AddAccountError,
 )
-from agylib.cli_app import app_email, switch_app
+from agylib.cli_app import (
+    app_auto_group,
+    app_email,
+    set_app_auto_group,
+    switch_app,
+    watch_app,
+)
 from agylib.cli_env import Environment, Handler, emit, log_error
 from agylib.cli_sessions import launch
 from agylib.conversation_meta import SummaryReader
@@ -90,6 +97,7 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             env.cache_path,
             env.models_cache,
             app_email(env),
+            app_auto_group(env),
         )
     )
     return 0
@@ -223,6 +231,17 @@ def _parser() -> argparse.ArgumentParser:
         help="the user agreed to quit and reopen the Antigravity app if it is running",
     )
     switch.set_defaults(run=switch_app)
+
+    app_auto = commands.add_parser(
+        "app-auto-group", help="choose the rotation group the Antigravity app switches within"
+    )
+    # `--name=<group>` keeps a name that starts with a dash from being read as an option.
+    app_auto.add_argument("--name", default="", help="the group; none turns the switching off")
+    app_auto.set_defaults(run=set_app_auto_group)
+
+    commands.add_parser(
+        "app-auto", help="switch the Antigravity app by itself while it runs, until stopped"
+    ).set_defaults(run=watch_app)
 
     launch_parser = commands.add_parser("launch")
     launch_parser.add_argument(

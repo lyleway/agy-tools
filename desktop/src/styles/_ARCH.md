@@ -10,7 +10,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `accounts.css` | Helper | Account cards, badge pills, the rotation group picker, and Account Management dialog styles. | — |
+| `accounts.css` | Helper | Account cards, badge pills, the rotation group picker, the Antigravity app's auto-switch bar, and Account Management dialog styles. | — |
 | `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |
 | `dialog.css` | Helper | Shared modal dialog container, backdrop, header/footer, and form field styles. | — |
 | `dialogs.css` | Helper | Dialog-specific styling for boot splash, New Session picker, Account Choice cards, and default proxy controls. | — |

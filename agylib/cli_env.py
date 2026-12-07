@@ -5,9 +5,10 @@
 - agylib.accounts::AccountStore (POS: 账号与槽位仓库)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.journal::Journal (POS: 切换日志与提醒)
-- agylib.paths::ACCOUNTS_FILE, AGY_BIN, BUILD_RECORD_FILE, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN,
-  HOOKS_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE,
-  ROTATION_GROUPS_FILE, STATUSLINE_BIN, UPDATE_NOTICE_FILE
+- agylib.paths::ACCOUNTS_FILE, AGY_BIN, APP_AUTO_FILE, APP_AUTO_LOCK, APP_DAEMON_DIR,
+  BUILD_RECORD_FILE, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR,
+  LIVE_DIR, MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE, ROTATION_GROUPS_FILE, STATUSLINE_BIN,
+  UPDATE_NOTICE_FILE
   (POS: 文件路径常量)
 [OUTPUT]
 - Environment: 各命令使用的文件与依赖，测试时可替换
@@ -32,6 +33,9 @@ from agylib.journal import Journal
 from agylib.paths import (
     ACCOUNTS_FILE,
     AGY_BIN,
+    APP_AUTO_FILE,
+    APP_AUTO_LOCK,
+    APP_DAEMON_DIR,
     BUILD_RECORD_FILE,
     CLI_DATA_DIR,
     EVENTS_DIR,
@@ -58,8 +62,14 @@ class Environment:
     app_keychain: Keychain = field(default_factory=DefaultKeychain)
     # The Antigravity desktop app as the system runs it; None where it cannot be controlled.
     antigravity_app: AntigravityApp | None = field(default_factory=antigravity_app)
+    # Where the app's language servers announce how to reach them.
+    app_daemon_dir: Path = APP_DAEMON_DIR
     accounts_file: Path = ACCOUNTS_FILE
     rotation_groups_file: Path = ROTATION_GROUPS_FILE
+    # The rotation group the Antigravity app switches between by itself, and the lock that lets
+    # only one manager do the switching.
+    app_auto_file: Path = APP_AUTO_FILE
+    app_auto_lock: Path = APP_AUTO_LOCK
     cache_path: Path = QUOTA_CACHE
     models_cache: Path = MODELS_CACHE
     probe_homes: Path = PROBE_HOMES_DIR
