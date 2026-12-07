@@ -1,6 +1,6 @@
 [package]
 name = "agy-hook"
-version = "1.0.8"
+version = "1.0.9"
 edition = "2021"
 rust-version = "1.77"
 publish = false
