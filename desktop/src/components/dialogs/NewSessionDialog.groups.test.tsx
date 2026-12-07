@@ -64,6 +64,30 @@ describe('NewSessionDialog rotation groups', () => {
     expect(screen.getByRole('radio', { name: /自动轮换 · Pro/ })).toBeChecked();
   });
 
+  it('opens on the group 默认 for the bare auto an older version remembered', async () => {
+    localStorage.setItem('agy.account', JSON.stringify('auto'));
+    const snapshot = {
+      slot_email: null,
+      accounts: [
+        account('a@gmail.com'),
+        account('b@gmail.com'),
+        account('d1@gmail.com', { rotation_group: '默认' }),
+        account('d2@gmail.com', { rotation_group: '默认' }),
+      ],
+    };
+    const { user, create } = await openDialog(undefined, { snapshot });
+
+    expect(screen.getByRole('radio', { name: /自动轮换 · 默认/ })).toBeChecked();
+    await user.click(start());
+
+    await waitFor(() => {
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ account: 'auto:默认' }),
+        expect.any(Function),
+      );
+    });
+  });
+
   it('moves from one group to the other', async () => {
     const { user, create } = await openDialog(undefined, { snapshot: twoGroups() });
 

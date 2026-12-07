@@ -137,6 +137,37 @@ describe('resumeSession', () => {
     expect(sessions().some((item) => item.id === id)).toBe(false);
     stop();
   });
+
+  it('continues a session an older version saved as rotating in the whole pool, in the group that pool became', async () => {
+    const bridge = installBridge();
+    const create = vi.spyOn(bridge, 'createSession');
+    localStorage.setItem(
+      'agy.sessions',
+      JSON.stringify([
+        {
+          id: 's-old',
+          title: '旧会话',
+          cwd: '/Users/me/demo',
+          account: 'auto',
+          model: '',
+          conversationId: 'conv-old',
+          lastAccount: 'alice@gmail.com',
+        },
+      ]),
+    );
+    useSessions.getState().restoreSaved();
+    const session = sessions()[0] as Session;
+    expect(session).toMatchObject({ account: 'auto:默认', status: { mode: 'auto' } });
+
+    await resumeSession(session, session.account);
+
+    expect(create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ account: 'auto:默认', cwd: '/Users/me/demo', resume: 'conv-old' }),
+      expect.any(Function),
+    );
+    expect(loadLaunch().account).toBe('auto:默认');
+    expect(sessions().some((item) => item.id === 's-old')).toBe(false);
+  });
 });
 
 describe('handleMenu', () => {
