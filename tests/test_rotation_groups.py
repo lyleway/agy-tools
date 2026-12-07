@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
 import time
 import unittest
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from unittest import mock
 
 from agylib import rotation_groups
+from agylib.accounts import load_accounts
 from agylib.errors import UserFacingError
 from agylib.rotation_groups import (
     MAX_NAME_LENGTH,
@@ -138,6 +140,57 @@ class TakeOverTest(GroupsTestCase):
         self.assertEqual(self.assign(A, "Pro"), "Pro")
         self.assertEqual(self.stored(), {A: "Pro", C: "默认"})
 
+    def test_a_directory_that_cannot_be_written_still_gives_the_old_answer(self) -> None:
+        self.old_list.write_text(f"{B}\n", encoding="utf-8")
+        denied = PermissionError("read-only")
+        with mock.patch("agylib.rotation_groups.try_exclusive", side_effect=denied):
+            groups = self.load()
+        self.assertEqual(dict(groups.members), {"默认": (A, C)})
+        self.assertTrue(self.old_list.exists())
+        self.assertFalse(self.groups.exists())
+
+    def test_a_second_reader_starting_meanwhile_gets_the_same_answer_and_changes_nothing(
+        self,
+    ) -> None:
+        self.old_list.write_text(f"{B}\n", encoding="utf-8")
+        started: list[bool] = []
+        meanwhile: list[RotationGroups] = []
+
+        def second_reader(path: Path) -> list[str]:
+            # The first reader is about to read the old list when another one starts.
+            if path == self.old_list and not started:
+                started.append(True)
+                meanwhile.append(self.load())
+            return load_accounts(path)
+
+        with (
+            mock.patch("agylib.rotation_groups.load_accounts", second_reader),
+            mock.patch("agylib.rotation_groups._EDIT_WAIT_SECONDS", 0.05),
+        ):
+            first = self.load()
+        for groups in (first, *meanwhile):
+            self.assertEqual((dict(groups.members), groups.ungrouped), ({"默认": (A, C)}, (B,)))
+        self.assertEqual(self.stored(), {A: "默认", C: "默认"})
+
+    def test_a_reader_that_waited_for_its_turn_finds_the_takeover_done(self) -> None:
+        self.old_list.write_text(f"{B}\n", encoding="utf-8")
+        real_editing = rotation_groups._editing
+        meanwhile: list[RotationGroups] = []
+
+        @contextlib.contextmanager
+        def after_another_reader(groups_file: Path) -> Iterator[None]:
+            # Another reader completes the takeover between this one's first look and its turn.
+            if not meanwhile:
+                with mock.patch("agylib.rotation_groups._editing", real_editing):
+                    meanwhile.append(self.load())
+            with real_editing(groups_file):
+                yield
+
+        with mock.patch("agylib.rotation_groups._editing", after_another_reader):
+            groups = self.load()
+        self.assertEqual((dict(groups.members), groups.ungrouped), ({"默认": (A, C)}, (B,)))
+        self.assertEqual(self.stored(), {A: "默认", C: "默认"})
+
 
 class AssignTest(GroupsTestCase):
     def setUp(self) -> None:
@@ -221,6 +274,18 @@ class EditsTakeTurnsTest(GroupsTestCase):
             self.assign(B, "Free")
             first.join()
         self.assertEqual(self.stored(), {A: "Pro", B: "Free"})
+
+    def test_an_edit_that_cannot_reach_the_lock_is_reported_in_plain_words(self) -> None:
+        denied = PermissionError("read-only")
+        with (
+            mock.patch("agylib.rotation_groups.try_exclusive", side_effect=denied),
+            self.assertRaises(GroupError) as raised,
+        ):
+            self.assign(A, "Pro")
+        self.assertIsInstance(raised.exception, UserFacingError)
+        self.assertNotIn("read-only", str(raised.exception))
+        self.assertEqual(raised.exception.detail, str(denied))
+        self.assertEqual(self.stored(), {})
 
     def test_an_edit_gives_up_in_plain_words_when_another_one_does_not_end(self) -> None:
         with (

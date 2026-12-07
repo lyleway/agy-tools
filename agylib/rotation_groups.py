@@ -40,6 +40,7 @@ _EDIT_POLL_SECONDS = 0.02
 # Where accounts that were not manual-only land the first time the groups are read.
 _MIGRATED_GROUP = "默认"
 _MANUAL_ONLY_NAME = "agy-manual-only.txt"
+_NOT_SAVED = "没能保存分组设置，请确认磁盘可以写入后再试"
 
 
 class GroupError(UserFacingError):
@@ -74,37 +75,41 @@ class RotationGroups:
         return any(len(emails) >= 2 for emails in self.members.values())
 
 
-def _take_over_manual_only(accounts_file: Path, groups_file: Path) -> dict[str, str]:
-    """Group every account the manual-only list did not leave out, then retire that list.
-
-    The list sits next to the groups file. The old file goes only once the new one is written;
-    when it cannot be written the same answer is worked out again at the next read.
-    """
-    manual_only_file = groups_file.with_name(_MANUAL_ONLY_NAME)
-    manual_only = set(load_accounts(manual_only_file))
-    seeded = {
+def _seed(accounts_file: Path, groups_file: Path) -> dict[str, str]:
+    """Every listed account the manual-only list, next to the groups file, did not leave out."""
+    manual_only = set(load_accounts(groups_file.with_name(_MANUAL_ONLY_NAME)))
+    return {
         email: _MIGRATED_GROUP for email in load_accounts(accounts_file) if email not in manual_only
     }
-    try:
-        replace_object(groups_file, seeded)
-    except OSError:
-        return seeded
-    with contextlib.suppress(OSError):
-        manual_only_file.unlink(missing_ok=True)
-    return seeded
+
+
+def _take_over_manual_only(accounts_file: Path, groups_file: Path) -> None:
+    """Once, when there is no groups file yet: group the seeded accounts, then retire the old list.
+
+    It happens under the edit lock and is checked again there, so of several processes starting
+    together one does it, and none reads a list another has retired or saves over an edit. The old
+    file goes only once the new one is written; when that cannot be done (the disk, or the lock
+    for too long) the same answer is worked out again at the next read.
+    """
+    if os.path.lexists(groups_file):
+        return
+    with contextlib.suppress(GroupError), _editing(groups_file):
+        if os.path.lexists(groups_file):
+            return
+        _save(groups_file, _seed(accounts_file, groups_file))
+        with contextlib.suppress(OSError):
+            groups_file.with_name(_MANUAL_ONLY_NAME).unlink(missing_ok=True)
 
 
 def _stored(accounts_file: Path, groups_file: Path) -> dict[str, str]:
     """The `{e-mail: group}` on disk. A file that is there but unreadable means no groups.
 
     Reading it as empty rather than seeding anew keeps accounts that were kept apart from being
-    put together by a damaged file.
+    put together by a damaged file. Without any file the take-over's answer stands in for it.
     """
-    stored = read_object(groups_file)
-    if stored is None:
-        if os.path.lexists(groups_file):
-            return {}
-        return _take_over_manual_only(accounts_file, groups_file)
+    if not os.path.lexists(groups_file):
+        return _seed(accounts_file, groups_file)
+    stored = read_object(groups_file) or {}
     return {email: group for email, group in stored.items() if isinstance(group, str) and group}
 
 
@@ -112,7 +117,7 @@ def _save(groups_file: Path, assigned: Mapping[str, str]) -> None:
     try:
         replace_object(groups_file, assigned)
     except OSError as exc:
-        raise GroupError("没能保存分组设置，请确认磁盘可以写入后再试", str(exc)) from exc
+        raise GroupError(_NOT_SAVED, str(exc)) from exc
 
 
 @contextlib.contextmanager
@@ -120,7 +125,11 @@ def _editing(groups_file: Path) -> Iterator[None]:
     """Edits take turns: two that began from the same file would each save without the other."""
     deadline = time.monotonic() + _EDIT_WAIT_SECONDS
     while True:
-        with try_exclusive(groups_file.with_suffix(".lock")) as held:
+        with contextlib.ExitStack() as turn:
+            try:
+                held = turn.enter_context(try_exclusive(groups_file.with_suffix(".lock")))
+            except OSError as exc:
+                raise GroupError(_NOT_SAVED, str(exc)) from exc
             if held:
                 yield
                 return
@@ -141,6 +150,7 @@ def load_rotation_groups(
     accounts_file: Path = ACCOUNTS_FILE, groups_file: Path = ROTATION_GROUPS_FILE
 ) -> RotationGroups:
     """The groups of the listed accounts; an assignment to an unlisted account is ignored."""
+    _take_over_manual_only(accounts_file, groups_file)
     assigned = _stored(accounts_file, groups_file)
     members: dict[str, list[str]] = {}
     ungrouped: list[str] = []
@@ -166,6 +176,7 @@ def assign(
     split one group in two.
     """
     name = " ".join(group.split())
+    _take_over_manual_only(accounts_file, groups_file)
     with _editing(groups_file):
         assigned = _stored(accounts_file, groups_file)
         if name:
@@ -181,6 +192,7 @@ def forget(
     email: str, accounts_file: Path = ACCOUNTS_FILE, groups_file: Path = ROTATION_GROUPS_FILE
 ) -> None:
     """Take `email` out of its group, as when the account is removed."""
+    _take_over_manual_only(accounts_file, groups_file)
     with _editing(groups_file):
         assigned = _stored(accounts_file, groups_file)
         if assigned.pop(email, None) is not None:
