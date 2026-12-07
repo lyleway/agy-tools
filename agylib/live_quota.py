@@ -9,11 +9,12 @@ cache sees its numbers as fresh as agy does.
 - agylib.argv::has_flag (POS: 命令行参数判定)
 - agylib.paths::LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN (POS: 文件路径常量)
 - agylib.quota::AccountQuota, Bucket, percent_of (POS: 额度模型与解析)
-- agylib.statusline::install_helper, session_settings (POS: 状态栏接管)
+- agylib.rendering::default_rendering (POS: 渲染模式默认值)
+- agylib.statusline::install_helper, status_line_settings (POS: 状态栏接管)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
-- LiveQuota: 让一次监管会话的状态栏载荷汇入额度缓存
-- for_session: 为当前监管会话创建 LiveQuota；不支持的平台返回 None
+- LiveQuota: 让一次监管会话的状态栏载荷汇入额度缓存，并备好这次运行的 `--settings`
+- for_session: 为当前监管会话创建 LiveQuota，可令会话默认全屏渲染；不支持的平台返回 None
 - quota_from_status: 状态栏载荷中的账号与额度
 [POS] 会话实时额度。把 agy 在状态栏里给出的额度并入额度缓存，使正在使用的账号无需单独探测。
 """
@@ -35,7 +36,8 @@ from agylib import _platform
 from agylib.argv import has_flag
 from agylib.paths import LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN
 from agylib.quota import AccountQuota, Bucket, percent_of
-from agylib.statusline import install_helper, session_settings
+from agylib.rendering import default_rendering
+from agylib.statusline import install_helper, status_line_settings
 from agylib.usage_cache import UsageCache
 
 # agy's names for the four limits, and the bucket each fills.
@@ -116,11 +118,17 @@ class LiveQuota:
         user_settings: Path | None,
         cache_path: Path,
         accounts: Callable[[], Sequence[str]],
+        full_screen: bool = False,
     ) -> None:
-        """Only the `accounts` listed now are taken into the cache at `cache_path`."""
+        """Only the `accounts` listed now are taken into the cache at `cache_path`.
+
+        With `full_screen`, a run starts in full screen mode too, unless `user_settings` holds
+        a rendering mode.
+        """
         self._helper = helper
         self._live_file = live_file
         self._user_settings = user_settings
+        self._full_screen = full_screen
         self._cache_path = cache_path
         self._lock = threading.Lock()
         self._synced_stamp = 0
@@ -135,7 +143,7 @@ class LiveQuota:
         What the agy before it reported is taken first, for the new one's reports replace it.
         The arguments are left alone when the caller chose its own `--settings`, when this agy
         does not offer the flag (asked once), or when the helper cannot be put in place: quota
-        then comes from probes only.
+        then comes from probes only, and a `full_screen` run starts as agy's settings say.
         """
         self.sync()
         if has_flag(args, "settings"):
@@ -149,11 +157,10 @@ class LiveQuota:
             self._live_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         except OSError:
             return list(args)
-        return [
-            "--settings",
-            session_settings(self._helper, self._live_file, self._user_settings),
-            *args,
-        ]
+        settings = status_line_settings(self._helper, self._live_file, self._user_settings)
+        if self._full_screen:
+            settings.update(default_rendering(self._user_settings))
+        return ["--settings", json.dumps(settings), *args]
 
     def start(self) -> None:
         """Keep the cache in step with the session until `finish`."""
@@ -223,11 +230,13 @@ def for_session(
     *,
     live_dir: Path | None = LIVE_DIR,
     helper: Path = STATUSLINE_BIN,
+    full_screen: bool = False,
 ) -> LiveQuota | None:
     """The live quota of this process's session.
 
     None without a `live_dir`, and on Windows, where agy runs status lines through `cmd` and
-    the helper is a POSIX shell script.
+    the helper is a POSIX shell script. With `full_screen` the session also starts in full
+    screen mode, unless `user_settings` holds a rendering mode.
     """
     if live_dir is None or sys.platform == "win32":
         return None
@@ -237,4 +246,5 @@ def for_session(
         user_settings=user_settings,
         cache_path=cache_path,
         accounts=accounts,
+        full_screen=full_screen,
     )

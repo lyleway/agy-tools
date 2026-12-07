@@ -18,8 +18,8 @@ instead.
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
 - launch: 终端会话命令
-[POS] agy-core 的会话命令。选好起始账号与工作目录后交给监管器运行（同时后台检查新的 agy 构建、
-      提醒 agy 新版本），并清理过期的启动日志。
+[POS] agy-core 的会话命令。选好起始账号与工作目录后交给监管器运行（会话默认以全屏渲染启动 agy，
+      同时后台检查新的 agy 构建、提醒 agy 新版本），并清理过期的启动日志。
 """
 
 from __future__ import annotations
@@ -111,6 +111,8 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
             env.cache_path,
             live_dir=env.live_dir,
             helper=env.statusline_bin,
+            # The app's terminal hands the mouse to agy, which uses it in full screen mode only.
+            full_screen=True,
         ),
     )
     agy_args = ["--model", args.model] if args.model else []

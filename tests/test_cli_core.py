@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import sys
 import unittest
 from collections.abc import Callable
 from functools import partial
@@ -283,6 +284,33 @@ class LaunchCommandTest(CoreCommandTest):
         argv = self.record()[0]["argv"]
         assert isinstance(argv, list)
         self.assertIn("--conversation=conv-123", argv)
+
+    def _settings_of_agy(self, user_settings: dict[str, str] | None = None) -> dict[str, object]:
+        """The `--settings` of the agy a session starts, once the session feeds the quota cache."""
+        data_dir = self.tmp / "agy-data"
+        data_dir.mkdir()
+        if user_settings is not None:
+            (data_dir / "settings.json").write_text(json.dumps(user_settings), encoding="utf-8")
+        self.env = dataclasses.replace(
+            self.env,
+            cli_data_dir=data_dir,
+            live_dir=self.tmp / "live",
+            statusline_bin=self.tmp / "statusline",
+        )
+        self.launch("--cwd", str(self.workdir))
+        argv = self.record()[0]["argv"]
+        assert isinstance(argv, list)
+        self.assertEqual(argv[0], "--settings")
+        settings: dict[str, object] = json.loads(str(argv[1]))
+        return settings
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
+    def test_a_session_starts_agy_in_full_screen_mode(self) -> None:
+        self.assertEqual(self._settings_of_agy()["altScreenMode"], "always")
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
+    def test_a_rendering_mode_the_user_chose_is_kept(self) -> None:
+        self.assertNotIn("altScreenMode", self._settings_of_agy({"altScreenMode": "never"}))
 
     def test_an_unknown_account_never_starts_agy(self) -> None:
         code, out, err = self.run_launch("--cwd", str(self.workdir), account="nobody@x.com")

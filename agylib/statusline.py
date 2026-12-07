@@ -7,7 +7,7 @@ command, if any, on the same input, so what the user sees is unchanged.
 [INPUT] 无项目内依赖
 [OUTPUT]
 - HELPER_SCRIPT / install_helper: 助手脚本及其落盘
-- session_settings: 一次 agy 运行的 `--settings` 参数值
+- status_line_settings: 一次 agy 运行的 `--settings` 里状态栏的那一项
 [POS] 状态栏接管。让 agy 的状态栏命令先经由助手留存载荷，再原样交给用户自己的状态栏命令。
 """
 
@@ -71,8 +71,10 @@ def _user_statusline(settings_file: Path | None) -> dict[str, object] | None:
     return line if command.strip() else None
 
 
-def session_settings(helper: Path, live_file: Path, user_settings: Path | None) -> str:
-    """The `--settings` value that puts `helper` in front of the user's status line.
+def status_line_settings(
+    helper: Path, live_file: Path, user_settings: Path | None
+) -> dict[str, object]:
+    """The `--settings` entry that puts `helper` in front of the user's status line.
 
     Without a status line of the user's the helper shows nothing, below agy's built-in one.
     With one, the helper shows its output with the user's own padding and stacking.
@@ -84,4 +86,4 @@ def session_settings(helper: Path, live_file: Path, user_settings: Path | None) 
         command += f" {shlex.quote(str(user['command']))}"
         line = {"type": "command", **{k: user[k] for k in _KEPT_OPTIONS if k in user}}
     line["command"] = command
-    return json.dumps({"statusLine": line})
+    return {"statusLine": line}

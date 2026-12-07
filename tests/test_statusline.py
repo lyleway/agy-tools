@@ -1,4 +1,4 @@
-"""The status line helper and the `--settings` that puts it in front of the user's own."""
+"""The status line helper and the `--settings` entry that puts it in front of the user's own."""
 
 from __future__ import annotations
 
@@ -11,14 +11,15 @@ import sys
 import unittest
 from pathlib import Path
 
-from agylib.statusline import HELPER_SCRIPT, install_helper, session_settings
+from agylib.statusline import HELPER_SCRIPT, install_helper, status_line_settings
 from tests.tmpdir import TempDirTestCase
 
 PAYLOAD = '{"email":"a@x.com","quota":{"gemini-5h":{"remaining_fraction":0.5}}}'
 
 
-def _line(settings_json: str) -> dict[str, object]:
-    line: dict[str, object] = json.loads(settings_json)["statusLine"]
+def _line(settings: dict[str, object]) -> dict[str, object]:
+    line = settings["statusLine"]
+    assert isinstance(line, dict)
     return line
 
 
@@ -60,7 +61,7 @@ class SessionSettingsTest(TempDirTestCase):
     def _settings(self, user: object | None = None) -> dict[str, object]:
         if user is not None:
             self.user.write_text(json.dumps({"statusLine": user}), encoding="utf-8")
-        return _line(session_settings(self.helper, self.live, self.user))
+        return _line(status_line_settings(self.helper, self.live, self.user))
 
     def test_without_a_status_line_of_the_user_the_helper_shows_nothing_below_the_built_in(
         self,
@@ -71,7 +72,9 @@ class SessionSettingsTest(TempDirTestCase):
         self.assertEqual(shlex.split(str(line["command"])), [str(self.helper), str(self.live)])
 
     def test_a_missing_settings_path_means_no_status_line_of_the_user(self) -> None:
-        self.assertEqual(_line(session_settings(self.helper, self.live, None)), self._settings())
+        self.assertEqual(
+            _line(status_line_settings(self.helper, self.live, None)), self._settings()
+        )
 
     def test_the_users_command_and_options_are_kept(self) -> None:
         line = self._settings(
@@ -102,11 +105,11 @@ class SessionSettingsTest(TempDirTestCase):
     def test_an_unreadable_settings_file_is_ignored(self) -> None:
         self.user.write_text("{not json", encoding="utf-8")
         self.assertEqual(
-            _line(session_settings(self.helper, self.live, self.user)), self._settings()
+            _line(status_line_settings(self.helper, self.live, self.user)), self._settings()
         )
         self.user.unlink()
         self.assertEqual(
-            _line(session_settings(self.helper, self.live, self.user)), self._settings()
+            _line(status_line_settings(self.helper, self.live, self.user)), self._settings()
         )
 
 
@@ -130,7 +133,8 @@ class HelperScriptTest(TempDirTestCase):
     ) -> subprocess.CompletedProcess[str]:
         settings = self.tmp / "settings.json"
         settings.write_text(json.dumps({"statusLine": user} if user else {}), encoding="utf-8")
-        command = str(_line(session_settings(self.helper, live or self.live, settings))["command"])
+        line = _line(status_line_settings(self.helper, live or self.live, settings))
+        command = str(line["command"])
         return subprocess.run(
             ["sh", "-c", command],
             input=payload,

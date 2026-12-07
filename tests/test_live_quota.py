@@ -200,7 +200,8 @@ class WrapTest(TempDirTestCase):
         wrapped = self.live.wrap(FAKE_AGY, args)
         self.assertEqual(wrapped[0], "--settings")
         self.assertEqual(wrapped[2:], args)
-        self.assertIn("statusLine", json.loads(wrapped[1]))
+        # Nothing but the status line: how agy renders is not this session's to change.
+        self.assertEqual(list(json.loads(wrapped[1])), ["statusLine"])
         self.assertTrue((self.tmp / "bin" / "helper").is_file())
         self.assertTrue((self.tmp / "live").is_dir())
 
@@ -224,6 +225,41 @@ class WrapTest(TempDirTestCase):
             accounts=list,
         )
         self.assertEqual(blocked.wrap(FAKE_AGY, ["-c"]), ["-c"])
+
+
+class FullScreenWrapTest(TempDirTestCase):
+    """A session that starts agy in full screen mode, where agy's own settings do not say."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.user = self.tmp / "settings.json"
+        self.live = LiveQuota(
+            helper=self.tmp / "bin" / "helper",
+            live_file=self.tmp / "live" / "1.json",
+            user_settings=self.user,
+            cache_path=self.tmp / "quota.json",
+            accounts=list,
+            full_screen=True,
+        )
+
+    def _settings(self, args: list[str]) -> dict[str, object]:
+        wrapped = self.live.wrap(FAKE_AGY, args)
+        self.assertEqual((wrapped[0], wrapped[2:]), ("--settings", args))
+        settings: dict[str, object] = json.loads(wrapped[1])
+        return settings
+
+    def test_agy_starts_in_full_screen_mode_beside_the_status_line(self) -> None:
+        settings = self._settings(["-c"])
+        self.assertEqual(sorted(settings), ["altScreenMode", "statusLine"])
+        self.assertEqual(settings["altScreenMode"], "always")
+
+    def test_a_mode_in_the_users_settings_is_left_to_the_user(self) -> None:
+        self.user.write_text(json.dumps({"altScreenMode": "never"}), encoding="utf-8")
+        self.assertEqual(list(self._settings([])), ["statusLine"])
+
+    def test_settings_chosen_by_the_caller_are_left_alone(self) -> None:
+        args = ["--settings", "{}"]
+        self.assertEqual(self.live.wrap(FAKE_AGY, args), args)
 
 
 @unittest.skipIf(sys.platform == "win32", "the stand-in agy is a shell script")
@@ -348,6 +384,19 @@ class ForSessionTest(TempDirTestCase):
         assert live is not None
         report = shlex.split(json.loads(live.wrap(FAKE_AGY, [])[1])["statusLine"]["command"])[1]
         self.assertEqual(Path(report), self.tmp / "live" / f"{os.getpid()}.json")
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no helper")
+    def test_a_session_can_ask_for_full_screen_mode(self) -> None:
+        live = for_session(
+            None,
+            list,
+            self.tmp / "quota.json",
+            live_dir=self.tmp / "live",
+            helper=self.tmp / "helper",
+            full_screen=True,
+        )
+        assert live is not None
+        self.assertEqual(json.loads(live.wrap(FAKE_AGY, [])[1])["altScreenMode"], "always")
 
     def test_windows_has_none(self) -> None:
         with mock.patch.object(sys, "platform", "win32"):
