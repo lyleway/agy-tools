@@ -51,6 +51,8 @@
   margin-right: auto;
   color: var(--text-3);
   font-size: 12px;
+  /* A note can name an account, and a long name must wrap rather than run out of the dialog. */
+  overflow-wrap: anywhere;
 }
 .field {
   display: flex;

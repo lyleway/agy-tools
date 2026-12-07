@@ -6,7 +6,8 @@
  * - parseReset / resetPassed / resetLabel / compactResetLabel / duration / compactDuration /
  *   ageLabel: 时间文案
  * - folderName / tildePath / localPart: 路径与邮箱的展示
- * [POS] 文案格式化。把原始值变成界面上的中文短语：重置时间、时长、路径与账号名。
+ * - refreshingLabel: 正在刷新哪个账号的提示
+ * [POS] 文案格式化。把原始值变成界面上的中文短语：重置时间、时长、路径、账号名，以及正在刷新哪个账号。
  */
 
 const MINUTE = 60_000;
@@ -109,4 +110,9 @@ export function tildePath(path: string, home: string): string {
 export function localPart(email: string): string {
   const at = email.indexOf('@');
   return at > 0 ? email.slice(0, at) : email;
+}
+
+/** What the interface says while the quota of that one account is being refreshed. */
+export function refreshingLabel(email: string): string {
+  return `正在刷新 ${localPart(email)}…`;
 }

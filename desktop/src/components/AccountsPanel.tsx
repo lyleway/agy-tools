@@ -3,7 +3,7 @@
  * - components/AccountRow::AccountRow (POS: 账号行)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
- * - domain/format::ageLabel (POS: 文案格式化)
+ * - domain/format::ageLabel, refreshingLabel (POS: 文案格式化)
  * - domain/quota::WINDOW_LABELS, healthOf, orderByQuota, remaining, toneOf (POS: 额度读取与自动选号)
  * - domain/session::currentAccount (POS: 会话状态语义)
  * - domain/types::Account (POS: 领域类型)
@@ -17,11 +17,12 @@
  * [OUTPUT]
  * - AccountsPanel: 账号概览
  * [POS] 账号概览。侧栏底部：默认收起为单行摘要栏，展开后按有额度的在前列出两个家族的额度详情与数据
- *       新鲜度，可刷新额度、进入账号管理；没有账号时引导添加。
+ *       新鲜度，可刷新额度（只刷新某一个账号时页脚点名它，刷新全部的按钮不转圈）、进入账号管理；
+ *       没有账号时引导添加。
  */
 
 import { useState } from 'react';
-import { ageLabel } from '../domain/format';
+import { ageLabel, refreshingLabel } from '../domain/format';
 import { WINDOW_LABELS, healthOf, orderByQuota, remaining, toneOf } from '../domain/quota';
 import { currentAccount } from '../domain/session';
 import type { Account } from '../domain/types';
@@ -54,6 +55,7 @@ function WindowHeads() {
 
 function Freshness({ accounts, now }: { accounts: Account[]; now: number }) {
   const progress = useAccounts((state) => state.refresh);
+  if (progress?.targetEmail !== undefined) return <span>{refreshingLabel(progress.targetEmail)}</span>;
   if (progress) {
     const detail = progress.total > 0 ? ` ${String(progress.position)}/${String(progress.total)}` : '';
     return <span>正在更新额度{detail}</span>;
@@ -75,6 +77,8 @@ export function AccountsPanel() {
   const snapshot = useAccounts((state) => state.snapshot);
   const progress = useAccounts((state) => state.refresh);
   const refreshing = progress !== null;
+  // The button below asks for every account, so only a refresh of every account spins it.
+  const refreshingAll = progress !== null && progress.targetEmail === undefined;
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const sessions = useSessions((state) => state.sessions);
   const activeId = useSessions((state) => state.activeId);
@@ -159,7 +163,8 @@ export function AccountsPanel() {
             small
             aria-label="刷新额度"
             title="刷新额度"
-            busy={refreshing}
+            disabled={refreshing}
+            busy={refreshingAll}
             icon={<Icon name="refresh" size={13} />}
             onClick={() => void refreshQuota(true)}
           />

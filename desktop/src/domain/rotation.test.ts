@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { autoGroup, autoTarget, groupNames, membersOf, switchableGroups, withAppAutoGroup } from './rotation';
+import {
+  autoGroup,
+  autoTarget,
+  groupNames,
+  membersOf,
+  migrateStoredTarget,
+  switchableGroups,
+  withAppAutoGroup,
+} from './rotation';
 import type { Account, AccountsSnapshot } from './types';
 
 function account(email: string, rotation_group: string | null): Account {
@@ -22,6 +30,19 @@ describe('autoTarget and autoGroup', () => {
   it('tell a group named like an account from the account itself', () => {
     expect(autoTarget('bob@gmail.com')).not.toBe('bob@gmail.com');
     expect(autoGroup('auto:bob@gmail.com')).toBe('bob@gmail.com');
+  });
+});
+
+describe('migrateStoredTarget', () => {
+  it('reads the bare auto older versions stored as rotating in the group their pool became', () => {
+    expect(migrateStoredTarget('auto')).toBe('auto:默认');
+    expect(autoGroup(migrateStoredTarget('auto'))).toBe('默认');
+  });
+
+  it('leaves every other target as it was', () => {
+    for (const target of ['alice@gmail.com', 'auto:Pro', 'auto:默认', 'auto:auto', 'Auto', '']) {
+      expect(migrateStoredTarget(target)).toBe(target);
+    }
   });
 });
 

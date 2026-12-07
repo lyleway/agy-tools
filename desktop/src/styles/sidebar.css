@@ -148,6 +148,8 @@
   margin: 6px 8px 0;
   color: var(--text-3);
   font-size: 11px;
+  /* It can name an account, and a long name must wrap rather than run out of the sidebar. */
+  overflow-wrap: anywhere;
 }
 .panel__columns {
   position: sticky;

@@ -7,6 +7,7 @@
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 Neon, Gemini 4 Carbon 徽标)
  * - components/ui/Icon::Icon (POS: 图标)
+ * - domain/format::refreshingLabel (POS: 文案格式化)
  * - domain/gemini4::countGemini4 (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
  * - domain/quota::orderByQuota (POS: 额度读取与自动选号)
  * - domain/rotation::groupNames (POS: 轮换分组)
@@ -16,9 +17,11 @@
  * [OUTPUT]
  * - AccountsDialog: 账号管理对话框
  * [POS] 账号管理对话框。默认代理配置、Antigravity 桌面应用的自动换号设置、有额度的在前的账号卡片列表
- *       （可设置各账号的轮换分组）、立即刷新额度与添加账号入口。
+ *       （可设置各账号的轮换分组）、立即刷新额度（只刷新某一个账号时页脚点名它，这个按钮不转圈）
+ *       与添加账号入口。
  */
 
+import { refreshingLabel } from '../../domain/format';
 import { countGemini4 } from '../../domain/gemini4';
 import { orderByQuota } from '../../domain/quota';
 import { groupNames } from '../../domain/rotation';
@@ -40,6 +43,8 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
   const gemini4Accounts = countGemini4(accounts);
   const groups = groupNames(accounts);
   const refreshing = useAccounts((state) => state.refresh !== null);
+  /** Whose quota alone is being refreshed; unset when nothing is, or when every account's is. */
+  const refreshTarget = useAccounts((state) => state.refresh?.targetEmail);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const now = useNow(30_000);
 
@@ -51,9 +56,12 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
       width={680}
       footer={
         <>
-          <span className="dialog__foot-note">额度会在后台自动更新</span>
+          <span className="dialog__foot-note">
+            {refreshTarget === undefined ? '额度会在后台自动更新' : refreshingLabel(refreshTarget)}
+          </span>
           <Button
-            busy={refreshing}
+            disabled={refreshing}
+            busy={refreshing && refreshTarget === undefined}
             icon={<Icon name="refresh" />}
             onClick={() => void refreshQuota(true)}
           >

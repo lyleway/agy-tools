@@ -7,6 +7,7 @@ import {
   folderName,
   localPart,
   parseReset,
+  refreshingLabel,
   resetLabel,
   resetPassed,
   tildePath,
@@ -88,5 +89,9 @@ describe('paths and names', () => {
   it('shows the part of an e-mail before the @', () => {
     expect(localPart('alice@gmail.com')).toBe('alice');
     expect(localPart('plain')).toBe('plain');
+  });
+
+  it('says which account is being refreshed by that name', () => {
+    expect(refreshingLabel('alice@gmail.com')).toBe('正在刷新 alice…');
   });
 });
