@@ -7,12 +7,12 @@ live in OS Keychain / Credential Manager service `gemini-agy-backup` keyed by em
 [INPUT]
 - agylib._platform (POS: 平台凭据与文件锁)
 - agylib.app_login::APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE (POS: app 登录项位置，这里只读)
-- agylib.paths::ACCOUNTS_FILE, CLI_OAUTH_TOKEN_FILE, KEYRING_UNAVAILABLE_MARKER, LOCK_FILE,
-  MANUAL_ONLY_FILE (POS: 文件路径常量)
+- agylib.paths::ACCOUNTS_FILE, CLI_OAUTH_TOKEN_FILE, KEYRING_UNAVAILABLE_MARKER, LOCK_FILE
+  (POS: 文件路径常量)
 - agylib.token_slot (POS: CLI 文件槽位读写与登录载荷解析)
 [OUTPUT]
-- AccountStore / Keychain / MacKeychain / WinCredKeychain / AccountError / RotationPool / Login
-- email_of / parse_login / load_accounts / load_rotation_pool
+- AccountStore / Keychain / MacKeychain / WinCredKeychain / AccountError / Login
+- email_of / parse_login / load_accounts
 [POS] 账号与槽位仓库。管理独立 CLI 文件活跃槽位与按账号保存的备份凭据，自动回收刷新后的令牌，
       并提供跨进程互斥与交互优先门闩。
 """
@@ -24,7 +24,6 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO
@@ -39,7 +38,6 @@ from agylib.paths import (
     CLI_OAUTH_TOKEN_FILE,
     KEYRING_UNAVAILABLE_MARKER,
     LOCK_FILE,
-    MANUAL_ONLY_FILE,
 )
 from agylib.token_slot import (
     AccountError,
@@ -69,12 +67,10 @@ __all__ = [
     "Login",
     "MacKeychain",
     "MemoryTokenSlot",
-    "RotationPool",
     "SlotBackend",
     "WinCredKeychain",
     "email_of",
     "load_accounts",
-    "load_rotation_pool",
     "parse_login",
 ]
 
@@ -86,21 +82,6 @@ def load_accounts(path: Path = ACCOUNTS_FILE) -> list[str]:
     except OSError:
         return []
     return [line.strip() for line in lines if line.strip()]
-
-
-@dataclass(frozen=True)
-class RotationPool:
-    accounts: list[str]  # taken in turns as each one runs out of quota
-    manual_only: frozenset[str]  # used only when chosen by hand
-
-
-def load_rotation_pool(
-    accounts_file: Path = ACCOUNTS_FILE, manual_only_file: Path = MANUAL_ONLY_FILE
-) -> RotationPool:
-    """The accounts automatic switching may use, and those it must leave alone."""
-    manual_only = frozenset(load_accounts(manual_only_file))
-    accounts = [email for email in load_accounts(accounts_file) if email not in manual_only]
-    return RotationPool(accounts, manual_only)
 
 
 class AccountStore:

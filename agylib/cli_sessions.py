@@ -4,13 +4,14 @@ It prints nothing in that terminal and reports the session's state through the s
 instead.
 
 [INPUT]
-- agylib.accounts::load_accounts, load_rotation_pool (POS: 账号与槽位仓库)
+- agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.cli_env::Environment, log_error (POS: 命令共用底座)
 - agylib.journal::Journal, desktop_notification (POS: 切换日志与提醒)
-- agylib.launch::AUTO, Anchor, LaunchError, choose_account (POS: 会话启动)
+- agylib.launch::Anchor, LaunchError, auto_group, choose_account (POS: 会话启动)
 - agylib.live_quota::for_session (POS: 会话实时额度)
+- agylib.rotation_groups::load_rotation_groups (POS: 轮换分组)
 - agylib.selection::pick_account (POS: 换号选择)
 - agylib.session_status::SessionStatus (POS: 会话状态文件)
 - agylib.supervisor::Supervisor (POS: 会话监管器)
@@ -29,13 +30,14 @@ import time
 from functools import partial
 from pathlib import Path
 
-from agylib.accounts import load_accounts, load_rotation_pool
+from agylib.accounts import load_accounts
 from agylib.agy_watch import watch_agy
 from agylib.catalog import ModelCatalog
 from agylib.cli_env import Environment, log_error
 from agylib.journal import Journal, desktop_notification
-from agylib.launch import AUTO, Anchor, LaunchError, choose_account
+from agylib.launch import Anchor, LaunchError, auto_group, choose_account
 from agylib.live_quota import for_session
+from agylib.rotation_groups import load_rotation_groups
 from agylib.selection import pick_account
 from agylib.session_status import SessionStatus
 from agylib.supervisor import Supervisor
@@ -66,13 +68,15 @@ def _prune_logs(directory: Path) -> None:
 
 def launch(args: argparse.Namespace, env: Environment) -> int:
     status_file = Path(args.status_file)
-    status = SessionStatus(status_file, "auto" if args.account == AUTO else "pinned", args.model)
+    pinned = auto_group(args.account) is None
+    status = SessionStatus(status_file, "pinned" if pinned else "auto", args.model)
+    load_groups = partial(load_rotation_groups, env.accounts_file, env.rotation_groups_file)
     try:
         email = choose_account(
             args.account,
             args.model,
             load_accounts(env.accounts_file),
-            load_rotation_pool(env.accounts_file, env.manual_only_file),
+            load_groups(),
             UsageCache.load(env.cache_path).last_known(),
             ModelCatalog.load(env.models_cache),
         )
@@ -90,13 +94,13 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
     supervisor = Supervisor(
         agy_bin=env.agy_bin,
         store=env.store,
-        pool=lambda: load_rotation_pool(env.accounts_file, env.manual_only_file).accounts,
+        groups=load_groups,
         pick=pick_account,
         catalog=lambda: ModelCatalog.load(env.models_cache),
         journal=journal,
         events_dir=env.events_dir,
         anchor=Anchor(email, env.launch_log_dir / f"{status_file.stem}.log"),
-        pinned=args.account != AUTO,
+        pinned=pinned,
         status=status,
         say=_say_nothing,
         app_data_dir=env.cli_data_dir,

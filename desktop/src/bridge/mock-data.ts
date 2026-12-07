@@ -95,7 +95,7 @@ export function account(email: string, overrides: Partial<Account> = {}): Accoun
     email,
     auth_method: 'consumer',
     has_login: true,
-    in_rotation: true,
+    rotation_group: 'Pro',
     quota,
     ...(quota.state === 'ok' ? { available_models: STANDARD_LIST } : {}),
     ...overrides,
@@ -118,7 +118,7 @@ export function sampleSnapshot(): AccountsSnapshot {
       }),
       account('carol@gmail.com', {
         tier: { id: 'free-tier', name: 'Antigravity' },
-        in_rotation: false,
+        rotation_group: null,
         quota: quotaOf({ gw: 100, g5: 100, cw: 23, c5: 8 }),
       }),
       account('dave@gmail.com', {

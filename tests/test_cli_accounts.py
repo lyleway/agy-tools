@@ -25,17 +25,25 @@ class AccountsCommandTest(CoreCommandTest):
         assert isinstance(quota, dict)
         return quota
 
-    def test_lists_accounts_with_login_type_rotation_and_the_live_slot(self) -> None:
-        self.env.manual_only_file.write_text(f"{B}\n")
+    def test_lists_accounts_with_login_type_rotation_group_and_the_live_slot(self) -> None:
+        self.set_groups({A: "Pro", C: "个人"})
         payload = self.result("accounts")
         self.assertEqual(payload["slot_email"], A)
         listed = self.accounts()
         self.assertEqual([item["email"] for item in listed], ACCOUNTS)
-        self.assertEqual([item["in_rotation"] for item in listed], [True, False, True])
+        self.assertEqual([item["rotation_group"] for item in listed], ["Pro", None, "个人"])
         self.assertTrue(
             all(item["has_login"] and item["auth_method"] == "oauth" for item in listed)
         )
         self.assertEqual(listed[0]["quota"], {"state": "unknown"})
+
+    def test_accounts_that_took_part_in_rotation_before_groups_existed_share_one_group(
+        self,
+    ) -> None:
+        self.env.rotation_groups_file.with_name("agy-manual-only.txt").write_text(f"{B}\n")
+        self.assertEqual(
+            [item["rotation_group"] for item in self.accounts()], ["默认", None, "默认"]
+        )
 
     def test_an_account_without_a_stored_login_is_flagged(self) -> None:
         self.keychain.delete("gemini-agy-backup", C)

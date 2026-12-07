@@ -58,10 +58,10 @@ describe('the model choice of the new-session dialog', () => {
     expect(screen.getByText(/共用额度的模型：Gemini 4 Neon/)).toBeInTheDocument();
   });
 
-  it('offers the models the account chosen can run, and for auto rotation those of its accounts', async () => {
+  it('offers the models the account chosen can run, and for a group those of its accounts', async () => {
     const { user } = await openDialog();
 
-    // Auto rotation covers alice and bob (carol is left out of it, dave cannot sign in).
+    // The Pro group covers alice and bob (carol is in no group, dave cannot sign in).
     expect(option('Gemini 4 Neon · 仅 1 个账号')).toBeInTheDocument();
     expect(option('Claude Sonnet 4.6 (Thinking) · 仅 1 个账号')).toBeInTheDocument();
     expect(option('Gemini 3.8 Flash')).toBeInTheDocument();
@@ -136,12 +136,13 @@ describe('the model choice of the new-session dialog', () => {
     expect(screen.queryByText(/已改用默认模型/)).not.toBeInTheDocument();
   });
 
-  it('falls back the same way when the accounts of auto rotation cannot run the model', async () => {
+  it('falls back the same way when the accounts of a group cannot run the model', async () => {
     const snapshot = {
       slot_email: null,
       accounts: [
-        account('alice@gmail.com', { in_rotation: false, available_models: GEMINI_4_LIST }),
+        account('alice@gmail.com', { rotation_group: null, available_models: GEMINI_4_LIST }),
         account('bob.work@gmail.com'),
+        account('carol@gmail.com'),
       ],
     };
     const { user } = await openDialog(undefined, { snapshot });
@@ -151,11 +152,17 @@ describe('the model choice of the new-session dialog', () => {
     await user.click(screen.getByRole('radio', { name: /自动轮换/ }));
 
     expect(modelBox()).toHaveValue('');
-    expect(screen.getByText('「Gemini 4 Neon (Medium)」在 自动轮换的账号上不能用，已改用默认模型。')).toBeInTheDocument();
+    expect(screen.getByText('「Gemini 4 Neon (Medium)」在 分组「Pro」的账号上不能用，已改用默认模型。')).toBeInTheDocument();
   });
 
   it('says so, and offers only the default model, while an account’s models are not known', async () => {
-    const snapshot = { slot_email: null, accounts: [account('bob.work@gmail.com', { quota: { state: 'timeout' } })] };
+    const snapshot = {
+      slot_email: null,
+      accounts: [
+        account('bob.work@gmail.com', { quota: { state: 'timeout' } }),
+        account('carol@gmail.com', { quota: { state: 'timeout' } }),
+      ],
+    };
     const { user } = await openDialog(undefined, { snapshot });
 
     expect(screen.getByText('暂时读取不到可选的模型，先使用默认模型。')).toBeInTheDocument();

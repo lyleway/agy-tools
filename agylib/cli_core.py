@@ -18,6 +18,7 @@ line. `launch` is different: it becomes the terminal session itself.
 - agylib.probe_home::ProbeHome (POS: 探测专用配置目录)
 - agylib.refresh::Progress, refresh_stale (POS: 额度与清单刷新)
 - agylib.roster (POS: 账号名单编辑)
+- agylib.rotation_groups (POS: 轮换分组)
 - agylib.termination::exit_on_termination (POS: 终止信号处理)
 [OUTPUT]
 - main: agy-core 命令行入口
@@ -32,7 +33,7 @@ import sys
 import time
 from collections.abc import Sequence
 
-from agylib import guard, hooks, inventory, roster
+from agylib import guard, hooks, inventory, roster, rotation_groups
 from agylib.accounts import load_accounts
 from agylib.add_account import (
     AccountAdder,
@@ -84,7 +85,7 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             env.store,
             time.time(),
             env.accounts_file,
-            env.manual_only_file,
+            env.rotation_groups_file,
             env.cache_path,
             env.models_cache,
             app_email(env),
@@ -99,12 +100,15 @@ def _conversations(args: argparse.Namespace, env: Environment) -> int:
     return 0
 
 
-def _rotation(args: argparse.Namespace, env: Environment) -> int:
+def _group(args: argparse.Namespace, env: Environment) -> int:
     if args.email not in load_accounts(env.accounts_file):
         emit({"error": f"账号 {args.email} 不在账号列表中"})
         return 1
-    roster.set_rotation(args.email, args.state == "on", env.manual_only_file)
-    emit({"ok": True})
+    # The name comes back as stored: it may be spelled as an existing group is.
+    group = rotation_groups.assign(
+        args.email, args.name, env.accounts_file, env.rotation_groups_file
+    )
+    emit({"group": group})
     return 0
 
 
@@ -114,7 +118,7 @@ def _remove(args: argparse.Namespace, env: Environment) -> int:
     env.store.delete_backup(args.email)
     # The private agy dir keeps a copy of the login: it goes with the account.
     ProbeHome(args.email, env.probe_homes).discard()
-    roster.remove_account(args.email, env.accounts_file, env.manual_only_file)
+    roster.remove_account(args.email, env.accounts_file, env.rotation_groups_file)
     emit({"ok": True})
     return 0
 
@@ -198,10 +202,13 @@ def _parser() -> argparse.ArgumentParser:
     refresh.add_argument("--email", default="", help="refresh only this account")
     refresh.set_defaults(run=_refresh)
 
-    rotation = commands.add_parser("rotation")
-    rotation.add_argument("email")
-    rotation.add_argument("state", choices=("on", "off"))
-    rotation.set_defaults(run=_rotation)
+    group = commands.add_parser("group", help="put an account in a rotation group")
+    group.add_argument("email")
+    # `--name=<group>` keeps a name that starts with a dash from being read as an option.
+    group.add_argument(
+        "--name", default="", help="the group; none takes the account out of rotation"
+    )
+    group.set_defaults(run=_group)
 
     remove = commands.add_parser("remove")
     remove.add_argument("email")
@@ -217,7 +224,9 @@ def _parser() -> argparse.ArgumentParser:
     switch.set_defaults(run=switch_app)
 
     launch_parser = commands.add_parser("launch")
-    launch_parser.add_argument("--account", required=True, help="an e-mail, or 'auto' to rotate")
+    launch_parser.add_argument(
+        "--account", required=True, help="an e-mail, or 'auto:<group>' to rotate within a group"
+    )
     launch_parser.add_argument("--status-file", required=True)
     launch_parser.add_argument("--model", default="")
     launch_parser.add_argument("--cwd", default=".")

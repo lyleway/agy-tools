@@ -3,20 +3,21 @@
  *
  * [INPUT]
  * - domain/catalog::canRun, listed (POS: 账号模型清单判定)
- * - domain/quota::FAMILY_LABEL, familyOf, rotationPool, selectable (POS: 额度读取与自动选号)
- * - domain/types::Account, AUTO, Family (POS: 领域类型)
+ * - domain/quota::autoPick, FAMILY_LABEL, familyOf, selectable (POS: 额度读取与自动选号)
+ * - domain/rotation::autoGroup, membersOf (POS: 轮换分组)
+ * - domain/types::Account, Family (POS: 领域类型)
  * [OUTPUT]
- * - startCandidates / canStartOn: 候选账号与能否在某账号上开始
+ * - startCandidates / canStartOn / groupStart / canStartChoice: 候选账号、分组从哪个账号开始与能否在某账号或分组上开始
  * - modelChoices / isOffered / baseModelGroups / pickVariant / splitModelName: 分组与两级模型选项
  * - ModelOption / ModelGroup / ModelChoices / BaseModelOption / BaseModelGroup / ModelVariant: 选项类型
- * [POS] 新会话候选与模型选项。按所选账号（或自动轮换的参与者）算出新会话的候选账号与模型选项，
+ * [POS] 新会话候选与模型选项。按所选账号（或自动轮换所选分组里的账号）算出新会话的候选账号与模型选项，
  *       并统计每个模型有几个账号提供。
  */
 
 import { canRun, listed } from './catalog';
-import { FAMILY_LABEL, familyOf, rotationPool, selectable } from './quota';
+import { FAMILY_LABEL, autoPick, familyOf, selectable } from './quota';
+import { autoGroup, membersOf } from './rotation';
 import type { Account, Family } from './types';
-import { AUTO } from './types';
 
 export interface ModelOption {
   id: string;
@@ -129,9 +130,12 @@ export function baseModelGroups(choices: ModelChoices): BaseModelGroup[] {
 
 const FAMILY_ORDER: readonly (Family | null)[] = ['gemini', 'claude', null];
 
-/** The accounts a session may start on: the one picked, or the rotation for auto rotation. */
+/** The accounts a session may start on: the one picked, or the usable members of the group it rotates in. */
 export function startCandidates(accounts: readonly Account[], choice: string): readonly Account[] {
-  return choice === AUTO ? rotationPool(accounts) : accounts.filter((a) => a.email === choice);
+  const group = autoGroup(choice);
+  return group === null
+    ? accounts.filter((a) => a.email === choice)
+    : membersOf(accounts, group).filter(selectable);
 }
 
 /**
@@ -140,6 +144,40 @@ export function startCandidates(accounts: readonly Account[], choice: string): r
  */
 export function canStartOn(account: Account, model: string, modelFixed: boolean): boolean {
   return selectable(account) && (!modelFixed || canRun(account, model));
+}
+
+/**
+ * The account a session in `group` would start on with `model`. A model the group cannot run is
+ * given up for the default one, so the group still starts, unless the model is fixed.
+ */
+export function groupStart(
+  accounts: readonly Account[],
+  group: string,
+  model: string,
+  modelFixed: boolean,
+  now: number,
+): Account | null {
+  return (
+    autoPick(accounts, group, familyOf(model), now, model) ??
+    (modelFixed ? null : autoPick(accounts, group, null, now))
+  );
+}
+
+/**
+ * Whether a session on `model` can start on `choice`: an account that can take it, or a group
+ * (`auto:<group>`) with an account to start on (see `groupStart`).
+ */
+export function canStartChoice(
+  accounts: readonly Account[],
+  choice: string,
+  model: string,
+  modelFixed: boolean,
+  now: number,
+): boolean {
+  const group = autoGroup(choice);
+  return group === null
+    ? accounts.some((account) => account.email === choice && canStartOn(account, model, modelFixed))
+    : groupStart(accounts, group, model, modelFixed, now) !== null;
 }
 
 /**

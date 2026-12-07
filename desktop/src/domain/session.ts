@@ -3,7 +3,8 @@
  *
  * [INPUT]
  * - domain/format::folderName (POS: 文案格式化)
- * - domain/types::AUTO, Session, SessionState (POS: 领域类型)
+ * - domain/rotation::autoGroup (POS: 轮换分组)
+ * - domain/types::Session, SessionState (POS: 领域类型)
  * [OUTPUT]
  * - phaseOf / displayStateOf / statePresentation / sessionTitle / currentAccount / isRotating / modeLabel /
  *   connectionProblemOf
@@ -11,7 +12,7 @@
  */
 
 import { folderName } from './format';
-import { AUTO } from './types';
+import { autoGroup } from './rotation';
 import type { ConnectionProblem, Session, SessionState } from './types';
 
 export type Phase = SessionState | 'ended';
@@ -63,15 +64,16 @@ export function sessionTitle(session: Session): string {
 
 /** The account the session is on right now; empty while auto rotation has not chosen one. */
 export function currentAccount(session: Session): string {
-  return session.status?.account || (session.account === AUTO ? '' : session.account);
+  return session.status?.account || (isRotating(session) ? '' : session.account);
 }
 
 export function isRotating(session: Session): boolean {
-  return session.account === AUTO;
+  return autoGroup(session.account) !== null;
 }
 
 export function modeLabel(session: Session): string {
-  return isRotating(session) ? '自动轮换' : '固定账号';
+  const group = autoGroup(session.account);
+  return group === null ? '固定账号' : `自动轮换 · ${group}`;
 }
 
 /** Active connection problem reported by core status, unless the user dismissed this incident. */

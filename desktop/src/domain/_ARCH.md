@@ -4,7 +4,7 @@
 
 ## Overview
 
-Pure functions and types for quota & health semantics, per-account model catalogs, New Session candidates & model options, proxy URL validation & credential masking, session phase states, Gemini 4 Neon/Carbon capability detection, display formatting, release-notes reading, and the data behind the update prompt.
+Pure functions and types for quota & health semantics, per-account model catalogs, rotation groups, New Session candidates & model options, proxy URL validation & credential masking, session phase states, Gemini 4 Neon/Carbon capability detection, display formatting, release-notes reading, and the data behind the update prompt.
 Zero dependency on React or the backend, enabling isolated unit testing.
 
 ## File Inventory
@@ -12,32 +12,35 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `catalog.test.ts` | Test | Per-account model catalog compatibility rule tests. | — |
-| `catalog.ts` | Core | Checks whether an account can run a given model ID; avoids false negatives when catalog is unknown. | ✅ |
+| `catalog.ts` | Core | Checks whether an account can run a given model ID; avoids false negatives when catalog is unknown; `capable` keeps the accounts of a pool that offer a model, deciding whether the model is held over the whole roster like the core does. | ✅ |
 | `format.test.ts` | Test | Tests for reset countdowns, compact durations, freshness ages, and path formatting. | — |
 | `format.ts` | Helper | Presentation helpers formatting timestamps, countdown durations, filesystem paths, and account display labels. | ✅ |
 | `gemini4.test.ts` | Test | Tests for Gemini 4 Neon/Carbon capability checks and aggregate account counts. | — |
 | `gemini4.ts` | Core | Determines whether an account's model catalog supports both Gemini 4 Neon and Gemini 4 Carbon (`null` when unknown). | ✅ |
-| `modelChoices.test.ts` | Test | Tests for New Session candidate filtering and grouped model option generation. | — |
-| `modelChoices.ts` | Core | Computes eligible candidate accounts and per-family model choices with supporting account counts. | ✅ |
+| `modelChoices.test.ts` | Test | Tests for New Session candidate filtering (an account or a rotation group), where a group starts and whether it can start on the model chosen, and grouped model option generation. | — |
+| `modelChoices.ts` | Core | Computes eligible candidate accounts (one account, or the usable members of a rotation group), where a group starts (`groupStart`: on the chosen model, else on the default one unless the model is fixed), whether a choice can start (`canStartChoice`), and per-family model choices with supporting account counts. | ✅ |
 | `palette.test.ts` | Test | Account color assignment and persistence parsing tests. | — |
 | `palette.ts` | Helper | Deterministic per-account color palette assignments consistent across sessions and quota bars. | ✅ |
 | `proxy.test.ts` | Test | Proxy URL validation, scheme normalization, and credential masking tests. | — |
 | `proxy.ts` | Core | Pure proxy address validation/normalization (`http`/`https`/`socks5`/`socks5h`) and credential-safe UI label formatting. | ✅ |
-| `quota.test.ts` | Test | Quota calculation, health classification, auto-pick scoring, quota-first ordering, refresh gating, and stale-reason tests. | — |
-| `quota.ts` | Core | Health/stale semantics (timeout, query error, and login failures read differently), refresh cooldown/due checks including accounts flagged `recheck`, auto-rotation account picking matching the core's rules, and `orderByQuota`, the display order that lists accounts with quota left first (stable, clock-aware, never fed back into picking); `verifyUrlOf` is the one place that decides when Google's verification link is offered; `unlistedWindowNote` is the one place that decides when a window without a figure is explained as left out of the report; `isSpent` is the one place that decides when an account counts as having used up every family (certain answers only). | ✅ |
+| `quota.test.ts` | Test | Quota calculation, health classification, quota-first ordering, refresh gating, and stale-reason tests. | — |
+| `quota.ts` | Core | Health/stale semantics (timeout, query error, and login failures read differently), refresh cooldown/due checks including accounts flagged `recheck`, auto-rotation account picking within a rotation group matching the core's rules (`autoPick` needs two accounts in the group, `bestAccount` ranks a pool), and `orderByQuota`, the display order that lists accounts with quota left first (stable, clock-aware, never fed back into picking); `verifyUrlOf` is the one place that decides when Google's verification link is offered; `unlistedWindowNote` is the one place that decides when a window without a figure is explained as left out of the report; `isSpent` is the one place that decides when an account counts as having used up every family (certain answers only). | ✅ |
+| `quota.autoPick.test.ts` | Test | Picking within a rotation group: the member with the most left in the family, list order on ties, never another group's account, two accounts needed, only accounts that can run the model once it is known, unknown quota and partly listed windows, refused accounts never picked, and the best usable account of a pool. | — |
 | `quota.spent.test.ts` | Test | When an account counts as spent: every family has a read, empty window; never while a family can run, after a window has reset, for a family the report does not list, or while the quota was not read. | — |
 | `quota.window.test.ts` | Test | The hover note for a window without a figure: given only for a quota that was read and whose report leaves the window out, never before the quota is read or for a window that has a figure. | — |
 | `region.test.ts` | Test | Region restriction mapping and country check URL tests. | — |
 | `region.ts` | Core | Google account region restriction detection (from the quota answer) and the official country check URL builder. | ✅ |
 | `releaseNotes.test.ts` | Test | Release-notes reading tests: headings, list grouping, bold/code spans (code allowed inside bold), Windows line endings, and everything else staying plain text. | — |
 | `releaseNotes.ts` | Core | Turns a release description into headings, lists, and paragraphs of plain-text spans (bold, code, text) so the update prompt can render it without ever injecting markup or links. | ✅ |
-| `session.test.ts` | Test | Tests for session lifecycle phases, active indicators, title fallback, account/mode labels, and connection errors. | — |
-| `session.ts` | Core | Session lifecycle semantics mapping process/status payloads into UI phase, execution animation state, title, and errors. | ✅ |
+| `rotation.test.ts` | Test | Tests for the `auto:<group>` session target (written and read back, an account's e-mail is none), the groups in use in first-seen order, and a group's accounts. | — |
+| `rotation.ts` | Core | Rotation groups as the window reads them: the `auto:<group>` session target, the groups in use, and a group's accounts; the core alone names, stores and normalizes them. | ✅ |
+| `session.test.ts` | Test | Tests for session lifecycle phases, active indicators, title fallback, account/mode labels (including the group an automatic session rotates in), and connection errors. | — |
+| `session.ts` | Core | Session lifecycle semantics mapping process/status payloads into UI phase, execution animation state, title, errors, and whether and in which group a session rotates. | ✅ |
 | `tier.test.ts` | Test | Subscription tier parsing tests (`Ultra` / `Pro` / `Free`). | — |
 | `tier.ts` | Core | Normalizes the plan name `agy` reports for an account into display badges and labels. | ✅ |
 | `tray.test.ts` | Test | Native tray summary tests covering slot label, quota-first account lines, unavailable reasons, and the update label. | — |
 | `tray.ts` | Core | Formats the active slot and each account (accounts with quota left first) into menu bar tray lines with tier, quotas, or the reason an account cannot be used. | ✅ |
-| `types.ts` | Core | Canonical domain interfaces (`Account`, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`, and the snapshot with the account the Antigravity app uses, present only where it can be switched) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
+| `types.ts` | Core | Canonical domain interfaces (`Account` with its rotation group, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`, and the snapshot with the account the Antigravity app uses, present only where it can be switched) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
 | `updateCheck.ts` | Core | The release the backend found (`ReleaseUpdate`, including its notes), the running app version, and the background/focus update-check intervals. | ✅ |
 
 ## Module Dependencies

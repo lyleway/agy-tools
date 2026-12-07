@@ -1,23 +1,25 @@
 /**
- * Reading an account's quota: what is left, how healthy the account is, and which one auto
- * rotation would start on.
+ * Reading an account's quota: what is left, how healthy the account is, and which one an
+ * automatic session in a rotation group would start on.
  *
  * [INPUT]
  * - domain/catalog::capable (POS: 账号模型清单判定)
  * - domain/format::resetPassed (POS: 文案格式化)
+ * - domain/rotation::membersOf (POS: 轮换分组)
  * - domain/types::Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf / unlistedWindowNote: 额度读取与无数据窗口的说明
- * - healthOf / selectable / isSpent / rotationPool / autoPick / orderByQuota / staleReason / verifyUrlOf:
- *   健康度、额度是否全部用尽、自动选号、有额度账号优先的排序、失败说明与账号验证链接
+ * - healthOf / selectable / isSpent / bestAccount / autoPick / orderByQuota / staleReason / verifyUrlOf:
+ *   健康度、额度是否全部用尽、额度最多的账号、自动选号、有额度账号优先的排序、失败说明与账号验证链接
  * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
- * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，选出自动轮换会话应开始的账号（只考虑能
- *       运行所选模型的账号），并把还有额度的账号排到列表前面（只用于显示，不参与选号）。
+ * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，选出自动轮换会话应开始的账号（只在所选分组里
+ *       选，只考虑能运行所选模型的账号），并把还有额度的账号排到列表前面（只用于显示，不参与选号）。
  */
 
 import { capable } from './catalog';
 import { resetPassed } from './format';
+import { membersOf } from './rotation';
 import type { Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey } from './types';
 
 /** A family's quota windows, the 5-hour one first and the weekly one second (see WINDOW_LABELS). */
@@ -134,24 +136,20 @@ export function selectable(account: Account): boolean {
   return !REFUSED.includes(healthOf(account));
 }
 
-/** The accounts auto rotation moves between: the ones the user left in rotation and are selectable. */
-export function rotationPool(accounts: readonly Account[]): readonly Account[] {
-  return accounts.filter((account) => account.in_rotation && selectable(account));
-}
-
 /**
- * The account auto rotation starts on: the rotation member with the most quota left among
- * those that can run `modelId` (see `capable`).
+ * The account of `pool` with the most quota left among those that can run `modelId` (see
+ * `capable`; `everyone` is every listed account) and can be used; null when there is none.
  */
-export function autoPick(
-  accounts: readonly Account[],
+export function bestAccount(
+  pool: readonly Account[],
   family: Family | null,
   now: number,
   modelId = '',
+  everyone: readonly Account[] = pool,
 ): Account | null {
   let best: Account | null = null;
   let bestPct = -1;
-  for (const account of capable(rotationPool(accounts), modelId)) {
+  for (const account of capable(pool, modelId, everyone).filter(selectable)) {
     const pct = remaining(account.quota, family, now) ?? 0;
     if (pct > bestPct) {
       best = account;
@@ -159,6 +157,21 @@ export function autoPick(
     }
   }
   return best;
+}
+
+/**
+ * The account an automatic session in `group` starts on: its best member (see `bestAccount`).
+ * Null when the group has fewer than two accounts, as there is nothing to rotate between.
+ */
+export function autoPick(
+  accounts: readonly Account[],
+  group: string,
+  family: Family | null,
+  now: number,
+  modelId = '',
+): Account | null {
+  const members = membersOf(accounts, group);
+  return members.length < 2 ? null : bestAccount(members, family, now, modelId, accounts);
 }
 
 /**

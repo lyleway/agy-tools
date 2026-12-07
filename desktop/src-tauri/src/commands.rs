@@ -11,7 +11,7 @@
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
-// - health / install_hook / accounts / set_rotation / remove_account: 转交核心的短命令
+// - health / install_hook / accounts / set_rotation_group / remove_account: 转交核心的短命令
 // - switch_app: 让 Antigravity 桌面应用改用某个账号（退出、切换、重开由核心完成）
 // - set_default_proxy: 更新应用默认代理
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
@@ -61,10 +61,24 @@ pub async fn conversations() -> Result<Value, String> {
     blocking(|| core::run_json(&["conversations"])).await
 }
 
+/// `--name=value` keeps a group name that starts with a dash from being read as an option; an
+/// empty name takes the account out of its group.
+fn group_args(email: &str, group: &str) -> Vec<String> {
+    vec![
+        "group".to_string(),
+        email.to_string(),
+        format!("--name={group}"),
+    ]
+}
+
 #[tauri::command]
-pub async fn set_rotation(email: String, enabled: bool) -> Result<Value, String> {
-    let state = if enabled { "on" } else { "off" };
-    blocking(move || core::run_json(&["rotation", &email, state])).await
+pub async fn set_rotation_group(email: String, group: String) -> Result<Value, String> {
+    blocking(move || {
+        let args = group_args(&email, &group);
+        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        core::run_json(&arg_refs)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -244,5 +258,18 @@ mod tests {
             app_switch_args("a@gmail.com", true),
             ["app-switch", "a@gmail.com", "--quit-running"]
         );
+    }
+
+    #[test]
+    fn a_group_name_is_one_argument_whatever_it_starts_with() {
+        assert_eq!(
+            group_args("a@x.com", "Pro"),
+            ["group", "a@x.com", "--name=Pro"]
+        );
+        assert_eq!(
+            group_args("a@x.com", "-x"),
+            ["group", "a@x.com", "--name=-x"]
+        );
+        assert_eq!(group_args("a@x.com", ""), ["group", "a@x.com", "--name="]);
     }
 }

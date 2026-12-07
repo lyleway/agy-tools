@@ -8,16 +8,18 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/gemini4::countGemini4 (POS: Gemini 4 支持判定)
  * - domain/quota::orderByQuota (POS: 额度读取与自动选号)
+ * - domain/rotation::groupNames (POS: 轮换分组)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsDialog: 账号管理对话框
- * [POS] 账号管理对话框。默认代理配置、有额度的在前的账号卡片列表、立即刷新额度与添加账号入口。
+ * [POS] 账号管理对话框。默认代理配置、有额度的在前的账号卡片列表（可设置各账号的轮换分组）、立即刷新额度与添加账号入口。
  */
 
 import { countGemini4 } from '../../domain/gemini4';
 import { orderByQuota } from '../../domain/quota';
+import { groupNames } from '../../domain/rotation';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { useNow } from '../../state/useNow';
@@ -33,6 +35,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
   const openDialog = useUi((state) => state.open);
   const accounts = useAccounts((state) => state.snapshot?.accounts ?? []);
   const gemini4Accounts = countGemini4(accounts);
+  const groups = groupNames(accounts);
   const refreshing = useAccounts((state) => state.refresh !== null);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const now = useNow(30_000);
@@ -53,7 +56,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
           >
             立即刷新
           </Button>
-          <Button variant="primary" onClick={close}>
+          <Button variant="primary" data-autofocus onClick={close}>
             完成
           </Button>
         </>
@@ -62,7 +65,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
       <div className="accounts-intro">
         <div>
           <p className="muted">
-            打开「参与自动轮换」的账号，会在自动轮换的会话额度用完时依次接替。固定账号的会话不受影响。
+            给账号设置轮换分组：同一分组的账号，会在自动轮换的会话额度用完时依次接替；没有分组的账号不参与轮换。固定账号的会话不受影响。
           </p>
           {accounts.length > 0 && (
             <p className="accounts-intro__count">
@@ -92,7 +95,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
       ) : (
         <ul className="account-cards">
           {orderByQuota(accounts, null, now).map((account) => (
-            <AccountCard key={account.email} account={account} now={now} />
+            <AccountCard key={account.email} account={account} groups={groups} now={now} />
           ))}
         </ul>
       )}

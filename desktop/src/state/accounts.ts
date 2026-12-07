@@ -11,7 +11,7 @@
  * - useAccounts: 账号状态仓库
  * - accountOf: 按邮箱取账号
  * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
- * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、立即核对某个账号、轮换开关、移除账号、
+ * [POS] 账号状态。账号快照、账号颜色与额度刷新进度；刷新、立即核对某个账号、设置轮换分组、移除账号、
  *       让 Antigravity 桌面应用改用某个账号都经桥完成。
  */
 
@@ -54,7 +54,11 @@ interface AccountsState {
    */
   verifyAccount: (email: string) => Promise<void>;
   handleRefresh: (event: RefreshEvent) => void;
-  setRotation: (email: string, enabled: boolean) => Promise<void>;
+  /**
+   * Puts the account in a rotation group; an empty name takes it out of its group. Resolves
+   * with whether it was saved; a refusal is already shown to the user.
+   */
+  setRotationGroup: (email: string, group: string) => Promise<boolean>;
   remove: (email: string) => Promise<void>;
   /**
    * Makes the Antigravity app use the account. A running app has to be quit and reopened, which
@@ -274,20 +278,23 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       }
     },
 
-    setRotation: async (email, enabled) => {
-      const { snapshot } = get();
-      if (!snapshot) return;
-      apply({
-        ...snapshot,
-        accounts: snapshot.accounts.map((account) =>
-          account.email === email ? { ...account, in_rotation: enabled } : account,
-        ),
-      });
+    setRotationGroup: async (email, group) => {
       try {
-        await getBridge().setRotation(email, enabled);
+        // The core owns the spelling of a group, so what it answers is what the account shows.
+        const stored = await getBridge().setRotationGroup(email, group);
+        const { snapshot } = get();
+        if (snapshot) {
+          apply({
+            ...snapshot,
+            accounts: snapshot.accounts.map((account) =>
+              account.email === email ? { ...account, rotation_group: stored } : account,
+            ),
+          });
+        }
+        return true;
       } catch (error) {
         useUi.getState().notify(errorMessage(error), 'error');
-        await get().reload();
+        return false;
       }
     },
 

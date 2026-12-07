@@ -17,10 +17,8 @@ from agylib.accounts import (
     AccountError,
     AccountStore,
     MacKeychain,
-    RotationPool,
     email_of,
     load_accounts,
-    load_rotation_pool,
     parse_login,
 )
 from agylib.token_slot import (
@@ -82,27 +80,6 @@ class LoadAccountsTest(unittest.TestCase):
 
     def test_missing_file_is_empty(self) -> None:
         self.assertEqual(load_accounts(Path("/nonexistent/accounts.txt")), [])
-
-
-class RotationPoolTest(unittest.TestCase):
-    def pool(self, accounts: str, manual_only: str | None) -> RotationPool:
-        with tempfile.TemporaryDirectory() as tmp:
-            accounts_file, manual_file = Path(tmp) / "accounts.txt", Path(tmp) / "manual.txt"
-            accounts_file.write_text(accounts, encoding="utf-8")
-            if manual_only is not None:
-                manual_file.write_text(manual_only, encoding="utf-8")
-            return load_rotation_pool(accounts_file, manual_file)
-
-    def test_manual_only_accounts_are_taken_out_of_the_rotation(self) -> None:
-        pool = self.pool("a@x.com\nb@x.com\nc@x.com\n", "b@x.com\n")
-        self.assertEqual((pool.accounts, pool.manual_only), (["a@x.com", "c@x.com"], {"b@x.com"}))
-
-    def test_without_a_manual_only_file_every_account_rotates(self) -> None:
-        pool = self.pool("a@x.com\nb@x.com\n", None)
-        self.assertEqual((pool.accounts, pool.manual_only), (["a@x.com", "b@x.com"], frozenset()))
-
-    def test_a_manual_only_account_missing_from_the_list_changes_nothing(self) -> None:
-        self.assertEqual(self.pool("a@x.com\n", "z@x.com\n").accounts, ["a@x.com"])
 
 
 class StoreTest(unittest.TestCase):

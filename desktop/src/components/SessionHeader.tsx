@@ -7,7 +7,7 @@
  * - domain/format::localPart, tildePath (POS: 文案格式化)
  * - domain/palette::colorOf (POS: 账号配色)
  * - domain/proxy::maskProxyCredentials, proxyLabel (POS: 网络代理规则)
- * - domain/session::currentAccount, isRotating (POS: 会话状态语义)
+ * - domain/session::currentAccount, isRotating, modeLabel (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::requestCloseSession (POS: 用户命令)
@@ -20,7 +20,7 @@
 import { modelName } from '../domain/catalog';
 import { localPart, tildePath } from '../domain/format';
 import { maskProxyCredentials, proxyLabel } from '../domain/proxy';
-import { currentAccount, isRotating } from '../domain/session';
+import { currentAccount, isRotating, modeLabel } from '../domain/session';
 import type { Session } from '../domain/types';
 import { colorOf } from '../domain/palette';
 import { modShortcut } from '../platform/env';
@@ -46,7 +46,8 @@ function AccountChip({ session }: { session: Session }) {
       {rotating ? (
         <>
           <Icon name="rotate" size={12} />
-          自动轮换{account !== '' && ` · ${localPart(account)}`}
+          {modeLabel(session)}
+          {account !== '' && ` · ${localPart(account)}`}
         </>
       ) : (
         `固定 · ${localPart(account)}`

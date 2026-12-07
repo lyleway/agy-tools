@@ -5,13 +5,13 @@
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
- * - components/ui/Switch::Switch (POS: 开关)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - components/dialogs/AppAccount::AppInUseNote, AppInUseTag, UseInAppButton (POS: 卡片里的 Antigravity 桌面应用部分)
+ * - components/dialogs/GroupPicker::GroupPicker (POS: 轮换分组选择)
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
- *   selectable, staleReason, toneOf, unlistedWindowNote, verifyUrlOf, WINDOW_LABELS
+ *   staleReason, toneOf, unlistedWindowNote, verifyUrlOf, WINDOW_LABELS
  *   (POS: 额度读取与自动选号)
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
  * - domain/types::Account, Family (POS: 领域类型)
@@ -19,7 +19,7 @@
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AccountCard: 账号卡片
- * [POS] 账号卡片。一个账号的卡片：会员类型与地区受限提示、Gemini 4 Neon/Carbon 标记、各家族额度、轮换开关、
+ * [POS] 账号卡片。一个账号的卡片：会员类型与地区受限提示、Gemini 4 Neon/Carbon 标记、各家族额度、轮换分组、
  *       Antigravity 桌面应用的使用标记与切换、重新登录与移除。
  */
 
@@ -36,7 +36,6 @@ import {
   familyKeys,
   healthOf,
   remaining,
-  selectable,
   staleReason,
   toneOf,
   unlistedWindowNote,
@@ -51,9 +50,9 @@ import { Button } from '../ui/Button';
 import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
-import { Switch } from '../ui/Switch';
 import { TierBadge } from '../ui/TierBadge';
 import { AppInUseNote, AppInUseTag, UseInAppButton } from './AppAccount';
+import { GroupPicker } from './GroupPicker';
 
 function QuotaRow({
   account,
@@ -109,8 +108,16 @@ function Quotas({ account, now }: { account: Account; now: number }) {
   );
 }
 
-export function AccountCard({ account, now }: { account: Account; now: number }) {
-  const setRotation = useAccounts((state) => state.setRotation);
+export function AccountCard({
+  account,
+  groups,
+  now,
+}: {
+  account: Account;
+  /** The rotation groups in use, to pick from. */
+  groups: readonly string[];
+  now: number;
+}) {
   const remove = useAccounts((state) => state.remove);
   const openCountryPage = useAccounts((state) => state.openCountryPage);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
@@ -154,17 +161,7 @@ export function AccountCard({ account, now }: { account: Account; now: number })
             )}
           </span>
         </div>
-        <label className="account-card__rotation">
-          <span className="muted">参与自动轮换</span>
-          <Switch
-            checked={selectable(account) && account.in_rotation}
-            disabled={!selectable(account)}
-            label={`${localPart(account.email)} 参与自动轮换`}
-            onChange={(enabled) => {
-              void setRotation(account.email, enabled);
-            }}
-          />
-        </label>
+        <GroupPicker account={account} groups={groups} />
         <Button
           variant="ghost"
           small

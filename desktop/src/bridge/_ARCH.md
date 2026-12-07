@@ -13,10 +13,10 @@ Single backend gateway for the frontend: TypeScript contract (`types`), real Tau
 | --- | --- | --- | --- |
 | `index.ts` | Core | Bridge selector returning the real Tauri bridge inside Tauri windows and the simulated bridge in browsers. | ✅ |
 | `mock-data.ts` | Helper | Sample snapshot, account, quota, and model catalog fixtures matching the Python core schema for mock previews and tests. | ✅ |
-| `mock.ts` | Helper | Simulated backend supporting account quotas, the account the Antigravity app uses (a running app needs the user's agreement to be quit), refresh events, account onboarding, default proxy simulation, update simulation, and scripted interactive sessions (`/exhaust`, `/fail`, `/exit`). | ✅ |
-| `tauri.test.ts` | Test | The `switch_app` command mapping: the user's agreement is passed on exactly as given (never assumed), the outcome comes back as the status, and a refusal keeps the backend's own sentence. | — |
+| `mock.ts` | Helper | Simulated backend supporting account quotas, rotation groups (a group name is normalized as the core does), the account the Antigravity app uses (a running app needs the user's agreement to be quit), refresh events, account onboarding, default proxy simulation, update simulation, and scripted interactive sessions (`/exhaust`, `/fail`, `/exit`). | ✅ |
+| `tauri.test.ts` | Test | The `switch_app` command mapping: the user's agreement is passed on exactly as given (never assumed), the outcome comes back as the status, and a refusal keeps the backend's own sentence; the `set_rotation_group` mapping: the name goes out as typed, the group the core stored (or none) comes back, and a refusal keeps the core's own sentence. | — |
 | `tauri.ts` | Core | Tauri bridge mapping interface methods to Tauri commands/events and normalizing failures into readable user messages. | ✅ |
-| `types.ts` | Core | Complete `Bridge` contract covering commands (including switching the Antigravity app's account), default proxy control, streaming events, and subscriptions implemented by both Tauri and mock bridges. | ✅ |
+| `types.ts` | Core | Complete `Bridge` contract covering commands (including putting an account in a rotation group and switching the Antigravity app's account), default proxy control, streaming events, and subscriptions implemented by both Tauri and mock bridges. | ✅ |
 
 ## Module Dependencies
 

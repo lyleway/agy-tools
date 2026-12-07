@@ -65,13 +65,43 @@ describe('AddAccountDialog', () => {
     await user.click(screen.getByRole('button', { name: '确认' }));
 
     expect(await screen.findByText('已添加 new.user@gmail.com')).toBeInTheDocument();
-    expect(screen.getByText('它已加入自动轮换，可以在「账号管理」里调整。')).toBeInTheDocument();
+    expect(
+      screen.getByText('它还没有加入轮换分组，不会参与自动轮换。可以现在选一个，也可以之后在「账号管理」里设置。'),
+    ).toBeInTheDocument();
     await waitFor(() => {
       expect(accountOf(useAccounts.getState().snapshot, 'new.user@gmail.com')).toBeDefined();
     });
 
     await user.click(screen.getByRole('button', { name: '完成' }));
     expect(useUi.getState().dialogs).toEqual([]);
+  });
+
+  it('lets the new account join a rotation group right away', async () => {
+    const { user } = await openDialog();
+    await user.type(await codeField(), '4/0AbCdEf');
+    await user.click(screen.getByRole('button', { name: '确认' }));
+    await screen.findByText('已添加 new.user@gmail.com');
+
+    await user.selectOptions(await screen.findByLabelText('new.user 的轮换分组'), 'Pro');
+
+    await waitFor(() => {
+      expect(accountOf(useAccounts.getState().snapshot, 'new.user@gmail.com')?.rotation_group).toBe('Pro');
+    });
+  });
+
+  it('lets the new account start a group of its own', async () => {
+    const { user } = await openDialog();
+    await user.type(await codeField(), '4/0AbCdEf');
+    await user.click(screen.getByRole('button', { name: '确认' }));
+    await screen.findByText('已添加 new.user@gmail.com');
+
+    await user.selectOptions(await screen.findByLabelText('new.user 的轮换分组'), '新建分组…');
+    await user.type(screen.getByLabelText('new.user 的新分组名'), 'Team');
+    await user.click(screen.getByRole('button', { name: '确定' }));
+
+    await waitFor(() => {
+      expect(accountOf(useAccounts.getState().snapshot, 'new.user@gmail.com')?.rotation_group).toBe('Team');
+    });
   });
 
   it('checks the account as soon as it has been added, whatever was saved for it before', async () => {

@@ -10,12 +10,13 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/catalog::modelName (POS: 账号模型清单判定)
  * - domain/format::localPart (POS: 文案格式化)
- * - domain/modelChoices::canStartOn, isOffered, modelChoices, startCandidates (POS:
+ * - domain/modelChoices::canStartChoice, canStartOn, isOffered, modelChoices, startCandidates (POS:
  *   新会话候选与模型选项)
  * - domain/proxy::parseProxyInput (POS: 网络代理规则)
- * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
+ * - domain/quota::bestAccount, familyOf (POS: 额度读取与自动选号)
+ * - domain/rotation::autoGroup, autoTarget, groupNames (POS: 轮换分组)
  * - domain/session::currentAccount (POS: 会话状态语义)
- * - domain/types::Account, AUTO, Family (POS: 领域类型)
+ * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::applyDefaultProxy, startSession (POS: 用户命令)
  * - state/prefs::loadDefaultProxy, loadLaunch (POS: 本地偏好)
@@ -24,18 +25,24 @@
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - NewSessionDialog: 新建会话对话框
- * [POS] 新建会话对话框。选目录、账号、模型与可选代理后开始会话（无账号时先引导配置默认代理并添加账号）；
- *       也用于换个账号续接对话，保证所选账号与模型相互兼容后才允许开始。
+ * [POS] 新建会话对话框。选目录、账号（或某个轮换分组）、模型与可选代理后开始会话（无账号时先引导配置默认
+ *       代理并添加账号）；也用于换个账号续接对话，保证所选账号与模型相互兼容后才允许开始。
  */
 
 import { useEffect, useState } from 'react';
 import { getBridge } from '../../bridge';
 import { modelName } from '../../domain/catalog';
-import { canStartOn, isOffered, modelChoices, startCandidates } from '../../domain/modelChoices';
+import {
+  canStartChoice,
+  canStartOn,
+  isOffered,
+  modelChoices,
+  startCandidates,
+} from '../../domain/modelChoices';
 import { parseProxyInput } from '../../domain/proxy';
-import { autoPick, familyOf } from '../../domain/quota';
+import { bestAccount, familyOf } from '../../domain/quota';
+import { autoGroup, autoTarget, groupNames } from '../../domain/rotation';
 import { currentAccount } from '../../domain/session';
-import { AUTO } from '../../domain/types';
 import type { Account, Family, RecentConversation } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { applyDefaultProxy, startSession } from '../../state/commands';
@@ -63,7 +70,7 @@ function expandHome(path: string, home: string): string {
 
 interface StartContext {
   accounts: Account[];
-  /** The account to start on if it can still be used, e.g. the one chosen last time. */
+  /** The account or group to start on if it can still be used, e.g. the one chosen last time. */
   wanted: string | undefined;
   model: string;
   /** The model cannot change (a conversation being continued), so the account has to fit it. */
@@ -74,18 +81,27 @@ interface StartContext {
   excluding: string;
 }
 
-/** The account and model the dialog opens with; the model is dropped when the account lacks it. */
+/**
+ * The account (or group) and model the dialog opens with; the model is dropped when the account
+ * lacks it. What was chosen last time is kept while it works. An account that no longer does
+ * gives way to the best one of those in a group (the others are kept for picking by hand); when
+ * no account or group is remembered, the first group that can start comes first, as rotating is
+ * what the app is for.
+ */
 function initialChoice({ accounts, wanted, model, locked, family, now, excluding }: StartContext) {
-  const candidates = accounts.filter((account) => account.email !== excluding);
-  const fits = (account: Account) => canStartOn(account, model, locked);
-  const valid = (value: string) =>
-    value === AUTO
-      ? autoPick(candidates, family, now, model) !== null
-      : candidates.some((account) => account.email === value && fits(account));
+  const fitting = accounts.filter(
+    (account) => account.email !== excluding && canStartOn(account, model, locked),
+  );
+  const grouped = fitting.filter((account) => account.rotation_group !== null);
+  const best = (bestAccount(grouped, family, now, model, accounts) ?? fitting[0])?.email ?? '';
+  const rotating = groupNames(accounts)
+    .map(autoTarget)
+    .find((target) => canStartChoice(accounts, target, model, locked, now));
+  const forgotten = wanted !== undefined && !accounts.some((account) => account.email === wanted);
   const account =
-    wanted !== undefined && valid(wanted)
+    wanted !== undefined && canStartChoice(accounts, wanted, model, locked, now)
       ? wanted
-      : (autoPick(candidates.filter(fits), family, now, model)?.email ?? candidates.find(fits)?.email ?? AUTO);
+      : ((forgotten ? rotating : undefined) ?? best);
   const offered = isOffered(modelChoices(startCandidates(accounts, account)), model);
   return { account, model: locked || offered ? model : '' };
 }
@@ -220,7 +236,8 @@ function NewSessionForm({
     }
     setChosenModel('');
     // Without a list to go by, the hint under the model field says so instead.
-    const where = next === AUTO ? '自动轮换的账号上' : `${localPart(next)} 上`;
+    const nextGroup = autoGroup(next);
+    const where = nextGroup === null ? `${localPart(next)} 上` : `分组「${nextGroup}」的账号上`;
     const name = modelName(accounts, model) ?? model;
     setNote(offeredByNext.known === 0 ? '' : `「${name}」在 ${where}不能用，已改用默认模型。`);
   };
@@ -228,10 +245,7 @@ function NewSessionForm({
     setChosenModel(next);
     setNote('');
   };
-  const startable =
-    account === AUTO
-      ? autoPick(accounts, family, now, model) !== null
-      : accounts.some((item) => item.email === account && canStartOn(item, model, locked));
+  const startable = canStartChoice(accounts, account, model, locked, now);
   const parsedProxy = parseProxyInput(proxy);
   const proxyError = parsedProxy.ok ? null : parsedProxy.error;
   const resuming = resume !== undefined || (mode === 'history' && pickedConversation !== null);
@@ -270,10 +284,11 @@ function NewSessionForm({
     }
   };
 
+  const group = autoGroup(account);
   const explanation =
-    account === AUTO
-      ? '额度用完时，会自动换到下一个账号，并接着原来的对话继续。'
-      : `这个会话只使用 ${localPart(account)}，额度用完时会停下来提醒你，不会自动换号。`;
+    group === null
+      ? `这个会话只使用 ${localPart(account)}，额度用完时会停下来提醒你，不会自动换号。`
+      : `额度用完时，会在分组「${group}」里自动换到下一个账号，并接着原来的对话继续。`;
 
   return (
     <Dialog

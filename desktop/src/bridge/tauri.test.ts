@@ -44,3 +44,29 @@ describe('switchApp', () => {
     await expect(tauriBridge.switchApp('a@gmail.com', true)).rejects.toThrow(refusal);
   });
 });
+
+describe('setRotationGroup', () => {
+  it('sends the account and the group as typed, and gives back the group the core stored', async () => {
+    invoke.mockResolvedValue({ group: 'Pro' });
+
+    await expect(tauriBridge.setRotationGroup('a@gmail.com', ' pro ')).resolves.toBe('Pro');
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_rotation_group', {
+      email: 'a@gmail.com',
+      group: ' pro ',
+    });
+  });
+
+  it('gives back nothing when the account was taken out of rotation', async () => {
+    invoke.mockResolvedValue({ group: null });
+
+    await expect(tauriBridge.setRotationGroup('a@gmail.com', '')).resolves.toBeNull();
+  });
+
+  it('passes on the sentence the core gave when it refuses the name', async () => {
+    const refusal = '分组名最多 24 个字，且不能含有特殊字符';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.setRotationGroup('a@gmail.com', 'x'.repeat(25))).rejects.toThrow(refusal);
+  });
+});

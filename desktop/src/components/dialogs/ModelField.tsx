@@ -5,7 +5,8 @@
  * - domain/modelChoices::baseModelGroups, BaseModelOption, ModelChoices, ModelVariant, pickVariant
  *   (POS: 新会话候选与模型选项)
  * - domain/quota::autoPick (POS: 额度读取与自动选号)
- * - domain/types::Account, AUTO, Family (POS: 领域类型)
+ * - domain/rotation::autoGroup (POS: 轮换分组)
+ * - domain/types::Account, Family (POS: 领域类型)
  * [OUTPUT]
  * - ModelField: 模型选择
  * [POS] 模型选择。新会话的模型下拉：按家族分组，标注有几个账号提供，并说明所选账号与额度的影响；
@@ -17,13 +18,13 @@ import { localPart } from '../../domain/format';
 import { baseModelGroups, pickVariant } from '../../domain/modelChoices';
 import type { BaseModelOption, ModelChoices, ModelVariant } from '../../domain/modelChoices';
 import { autoPick } from '../../domain/quota';
-import { AUTO } from '../../domain/types';
+import { autoGroup } from '../../domain/rotation';
 import type { Account, Family } from '../../domain/types';
 import { Icon } from '../ui/Icon';
 
 interface ModelFieldProps {
   accounts: Account[];
-  /** `auto` or the e-mail of the account the session is pinned to. */
+  /** `auto:<group>` or the e-mail of the account the session is pinned to. */
   account: string;
   choices: ModelChoices;
   /** The model id chosen; empty for agy's default. */
@@ -40,31 +41,34 @@ interface ModelFieldProps {
 /** What is worth knowing about the choice; the rest of it is in the field itself. */
 function hintsFor({ accounts, account, choices, value, family, note, lockedName, now }: ModelFieldProps): string[] {
   if (note !== '') return [note];
+  const group = autoGroup(account);
   const hints: string[] = [];
   if (lockedName === undefined) {
     if (choices.known === 0) {
       return [
-        account === AUTO
+        group !== null
           ? '暂时读取不到可选的模型，先使用默认模型。'
           : `暂时读取不到 ${localPart(account)} 能用的模型，先使用默认模型。`,
       ];
     }
     const count = choices.groups.flatMap((group) => group.options).find((option) => option.id === value)?.count;
-    if (account === AUTO && choices.known > 1 && count === 1) {
-      hints.push('只有 1 个账号支持这个模型，它的额度用完时无法自动换号。');
+    if (group !== null && choices.known > 1 && count === 1) {
+      hints.push('分组里只有 1 个账号支持这个模型，它的额度用完时无法自动换号。');
     }
   }
   if (family !== null) {
-    // What the session would use: the chosen account, or the one auto rotation starts on.
+    // What the session would use: the chosen account, or the one its group starts on.
     const used =
-      account === AUTO ? autoPick(accounts, family, now, value) : accounts.find((item) => item.email === account);
+      group !== null
+        ? autoPick(accounts, group, family, now, value)
+        : accounts.find((item) => item.email === account);
     const shared = used ? modelsOf(used, family) : [];
     if (shared.length > 0) hints.push(`共用额度的模型：${shared.join('、')}`);
   }
   return hints;
 }
 
-/** A model offered by only some of the accounts auto rotation moves between says so. */
+/** A model offered by only some of the accounts a group rotates between says so. */
 function labelOf(option: BaseModelOption, known: number): string {
   if (known > 1 && option.count < known) return `${option.name} · 仅 ${String(option.count)} 个账号`;
   return option.name;

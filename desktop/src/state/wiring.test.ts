@@ -96,7 +96,7 @@ describe('connect', () => {
   it('passes the backend’s session events on to the sessions', async () => {
     const bridge = installBridge();
     const stop = connect(bridge);
-    const id = await useSessions.getState().start({ account: 'auto', model: '', cwd: '/Users/me/demo' });
+    const id = await useSessions.getState().start({ account: 'auto:Pro', model: '', cwd: '/Users/me/demo' });
 
     await vi.advanceTimersByTimeAsync(1000);
     expect(useSessions.getState().sessions[0]?.status?.state).toBe('running');

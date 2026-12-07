@@ -1,14 +1,14 @@
-"""What the desktop app shows about the accounts: login, rotation membership and quota.
+"""What the desktop app shows about the accounts: login, rotation group and quota.
 
 [INPUT]
-- agylib.accounts::AccountError, AccountStore, load_accounts, load_rotation_pool, parse_login,
-  RotationPool (POS: 账号与槽位仓库)
+- agylib.accounts::AccountError, AccountStore, load_accounts, parse_login (POS: 账号与槽位仓库)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
-- agylib.paths::ACCOUNTS_FILE, MANUAL_ONLY_FILE, MODELS_CACHE, QUOTA_CACHE (POS: 文件路径常量)
+- agylib.paths::ACCOUNTS_FILE, MODELS_CACHE, QUOTA_CACHE, ROTATION_GROUPS_FILE (POS: 文件路径常量)
+- agylib.rotation_groups::RotationGroups, load_rotation_groups (POS: 轮换分组)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
 - snapshot: 账号清单 JSON
-[POS] 账号清单快照。汇总桌面应用要展示的账号信息：登录、是否参与轮换、额度与可选模型，以及
+[POS] 账号清单快照。汇总桌面应用要展示的账号信息：登录、所在的轮换分组、额度与可选模型，以及
       Antigravity 应用正在用的账号。
 """
 
@@ -16,16 +16,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agylib.accounts import (
-    AccountError,
-    AccountStore,
-    RotationPool,
-    load_accounts,
-    load_rotation_pool,
-    parse_login,
-)
+from agylib.accounts import AccountError, AccountStore, load_accounts, parse_login
 from agylib.catalog import ModelCatalog
-from agylib.paths import ACCOUNTS_FILE, MANUAL_ONLY_FILE, MODELS_CACHE, QUOTA_CACHE
+from agylib.paths import ACCOUNTS_FILE, MODELS_CACHE, QUOTA_CACHE, ROTATION_GROUPS_FILE
+from agylib.rotation_groups import RotationGroups, load_rotation_groups
 from agylib.usage_cache import UsageCache
 
 JsonObject = dict[str, object]
@@ -72,7 +66,7 @@ def _account(
     store: AccountStore,
     cache: UsageCache,
     catalog: ModelCatalog,
-    pool: RotationPool,
+    groups: RotationGroups,
     email: str,
     now: float,
 ) -> JsonObject:
@@ -81,7 +75,7 @@ def _account(
         "email": email,
         "auth_method": _auth_method(backup) if backup else "",
         "has_login": backup is not None,
-        "in_rotation": email not in pool.manual_only,
+        "rotation_group": groups.group_of(email),
         "quota": _quota(cache, email, now),
     }
     if cache.get(email) is not None:
@@ -98,17 +92,18 @@ def snapshot(
     store: AccountStore,
     now: float,
     accounts_file: Path = ACCOUNTS_FILE,
-    manual_only_file: Path = MANUAL_ONLY_FILE,
+    groups_file: Path = ROTATION_GROUPS_FILE,
     cache_path: Path = QUOTA_CACHE,
     catalog_path: Path = MODELS_CACHE,
     app_email: str | None = None,
 ) -> JsonObject:
     """Every listed account in list order, and the account the slot holds right now.
 
+    `rotation_group` is the group the account is in, or null when it is in none.
     `app_email`, the account the Antigravity app uses, is left out while the app cannot be
     switched (unsupported system, or signed out), so the app never offers what cannot be done.
     """
-    pool = load_rotation_pool(accounts_file, manual_only_file)
+    groups = load_rotation_groups(accounts_file, groups_file)
     cache = UsageCache.load(cache_path)
     catalog = ModelCatalog.load(catalog_path)
     try:
@@ -118,7 +113,7 @@ def snapshot(
     emails = load_accounts(accounts_file)
     data: JsonObject = {
         "slot_email": slot_email,
-        "accounts": [_account(store, cache, catalog, pool, email, now) for email in emails],
+        "accounts": [_account(store, cache, catalog, groups, email, now) for email in emails],
     }
     if app_email is not None:
         data["app_email"] = app_email

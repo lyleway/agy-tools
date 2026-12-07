@@ -1,10 +1,11 @@
-"""Sessions anchored to an account: confirmed start, pinned quota handling, live pool."""
+"""Sessions anchored to an account: confirmed start, pinned quota handling, live groups."""
 
 from __future__ import annotations
 
 import dataclasses
 import unittest
 
+from agylib.rotation_groups import RotationGroups
 from agylib.selection import Choice
 from tests.scenario import RESUME, Scenario, quota_event
 from tests.support import ACCOUNTS, TEST_SETTINGS, process_exists
@@ -165,18 +166,18 @@ class AutoSessionTest(unittest.TestCase):
         self.assertEqual(second["argv"], RESUME)
         self.assertEqual((s.status()["state"], s.status()["account"]), ("running", C))
 
-    def test_the_rotation_pool_is_read_again_at_every_switch(self) -> None:
-        pools = [[A, B], [B, C]]
+    def test_the_groups_are_read_again_at_every_switch(self) -> None:
+        groups = [RotationGroups({"G": (A, B)}), RotationGroups({"G": (B, C)})]
         s = Scenario(
             self,
             [{"events": [quota_event()]}, {"events": [quota_event()]}, {"exit_after": 0.2}],
             [Choice(C, 80), Choice(B, 80)],
             anchor=B,
-            pool=lambda: pools[min(len(s.pick_pools), 1)],
+            groups=lambda: groups[min(len(s.pick_pools), 1)],
             settings=dataclasses.replace(TEST_SETTINGS, fast_fail_seconds=0.0),
         )
         s.run()
-        # What the picker is offered: the pool of that moment, without the account that ran out.
+        # What the picker is offered: the group of that moment, without the account that ran out.
         self.assertEqual(s.pick_pools, [[A], [B]])
 
 

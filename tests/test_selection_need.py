@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 from agylib.catalog import Model, ModelCatalog
+from agylib.rotation_groups import Peers
 from agylib.selection import Need, family_of, need_of
 
 
@@ -50,14 +51,30 @@ class NeedTest(unittest.TestCase):
         need = Need("gemini", NEON)
         everyone = ["a@x.com", "b@x.com", "c@x.com", "d@x.com"]
         self.assertEqual(need.capable(everyone, self.catalog), ["a@x.com", "c@x.com"])
-        self.assertEqual(need.capable(everyone, self.catalog, exclude="a@x.com"), ["c@x.com"])
 
-    def test_everyone_but_the_excluded_is_capable_when_no_model_is_held(self) -> None:
+    def test_everyone_is_capable_when_no_model_is_held(self) -> None:
         everyone = ["a@x.com", "b@x.com", "d@x.com"]
-        self.assertEqual(Need("gemini").capable(everyone, self.catalog, "a@x.com"), everyone[1:])
+        self.assertEqual(Need("gemini").capable(everyone, self.catalog), everyone)
 
     def test_a_shortage_of_models_is_told_apart_from_a_shortage_of_quota(self) -> None:
-        held = Need("gemini", NEON)
-        self.assertEqual(held.shortage([]), "没有其它账号支持 Gemini 4 Neon (High)，保持当前会话")
-        self.assertEqual(held.shortage(["c@x.com"]), "其余账号额度均不足，保持当前会话")
-        self.assertEqual(Need("gemini").shortage([]), "其余账号额度均不足，保持当前会话")
+        held, peers = Need("gemini", NEON), Peers("Pro", ("b@x.com", "c@x.com"))
+        self.assertEqual(
+            held.shortage([], peers),
+            "分组「Pro」里没有其它账号支持 Gemini 4 Neon (High)，保持当前会话",
+        )
+        self.assertEqual(
+            held.shortage(["c@x.com"], peers), "分组「Pro」里其余账号额度均不足，保持当前会话"
+        )
+        self.assertEqual(
+            Need("gemini").shortage([], peers), "分组「Pro」里其余账号额度均不足，保持当前会话"
+        )
+
+    def test_a_group_with_nobody_else_and_an_account_in_no_group_each_say_so(self) -> None:
+        self.assertEqual(
+            Need("gemini").shortage([], Peers("Solo", ())),
+            "分组「Solo」里没有其它账号，保持当前会话",
+        )
+        self.assertEqual(
+            Need("gemini", NEON).shortage([], Peers(None, ())),
+            "当前账号没有加入轮换分组，不会自动换号",
+        )

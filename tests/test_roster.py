@@ -1,11 +1,12 @@
-"""Editing the account list and the rotation membership."""
+"""Editing the account list."""
 
 from __future__ import annotations
 
 import unittest
 
-from agylib.accounts import load_accounts, load_rotation_pool
-from agylib.roster import add_account, remove_account, set_rotation
+from agylib.accounts import load_accounts
+from agylib.roster import add_account, remove_account
+from agylib.rotation_groups import assign, load_rotation_groups
 from tests.support import ACCOUNTS
 from tests.tmpdir import TempDirTestCase
 
@@ -16,7 +17,10 @@ class RosterTest(TempDirTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.accounts = self.tmp / "sub" / "accounts.txt"
-        self.manual = self.tmp / "sub" / "manual-only.txt"
+        self.groups = self.tmp / "sub" / "rotation-groups.json"
+        # Groups already exist (none assigned yet), so nothing is carried over from older lists.
+        self.groups.parent.mkdir()
+        self.groups.write_text("{}", encoding="utf-8")
 
     def test_adding_creates_the_file_and_appends_in_order(self) -> None:
         self.assertTrue(add_account(A, self.accounts))
@@ -28,28 +32,30 @@ class RosterTest(TempDirTestCase):
         self.assertFalse(add_account(A, self.accounts))
         self.assertEqual(load_accounts(self.accounts), [A])
 
-    def test_removing_drops_the_account_from_both_lists(self) -> None:
+    def test_a_new_account_is_in_no_group(self) -> None:
+        for email in (A, B):
+            add_account(email, self.accounts)
+        assign(A, "Pro", self.accounts, self.groups)
+        add_account(C, self.accounts)
+        self.assertEqual(load_rotation_groups(self.accounts, self.groups).ungrouped, (B, C))
+
+    def test_removing_drops_the_account_from_the_list_and_from_its_group(self) -> None:
         for email in (A, B, C):
             add_account(email, self.accounts)
-        set_rotation(B, False, self.manual)
-        remove_account(B, self.accounts, self.manual)
+        assign(A, "Pro", self.accounts, self.groups)
+        assign(B, "Pro", self.accounts, self.groups)
+        remove_account(B, self.accounts, self.groups)
         self.assertEqual(load_accounts(self.accounts), [A, C])
-        self.assertEqual(load_accounts(self.manual), [])
+        groups = load_rotation_groups(self.accounts, self.groups)
+        self.assertEqual((groups.members, groups.group_of(B)), ({"Pro": (A,)}, None))
+        # Added back, it does not return to the group it left.
+        add_account(B, self.accounts)
+        self.assertIsNone(load_rotation_groups(self.accounts, self.groups).group_of(B))
 
     def test_removing_an_unknown_account_is_fine(self) -> None:
         add_account(A, self.accounts)
-        remove_account(B, self.accounts, self.manual)
+        remove_account(B, self.accounts, self.groups)
         self.assertEqual(load_accounts(self.accounts), [A])
-
-    def test_rotation_membership_follows_the_manual_only_list(self) -> None:
-        for email in ACCOUNTS:
-            add_account(email, self.accounts)
-        set_rotation(B, False, self.manual)
-        set_rotation(B, False, self.manual)
-        self.assertEqual(load_rotation_pool(self.accounts, self.manual).accounts, [A, C])
-        set_rotation(B, True, self.manual)
-        set_rotation(B, True, self.manual)
-        self.assertEqual(load_rotation_pool(self.accounts, self.manual).accounts, ACCOUNTS)
 
 
 if __name__ == "__main__":

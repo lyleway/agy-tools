@@ -22,12 +22,14 @@ from agylib.catalog import ModelCatalog
 from agylib.errors import ProbeCancelledError
 from agylib.launch import Anchor
 from agylib.live_quota import LiveQuota
+from agylib.rotation_groups import RotationGroups
 from agylib.selection import Choice, Family, Shortfall
 from agylib.session_status import SessionStatus
 from agylib.supervisor_settings import Settings
 from tests.support import (
     ACCOUNTS,
     FAKE_AGY,
+    ONE_GROUP,
     TEST_SETTINGS,
     make_supervisor,
     write_plan,
@@ -60,7 +62,7 @@ class Scenario:
         pick_delay: float = 0.0,
         settings: Settings = TEST_SETTINGS,
         agy_wrapper: bool = False,
-        pool: Callable[[], Sequence[str]] = lambda: ACCOUNTS,
+        groups: Callable[[], RotationGroups] = lambda: ONE_GROUP,
         anchor: str | None = None,
         pinned: bool = False,
         say: Callable[[str], None] | None = None,
@@ -92,7 +94,7 @@ class Scenario:
             settings,
             self.alerts.append,
             self.wrapper if agy_wrapper else FAKE_AGY,
-            pool,
+            groups,
             Anchor(anchor, self.log_file) if anchor else None,
             pinned,
             SessionStatus(self.status_file, "pinned" if pinned else "auto", "m")
@@ -105,7 +107,7 @@ class Scenario:
                 live_file=self.live_file,
                 user_settings=self.user_settings,
                 cache_path=self.cache_path,
-                accounts=pool,
+                accounts=lambda: ACCOUNTS,
             )
             if live
             else None,

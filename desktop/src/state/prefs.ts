@@ -4,7 +4,6 @@
  *
  * [INPUT]
  * - domain/palette::ColorAssignments (POS: 账号配色)
- * - domain/types::AUTO (POS: 领域类型)
  * [OUTPUT]
  * - loadLaunch / saveLaunch: 上次启动的目录、账号、模型与代理
  * - loadDefaultProxy / saveDefaultProxy: 应用默认代理
@@ -15,7 +14,6 @@
  */
 
 import type { ColorAssignments } from '../domain/palette';
-import { AUTO } from '../domain/types';
 import {
   clampTerminalFontSize,
   TERMINAL_FONT_SIZE,
@@ -135,7 +133,7 @@ export function loadLaunch(): LaunchPrefs {
   return {
     cwd: read('cwd', isString, ''),
     recent: read('recent', isStringArray, []),
-    account: read('account', isString, AUTO),
+    account: read('account', isString, ''),
     model: read('model', isString, ''),
     proxy: hasKey('proxy') ? read('proxy', isString, '') : loadDefaultProxy(),
     recentProxies: read('recentProxies', isStringArray, []),

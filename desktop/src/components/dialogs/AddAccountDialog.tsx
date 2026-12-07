@@ -1,24 +1,31 @@
 /**
  * [INPUT]
+ * - components/dialogs/GroupPicker::GroupPicker (POS: 轮换分组选择)
  * - components/dialogs/useAddAccountFlow::AddAccountPhase, useAddAccountFlow (POS: 添加账号流程)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/Spinner::Spinner (POS: 加载指示)
+ * - domain/rotation::groupNames (POS: 轮换分组)
+ * - state/accounts::accountOf, useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AddAccountDialog: 添加账号对话框
- * [POS] 添加账号对话框。引导用浏览器登录 Google：展示登录链接、接收授权码并报告结果。
+ * [POS] 添加账号对话框。引导用浏览器登录 Google：展示登录链接、接收授权码并报告结果；新账号可当场选轮换分组。
  */
 
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { groupNames } from '../../domain/rotation';
+import { accountOf, useAccounts } from '../../state/accounts';
 import { useNow } from '../../state/useNow';
 import { useUi } from '../../state/ui';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { Spinner } from '../ui/Spinner';
+import { GroupPicker } from './GroupPicker';
 import { useAddAccountFlow } from './useAddAccountFlow';
 import type { AddAccountPhase } from './useAddAccountFlow';
 
@@ -134,10 +141,12 @@ function Outcome({
   tone,
   title,
   detail,
+  children,
 }: {
   tone: 'good' | 'low';
   title: string;
   detail: string;
+  children?: ReactNode;
 }) {
   return (
     <div className="flow-state">
@@ -146,8 +155,16 @@ function Outcome({
       </span>
       <p className="flow-state__title">{title}</p>
       <p className="muted">{detail}</p>
+      {children}
     </div>
   );
+}
+
+/** A new account is in no group yet; it can be put in one here, or later in the account manager. */
+function NewAccountGroup({ email }: { email: string }) {
+  const snapshot = useAccounts((state) => state.snapshot);
+  const account = accountOf(snapshot, email);
+  return account ? <GroupPicker account={account} groups={groupNames(snapshot?.accounts ?? [])} /> : null;
 }
 
 export function AddAccountDialog({ inert }: { inert: boolean }) {
@@ -191,10 +208,12 @@ export function AddAccountDialog({ inert }: { inert: boolean }) {
           title={`已添加 ${phase.email}`}
           detail={
             phase.isNew
-              ? '它已加入自动轮换，可以在「账号管理」里调整。'
+              ? '它还没有加入轮换分组，不会参与自动轮换。可以现在选一个，也可以之后在「账号管理」里设置。'
               : '这个账号的登录信息已经更新。'
           }
-        />
+        >
+          {phase.isNew && <NewAccountGroup email={phase.email} />}
+        </Outcome>
       )}
       {phase.kind === 'failed' && <Outcome tone="low" title="没有添加成功" detail={phase.message} />}
     </Dialog>

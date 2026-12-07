@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 
 from agylib import _platform
@@ -17,6 +17,7 @@ from agylib.catalog import ModelCatalog
 from agylib.journal import Journal, Notifier
 from agylib.launch import Anchor
 from agylib.live_quota import LiveQuota
+from agylib.rotation_groups import RotationGroups
 from agylib.session_status import SessionStatus
 from agylib.supervisor import Picker, Supervisor
 from agylib.supervisor_settings import Settings
@@ -27,6 +28,8 @@ FAKE_AGY = Path(__file__).parent / "fake_agy.py"
 FAKE_USAGE_AGY = Path(__file__).parent / "fake_usage_agy.py"
 FAKE_VERSION_AGY = Path(__file__).parent / "fake_version_agy.py"
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
+# Every test account in one group: any of them may take over from any other.
+ONE_GROUP = RotationGroups({"G": tuple(ACCOUNTS)})
 # Short timings so scenarios run in a second or two; behaviour is identical.
 TEST_SETTINGS = Settings(
     fast_fail_seconds=30.0,
@@ -219,7 +222,7 @@ def make_supervisor(
     settings: Settings = TEST_SETTINGS,
     notifier: Notifier = lambda _message: None,
     agy_bin: Path = FAKE_AGY,
-    pool: Callable[[], Sequence[str]] = lambda: ACCOUNTS,
+    groups: Callable[[], RotationGroups] = lambda: ONE_GROUP,
     anchor: Anchor | None = None,
     pinned: bool = False,
     status: SessionStatus | None = None,
@@ -234,7 +237,7 @@ def make_supervisor(
     supervisor = Supervisor(
         agy_bin=agy_bin,
         store=store,
-        pool=pool,
+        groups=groups,
         pick=pick,
         catalog=catalog,
         journal=Journal(tmp / "journal.log", notifier),

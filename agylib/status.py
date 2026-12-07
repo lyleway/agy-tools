@@ -5,8 +5,8 @@ loaded the `agy` alias (a terminal tab opened earlier) is plain agy, and nothing
 shows that; this lists the difference.
 
 [INPUT]
-- agylib.accounts::load_rotation_pool, RotationPool (POS: 账号与槽位仓库)
 - agylib.hooks (POS: agy 钩子配置)
+- agylib.rotation_groups::RotationGroups, load_rotation_groups (POS: 轮换分组)
 [OUTPUT]
 - run / find_sessions / parse_processes: 列出会话并标明是否受监管
 [POS] 监管状态查看。agy-auto --status：区分进程表里受监管与未受监管的 agy 会话。
@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agylib import _platform, hooks
-from agylib.accounts import RotationPool, load_rotation_pool
+from agylib.rotation_groups import RotationGroups, load_rotation_groups
 
 _PS_COMMAND = ["ps", "-axo", "pid=,ppid=,tty=,command="]
 _PS_TIMEOUT_SECONDS = 10
@@ -100,13 +100,20 @@ def find_sessions(processes: Mapping[int, Process]) -> list[Session]:
     return sessions
 
 
-def render(sessions: Sequence[Session], pool: RotationPool, hook_problem: str | None) -> str:
-    manual = f"，手动账号 {len(pool.manual_only)} 个不参与" if pool.manual_only else ""
-    short = "" if len(pool.accounts) >= 2 else "（不足 2 个，自动切换不会启用）"
-    lines = [
-        f"自动轮换账号池: {len(pool.accounts)} 个{short}{manual}",
-        f"钩子: {hook_problem or '正常'}",
+def _describe(groups: RotationGroups) -> str:
+    if not groups.members:
+        return "没有（账号都未加入分组，自动切换不会启用）"
+    parts = [
+        f"{name} {len(emails)} 个账号{'' if len(emails) >= 2 else '（不足 2 个，不会自动切换）'}"
+        for name, emails in groups.members.items()
     ]
+    if groups.ungrouped:
+        parts.append(f"另有 {len(groups.ungrouped)} 个账号未加入分组，不参与")
+    return "；".join(parts)
+
+
+def render(sessions: Sequence[Session], groups: RotationGroups, hook_problem: str | None) -> str:
+    lines = [f"自动轮换分组: {_describe(groups)}", f"钩子: {hook_problem or '正常'}"]
     if not sessions:
         lines.append("没有正在运行的 agy 会话")
         return "\n".join(lines)
@@ -147,5 +154,5 @@ def run() -> int:
         print(f"agy-auto: 无法列出进程: {exc}", file=sys.stderr)
         return 1
     sessions = find_sessions(processes)
-    print(render(sessions, load_rotation_pool(), hooks.problem()))
+    print(render(sessions, load_rotation_groups(), hooks.problem()))
     return 0

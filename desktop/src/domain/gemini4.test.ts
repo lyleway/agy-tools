@@ -7,7 +7,7 @@ function account(options: { models?: ModelGroups; available?: Model[] } = {}): A
     email: 'a@gmail.com',
     auth_method: 'consumer',
     has_login: true,
-    in_rotation: true,
+    rotation_group: null,
     quota: options.models === undefined ? { state: 'unknown' } : { state: 'ok', models: options.models },
     ...(options.available === undefined ? {} : { available_models: options.available }),
   };

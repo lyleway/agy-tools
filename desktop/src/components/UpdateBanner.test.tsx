@@ -61,7 +61,7 @@ describe('UpdateBanner', () => {
   it('asks for confirmation before restarting while sessions are live', async () => {
     const bridge = installBridge({ update: RELEASE });
     const apply = vi.spyOn(bridge, 'applyUpdate').mockResolvedValue(undefined);
-    await useSessions.getState().start({ account: 'auto', model: '', cwd: '/Users/me/demo' });
+    await useSessions.getState().start({ account: 'auto:Pro', model: '', cwd: '/Users/me/demo' });
     useUi.getState().setUpdateState({ kind: 'ready', update: RELEASE });
 
     render(

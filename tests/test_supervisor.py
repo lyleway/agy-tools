@@ -99,7 +99,7 @@ class GiveUpTest(unittest.TestCase):
         self.assertEqual(len(s.alerts), 1)
         self.assertIn("额度均不足", s.alerts[0])
         self.assertNotIn(shown, s.alerts[0])
-        self.assertIn(f"a: 其余账号额度均不足，保持当前会话（{shown}）", s.journal())
+        self.assertIn(f"a: 分组「G」里其余账号额度均不足，保持当前会话（{shown}）", s.journal())
 
     def test_picker_failure_gives_up_and_restores_the_slot(self) -> None:
         s = Scenario(

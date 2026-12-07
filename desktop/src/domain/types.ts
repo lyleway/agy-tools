@@ -4,11 +4,8 @@
  * [INPUT] 无项目内依赖
  * [OUTPUT]
  * - Account / Quota / Bucket / Model / Session 等类型
- * - AUTO: 自动轮换的账号标记
  * [POS] 领域类型。账号、额度、模型、会话与健康检查的数据形状，与核心的 JSON 一致。
  */
-
-export const AUTO = 'auto';
 
 export type Family = 'gemini' | 'claude';
 export type QuotaKey = 'gw' | 'g5' | 'cw' | 'c5';
@@ -59,7 +56,8 @@ export interface Account {
   email: string;
   auth_method: string;
   has_login: boolean;
-  in_rotation: boolean;
+  /** The rotation group the account is in; null when it is in none and so never rotates. */
+  rotation_group: string | null;
   quota: Quota;
   tier?: TierInfo;
   /** The models agy lets this account select; absent until agy has listed them for it. */
@@ -110,7 +108,7 @@ export interface Session {
   id: string;
   title: string;
   cwd: string;
-  /** What was asked for: `auto` or an account's e-mail. */
+  /** What was asked for: `auto:<group>` (see domain/rotation) or an account's e-mail. */
   account: string;
   /** A model id; empty for agy's default. */
   model: string;

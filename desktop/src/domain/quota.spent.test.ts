@@ -12,7 +12,7 @@ function read(pcts: Partial<Record<QuotaKey, number>>, reset = LATER): Account {
     email: 'a@gmail.com',
     auth_method: 'consumer',
     has_login: true,
-    in_rotation: true,
+    rotation_group: null,
     quota: { state: 'ok', buckets },
   };
 }

@@ -17,6 +17,7 @@ an exhausted quota is reported, never worked around.
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)
+- agylib.rotation_groups::RotationGroups (POS: 轮换分组)
 - agylib.selection::Choice, Family, Shortfall, need_of (POS: 换号选择)
 - agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
 - agylib.supervisor_messages::pinned_exhausted, short, switched (POS: 监管提示文案)
@@ -49,6 +50,7 @@ from agylib.events import StopEvent, Verdict, classify
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.live_quota import LiveQuota
+from agylib.rotation_groups import RotationGroups
 from agylib.selection import Choice, Family, Shortfall, need_of
 from agylib.session_status import SessionState, SessionStatus
 from agylib.supervisor_messages import pinned_exhausted, short, switched
@@ -72,7 +74,7 @@ class Supervisor:
         *,
         agy_bin: Path,
         store: AccountStore,
-        pool: Callable[[], Sequence[str]],
+        groups: Callable[[], RotationGroups],
         pick: Picker,
         catalog: Callable[[], ModelCatalog],
         journal: Journal,
@@ -86,7 +88,8 @@ class Supervisor:
         initial_conversation_id: str = "",
         live: LiveQuota | None = None,
     ) -> None:
-        """`pool` is asked afresh at every switch, so changes to it apply to running sessions.
+        """`groups` is asked afresh at every switch, so changes to it apply to running sessions:
+        a session only moves to another account of its current account's group.
 
         `catalog` is likewise read at every switch: a session only moves to an account whose
         model list contains the session's model.
@@ -101,7 +104,7 @@ class Supervisor:
         """
         self._say = say or _print_to_terminal
         self._store = store
-        self._pool = pool
+        self._groups = groups
         self._anchor = anchor
         self._pinned = pinned
         self._status = status
@@ -300,14 +303,15 @@ class Supervisor:
             and time.monotonic() - self._relaunched_at < self._settings.fast_fail_seconds
         )
         self._fast_failures = self._fast_failures + 1 if recent else 0
-        return self._fast_failures < max(1, len(self._pool()) - 1)
+        return self._fast_failures < max(1, len(self._groups().peers(self._account).others))
 
     def _switch(self, event: StopEvent, args: Sequence[str]) -> None:
         exhausted = self._account
         self._report("switching", "额度已用尽，正在寻找额度充足的账号…")
         catalog = self._catalog()
         need = need_of(event.model_name, catalog, [exhausted])
-        candidates = need.capable(self._pool(), catalog, exclude=exhausted)
+        peers = self._groups().peers(exhausted)
+        candidates = need.capable(peers.others, catalog)
         # Choosing may wait seconds on agy for a candidate's quota; the slot lock is held only to
         # swap logins, so sessions starting meanwhile are not kept waiting.
         try:
@@ -320,7 +324,7 @@ class Supervisor:
             return  # told to stop while choosing: nothing was decided, nothing to report
         with self._store.locked(self._settings.lock_timeout_seconds):
             if isinstance(choice, Shortfall):
-                self._give_up(need.shortage(candidates), choice.detail)
+                self._give_up(need.shortage(candidates, peers), choice.detail)
             elif self._session_alive():
                 # From here the slot deliberately belongs to the new account: even if the
                 # relaunch fails, the hand-run `agy --conversation=…` the user is pointed

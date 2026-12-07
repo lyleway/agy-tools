@@ -24,7 +24,7 @@ from agylib.launch import Anchor
 from agylib.selection import Shortfall
 from agylib.session_status import SessionStatus
 from agylib.supervisor import Supervisor
-from tests.support import ACCOUNTS, FAKE_AGY, TEST_SETTINGS, FileKeychain, write_plan
+from tests.support import ACCOUNTS, FAKE_AGY, ONE_GROUP, TEST_SETTINGS, FileKeychain, write_plan
 
 
 def _create_summaries_db(directory: Path) -> Path:
@@ -302,7 +302,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
             supervisor = Supervisor(
                 agy_bin=FAKE_AGY,
                 store=store,
-                pool=lambda: ACCOUNTS,
+                groups=lambda: ONE_GROUP,
                 pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),
@@ -377,7 +377,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
             supervisor = Supervisor(
                 agy_bin=FAKE_AGY,
                 store=store,
-                pool=lambda: ACCOUNTS,
+                groups=lambda: ONE_GROUP,
                 pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),
@@ -497,7 +497,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
             supervisor = Supervisor(
                 agy_bin=FAKE_AGY,
                 store=store,
-                pool=lambda: ACCOUNTS,
+                groups=lambda: ONE_GROUP,
                 pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),
@@ -616,7 +616,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
             supervisor = Supervisor(
                 agy_bin=FAKE_AGY,
                 store=store,
-                pool=lambda: ACCOUNTS,
+                groups=lambda: ONE_GROUP,
                 pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),
@@ -680,7 +680,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
             supervisor = Supervisor(
                 agy_bin=FAKE_AGY,
                 store=store,
-                pool=lambda: ACCOUNTS,
+                groups=lambda: ONE_GROUP,
                 pick=lambda *_: Shortfall(),
                 catalog=ModelCatalog,
                 journal=Journal(tmp / "journal.log"),

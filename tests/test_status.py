@@ -10,10 +10,12 @@ import unittest
 from unittest import mock
 
 from agylib import status
-from agylib.accounts import RotationPool
+from agylib.rotation_groups import RotationGroups
 from agylib.status import Session, find_sessions, parse_processes, render
 
-POOL = RotationPool(["a@x.com", "b@x.com", "c@x.com"], frozenset({"m@x.com"}))
+GROUPS = RotationGroups(
+    {"Pro": ("a@x.com", "b@x.com", "c@x.com"), "Solo": ("d@x.com",)}, ("m@x.com",)
+)
 # pid, ppid, tty, command: a plain session in an old tab, a supervised one (the agy-auto
 # script runs under its interpreter), and processes that are not sessions: a helper with
 # no terminal, the background updater (which may share its parent's terminal), a
@@ -69,8 +71,13 @@ class FindSessionsTest(unittest.TestCase):
 
 class RenderTest(unittest.TestCase):
     def test_unsupervised_sessions_are_called_out_with_how_to_reopen_them(self) -> None:
-        text = render([Session(2100, "ttys001", None), Session(3100, "ttys002", 3000)], POOL, None)
-        self.assertIn("自动轮换账号池: 3 个，手动账号 1 个不参与", text)
+        sessions = [Session(2100, "ttys001", None), Session(3100, "ttys002", 3000)]
+        text = render(sessions, GROUPS, None)
+        self.assertIn(
+            "自动轮换分组: Pro 3 个账号；Solo 1 个账号（不足 2 个，不会自动切换）；"
+            "另有 1 个账号未加入分组，不参与",
+            text,
+        )
         self.assertIn("钩子: 正常", text)
         self.assertIn("2 个，其中 1 个未受监管", text)
         self.assertIn("pid 2100  ttys001  ✗ 未监管", text)
@@ -78,16 +85,18 @@ class RenderTest(unittest.TestCase):
         self.assertIn("--conversation=<会话 ID>", text)
 
     def test_when_everything_is_covered_nothing_needs_reopening(self) -> None:
-        text = render([Session(3100, "ttys002", 3000)], POOL, None)
+        text = render([Session(3100, "ttys002", 3000)], GROUPS, None)
         self.assertIn("其中 0 个未受监管", text)
         self.assertNotIn("--conversation=<会话 ID>", text)
 
-    def test_hook_problems_and_a_too_small_pool_are_reported(self) -> None:
-        text = render([], RotationPool(["a@x.com"], frozenset()), "未安装 agy 钩子")
+    def test_hook_problems_are_reported(self) -> None:
+        text = render([], GROUPS, "未安装 agy 钩子")
         self.assertIn("钩子: 未安装 agy 钩子", text)
-        self.assertIn("1 个（不足 2 个，自动切换不会启用）", text)
         self.assertIn("没有正在运行的 agy 会话", text)
-        self.assertNotIn("手动账号", text)
+
+    def test_without_any_group_nothing_is_switched_automatically(self) -> None:
+        text = render([], RotationGroups({}, ("a@x.com",)), None)
+        self.assertIn("自动轮换分组: 没有（账号都未加入分组，自动切换不会启用）", text)
 
 
 @unittest.skipIf(sys.platform == "win32", "POSIX ps table runner")
@@ -96,7 +105,7 @@ class RunTest(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with (
             mock.patch("agylib.status.subprocess.run", side_effect=[result]),
-            mock.patch("agylib.status.load_rotation_pool", return_value=POOL),
+            mock.patch("agylib.status.load_rotation_groups", return_value=GROUPS),
             mock.patch("agylib.status.hooks.problem", return_value=None),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),

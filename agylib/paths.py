@@ -3,7 +3,7 @@
 [INPUT]
 - agylib._platform::app_paths (POS: 平台路径解析)
 [OUTPUT]
-- 路径常量: ACCOUNTS_FILE、QUOTA_CACHE、MODELS_CACHE、STATE_DIR、LIVE_DIR 等
+- 路径常量: ACCOUNTS_FILE、ROTATION_GROUPS_FILE、QUOTA_CACHE、MODELS_CACHE、STATE_DIR、LIVE_DIR 等
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
 
@@ -15,8 +15,9 @@ _PATHS = app_paths()
 
 SPARKLE_DIR = _PATHS.sparkle_dir
 ACCOUNTS_FILE = SPARKLE_DIR / "agy-accounts.txt"
-# Accounts listed here (one e-mail per line) are only ever used when chosen by hand.
-MANUAL_ONLY_FILE = SPARKLE_DIR / "agy-manual-only.txt"
+# Which rotation group each account is in (`{e-mail: group}`); an account in none is only ever
+# used when chosen by hand.
+ROTATION_GROUPS_FILE = SPARKLE_DIR / "agy-rotation-groups.json"
 # One private gemini dir per account: `agy usage` runs there so no session slot is touched.
 PROBE_HOMES_DIR = SPARKLE_DIR / "agy-probe"
 

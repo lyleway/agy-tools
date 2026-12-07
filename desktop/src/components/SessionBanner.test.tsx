@@ -16,7 +16,7 @@ function runningSession(statusOverrides: Partial<SessionStatus> = {}): Session {
     id: 's-1',
     title: 'demo',
     cwd: '/Users/me/demo',
-    account: 'auto',
+    account: 'auto:Pro',
     model: 'gemini-4-neon-high',
     status: {
       mode: 'auto',

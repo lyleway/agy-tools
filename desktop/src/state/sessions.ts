@@ -2,8 +2,9 @@
  * [INPUT]
  * - bridge::getBridge (POS: 后端桥入口)
  * - domain/format::folderName, localPart (POS: 文案格式化)
+ * - domain/rotation::autoGroup (POS: 轮换分组)
  * - domain/session::currentAccount, isRotating (POS: 会话状态语义)
- * - domain/types::AUTO, Session, SessionStatus (POS: 领域类型)
+ * - domain/types::Session, SessionStatus (POS: 领域类型)
  * - state/prefs::loadSavedSessions, loadTerminalAppearance, loadTerminalFontSize,
  *   saveSavedSessions (POS: 本地偏好)
  * - state/ui::useUi (POS: 界面状态)
@@ -20,6 +21,7 @@
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
 import { folderName, localPart } from '../domain/format';
+import { autoGroup } from '../domain/rotation';
 import {
   currentAccount,
   displayStateOf,
@@ -27,7 +29,6 @@ import {
   phaseOf,
   sessionTitle,
 } from '../domain/session';
-import { AUTO } from '../domain/types';
 import type { Session, SessionStatus } from '../domain/types';
 import { estimateGrid } from '../terminal/geometry';
 import { disposeTerminal, ManagedTerminal, registerTerminal } from '../terminal/managed';
@@ -270,7 +271,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
         ...(item.proxy ? { proxy: item.proxy } : {}),
         exitCode: null,
         status: {
-          mode: item.account === AUTO ? 'auto' : 'pinned',
+          mode: autoGroup(item.account) === null ? 'pinned' : 'auto',
           model: item.model,
           account: item.lastAccount,
           state: 'running',

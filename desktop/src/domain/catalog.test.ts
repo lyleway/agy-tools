@@ -11,7 +11,7 @@ function account(email: string, available?: Model[]): Account {
     email,
     auth_method: 'consumer',
     has_login: true,
-    in_rotation: true,
+    rotation_group: null,
     quota: { state: 'ok' },
     ...(available === undefined ? {} : { available_models: available }),
   };
@@ -43,6 +43,11 @@ describe('capable', () => {
   it('leaves everything in play for the default model and for an id nobody lists', () => {
     expect(capable(all, '')).toBe(all);
     expect(capable(all, 'some-future-model')).toBe(all);
+  });
+
+  it('judges whether anyone lists the model over everyone, not just the pool asked about', () => {
+    expect(capable([unread, gemini4], SONNET_46.id, all)).toEqual([]);
+    expect(capable([unread, gemini4], SONNET_46.id)).toEqual([unread, gemini4]);
   });
 });
 

@@ -79,7 +79,7 @@ pub fn run() {
             commands::install_hook,
             commands::accounts,
             commands::conversations,
-            commands::set_rotation,
+            commands::set_rotation_group,
             commands::remove_account,
             commands::switch_app,
             commands::default_directory,

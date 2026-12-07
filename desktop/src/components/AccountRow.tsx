@@ -2,6 +2,7 @@
  * [INPUT]
  * - components/ui/Avatar::Avatar (POS: 账号头像)
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 徽标)
+ * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - components/ui/WaveBars::WaveBars (POS: 运行中律动动画)
@@ -14,7 +15,7 @@
  * - state/commands::openAccounts (POS: 用户命令)
  * [OUTPUT]
  * - AccountRow: 账号行
- * [POS] 账号行。侧栏里的一个账号：两个家族各自的 5 小时与每周额度和重置倒计时，悬停显示邮箱与
+ * [POS] 账号行。侧栏里的一个账号：轮换分组、两个家族各自的 5 小时与每周额度和重置倒计时，悬停显示邮箱与
  *       可用模型；不能用的账号只说明原因，要先验证的账号提示去账号管理里验证。
  */
 
@@ -42,6 +43,7 @@ import type { Account, Family } from '../domain/types';
 import { openAccounts } from '../state/commands';
 import { Avatar } from './ui/Avatar';
 import { Gemini4Badge } from './ui/Gemini4Badge';
+import { Icon } from './ui/Icon';
 import { QuotaBar } from './ui/QuotaBar';
 import { TierBadge } from './ui/TierBadge';
 import { WaveBars } from './ui/WaveBars';
@@ -136,9 +138,10 @@ export function AccountRow({
           {busy && <WaveBars className="account-row__busy" title="当前正在使用中" label="正在使用中" />}
           <TierBadge tier={account.tier} />
           <Gemini4Badge support={hasGemini4(account)} compact />
-          {account.in_rotation && selectable(account) && (
-            <span className="account-row__rotation" title="参与自动轮换">
-              轮换
+          {account.rotation_group !== null && selectable(account) && (
+            <span className="account-row__rotation" title={`轮换分组：${account.rotation_group}`}>
+              <Icon name="rotate" size={9} />
+              <span className="account-row__group">{account.rotation_group}</span>
             </span>
           )}
           {note !== null ? (

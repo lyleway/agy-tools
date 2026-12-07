@@ -7,8 +7,8 @@
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::ACCOUNTS_FILE, AGY_BIN, BUILD_RECORD_FILE, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN,
-  HOOKS_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MANUAL_ONLY_FILE, MODELS_CACHE,
-  PROBE_HOMES_DIR, QUOTA_CACHE, STATUSLINE_BIN, UPDATE_NOTICE_FILE
+  HOOKS_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE,
+  ROTATION_GROUPS_FILE, STATUSLINE_BIN, UPDATE_NOTICE_FILE
   (POS: 文件路径常量)
 [OUTPUT]
 - Environment: 各命令使用的文件与依赖，测试时可替换
@@ -41,10 +41,10 @@ from agylib.paths import (
     JOURNAL_FILE,
     LAUNCH_LOG_DIR,
     LIVE_DIR,
-    MANUAL_ONLY_FILE,
     MODELS_CACHE,
     PROBE_HOMES_DIR,
     QUOTA_CACHE,
+    ROTATION_GROUPS_FILE,
     STATUSLINE_BIN,
     UPDATE_NOTICE_FILE,
 )
@@ -60,7 +60,7 @@ class Environment:
     # The Antigravity desktop app as the system runs it; None where it cannot be controlled.
     antigravity_app: AntigravityApp | None = field(default_factory=antigravity_app)
     accounts_file: Path = ACCOUNTS_FILE
-    manual_only_file: Path = MANUAL_ONLY_FILE
+    rotation_groups_file: Path = ROTATION_GROUPS_FILE
     cache_path: Path = QUOTA_CACHE
     models_cache: Path = MODELS_CACHE
     probe_homes: Path = PROBE_HOMES_DIR

@@ -64,7 +64,12 @@ export interface Bridge {
   installHook: () => Promise<void>;
   accounts: () => Promise<AccountsSnapshot>;
   conversations: () => Promise<RecentConversation[]>;
-  setRotation: (email: string, enabled: boolean) => Promise<void>;
+  /**
+   * Puts the account in a rotation group; an empty name takes it out of its group. Resolves with
+   * the group it is in now, spelled as the core keeps it (a name matching an existing group
+   * joins that group).
+   */
+  setRotationGroup: (email: string, group: string) => Promise<string | null>;
   removeAccount: (email: string) => Promise<void>;
   /** A running app is quit and reopened only when `quitRunning` says the user agreed to it. */
   switchApp: (email: string, quitRunning: boolean) => Promise<AppSwitchStatus>;

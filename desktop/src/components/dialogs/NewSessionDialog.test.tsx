@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, sampleSnapshot } from '../../bridge/mock-data';
-import { AUTO } from '../../domain/types';
+import { autoTarget } from '../../domain/rotation';
 import { useAccounts } from '../../state/accounts';
 import { saveDefaultProxy, saveLaunch } from '../../state/prefs';
 import { useSessions } from '../../state/sessions';
@@ -19,13 +19,13 @@ describe('NewSessionDialog', () => {
   it('starts an auto-rotating session in the home folder by default', async () => {
     const { user, create } = await openDialog();
 
-    expect(screen.getByRole('radio', { name: /自动轮换/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /自动轮换 · Pro/ })).toBeChecked();
     expect(screen.getByRole('textbox', { name: '工作目录' })).toHaveValue('/Users/me');
     await user.click(start());
 
     await waitFor(() => {
       expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({ account: 'auto', model: '', cwd: '/Users/me', resume: '' }),
+        expect.objectContaining({ account: 'auto:Pro', model: '', cwd: '/Users/me', resume: '' }),
         expect.any(Function),
       );
     });
@@ -76,23 +76,6 @@ describe('NewSessionDialog', () => {
     expect(screen.getByRole('radio', { name: /自动轮换/ })).toBeChecked();
   });
 
-  it('starts from a pinned account when none is in the rotation', async () => {
-    const snapshot = { slot_email: null, accounts: [account('bob.work@gmail.com', { in_rotation: false })] };
-    await openDialog(undefined, { snapshot });
-
-    expect(radio('bob.work@gmail.com')).toBeChecked();
-    expect(start()).toBeEnabled();
-  });
-
-  it('cannot start on auto rotation while no account is in the rotation', async () => {
-    const snapshot = { slot_email: null, accounts: [account('bob.work@gmail.com', { in_rotation: false })] };
-    const { user } = await openDialog(undefined, { snapshot });
-
-    expect(screen.getByRole('radio', { name: /自动轮换/ })).toBeDisabled();
-    await user.click(screen.getByRole('radio', { name: /自动轮换/ }));
-    expect(radio('bob.work@gmail.com')).toBeChecked();
-  });
-
   it('tells which accounts can use Gemini 4 Neon and Carbon where one is picked, and claims nothing it does not know', async () => {
     await openDialog();
 
@@ -125,8 +108,8 @@ describe('NewSessionDialog', () => {
   });
 
   it('fills in a recently used folder without starting the session', async () => {
-    saveLaunch({ cwd: '/Users/me/older', account: AUTO, model: '' });
-    saveLaunch({ cwd: '/Users/me/work', account: AUTO, model: '' });
+    saveLaunch({ cwd: '/Users/me/older', account: autoTarget('Pro'), model: '' });
+    saveLaunch({ cwd: '/Users/me/work', account: autoTarget('Pro'), model: '' });
     const { user, create } = await openDialog();
 
     await user.click(screen.getByRole('button', { name: /older/ }));
@@ -224,7 +207,7 @@ describe('NewSessionDialog', () => {
 
   it('blocks launch when proxy format is invalid and supports recent proxy chips and clearing', async () => {
     saveDefaultProxy('socks5://127.0.0.1:1080');
-    saveLaunch({ cwd: '/Users/me', account: AUTO, model: '', proxy: 'http://127.0.0.1:7890' });
+    saveLaunch({ cwd: '/Users/me', account: autoTarget('Pro'), model: '', proxy: 'http://127.0.0.1:7890' });
     const { user, create } = await openDialog();
 
     const proxyInput = screen.getByRole('textbox', { name: '代理（可选）' });
@@ -302,7 +285,7 @@ describe('NewSessionDialog', () => {
     });
 
     it('keeps empty proxy when resuming a proxy-less session even if another session saved one', async () => {
-      saveLaunch({ cwd: '/Users/me', account: AUTO, model: '', proxy: 'http://127.0.0.1:7890' });
+      saveLaunch({ cwd: '/Users/me', account: autoTarget('Pro'), model: '', proxy: 'http://127.0.0.1:7890' });
       const bridge = await prepare();
       const replaced = await useSessions
         .getState()

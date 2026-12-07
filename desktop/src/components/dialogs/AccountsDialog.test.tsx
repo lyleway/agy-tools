@@ -1,25 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, quotaOf, sampleSnapshot } from '../../bridge/mock-data';
 import type { Quota } from '../../domain/types';
-import { accountOf, useAccounts } from '../../state/accounts';
+import { accountOf } from '../../state/accounts';
 import { useUi } from '../../state/ui';
-import { installBridge, resetApp } from '../../test/harness';
-import { AccountsDialog } from './AccountsDialog';
-
-async function openDialog(snapshot = sampleSnapshot()) {
-  const bridge = installBridge({ snapshot });
-  await useAccounts.getState().load();
-  render(<AccountsDialog inert={false} />);
-  return { bridge, user: userEvent.setup() };
-}
-
-const card = (email: string): HTMLElement => {
-  const item = screen.getByText(email).closest('li');
-  if (!item) throw new Error(`no card for ${email}`);
-  return item;
-};
+import { card, openDialog } from '../../test/accountsDialog';
+import { resetApp } from '../../test/harness';
 
 beforeEach(() => {
   resetApp();
@@ -30,7 +16,7 @@ describe('AccountsDialog', () => {
     await openDialog();
 
     expect(within(card('alice@gmail.com')).getByText('Ultra')).toBeInTheDocument();
-    expect(within(card('bob.work@gmail.com')).getByText('Pro')).toBeInTheDocument();
+    expect(within(card('bob.work@gmail.com')).getByText('Pro', { selector: '.tier-badge' })).toBeInTheDocument();
     expect(within(card('carol@gmail.com')).getByText('Free')).toBeInTheDocument();
     expect(screen.queryByText('个人账号')).not.toBeInTheDocument();
     expect(screen.queryByText('Google 账号')).not.toBeInTheDocument();
@@ -171,31 +157,6 @@ describe('AccountsDialog', () => {
     expect(open).toHaveBeenCalledWith(
       'https://policies.google.com/country-association-form?source=policies-site&pageId=none&authuser=bob.work%40gmail.com',
     );
-  });
-
-  it('turns an account’s part in automatic rotation on and off', async () => {
-    const { bridge, user } = await openDialog();
-    const carol = within(card('carol@gmail.com'));
-    expect(carol.getByRole('switch')).not.toBeChecked();
-
-    await user.click(carol.getByRole('switch'));
-
-    expect(carol.getByRole('switch')).toBeChecked();
-    expect(accountOf(await bridge.accounts(), 'carol@gmail.com')?.in_rotation).toBe(true);
-  });
-
-  it('disables and unchecks the rotation switch for unavailable accounts', async () => {
-    const snapshot = sampleSnapshot();
-    snapshot.accounts.push(
-      account('erin@gmail.com', { in_rotation: true, quota: { state: 'unsupported_region' } }),
-    );
-    await openDialog(snapshot);
-
-    for (const email of ['dave@gmail.com', 'erin@gmail.com']) {
-      const toggle = within(card(email)).getByRole('switch');
-      expect(toggle).toBeDisabled();
-      expect(toggle).not.toBeChecked();
-    }
   });
 
   it('asks before removing an account, and lets the user change their mind', async () => {

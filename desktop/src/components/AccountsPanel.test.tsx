@@ -149,12 +149,13 @@ describe('AccountsPanel', () => {
     expect(row('erin').querySelector('button')).toHaveAttribute('title', 'erin@gmail.com');
   });
 
-  it('marks the accounts in rotation, but not ones that cannot log in', async () => {
+  it('names the rotation group of each account, but not for ones that cannot log in', async () => {
     await showPanel();
 
-    expect(within(row('alice')).getByTitle('参与自动轮换')).toBeInTheDocument();
-    expect(within(row('carol')).queryByTitle('参与自动轮换')).not.toBeInTheDocument();
-    expect(within(row('dave')).queryByTitle('参与自动轮换')).not.toBeInTheDocument();
+    expect(within(row('alice')).getByTitle('轮换分组：Pro')).toHaveTextContent('Pro');
+    expect(within(row('bob.work')).getByTitle('轮换分组：Pro')).toBeInTheDocument();
+    expect(within(row('carol')).queryByTitle(/轮换分组/)).not.toBeInTheDocument();
+    expect(within(row('dave')).queryByTitle(/轮换分组/)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -293,7 +294,7 @@ describe('AccountsPanel', () => {
     await showPanel(snapshot);
 
     expect(within(row('alice')).getByText('Ultra')).toHaveClass('tier-badge--ultra');
-    expect(within(row('bob')).getByText('Pro')).toHaveClass('tier-badge--pro');
+    expect(within(row('bob')).getByText('Pro', { selector: '.tier-badge' })).toHaveClass('tier-badge--pro');
     expect(within(row('carol')).getByText('Free')).toHaveClass('tier-badge--free');
     expect(row('dave').querySelector('.tier-badge')).toBeNull();
   });

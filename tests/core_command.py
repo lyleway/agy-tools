@@ -7,6 +7,7 @@ import io
 import json
 import os
 import sys
+from collections.abc import Mapping
 from unittest import mock
 
 from agylib import cli_core
@@ -30,7 +31,7 @@ class CoreCommandTest(TempDirTestCase):
             app_keychain=keychain,
             antigravity_app=self.app,
             accounts_file=self.tmp / "accounts.txt",
-            manual_only_file=self.tmp / "manual-only.txt",
+            rotation_groups_file=self.tmp / "rotation-groups.json",
             cache_path=self.tmp / "quota.json",
             models_cache=self.tmp / "models.json",
             probe_homes=self.tmp / "homes",
@@ -60,6 +61,10 @@ class CoreCommandTest(TempDirTestCase):
                 stack.enter_context(mock.patch.object(sys, "stdin", reader))
             code = cli_core.main(list(argv), self.env)
         return code, out.getvalue(), err.getvalue()
+
+    def set_groups(self, groups: Mapping[str, str]) -> None:
+        """Start from exactly these rotation groups (`{e-mail: group}`)."""
+        self.env.rotation_groups_file.write_text(json.dumps(groups), encoding="utf-8")
 
     def lines(self, text: str) -> list[dict[str, object]]:
         return [json.loads(line) for line in text.splitlines()]

@@ -4,12 +4,13 @@
 
 ## Overview
 
-Vitest global setup, mock backend harness installation & reset utilities, headless terminal doubles, and shared helpers for New Session dialog tests.
+Vitest global setup, mock backend harness installation & reset utilities, headless terminal doubles, and shared helpers for New Session and Account Management dialog tests.
 
 ## File Inventory
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
+| `accountsDialog.tsx` | Helper | Opens the Account Management dialog on a mock bridge and finds an account's card, shared by its test suites. | — |
 | `fakeTerminal.ts` | Helper | In-memory `ManagedTerminal` test double capturing terminal writes and lifecycle events. | — |
 | `harness.ts` | Helper | Installs `createMockBridge` into the app and cleanly resets Zustand stores between tests. | — |
 | `newSessionDialog.tsx` | Helper | Shared rendering helpers and DOM queries used across New Session test suites. | — |

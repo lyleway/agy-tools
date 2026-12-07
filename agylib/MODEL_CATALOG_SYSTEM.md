@@ -5,7 +5,7 @@
 ## Design Goals
 
 - **Sessions must match accounts with supported models.** Available models vary by account subscription (for instance, only certain accounts include Gemini 4 Neon/Carbon). `agy` refuses to start on an account that lacks the requested model (`choose_account` in [launch.py](launch.py)), so catalogs are stored per account rather than globally.
-- **One consistent rule across all selection points**: initial auto-rotation pick, exhaustion handoff, conversation resume, and desktop New Session / Model pickers.
+- **One consistent rule across all selection points**: initial auto-rotation pick (within the chosen rotation group), exhaustion handoff (within the exhausted account's group), conversation resume, and desktop New Session / Model pickers.
 - **Never block when a catalog is unknown.** Accounts without a recorded catalog are treated as unchecked; UI surfaces distinguish "unknown yet" from "supports nothing".
 - **No session slot involved.** The list is the output of the official `agy models`, run in the account's private probe home right after the quota probe (`agy usage --json`) whenever the account's catalog is due; sessions and `slot.lock` are never touched.
 
@@ -62,7 +62,7 @@ flowchart LR
 ### Constraint Resolution
 
 - `need_of(model_id, catalog, listed_on)`: constrains rotation (`Need.model`) only if at least one listed catalog includes `model_id`; unknown catalogs or unlisted CLI strings impose no extra constraint.
-- `Need.capable(accounts, catalog, exclude)`: filters accounts whose catalog includes the constrained model (excluding accounts with unknown catalogs once a model constraint applies).
+- `Need.capable(accounts, catalog)`: filters accounts whose catalog includes the constrained model (excluding accounts with unknown catalogs once a model constraint applies); every account when no model is constrained. At a start, whether the model is held is decided over the whole roster, so it does not change with the group chosen; at a handoff, by the exhausted account's own list.
 - Stop event `modelName` carries the raw model ID (fixture: [tests/fixtures/stop_quota_payload.json](../tests/fixtures/stop_quota_payload.json)).
 
 ### Behavior Across Scenarios
@@ -70,16 +70,16 @@ flowchart LR
 | Scenario | Rule |
 | --- | --- |
 | Pinned startup | Fails with `LaunchError` if the target account's known catalog excludes the model; allowed when catalog is unknown |
-| Auto-rotation startup | Restricts candidates to pool accounts supporting the model, failing if none qualify; picks highest family quota |
-| Handoff on exhaustion | Derives constraint from the exhausted account's catalog and switches via `need.capable(pool, catalog, exclude=exhausted)`; reports an unsupported-model error if none remain |
+| Auto-rotation startup (`auto:<group>`) | Restricts candidates to the group's accounts supporting the model, failing if the group has fewer than two accounts or none qualifies; picks highest family quota |
+| Handoff on exhaustion | Derives constraint from the exhausted account's catalog and switches via `need.capable(peers.others, catalog)`, the other accounts of the exhausted account's group; keeps the session where it is, saying why, if none remain |
 | Resume | Explicitly passes `resume_args(..., model=need.model_id)` because the new account's default model may differ |
-| Desktop UI | `startCandidates`, `modelChoices`, `canStartOn`, and `quota.autoPick(…, modelId)` apply the exact same eligibility and count rules |
+| Desktop UI | `startCandidates`, `modelChoices`, `canStartOn`, `groupStart` and `quota.autoPick(…, group, …, modelId)` apply the exact same eligibility and count rules |
 
 ### UI Presentation
 
-- Model dropdown lists only models offered by eligible candidates; under auto-rotation, partially supported models show "N accounts only" (or warn when only 1 account offers it, meaning rotation won't switch).
+- Model dropdown lists only models offered by eligible candidates; under auto-rotation the candidates are the usable accounts of the chosen group, and partially supported models show "N accounts only" (or warn when only 1 account of the group offers it, meaning rotation won't switch).
 - Mid-conversation account switches fall back to the target account's own default model (chosen by `agy`) with an explanation when the active model isn't available; unknown catalogs fall back to default selection.
-- Unsupported accounts appear disabled with reasons in `AccountChoice`; pinned model stays locked during conversation resume, filtering compatible accounts only.
+- Unsupported accounts appear disabled with reasons in `AccountChoice`; pinned model stays locked during conversation resume, filtering compatible accounts only. A rotation group whose accounts cannot run the chosen model is treated the same way: while the model can still change, the group stays selectable and starts on the default model with a note; once the model is locked by a resume, it is disabled and says so.
 - Gemini 4 Neon / Gemini 4 Carbon badge checks `available_models` for both Neon and Carbon IDs (ignoring Hydrogen, which all accounts already have); hidden when catalog is unknown.
 
 ## References

@@ -1,7 +1,7 @@
 """agy-auto: run agy and keep the session going when an account runs out of quota.
 
 [INPUT]
-- agylib.accounts::AccountStore, load_accounts, load_rotation_pool (POS: 账号与槽位仓库)
+- agylib.accounts::AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
@@ -10,6 +10,7 @@
 - agylib.live_quota::for_session (POS: 会话实时额度)
 - agylib.paths::AGY_BIN, CLI_DATA_DIR, EVENTS_DIR, GUARD_BIN, HOOK_BIN, HOOKS_FILE
   (POS: 文件路径常量)
+- agylib.rotation_groups::Peers, load_rotation_groups (POS: 轮换分组)
 - agylib.selection::pick_account (POS: 换号选择)
 - agylib.selftest (POS: 钩子契约自检)
 - agylib.status (POS: 监管状态查看)
@@ -28,7 +29,7 @@ from collections.abc import Sequence
 from typing import NoReturn
 
 from agylib import _platform, guard, hooks, selftest, status
-from agylib.accounts import AccountStore, load_accounts, load_rotation_pool
+from agylib.accounts import AccountStore, load_accounts
 from agylib.agy_watch import watch_agy
 from agylib.argv import should_supervise
 from agylib.catalog import ModelCatalog
@@ -43,6 +44,7 @@ from agylib.paths import (
     HOOKS_FILE,
     KEYRING_UNAVAILABLE_MARKER,
 )
+from agylib.rotation_groups import Peers, load_rotation_groups
 from agylib.selection import pick_account
 from agylib.supervisor import Supervisor
 
@@ -87,33 +89,40 @@ def _uninstall_hook() -> int:
     return 0
 
 
+def _unsupervised_reason(current: str, peers: Peers) -> str:
+    if peers.group is None:
+        return f"{current} 没有加入轮换分组，不参与自动轮换，本次不监管"
+    return f"{current} 所在的分组「{peers.group}」里没有其它账号，本次不监管"
+
+
 def _launch(args: Sequence[str]) -> int:
-    pool = load_rotation_pool()
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
-    if len(pool.accounts) < 2 or not should_supervise(args, interactive):
+    if not load_rotation_groups().rotates() or not should_supervise(args, interactive):
         _exec_agy(args)
     store = AccountStore()
     journal = Journal()
     supervisor = Supervisor(
         agy_bin=AGY_BIN,
         store=store,
-        pool=lambda: load_rotation_pool().accounts,
+        groups=load_rotation_groups,
         pick=pick_account,
         catalog=ModelCatalog.load,
         journal=journal,
         events_dir=EVENTS_DIR,
         live=for_session(CLI_DATA_DIR / "settings.json", load_accounts),
     )
-    # A manual-only account is neither rotated to nor away from: the user chose it, so a
-    # session on it is plain agy. The slot is read once other tools have finished switching
-    # accounts, as it is for the agy about to start; a transient login must not decide this.
+    # An account outside every group, or alone in its group, is neither rotated to nor away from:
+    # the user chose it, so a session on it is plain agy. The slot is read once other tools have
+    # finished switching accounts, as it is for the agy about to start; a transient login must
+    # not decide this. An unreadable slot is left to the supervisor.
     try:
         current = supervisor.settled_account()
     except KeyboardInterrupt:
         # Cancelled while waiting for another tool; agy was never started.
         return _EXIT_INTERRUPTED
-    if current in pool.manual_only:
-        print(f"[agy-auto] {current} 为手动账号，不参与自动轮换，本次不监管", file=sys.stderr)
+    peers = load_rotation_groups().peers(current)
+    if current and not peers.others:
+        print(f"[agy-auto] {_unsupervised_reason(current, peers)}", file=sys.stderr)
         _exec_agy(args)
     if warning := hooks.problem():
         print(f"[agy-auto] {warning}", file=sys.stderr)

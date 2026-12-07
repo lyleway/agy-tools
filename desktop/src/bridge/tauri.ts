@@ -38,7 +38,10 @@ interface Commands {
   install_hook: { args: undefined; result: undefined };
   accounts: { args: undefined; result: AccountsSnapshot };
   conversations: { args: undefined; result: { conversations: RecentConversation[] } };
-  set_rotation: { args: { email: string; enabled: boolean }; result: undefined };
+  set_rotation_group: {
+    args: { email: string; group: string };
+    result: { group: string | null };
+  };
   remove_account: { args: { email: string }; result: undefined };
   switch_app: {
     args: { email: string; quitRunning: boolean };
@@ -122,7 +125,8 @@ export const tauriBridge: Bridge = {
   installHook: () => call('install_hook'),
   accounts: () => call('accounts'),
   conversations: async () => (await call('conversations')).conversations,
-  setRotation: (email, enabled) => call('set_rotation', { email, enabled }),
+  setRotationGroup: async (email, group) =>
+    (await call('set_rotation_group', { email, group })).group,
   removeAccount: (email) => call('remove_account', { email }),
   switchApp: async (email, quitRunning) =>
     (await call('switch_app', { email, quitRunning })).status,

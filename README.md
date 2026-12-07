@@ -38,8 +38,9 @@ There is no prebuilt installer yet, so build it from source (needs `pnpm`, `carg
 
 ## Features
 
-- **One account per session**: pick one or let it rotate, with each account's plan and quota in view.
-- **Automatic switch when quota runs out** (auto-rotation sessions): the session reopens the same conversation on the next account that supports the model and sends `继续` ("continue") to pick up. A session pinned to one account stops and tells you instead.
+- **One account per session**: pick one or let a rotation group take turns, with each account's plan and quota in view.
+- **Rotation groups**: name the groups yourself (say Pro and Free, whose models differ) and put each account in one from account management. A session only rotates inside its group; an account in no group is never rotated.
+- **Automatic switch when quota runs out** (auto-rotation sessions): the session reopens the same conversation on the next account of its group that supports the model and sends `继续` ("continue") to pick up. A session pinned to one account stops and tells you instead.
 - **Switch mid-session** from the account chip in the session header.
 - **Quota at a glance**: 5-hour and weekly limits for Gemini and Claude/GPT, with reset countdowns.
 - **Switch the Antigravity app's account** (macOS): the account the app uses is tagged in account management, and any other account has a "让 Antigravity 使用此账号" action. A running app is quit and reopened only after you confirm; automatic rotation never touches the app.

@@ -41,7 +41,7 @@ const READ_CHUNK: usize = 16 * 1024;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewSession {
-    /// An account's e-mail, or `auto` to rotate.
+    /// An account's e-mail, or `auto:<group>` to rotate within a rotation group.
     pub account: String,
     /// A model id; empty for agy's default.
     pub model: String,
@@ -326,24 +326,35 @@ mod tests {
 
     #[test]
     fn a_conversation_to_resume_is_passed_along() {
-        let args = request("auto", "claude-sonnet-4-6", "abc-123").launch_args(Path::new("/s"));
+        let args = request("auto:Pro", "claude-sonnet-4-6", "abc-123").launch_args(Path::new("/s"));
         assert!(args.contains(&"--resume=abc-123".to_string()));
         assert!(args.contains(&"--model=claude-sonnet-4-6".to_string()));
     }
 
     #[test]
+    fn a_rotation_group_travels_inside_the_account_argument() {
+        let args = request("auto:-个人 组", "", "").launch_args(Path::new("/s"));
+        assert_eq!(args[1], "--account=auto:-个人 组");
+    }
+
+    #[test]
     fn requests_use_camel_case_from_the_window() {
         let parsed: NewSession = serde_json::from_value(json!({
-            "account": "auto", "model": "", "cwd": "/w", "resume": "", "cols": 80, "rows": 24
+            "account": "auto:Pro", "model": "", "cwd": "/w", "resume": "", "cols": 80, "rows": 24
         }))
         .expect("parses");
         assert_eq!(
-            (parsed.account.as_str(), parsed.proxy.as_str(), parsed.cols, parsed.rows),
-            ("auto", "", 80, 24)
+            (
+                parsed.account.as_str(),
+                parsed.proxy.as_str(),
+                parsed.cols,
+                parsed.rows
+            ),
+            ("auto:Pro", "", 80, 24)
         );
 
         let with_proxy: NewSession = serde_json::from_value(json!({
-            "account": "auto",
+            "account": "auto:Pro",
             "model": "",
             "cwd": "/w",
             "resume": "",

@@ -5,11 +5,12 @@
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
 - agylib.quota::AccountQuota, BUCKET_KEYS, BUCKET_LABELS (POS: 额度模型与解析)
 - agylib.refresh::refresh_stale (POS: 额度与清单刷新)
+- agylib.rotation_groups::Peers (POS: 轮换分组)
 - agylib.usage_cache::Entry, UsageCache (POS: 额度缓存)
 [OUTPUT]
 - pick_account / Choice / Shortfall: 选出下一个账号及其剩余额度；都没有额度时说明各账号还剩多少
 - UnjudgedAccountsError: 候选账号没能查清额度
-- need_of / Need: 一次切换所需的模型与家族
+- need_of / Need: 一次切换所需的模型与家族，以及没人能接手时的原因
 - rank / score: 按额度给候选排序
 - family_of: 模型名所属的家族
 [POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按额度排序，查不清时据实说明。
@@ -26,6 +27,7 @@ from agylib.accounts import AccountError, AccountStore, load_accounts
 from agylib.catalog import Model, ModelCatalog
 from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota
 from agylib.refresh import refresh_stale
+from agylib.rotation_groups import Peers
 from agylib.usage_cache import Entry, UsageCache
 
 Family = Literal["gemini", "claude"]
@@ -80,21 +82,24 @@ class Need:
     def label(self) -> str:
         return self.model.name if self.model else "所选模型"
 
-    def capable(
-        self, accounts: Sequence[str], catalog: ModelCatalog, exclude: str = ""
-    ) -> list[str]:
-        """`accounts` other than `exclude` that list the model; all of them if it is not held."""
+    def capable(self, accounts: Sequence[str], catalog: ModelCatalog) -> list[str]:
+        """`accounts` that list the model; all of them if it is not held."""
         return [
             email
             for email in accounts
-            if email != exclude and (self.model is None or catalog.offers(email, self.model.id))
+            if self.model is None or catalog.offers(email, self.model.id)
         ]
 
-    def shortage(self, capable: Sequence[str]) -> str:
-        """Why nobody could take over, given the `capable` accounts that were tried."""
+    def shortage(self, capable: Sequence[str], peers: Peers) -> str:
+        """Why nobody could take over, given the `capable` accounts of `peers` that were tried."""
+        if peers.group is None:
+            return "当前账号没有加入轮换分组，不会自动换号"
+        scope = f"分组「{peers.group}」里"
+        if not peers.others:
+            return f"{scope}没有其它账号，保持当前会话"
         if self.model is not None and not capable:
-            return f"没有其它账号支持 {self.label}，保持当前会话"
-        return "其余账号额度均不足，保持当前会话"
+            return f"{scope}没有其它账号支持 {self.label}，保持当前会话"
+        return f"{scope}其余账号额度均不足，保持当前会话"
 
 
 def need_of(model_id: str, catalog: ModelCatalog, listed_on: Sequence[str]) -> Need:

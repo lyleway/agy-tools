@@ -3,6 +3,7 @@ import {
   connectionProblemOf,
   currentAccount,
   displayStateOf,
+  isRotating,
   modeLabel,
   phaseOf,
   sessionTitle,
@@ -11,7 +12,7 @@ import {
 import type { Session, SessionStatus } from './types';
 
 function session(overrides: Partial<Session> = {}): Session {
-  return { id: 's1', title: 'blog', cwd: '/w/blog', account: 'auto', model: '', status: null, ...overrides };
+  return { id: 's1', title: 'blog', cwd: '/w/blog', account: 'auto:Pro', model: '', status: null, ...overrides };
 }
 
 function status(
@@ -102,10 +103,16 @@ describe('currentAccount', () => {
   });
 });
 
-describe('modeLabel', () => {
-  it('names the two ways of running', () => {
-    expect(modeLabel(session())).toBe('自动轮换');
+describe('isRotating and modeLabel', () => {
+  it('name the two ways of running, and the group an automatic session moves in', () => {
+    expect(isRotating(session())).toBe(true);
+    expect(modeLabel(session())).toBe('自动轮换 · Pro');
+    expect(isRotating(session({ account: 'a@x.com' }))).toBe(false);
     expect(modeLabel(session({ account: 'a@x.com' }))).toBe('固定账号');
+  });
+
+  it('read a session saved before groups existed as pinned, not as a rotating one', () => {
+    expect(isRotating(session({ account: 'auto' }))).toBe(false);
   });
 });
 

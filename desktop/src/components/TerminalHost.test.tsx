@@ -22,7 +22,7 @@ const session = (overrides: Partial<Session> = {}): Session => ({
   id: 's1',
   title: 'demo',
   cwd: '/Users/me/demo',
-  account: 'auto',
+  account: 'auto:Pro',
   model: '',
   status: null,
   ...overrides,

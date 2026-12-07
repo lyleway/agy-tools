@@ -3,7 +3,8 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::localPart (POS: 文案格式化)
- * - domain/session::connectionProblemOf, isRotating, phaseOf (POS: 会话状态语义)
+ * - domain/rotation::autoGroup (POS: 轮换分组)
+ * - domain/session::connectionProblemOf, phaseOf (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/commands::openAccounts, resumeSession (POS: 用户命令)
  * - state/sessions::useSessions (POS: 会话状态)
@@ -15,7 +16,8 @@
  */
 
 import { localPart } from '../domain/format';
-import { connectionProblemOf, isRotating, phaseOf } from '../domain/session';
+import { autoGroup } from '../domain/rotation';
+import { connectionProblemOf, phaseOf } from '../domain/session';
 import type { Session } from '../domain/types';
 import { openAccounts, resumeSession } from '../state/commands';
 import { useSessions } from '../state/sessions';
@@ -35,15 +37,16 @@ function useContent(session: Session): BannerContent | null {
   const dismissConnectionProblem = useSessions((state) => state.dismissConnectionProblem);
   const status = session.status;
   const conversation = status?.conversation_id ?? '';
+  const group = autoGroup(session.account);
   const again = () => {
     void resumeSession(session, session.account).catch(() => undefined);
   };
   switch (phaseOf(session)) {
     case 'exhausted':
-      return isRotating(session)
+      return group !== null
         ? {
             tone: 'warn',
-            text: status?.message || '参与自动轮换的账号额度都用完了',
+            text: status?.message || `分组「${group}」里的账号额度都用完了`,
             actions: [{ label: '查看账号', run: openAccounts }],
           }
         : {

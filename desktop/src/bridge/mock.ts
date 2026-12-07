@@ -7,7 +7,8 @@
  * - bridge/types::AddAccountEvent, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
  * - domain/proxy::parseProxyInput (POS: 网络代理规则)
  * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
- * - domain/types::AccountsSnapshot, AUTO, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/rotation::autoGroup, GROUP_NAME_MAX (POS: 轮换分组)
+ * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查)
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
@@ -16,7 +17,6 @@
  *       默认代理、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。
  */
 
-import { AUTO } from '../domain/types';
 import { parseProxyInput } from '../domain/proxy';
 import type {
   AccountsSnapshot,
@@ -27,6 +27,7 @@ import type {
 } from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import { autoPick, familyOf } from '../domain/quota';
+import { GROUP_NAME_MAX, autoGroup } from '../domain/rotation';
 import { account, quotaOf, sampleSnapshot } from './mock-data';
 import type {
   AddAccountEvent,
@@ -150,7 +151,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   };
 
   const runningStatus = (request: SessionRequest, email: string, title = ''): SessionStatus => ({
-    mode: request.account === AUTO ? 'auto' : 'pinned',
+    mode: autoGroup(request.account) === null ? 'pinned' : 'auto',
     model: request.model,
     account: email,
     state: 'running',
@@ -218,14 +219,23 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
           },
         ],
       ),
-    setRotation: (email, enabled) => {
+    setRotationGroup: (email, group) => {
+      // Like the core: spaces collapse, and a name spelled like an existing group joins it.
+      const name = group.split(/\s+/).filter(Boolean).join(' ');
+      if (name.length > GROUP_NAME_MAX) {
+        return Promise.reject(new Error(`分组名最多 ${String(GROUP_NAME_MAX)} 个字，且不能含有特殊字符`));
+      }
+      const joined = snapshot.accounts.find(
+        (item) => item.rotation_group?.toLowerCase() === name.toLowerCase(),
+      )?.rotation_group;
+      const stored = name === '' ? null : (joined ?? name);
       snapshot = {
         ...snapshot,
         accounts: snapshot.accounts.map((item) =>
-          item.email === email ? { ...item, in_rotation: enabled } : item,
+          item.email === email ? { ...item, rotation_group: stored } : item,
         ),
       };
-      return answer(undefined);
+      return answer(stored);
     },
     removeAccount: (email) => {
       snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => item.email !== email) };
@@ -315,10 +325,17 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       const normalizedRequest = { ...request, proxy: parsedProxy.value };
       sessionCounter += 1;
       const id = `mock-${String(sessionCounter)}`;
+      const group = autoGroup(normalizedRequest.account);
       const email =
-        normalizedRequest.account === AUTO
-          ? (autoPick(snapshot.accounts, familyOf(normalizedRequest.model), Date.now(), normalizedRequest.model)?.email ?? '')
-          : normalizedRequest.account;
+        group === null
+          ? normalizedRequest.account
+          : (autoPick(
+              snapshot.accounts,
+              group,
+              familyOf(normalizedRequest.model),
+              Date.now(),
+              normalizedRequest.model,
+            )?.email ?? '');
       live.set(id, { request: normalizedRequest, email, title: '', onOutput, line: '' });
       const base = runningStatus(normalizedRequest, '');
       later(0, () => {

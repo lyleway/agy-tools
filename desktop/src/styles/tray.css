@@ -146,6 +146,10 @@ html.is-tray body {
   flex: none;
 }
 .tray-rot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 110px;
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 10px;
@@ -153,6 +157,11 @@ html.is-tray body {
   color: var(--text-2);
   background: var(--bg-hover);
   border: 1px solid var(--border);
+}
+.tray-rot-pill__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tray-card__top-actions {
   margin-left: auto;

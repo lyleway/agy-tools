@@ -24,8 +24,8 @@ from agylib.token_slot import ensure_keyring_bypass_marker, remove_keyring_bypas
 HOOK_NAME = "agy-auto"
 # Set by a supervising agy-auto: its agy reports quota errors through this file.
 EVENTS_ENV = "AGY_AUTO_EVENTS"
-# Set by agy-auto for an agy it deliberately leaves alone (print mode, a manual-only
-# account, too few accounts to rotate): that session needs no warning.
+# Set by agy-auto for an agy it deliberately leaves alone (print mode, an account with nobody
+# to switch to, too few accounts to rotate): that session needs no warning.
 PASSTHROUGH_ENV = "AGY_AUTO_PASSTHROUGH"
 HOOK_TIMEOUT_SECONDS = 10
 

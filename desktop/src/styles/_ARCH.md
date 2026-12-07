@@ -10,7 +10,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `accounts.css` | Helper | Account cards, badge pills, and Account Management dialog styles. | — |
+| `accounts.css` | Helper | Account cards, badge pills, the rotation group picker, and Account Management dialog styles. | — |
 | `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |
 | `dialog.css` | Helper | Shared modal dialog container, backdrop, header/footer, and form field styles. | — |
 | `dialogs.css` | Helper | Dialog-specific styling for boot splash, New Session picker, Account Choice cards, and default proxy controls. | — |
@@ -19,7 +19,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | `stage.css` | Helper | Main workspace stage, empty guide, banners, and terminal container styles. | — |
 | `tokens.css` | Helper | CSS custom properties defining dark base palette and system-aware light-mode overrides. | — |
 | `tray.css` | Helper | Compact menu bar tray popover window layout, cards, badges, and action pills. | — |
-| `ui.css` | Helper | Reusable UI primitive styles for buttons, spinners, switches, quota bars, and avatars. | — |
+| `ui.css` | Helper | Reusable UI primitive styles for buttons, spinners, quota bars, and avatars. | — |
 
 ## Module Dependencies
 

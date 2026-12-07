@@ -33,14 +33,34 @@ GOOD_MODELS = tuple(account_probe.models_from_result(MODELS_OK) or ())
 
 
 class EditCommandTest(CoreCommandTest):
-    def test_rotation_toggles_membership(self) -> None:
-        self.assertEqual(self.result("rotation", B, "off"), {"ok": True})
-        self.assertEqual(self.env.manual_only_file.read_text().split(), [B])
-        self.assertEqual(self.result("rotation", B, "on"), {"ok": True})
-        self.assertEqual(self.env.manual_only_file.read_text().split(), [])
+    def stored_groups(self) -> dict[str, str]:
+        groups: dict[str, str] = json.loads(self.env.rotation_groups_file.read_text("utf-8"))
+        return groups
 
-    def test_rotation_of_an_unknown_account_is_an_error(self) -> None:
-        code, out, _ = self.run_command("rotation", "nobody@x.com", "off")
+    def test_group_puts_an_account_in_a_group_and_takes_it_out_again(self) -> None:
+        self.set_groups({})
+        self.assertEqual(self.result("group", B, "--name=Pro"), {"group": "Pro"})
+        self.assertEqual(self.stored_groups(), {B: "Pro"})
+        self.assertEqual(self.result("group", B, "--name="), {"group": None})
+        self.assertEqual(self.stored_groups(), {})
+
+    def test_a_group_name_may_start_with_a_dash(self) -> None:
+        self.assertEqual(self.result("group", B, "--name=-x"), {"group": "-x"})
+
+    def test_a_group_name_spelled_like_an_existing_one_joins_it(self) -> None:
+        self.set_groups({A: "Pro"})
+        self.assertEqual(self.result("group", B, "--name=  pro "), {"group": "Pro"})
+        self.assertEqual(self.stored_groups(), {A: "Pro", B: "Pro"})
+
+    def test_a_group_name_that_cannot_be_used_is_explained_and_saves_nothing(self) -> None:
+        self.set_groups({A: "Pro"})
+        code, out, _ = self.run_command("group", B, f"--name={'长' * 25}")
+        self.assertEqual(code, 1)
+        self.assertIn("分组名", str(self.lines(out)[0]["error"]))
+        self.assertEqual(self.stored_groups(), {A: "Pro"})
+
+    def test_grouping_an_unknown_account_is_an_error(self) -> None:
+        code, out, _ = self.run_command("group", "nobody@x.com", "--name=Pro")
         self.assertEqual(code, 1)
         self.assertIn("不在账号列表", str(self.lines(out)[0]["error"]))
 
@@ -49,6 +69,11 @@ class EditCommandTest(CoreCommandTest):
         self.assertEqual(load_accounts(self.env.accounts_file), [A, C])
         self.assertIsNone(self.env.store.backup_raw(B))
         self.assertEqual(self.env.store.current_email(), A)
+
+    def test_remove_takes_the_account_out_of_its_group(self) -> None:
+        self.set_groups({A: "Pro", B: "Pro"})
+        self.result("remove", B)
+        self.assertEqual(self.stored_groups(), {A: "Pro"})
 
     def test_remove_deletes_the_login_copy_kept_for_quota_checks(self) -> None:
         home = ProbeHome(B, self.env.probe_homes)
@@ -63,10 +88,10 @@ class EditCommandTest(CoreCommandTest):
         self.assertIn("keychain said no", self.env.journal_file.read_text(encoding="utf-8"))
 
     def test_a_failed_removal_changes_nothing(self) -> None:
-        self.result("rotation", B, "off")
+        self.set_groups({B: "Pro"})
         self._remove_while_the_keychain_refuses(B)
         self.assertEqual(load_accounts(self.env.accounts_file), [A, B, C])
-        self.assertEqual(load_accounts(self.env.manual_only_file), [B])
+        self.assertEqual(self.stored_groups(), {B: "Pro"})
         self.assertIsNotNone(self.env.store.backup_raw(B))
 
     def test_removal_finishes_what_a_halfway_attempt_left(self) -> None:
@@ -237,12 +262,21 @@ class LaunchCommandTest(CoreCommandTest):
         self.assertEqual(self.status()["account"], B)
         self.assertEqual(self.env.store.current_email(), A)
 
-    def test_an_automatic_session_starts_on_a_pool_account(self) -> None:
-        self.env.manual_only_file.write_text(f"{A}\n")
-        code = self.launch("--cwd", str(self.workdir), account="auto")
+    def test_an_automatic_session_starts_on_an_account_of_its_group(self) -> None:
+        self.set_groups({A: "Free", B: "Pro", C: "Pro"})
+        code = self.launch("--cwd", str(self.workdir), account="auto:Pro")
         self.assertEqual(code, 0)
+        # A is first in the list but belongs to another group.
         self.assertEqual(self.record()[0]["slot"], B)
         self.assertEqual(self.status()["mode"], "auto")
+
+    def test_an_automatic_session_in_a_group_too_small_to_rotate_never_starts_agy(self) -> None:
+        self.set_groups({A: "Free", B: "Pro", C: "Pro"})
+        code, _, _ = self.run_launch("--cwd", str(self.workdir), account="auto:Free")
+        self.assertEqual(code, 2)
+        self.assertEqual(self.status()["state"], "failed")
+        self.assertIn("分组「Free」", str(self.status()["message"]))
+        self.assertFalse((self.tmp / "record.jsonl").exists())
 
     def test_resuming_reopens_the_conversation(self) -> None:
         self.launch("--cwd", str(self.workdir), "--resume", "conv-123")

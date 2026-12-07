@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { baseModelGroups, canStartOn, isOffered, modelChoices, pickVariant, splitModelName, startCandidates } from './modelChoices';
+import {
+  baseModelGroups,
+  canStartChoice,
+  canStartOn,
+  groupStart,
+  isOffered,
+  modelChoices,
+  pickVariant,
+  splitModelName,
+  startCandidates,
+} from './modelChoices';
+import { autoTarget } from './rotation';
 import type { Account, Model } from './types';
-import { AUTO } from './types';
 
 const FLASH = { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' };
 const SONNET = { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6 (Thinking)' };
@@ -14,7 +24,7 @@ function account(email: string, available?: Model[], overrides: Partial<Account>
     email,
     auth_method: 'consumer',
     has_login: true,
-    in_rotation: true,
+    rotation_group: 'Pro',
     quota: { state: 'ok' },
     ...(available === undefined ? {} : { available_models: available }),
     ...overrides,
@@ -22,12 +32,25 @@ function account(email: string, available?: Model[], overrides: Partial<Account>
 }
 
 describe('startCandidates', () => {
-  const accounts = [account('a'), account('b', undefined, { in_rotation: false }), account('c')];
+  const accounts = [
+    account('a'),
+    account('b', undefined, { rotation_group: 'Free' }),
+    account('c'),
+    account('d', undefined, { rotation_group: null }),
+    account('e', undefined, { has_login: false }),
+  ];
+  const emails = (choice: string) => startCandidates(accounts, choice).map((a) => a.email);
 
-  it('is the rotation for auto rotation and the one account otherwise', () => {
-    expect(startCandidates(accounts, AUTO).map((a) => a.email)).toEqual(['a', 'c']);
-    expect(startCandidates(accounts, 'b').map((a) => a.email)).toEqual(['b']);
-    expect(startCandidates(accounts, 'gone')).toEqual([]);
+  it('is the usable accounts of the group for a rotating choice', () => {
+    expect(emails(autoTarget('Pro'))).toEqual(['a', 'c']);
+    expect(emails(autoTarget('Free'))).toEqual(['b']);
+    expect(emails(autoTarget('Nobody'))).toEqual([]);
+  });
+
+  it('is the one account otherwise, whatever group it is in', () => {
+    expect(emails('b')).toEqual(['b']);
+    expect(emails('d')).toEqual(['d']);
+    expect(emails('gone')).toEqual([]);
   });
 });
 
@@ -79,6 +102,62 @@ describe('canStartOn', () => {
 
   it('never offers an account that cannot be used at all', () => {
     expect(canStartOn(account('x', [FLASH], { has_login: false }), FLASH.id, true)).toBe(false);
+  });
+});
+
+const NOW = Date.parse('2026-11-18T00:00:00Z');
+
+describe('groupStart', () => {
+  const neonOnly = [
+    account('a', [NEON], { rotation_group: 'Neon' }),
+    account('b', [NEON], { rotation_group: 'Neon' }),
+    account('c', [SONNET]),
+  ];
+
+  it('is the group’s best account for the model, among the ones that can run it', () => {
+    expect(groupStart(neonOnly, 'Neon', NEON.id, false, NOW)?.email).toBe('a');
+    expect(groupStart(neonOnly, 'Neon', NEON.id, true, NOW)?.email).toBe('a');
+  });
+
+  it('gives a model the group cannot run up for the default one, unless the model is fixed', () => {
+    expect(groupStart(neonOnly, 'Neon', SONNET.id, false, NOW)?.email).toBe('a');
+    expect(groupStart(neonOnly, 'Neon', SONNET.id, true, NOW)).toBeNull();
+  });
+
+  it('is nothing for a group too small to rotate in', () => {
+    expect(groupStart(neonOnly, 'Pro', '', false, NOW)).toBeNull();
+    expect(groupStart(neonOnly, 'Nobody', '', false, NOW)).toBeNull();
+  });
+});
+
+describe('canStartChoice', () => {
+  const standard = account('standard', [FLASH, SONNET]);
+  const gemini4 = account('gemini4', [NEON, FLASH]);
+  const loner = account('loner', undefined, { rotation_group: 'Solo' });
+  const accounts = [standard, gemini4, loner];
+
+  it('accepts an account that can take the model', () => {
+    expect(canStartChoice(accounts, 'standard', SONNET.id, true, NOW)).toBe(true);
+    expect(canStartChoice(accounts, 'gemini4', SONNET.id, true, NOW)).toBe(false);
+    expect(canStartChoice(accounts, 'gone', '', false, NOW)).toBe(false);
+  });
+
+  it('accepts a group once it has two accounts and one of them can take the model', () => {
+    expect(canStartChoice(accounts, autoTarget('Pro'), SONNET.id, false, NOW)).toBe(true);
+    expect(canStartChoice(accounts, autoTarget('Solo'), '', false, NOW)).toBe(false);
+    expect(canStartChoice(accounts, autoTarget('Nobody'), '', false, NOW)).toBe(false);
+  });
+
+  it('refuses a group whose accounts cannot run a fixed model that others list', () => {
+    const neonOnly = [
+      account('a', [NEON], { rotation_group: 'Neon' }),
+      account('b', [NEON], { rotation_group: 'Neon' }),
+      standard,
+    ];
+
+    expect(canStartChoice(neonOnly, autoTarget('Neon'), SONNET.id, true, NOW)).toBe(false);
+    expect(canStartChoice(neonOnly, autoTarget('Neon'), SONNET.id, false, NOW)).toBe(true);
+    expect(canStartChoice(neonOnly, autoTarget('Neon'), NEON.id, true, NOW)).toBe(true);
   });
 });
 

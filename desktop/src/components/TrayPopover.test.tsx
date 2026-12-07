@@ -21,7 +21,8 @@ describe('TrayPopover', () => {
     });
     expect(screen.getByText('当前槽位')).toBeInTheDocument();
     expect(screen.getByText('Ultra')).toBeInTheDocument();
-    expect(screen.getAllByText('Pro')).toHaveLength(2);
+    expect(screen.getAllByText('Pro', { selector: '.tier-badge' })).toHaveLength(2);
+    expect(screen.getAllByTitle('轮换分组：Pro')).toHaveLength(2);
     expect(screen.queryByText('地区可用')).not.toBeInTheDocument();
     expect(screen.queryByText(/IP:/)).not.toBeInTheDocument();
     expect(screen.getByText('支持 Gemini 4 Neon, Gemini 4 Carbon')).toBeInTheDocument();

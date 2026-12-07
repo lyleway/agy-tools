@@ -8,7 +8,7 @@ import { connect } from './wiring';
 
 vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
 
-const AUTO_OPTIONS: StartOptions = { account: 'auto', model: '', cwd: '/Users/me/projects/demo' };
+const AUTO_OPTIONS: StartOptions = { account: 'auto:Pro', model: '', cwd: '/Users/me/projects/demo' };
 const PINNED_OPTIONS: StartOptions = { ...AUTO_OPTIONS, account: 'bob.work@gmail.com' };
 
 const sessions = () => useSessions.getState().sessions;
@@ -30,7 +30,7 @@ describe('start', () => {
 
     const id = await useSessions.getState().start(AUTO_OPTIONS);
 
-    expect(sessions()).toMatchObject([{ id, title: 'demo', account: 'auto', status: null }]);
+    expect(sessions()).toMatchObject([{ id, title: 'demo', account: 'auto:Pro', status: null }]);
     expect(useSessions.getState().activeId).toBe(id);
 
     await vi.advanceTimersByTimeAsync(1000);

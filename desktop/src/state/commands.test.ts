@@ -16,7 +16,7 @@ import { connect } from './wiring';
 
 vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
 
-const OPTIONS = { account: 'auto', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' };
+const OPTIONS = { account: 'auto:Pro', model: 'claude-sonnet-4-6', cwd: '/Users/me/demo' };
 const dialogs = () => useUi.getState().dialogs;
 const sessions = () => useSessions.getState().sessions;
 
