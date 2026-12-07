@@ -39,6 +39,7 @@
 | `refresh_child.py` | Helper | Child helper for signal interruption tests during an unending quota probe. | — |
 | `refresh_harness.py` | Helper | Shared setup for `refresh_stale` tests with scripted probe outcomes, fake Keychain, temp cache and probe homes. | — |
 | `scenario.py` | Helper | Supervisor test harness pairing scripted fake `agy` runs with scripted, cancellable account pickers (and, optionally, a live-quota follower). | — |
+| `summaries_db.py` | Helper | A conversation summaries database as agy keeps it (create it, add or change a summary) for the tests of the summary reader and of a supervised session's status. | — |
 | `supervisor_harness.py` | Helper | Subprocess entrypoint running `Supervisor` on fake `agy` for OS signal tests. | — |
 | `support.py` | Helper | Shared test doubles: in-memory/file Keychains, JWT token builders, app sign-in helpers, a scripted Antigravity app (so no test touches the real one), supervisor factories, and liveness checks. | — |
 | `test_account_probe.py` | Test | `probe_account` / `usage_of`: one account asked inside its own prepared home under its lock, a login prompt retried once, the model list fetched only when due and the quota is ok, a saved answer ending a waiting probe, cancellation. | — |
@@ -91,7 +92,9 @@
 | `test_supervisor.py` | Test | Supervisor switch decisions (an automatic switch leaves the Antigravity app's login alone), exhaustion handling (the journal keeps what each candidate showed, the notice stays short), fast-fail stops, and notifications. | — |
 | `test_statusline.py` | Test | The status-line helper script (publishing, the user's command, exit status, privacy) and the `--settings` value built around the user's own status line. | — |
 | `test_supervisor_anchor.py` | Test | Login anchoring, pinned quota handling, and group-bound rotation: live group updates, no spill into other groups, staying put when alone in a group. | — |
+| `test_supervisor_background_busy.py` | Test | A supervised session stays busy while a background task is not fully idle or a detached script runs after the summaries database clears. | — |
 | `test_supervisor_live.py` | Test | A supervised session's status line runs through the helper against the fake `agy`: the quota reaches the cache, the user's own line still shows, every agy after a switch reports too. | — |
+| `test_supervisor_meta_sync.py` | Test | A supervised session's status follows its conversation: a stale running status without a live turn is ignored, a live turn shows busy, transient database errors keep the last answer, and connection problems are written and cleared from stop events. | — |
 | `test_supervisor_models.py` | Test | Model-constrained handoff routing to capable accounts only. | — |
 | `test_supervisor_process.py` | Test | Process lock contention, signal teardown (each signal is sent once agy is up or the probe has started, never after a fixed delay), resume failure handling, and real POSIX signals. | — |
 | `test_update_notice.py` | Test | The newer-`agy` reminder, one look at a time: the three situations (installed already: reopen; not installed and not self-updating: update by hand; not installed but self-updating: wait), nothing when a version cannot be read, one notice per version across sessions, remembered before shown, one session at a time. | — |
