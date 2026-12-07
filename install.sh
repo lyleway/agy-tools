@@ -14,7 +14,7 @@ for arg in "$@"; do
 Usage: install.sh [--build]
 
   Default    Download and install Agy 管家.app to /Applications (Apple Silicon & Intel Mac)
-  --build    Build and install Agy 管家.app from source (requires pnpm & cargo-tauri)
+  --build    Build and install Agy 管家.app from source (requires pnpm 9+ & cargo-tauri)
 EOF
       exit 0
       ;;
@@ -56,7 +56,7 @@ trap cleanup EXIT
 install_app_bundle() {
   local src_app="$1"
   pkill -x "agy-manager" >/dev/null 2>&1 || true
-  rm -rf "${INSTALL_DIR}/${APP_NAME}"
+  rm -rf "${INSTALL_DIR:?}/${APP_NAME:?}"
   ditto "${src_app}" "${INSTALL_DIR}/${APP_NAME}"
   xattr -cr "${INSTALL_DIR}/${APP_NAME}" >/dev/null 2>&1 || true
   echo "Installed ${APP_NAME} to ${INSTALL_DIR}/${APP_NAME}"
@@ -89,6 +89,12 @@ else
   done
   if ! cargo tauri --version >/dev/null 2>&1; then
     echo "cargo-tauri is required. Install with: cargo install tauri-cli" >&2
+    exit 1
+  fi
+  # A pnpm older than 9 cannot read desktop/pnpm-lock.yaml, and empties node_modules before it fails.
+  PNPM_VERSION="$(pnpm --version)"
+  if [[ "${PNPM_VERSION%%.*}" -lt 9 ]]; then
+    echo "pnpm 9 or newer is required for --build (found ${PNPM_VERSION})." >&2
     exit 1
   fi
   (cd "${SRC_DIR}/desktop" && pnpm install --frozen-lockfile && cargo tauri build --bundles app)

@@ -93,7 +93,7 @@ flowchart TB
 
 Both installers need `pnpm`, `cargo` and `cargo-tauri`, and clone the repository first when run outside a checkout (macOS: `~/.local/share/agy-tools`, Windows: `%LOCALAPPDATA%\agy-tools\src`).
 
-- **macOS**: `./install.sh --build` (or `curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash -s -- --build`) runs `pnpm install --frozen-lockfile && cargo tauri build --bundles app` in `desktop` and installs the bundle into `/Applications`.
+- **macOS**: `./install.sh --build` (or `curl -fsSL https://raw.githubusercontent.com/lyleway/agy-tools/main/install.sh | bash -s -- --build`) runs `pnpm install --frozen-lockfile && cargo tauri build --bundles app` in `desktop` and installs the bundle into `/Applications`. It refuses a `pnpm` older than 9 up front: an older one cannot read the lockfile and empties `node_modules` before it fails.
 - **Windows**: `.\install.ps1 -Build` builds `agy-hook.exe` and copies it to `%LOCALAPPDATA%\agy-tools\bin`, stages the portable CPython (`scripts/fetch-win-python.ps1`), builds the per-user NSIS setup (`cargo tauri build --bundles nsis`) and runs it silently.
 
 ## Architectural Constraints

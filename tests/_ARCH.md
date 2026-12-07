@@ -71,6 +71,7 @@
 | `test_fakecloud.py` | Test | Loopback `fakecloud` tests: the model call gets the quota error and is counted, everything else is canned, nothing is forwarded, and a client that hangs up mid-request leaves stderr clean. | — |
 | `test_guard.py` | Test | `guard` hook notification throttling and non-blocking guarantees. | — |
 | `test_hooks.py` | Test | Hook installation, inspection, removal, and shell wrapper scripts. | — |
+| `test_install_script.py` | Test | `install.sh --build` run against stub `pnpm` and `cargo` that fail on real work, so the real installed app is never reached: a pnpm older than 9 is refused before anything is built, pnpm 9 and newer go on to install the dependencies. | — |
 | `test_journal.py` | Test | Rotation audit logging and best-effort macOS desktop notifications. | — |
 | `test_keychain_real.py` | Test | Temporary credential store verification of `MacKeychain` (`security`) and `WinCredKeychain`, verifying `FileTokenSlot` never writes OS Keychain `gemini/antigravity`. | — |
 | `test_launch.py` | Test | Session startup account selection (a pinned account, or the best member of an `auto:<group>` rotation group), authentication confirmation, and slot restoration. | — |
