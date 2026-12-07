@@ -180,6 +180,37 @@ class AutoSessionTest(unittest.TestCase):
         # What the picker is offered: the group of that moment, without the account that ran out.
         self.assertEqual(s.pick_pools, [[A], [B]])
 
+    def test_a_session_only_ever_moves_inside_the_group_of_its_account(self) -> None:
+        groups = RotationGroups({"Pro": (A, C), "Free": (B,)})
+        s = Scenario(
+            self,
+            [{"events": [quota_event()]}, {"events": [quota_event()]}, {"exit_after": 0.2}],
+            [Choice(C, 80), Choice(A, 60)],
+            anchor=A,
+            groups=lambda: groups,
+            settings=dataclasses.replace(TEST_SETTINGS, fast_fail_seconds=0.0),
+        )
+        s.run()
+        # B is never offered, whatever it has left: it is in the other group.
+        self.assertEqual(s.pick_pools, [[C], [A]])
+        self.assertEqual([launch["slot"] for launch in s.launches()], [A, C, A])
+
+    def test_a_session_alone_in_its_group_stays_where_it_is(self) -> None:
+        groups = RotationGroups({"Pro": (A, B), "Free": (C,)})
+        s = Scenario(
+            self,
+            [{"events": [quota_event()], "exit_after": 1.2}],
+            [Choice(B, 90)],
+            anchor=C,
+            groups=lambda: groups,
+        )
+        before = s.slot_raw()
+        s.run()
+        self.assertEqual((s.pick_calls, len(s.launches())), ([], 1))
+        self.assertEqual((s.status()["state"], s.status()["account"]), ("exhausted", C))
+        self.assertIn("分组「Free」里没有其它账号", str(s.status()["message"]))
+        self.assertEqual(s.slot_raw(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

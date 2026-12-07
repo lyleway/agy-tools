@@ -90,7 +90,7 @@
 | `test_status.py` | Test | `agy-auto --status` detection of supervised (`agy-auto`, `agy-core launch`) vs. plain `agy` processes, and the rotation groups it lists. | — |
 | `test_supervisor.py` | Test | Supervisor switch decisions (an automatic switch leaves the Antigravity app's login alone), exhaustion handling (the journal keeps what each candidate showed, the notice stays short), fast-fail stops, and notifications. | — |
 | `test_statusline.py` | Test | The status-line helper script (publishing, the user's command, exit status, privacy) and the `--settings` value built around the user's own status line. | — |
-| `test_supervisor_anchor.py` | Test | Login anchoring, pinned quota handling, and live roster updates. | — |
+| `test_supervisor_anchor.py` | Test | Login anchoring, pinned quota handling, and group-bound rotation: live group updates, no spill into other groups, staying put when alone in a group. | — |
 | `test_supervisor_live.py` | Test | A supervised session's status line runs through the helper against the fake `agy`: the quota reaches the cache, the user's own line still shows, every agy after a switch reports too. | — |
 | `test_supervisor_models.py` | Test | Model-constrained handoff routing to capable accounts only. | — |
 | `test_supervisor_process.py` | Test | Process lock contention, signal teardown (each signal is sent once agy is up or the probe has started, never after a fixed delay), resume failure handling, and real POSIX signals. | — |
