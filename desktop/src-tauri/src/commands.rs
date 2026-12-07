@@ -61,6 +61,11 @@ pub async fn accounts() -> Result<Value, String> {
 }
 
 #[tauri::command]
+pub async fn open_antigravity() -> Result<(), String> {
+    blocking(|| core::run_json(&["app-open"]).map(|_| ())).await
+}
+
+#[tauri::command]
 pub async fn conversations() -> Result<Value, String> {
     blocking(|| core::run_json(&["conversations"])).await
 }
