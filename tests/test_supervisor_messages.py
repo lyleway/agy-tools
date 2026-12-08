@@ -6,8 +6,15 @@ import unittest
 
 from agylib.events import StopEvent
 from agylib.selection import Choice
-from agylib.supervisor_messages import pinned_exhausted, short, switched, third_party_exhausted
-from tests.scenario import THIRD_PARTY
+from agylib.supervisor_messages import (
+    pinned_exhausted,
+    short,
+    stuck_words,
+    switched,
+    switching,
+    third_party_exhausted,
+)
+from tests.scenario import QUOTA, THIRD_PARTY
 
 
 def _event(error: str) -> StopEvent:
@@ -43,16 +50,58 @@ class MessagesTest(unittest.TestCase):
             told, "a 额度已用尽（约 33 分钟后恢复），切换到 b（剩余 90%），续接会话 conv-000"
         )
 
+    def test_a_switch_for_a_third_party_limit_names_that_limit(self) -> None:
+        told = switched("a@x.com", Choice("b@x.com", 90), _event(THIRD_PARTY))
+        self.assertEqual(
+            told,
+            "a Claude / GPT 额度已用尽（约 4 小时 59 分钟后恢复），"
+            "切换到 b（剩余 90%），续接会话 conv-000",
+        )
+
+    def test_switching_names_the_limit_that_ran_out(self) -> None:
+        self.assertEqual(
+            switching(_event("Resets in 33m32s.")), "额度已用尽，正在寻找额度充足的账号…"
+        )
+        self.assertEqual(
+            switching(_event(THIRD_PARTY)), "Claude / GPT 额度已用尽，正在寻找额度充足的账号…"
+        )
+
     def test_a_third_party_limit_says_what_ran_out_when_it_returns_and_what_to_do(self) -> None:
         self.assertEqual(
             third_party_exhausted(_event(THIRD_PARTY)),
             "Claude / GPT 额度已用尽（约 4 小时 59 分钟后恢复），可输入 /model 改用 Gemini 继续",
         )
 
+    def test_a_pinned_session_is_told_a_third_party_limit_in_its_own_words(self) -> None:
+        self.assertEqual(
+            pinned_exhausted(_event(THIRD_PARTY)), third_party_exhausted(_event(THIRD_PARTY))
+        )
+
     def test_an_account_is_spoken_of_without_its_domain(self) -> None:
         self.assertEqual(
             (short("jinxiayang2025@gmail.com"), short("")), ("jinxiayang2025", "未知账号")
         )
+
+
+class StuckWordsTest(unittest.TestCase):
+    def test_an_account_limit_keeps_its_reason_as_the_words(self) -> None:
+        self.assertEqual(
+            stuck_words(_event(QUOTA), "分组「G」里其余账号额度均不足", "详情"),
+            ("分组「G」里其余账号额度均不足", "详情"),
+        )
+
+    def test_a_third_party_limit_is_worded_as_itself_and_the_reason_moves_to_the_journal(
+        self,
+    ) -> None:
+        words = third_party_exhausted(_event(THIRD_PARTY))
+        self.assertEqual(
+            stuck_words(_event(THIRD_PARTY), "分组「G」里其余账号额度均不足", "详情"),
+            (words, "分组「G」里其余账号额度均不足; 详情; " + THIRD_PARTY[:160]),
+        )
+
+    def test_a_pinned_third_party_limit_has_no_reason_beside_its_words(self) -> None:
+        words = pinned_exhausted(_event(THIRD_PARTY))
+        self.assertEqual(stuck_words(_event(THIRD_PARTY), words, ""), (words, THIRD_PARTY[:160]))
 
 
 if __name__ == "__main__":

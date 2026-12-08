@@ -1,14 +1,14 @@
 """Run agy under supervision; when its account runs out of quota, continue on another.
 
 agy reads its login once at startup, so a running session cannot change account. The
-supervisor is agy's parent: when the Stop hook reports "Individual quota reached" it
-picks an account with quota left, stops agy, and starts a fresh agy that reopens the
-same conversation (`--conversation=<id>`) and sends a first message.
+supervisor is agy's parent: when the Stop hook reports "Individual quota reached" (or the
+Claude / GPT "Third-party quota reached") it picks an account with quota left for that limit,
+stops agy, and starts a fresh agy that reopens the same conversation (`--conversation=<id>`)
+and sends a first message.
 
 A session may instead be anchored to one account (see `launch`), and pinned to it: then
-an exhausted quota is reported, never worked around. So is a limit the Claude and GPT models
-share ("Third-party quota reached"): a new account would be sent the whole conversation
-uncached.
+an exhausted quota is reported, never worked around. So is a session that finds no account
+to take over: it stays where it is, and its status says what ran out and when it comes back.
 
 [INPUT]
 - agylib._platform (POS: 平台分发入口)
@@ -16,16 +16,17 @@ uncached.
 - agylib.agy_process::AgyProcess (POS: agy 子进程)
 - agylib.argv::resume_args (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
-- agylib.errors::ProbeCancelledError (POS: 面向用户的错误)
+- agylib.errors::ProbeCancelledError, with_detail (POS: 面向用户的错误)
 - agylib.events::classify, StopEvent, Verdict (POS: Stop 事件解析)
-- agylib.exhaustion::QuotaIncidents, QuotaLedger (POS: 额度报错处置)
+- agylib.exhaustion::QuotaIncidents, QuotaLedger, limit_family (POS: 额度报错处置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)
 - agylib.rotation_groups::RotationGroups (POS: 轮换分组)
 - agylib.selection::Picker, Shortfall, need_of (POS: 换号选择)
 - agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
-- agylib.supervisor_messages::pinned_exhausted, short, switched (POS: 监管提示文案)
+- agylib.supervisor_messages::pinned_exhausted, short, stuck_words, switched, switching
+  (POS: 监管提示文案)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
 - agylib.turn_tracker::TurnTracker (POS: 会话活动追踪器)
 [OUTPUT]
@@ -50,20 +51,22 @@ from agylib.accounts import AccountError, AccountStore
 from agylib.agy_process import AgyProcess, Launch
 from agylib.argv import resume_args
 from agylib.catalog import ModelCatalog
-from agylib.errors import ProbeCancelledError
+from agylib.errors import ProbeCancelledError, with_detail
 from agylib.events import StopEvent, Verdict, classify
-from agylib.exhaustion import QuotaIncidents, QuotaLedger
+from agylib.exhaustion import QuotaIncidents, QuotaLedger, limit_family
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.live_quota import LiveQuota
 from agylib.rotation_groups import RotationGroups
 from agylib.selection import Picker, Shortfall, need_of
 from agylib.session_status import SessionState, SessionStatus
-from agylib.supervisor_messages import pinned_exhausted, short, switched
+from agylib.supervisor_messages import pinned_exhausted, short, stuck_words, switched, switching
 from agylib.supervisor_settings import Settings
 from agylib.turn_tracker import TurnTracker
 
 _HANDLED_SIGNALS = _platform.supervisor_signals()
+_SWITCHABLE = frozenset({Verdict.QUOTA, Verdict.THIRD_PARTY})  # limits a session moves on from
+_NO_CONVERSATION = "没能找到当前对话的记录，无法自动接着继续"
 
 
 def _print_to_terminal(line: str) -> None:
@@ -237,13 +240,14 @@ class Supervisor:
         for index, event in enumerate(events):
             self._tracker.observe_stop(event, launch)
             verdict = classify(event)
-            stuck = self._incidents.handle(event, verdict, self._account, time.time())
-            if verdict is Verdict.QUOTA and launch.child.poll() is None:
+            self._incidents.handle(event, verdict, self._account, time.time())
+            if verdict in _SWITCHABLE and launch.child.poll() is None:
                 launch.tail.requeue(events[index + 1 :])
                 self._tracker.sync(self._status, write=False, poll_log=False)
                 return event
-            if stuck is not None and launch.child.poll() is None:
-                self._report("exhausted", stuck)
+            if verdict is Verdict.THIRD_PARTY:
+                # agy exited before the error was drained: there is no session left to move on.
+                self._tell_stuck("agy 已经退出，没有会话可以切换", event=event)
             elif (
                 verdict is Verdict.IGNORE
                 and self._tracker.observe_ignored_stop(event)
@@ -279,20 +283,18 @@ class Supervisor:
             self._report("exhausted", self._status.message if self._status else "")
             return
         if self._pinned:
-            self._give_up(pinned_exhausted(event))
+            self._give_up(pinned_exhausted(event), event=event)
             return
         if not event.conversation_id:
-            self._give_up(
-                "没能找到当前对话的记录，无法自动接着继续", "the stop event has no conversation id"
-            )
+            self._give_up(_NO_CONVERSATION, "the stop event has no conversation id", event=event)
             return
         if not self._switch_budget_left():
-            self._give_up("切换后额度立即再次耗尽，已停止自动切换")
+            self._give_up("切换后额度立即再次耗尽，已停止自动切换", event=event)
             return
         try:
             self._switch(event, args)
         except AccountError as exc:
-            self._give_up(f"切换失败: {exc}", exc.detail)
+            self._give_up(f"切换失败: {exc}", exc.detail, event=event)
 
     def _switch_budget_left(self) -> bool:
         """Each consecutive failure right after a switch spends one of the other accounts."""
@@ -305,16 +307,17 @@ class Supervisor:
 
     def _switch(self, event: StopEvent, args: Sequence[str]) -> None:
         exhausted = self._account
-        self._report("switching", "额度已用尽，正在寻找额度充足的账号…")
+        self._report("switching", switching(event))
         catalog = self._catalog()
         need = need_of(event.model_name, catalog, [exhausted])
+        family = limit_family(event, classify(event))
         peers = self._groups().peers(exhausted)
         candidates = need.capable(peers.others, catalog)
         # Choosing may wait seconds on agy for a candidate's quota; the slot lock is held only to
         # swap logins, so sessions starting meanwhile are not kept waiting.
         try:
             choice = (
-                self._pick(self._store, candidates, exhausted, need.family, self._stop)
+                self._pick(self._store, candidates, exhausted, family, self._stop)
                 if candidates
                 else Shortfall()
             )
@@ -322,7 +325,7 @@ class Supervisor:
             return  # told to stop while choosing: nothing was decided, nothing to report
         with self._store.locked(self._settings.lock_timeout_seconds):
             if isinstance(choice, Shortfall):
-                self._give_up(need.shortage(candidates, peers), choice.detail)
+                self._give_up(need.shortage(candidates, peers), choice.detail, event=event)
             elif self._session_alive():
                 # From here the slot deliberately belongs to the new account: even if the
                 # relaunch fails, the hand-run `agy --conversation=…` the user is pointed
@@ -351,12 +354,20 @@ class Supervisor:
         self._journal.record(message)
         self._say(f"[agy-auto] {message}")
 
-    def _give_up(self, reason: str, detail: str = "") -> None:
+    def _give_up(self, reason: str, detail: str = "", *, event: StopEvent) -> None:
         self._cooldown_until = time.monotonic() + self._settings.give_up_cooldown_seconds
-        message = f"{short(self._account)}: {reason}"
-        self._journal.alert(message, detail)
-        self._notes.append(message)
-        self._report("exhausted", reason)
+        self._report("exhausted", self._tell_stuck(reason, detail, event=event))
+
+    def _tell_stuck(self, reason: str, detail: str = "", *, event: StopEvent) -> str:
+        """Tell why the session stays on its account; returns the words its status shows."""
+        words, why = stuck_words(event, reason, detail)
+        message = f"{short(self._account)}: {words}"
+        if self._incidents.is_news(event, classify(event), self._account, time.time()):
+            self._journal.alert(message, why)
+            self._notes.append(message)
+        else:  # told of this window already: the journal alone keeps the case
+            self._journal.record(with_detail(message, why))
+        return words
 
     # -- process management -----------------------------------------------------------
 

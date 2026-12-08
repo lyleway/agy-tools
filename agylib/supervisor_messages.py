@@ -1,18 +1,21 @@
 """What the supervisor tells the user when an account runs out of quota.
 
 [INPUT]
-- agylib.events::reset_seconds, StopEvent (POS: Stop 事件解析)
+- agylib.events::Verdict, StopEvent, classify, reset_seconds (POS: Stop 事件解析)
 - agylib.selection::Choice (POS: 换号选择)
 [OUTPUT]
-- short / switched / pinned_exhausted / third_party_exhausted: 提示的文案；切换提示说明剩余额度是否
-  当场确认；第三方额度用尽的提示给出改用 Gemini 的办法
+- short / switching / switched / pinned_exhausted / third_party_exhausted / stuck_words:
+  提示的文案：切换提示说明剩余额度是否当场确认；Claude / GPT 额度用尽时，用它自己的说法，
+  并给出改用 Gemini 的办法；会话留在原账号时，原因写进日志
 [POS] 监管提示文案。额度用完时监管器对用户说的话。
 """
 
 from __future__ import annotations
 
-from agylib.events import StopEvent, reset_seconds
+from agylib.events import StopEvent, Verdict, classify, reset_seconds
 from agylib.selection import Choice
+
+_THIRD_PARTY_LIMIT = "Claude / GPT 额度"
 
 
 def short(email: str) -> str:
@@ -32,19 +35,44 @@ def _recovery(event: StopEvent) -> str:
     return f"（约 {_duration(left)}后恢复）" if left is not None else ""
 
 
+def _limit_name(event: StopEvent) -> str:
+    """The limit `event` reports, as the messages name it."""
+    return _THIRD_PARTY_LIMIT if classify(event) is Verdict.THIRD_PARTY else "额度"
+
+
+def switching(event: StopEvent) -> str:
+    return f"{_limit_name(event)}已用尽，正在寻找额度充足的账号…"
+
+
 def switched(exhausted: str, choice: Choice, event: StopEvent) -> str:
     left = (
         f"剩余 {choice.pct}%" if choice.confirmed else f"上次查到剩余 {choice.pct}%，这次没能确认"
     )
     return (
-        f"{short(exhausted)} 额度已用尽{_recovery(event)}，切换到 {short(choice.email)}"
-        f"（{left}），续接会话 {event.conversation_id[:8]}"
+        f"{short(exhausted)} {_limit_name(event)}已用尽{_recovery(event)}，"
+        f"切换到 {short(choice.email)}（{left}），续接会话 {event.conversation_id[:8]}"
     )
 
 
 def pinned_exhausted(event: StopEvent) -> str:
+    """What a session pinned to its account is told when that account runs out."""
+    if classify(event) is Verdict.THIRD_PARTY:
+        return third_party_exhausted(event)
     return f"额度已用尽{_recovery(event)}，此会话固定使用该账号，不会自动切换"
 
 
 def third_party_exhausted(event: StopEvent) -> str:
-    return f"Claude / GPT 额度已用尽{_recovery(event)}，可输入 /model 改用 Gemini 继续"
+    return f"{_THIRD_PARTY_LIMIT}已用尽{_recovery(event)}，可输入 /model 改用 Gemini 继续"
+
+
+def stuck_words(event: StopEvent, reason: str, detail: str) -> tuple[str, str]:
+    """What a session that stays on its account shows, and the detail the journal keeps of why.
+
+    A Claude / GPT limit is shown in its own words, so the reason moves to the detail. The user
+    reads our wording; the journal also keeps agy's own text, the technical cause.
+    """
+    if classify(event) is not Verdict.THIRD_PARTY:
+        return reason, detail
+    words = third_party_exhausted(event)
+    parts = (reason, detail, event.error[:160])
+    return words, "; ".join(part for part in parts if part and part != words)

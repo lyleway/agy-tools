@@ -26,6 +26,7 @@ TEXT_AT = {
     "_give_up": 0,
     "_report": 1,
     "_stuck": 0,
+    "_tell_stuck": 0,
     "alert": 0,
 }
 JARGON = re.compile(

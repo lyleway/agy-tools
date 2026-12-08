@@ -1,4 +1,4 @@
-"""A quota error taken into the quota cache, and told to the user where switching cannot help.
+"""A quota error taken into the quota cache, and the news of it the user has already heard.
 
 [INPUT]
 - agylib.accounts::listed_as (POS: 账号与槽位仓库)
@@ -6,15 +6,14 @@
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::QUOTA_CACHE (POS: 文件路径常量)
 - agylib.quota::bucket_key (POS: 额度模型与解析)
-- agylib.selection::family_of (POS: 换号选择)
-- agylib.supervisor_messages::short, third_party_exhausted (POS: 监管提示文案)
+- agylib.selection::Family, family_of (POS: 换号选择)
 - agylib.usage_cache::updating (POS: 额度缓存)
 [OUTPUT]
-- Exhausted / exhausted_by: 一条额度报错说明哪个额度窗口用尽、何时恢复
+- Exhausted / exhausted_by / limit_family: 一条额度报错说明哪个窗口用尽、何时恢复、属于哪个家族
 - QuotaLedger: 把用尽的额度窗口记进额度缓存，让额度展示当场与事实一致
-- QuotaIncidents: 监管器对额度报错的处置：记账；第三方额度用尽只提醒、不换号；
-  措辞不认识的报错只提醒一次
-[POS] 额度报错处置。额度报错发生的当场把事实写进额度缓存，并处理换号帮不上忙的那类报错。
+- QuotaIncidents: 监管器对额度报错的记账；措辞不认识的报错只提醒一次；Claude / GPT 额度用尽
+  在每个窗口内只提醒一次
+[POS] 额度报错处置。额度报错发生的当场把事实写进额度缓存，并记下用户已经听过哪些提醒。
 """
 
 from __future__ import annotations
@@ -29,8 +28,7 @@ from agylib.events import StopEvent, Verdict, reset_seconds
 from agylib.journal import Journal
 from agylib.paths import QUOTA_CACHE
 from agylib.quota import bucket_key
-from agylib.selection import family_of
-from agylib.supervisor_messages import short, third_party_exhausted
+from agylib.selection import Family, family_of
 from agylib.usage_cache import updating
 
 # The 5-hour window never has more than five hours to go and the weekly one never more than a
@@ -54,6 +52,11 @@ class Exhausted:
         return datetime.fromtimestamp(self.until, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def limit_family(event: StopEvent, verdict: Verdict) -> Family | None:
+    """The quota family a limit draws on: the Claude / GPT one for a third-party limit."""
+    return "claude" if verdict is Verdict.THIRD_PARTY else family_of(event.model_name)
+
+
 def exhausted_by(event: StopEvent, verdict: Verdict, now: float) -> Exhausted | None:
     """The window an error at `now` says ran out; None when it does not say which, or until when.
 
@@ -63,7 +66,7 @@ def exhausted_by(event: StopEvent, verdict: Verdict, now: float) -> Exhausted | 
     """
     if verdict not in _EXHAUSTING:
         return None
-    family = "claude" if verdict is Verdict.THIRD_PARTY else family_of(event.model_name)
+    family = limit_family(event, verdict)
     left = reset_seconds(event.error)
     if family is None or left is None or left > _LONG_WINDOW_SECONDS:
         return None
@@ -92,7 +95,7 @@ class QuotaLedger:
 
 
 class QuotaIncidents:
-    """What a session's quota errors lead to, apart from moving it to another account."""
+    """What a session's quota errors lead to besides a switch: the record, and the news told."""
 
     def __init__(self, journal: Journal, ledger: QuotaLedger | None = None) -> None:
         """With a `ledger`, the window an error says ran out is written to the quota cache."""
@@ -101,36 +104,27 @@ class QuotaIncidents:
         self._told: dict[tuple[str, str], float] = {}  # (account, window) -> when it comes back
         self._unconfirmed: set[str] = set()
 
-    def handle(self, event: StopEvent, verdict: Verdict, account: str, now: float) -> str | None:
+    def handle(self, event: StopEvent, verdict: Verdict, account: str, now: float) -> None:
         """Take in `event`, judged `verdict`, which `account`'s session reported at `now`.
 
-        Returns what the session's status should say when the error leaves it stuck where
-        switching accounts does not help (a Claude / GPT limit); None otherwise. Such a limit is
-        never worked around: another account would be sent the whole conversation uncached,
-        which can use up its quota too, so the user decides.
+        The window it says ran out is written to the quota cache first, so the cache already shows
+        it when the session's status changes. A wording nobody knows is warned about once.
         """
         gone = exhausted_by(event, verdict, now)
         if gone is not None and self._ledger is not None:
             self._ledger.record(account, gone, now)
         if verdict is Verdict.SUSPECT:
             self._warn_unconfirmed(event)
-        elif verdict is Verdict.THIRD_PARTY:
-            words = third_party_exhausted(event)
-            if self._is_news(account, gone, now):
-                message = f"{short(account)}: {words}"
-                self._journal.alert(message, event.error[:160])
-            return words
-        return None
 
-    def _warn_unconfirmed(self, event: StopEvent) -> None:
-        if event.error not in self._unconfirmed:
-            self._unconfirmed.add(event.error)
-            self._journal.alert(
-                "额度可能已用完，但没能确认原因，自动切换没有启动", event.error[:160]
-            )
+    def is_news(self, event: StopEvent, verdict: Verdict, account: str, now: float) -> bool:
+        """Whether the user has yet to hear of the limit `event` reports for `account`.
 
-    def _is_news(self, account: str, gone: Exhausted | None, now: float) -> bool:
-        """Whether the user has yet to hear of `gone`; a window told of is quiet until it ends."""
+        An account's own limit is news every time. A Claude / GPT limit is news once per window:
+        a repeat of it is quiet until the window it names comes back.
+        """
+        if verdict is not Verdict.THIRD_PARTY:
+            return True
+        gone = exhausted_by(event, verdict, now)
         if gone is None:
             return True
         key = (account, gone.bucket)
@@ -138,3 +132,10 @@ class QuotaIncidents:
             return False
         self._told[key] = gone.until
         return True
+
+    def _warn_unconfirmed(self, event: StopEvent) -> None:
+        if event.error not in self._unconfirmed:
+            self._unconfirmed.add(event.error)
+            self._journal.alert(
+                "额度可能已用完，但没能确认原因，自动切换没有启动", event.error[:160]
+            )

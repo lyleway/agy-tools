@@ -48,7 +48,7 @@ _NETWORK_ELIGIBILITY = re.compile(
 class Verdict(enum.Enum):
     IGNORE = "ignore"
     QUOTA = "quota"  # the account's own limit: the session moves on to another account
-    THIRD_PARTY = "third_party"  # the Claude / GPT limit: noted and told, the session stays put
+    THIRD_PARTY = "third_party"  # the Claude / GPT limit: the session moves on too
     SUSPECT = "suspect"
 
 
