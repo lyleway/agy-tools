@@ -13,7 +13,7 @@ network stretches every one of them.
 - agylib.paths::MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE (POS: 文件路径常量)
 - agylib.probe_home::ProbeHome (POS: 探测专用配置目录)
 - agylib.quota::AccountQuota (POS: 额度模型与解析)
-- agylib.usage_cache::needs_probe, UsageCache (POS: 额度缓存)
+- agylib.usage_cache::changing, needs_probe, UsageCache (POS: 额度缓存)
 [OUTPUT]
 - refresh_stale: 并发刷新过期的额度与清单；need_report 时最新回答不是额度报告的账号也重新询问
 - Progress / ProgressCallback: 刷新进度
@@ -37,7 +37,7 @@ from agylib.errors import ProbeCancelledError
 from agylib.paths import MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE
 from agylib.probe_home import ProbeHome
 from agylib.quota import AccountQuota
-from agylib.usage_cache import UsageCache, needs_probe
+from agylib.usage_cache import UsageCache, changing, needs_probe
 
 # Answers that prove the network reaches Google: failures next to them are worth a retry.
 _REACHED_GOOGLE = frozenset({"ok", "ineligible", "unsupported_region"})
@@ -169,10 +169,13 @@ class _Run:
     def _record_result(self, email: str, res: ProbeResult) -> AccountQuota:
         now = self._clock()
         with self._state_lock:
-            self._cache.absorb_disk_changes()
-            self._cache.record(email, res.quota, now)
-            self._cache.retain(self._accounts)
-            self._cache.save()
+            # Another thread of this process may be changing the cache: the merge and the save
+            # must not interleave with that change, or its save would undo this one or vice versa.
+            with changing():
+                self._cache.absorb_disk_changes()
+                self._cache.record(email, res.quota, now)
+                self._cache.retain(self._accounts)
+                self._cache.save()
             if res.quota.status == "ok" and res.models_fetched:
                 self._catalog.absorb_disk_changes()
                 self._catalog.record(email, res.models, now)

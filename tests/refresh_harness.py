@@ -117,6 +117,7 @@ class RefreshHarness(TempDirTestCase):
         self,
         accounts: list[str] | None = None,
         *,
+        retain_accounts: list[str] | None = None,
         force: bool = False,
         need_report: bool = False,
         with_models: bool = True,
@@ -128,6 +129,7 @@ class RefreshHarness(TempDirTestCase):
         return refresh.refresh_stale(
             self.store,
             accounts or ACCOUNTS,
+            retain_accounts=retain_accounts,
             force=force,
             need_report=need_report,
             with_models=with_models,

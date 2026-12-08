@@ -9,7 +9,8 @@
 - Entry / AccountView: 一个账号的缓存记录（最新探测、最近一次成功探测、连续失败次数）与它的展示视图
 - needs_probe: 判断一次刷新请求是否需要重新探测该账号；只认报告的调用方，非报告的回答也重探
 - advance: 用新的探测结果推进一个账号的记录
-- updating: 读出缓存供改写，同一进程里各线程的读-改-写排队进行，不会互相覆盖
+- changing / updating: 改写缓存的轮次（同一进程里各线程排队，读、改、存连成一段）；
+  updating 在轮次里读出缓存
 [POS] 额度缓存。每个账号的额度缓存：每次探测的结果、按结果分档的新鲜度，以及某次失败时显示什么。
 """
 
@@ -285,6 +286,7 @@ class UsageCache:
     def save(self) -> None:
         """Atomic replace, so a concurrent reader never sees a half-written file.
 
+        Called within `changing()`: writers of one process share the temp file name.
         A cache that cannot be written only costs the next run a refresh, so errors are dropped.
         """
         payload: dict[str, object] = {
@@ -314,15 +316,22 @@ class UsageCache:
         return {email: _best_known(entry) for email, entry in self._entries.items()}
 
 
-_UPDATING = threading.Lock()
+_CHANGING = threading.RLock()
+
+
+@contextlib.contextmanager
+def changing() -> Iterator[None]:
+    """This process's turn to change the quota cache: read, change and save as one.
+
+    The threads of a process take turns: a save of a cache read before another thread's change
+    would undo that change. Reentrant, so a turn may be taken inside another one.
+    """
+    with _CHANGING:
+        yield
 
 
 @contextlib.contextmanager
 def updating(path: Path = QUOTA_CACHE) -> Iterator[UsageCache]:
-    """The saved cache at `path`, for a change the caller makes and saves before leaving.
-
-    The threads of a process take turns: two that each loaded, changed and saved would let the
-    later save undo the earlier change.
-    """
-    with _UPDATING:
+    """The saved cache at `path`, loaded for a change the caller saves before leaving the turn."""
+    with changing():
         yield UsageCache.load(path)

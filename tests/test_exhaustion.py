@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import threading
 import unittest
 from datetime import datetime, timezone
+from unittest import mock
 
 from agylib import quota
 from agylib.events import StopEvent, Verdict
@@ -11,8 +13,9 @@ from agylib.exhaustion import Exhausted, QuotaIncidents, QuotaLedger, exhausted_
 from agylib.journal import Journal
 from agylib.quota import AccountQuota, Bucket
 from agylib.usage_cache import UsageCache, advance
+from tests.refresh_harness import RefreshHarness
 from tests.scenario import QUOTA, THIRD_PARTY
-from tests.support import FIXTURES
+from tests.support import ACCOUNTS, FIXTURES
 from tests.tmpdir import TempDirTestCase
 
 # The moment agy refused the captured third-party request: with its 4h59m45s the window ends at
@@ -187,6 +190,48 @@ class QuotaIncidentsTest(TempDirTestCase):
         )
         self.assertEqual(len(self.alerts), 1)
         self.assertEqual(self.path.read_bytes(), before)
+
+
+_WAIT_SECONDS = 10.0
+
+
+class LedgerBesideRefreshTest(RefreshHarness):
+    def test_a_refresh_saving_beside_the_ledger_does_not_undo_its_window(self) -> None:
+        self._seed_settled_quota()
+        window = Exhausted("c5", self.now + 3600)
+        ledger = QuotaLedger(lambda: ACCOUNTS, self.cache_path)
+        asked, go_on = threading.Event(), threading.Event()
+        record = UsageCache.record
+
+        def record_with_pause(
+            cache: UsageCache, email: str, quota: AccountQuota, at: float
+        ) -> None:
+            # The refresh has read the cache and waits here, before it saves that copy of it.
+            if email == ACCOUNTS[1]:
+                asked.set()
+                go_on.wait(_WAIT_SECONDS)
+            record(cache, email, quota, at)
+
+        with mock.patch.object(UsageCache, "record", record_with_pause):
+            refreshing = threading.Thread(
+                target=self._refresh,
+                args=([ACCOUNTS[1]],),
+                kwargs={"force": True, "with_models": False, "retain_accounts": ACCOUNTS},
+            )
+            refreshing.start()
+            self.assertTrue(asked.wait(_WAIT_SECONDS))
+            writing = threading.Thread(
+                target=ledger.record, args=(ACCOUNTS[0], window, self.now - 1)
+            )
+            writing.start()
+            writing.join(0.5)
+            self.assertTrue(writing.is_alive())  # the ledger's change waits for the refresh's save
+            go_on.set()
+            refreshing.join(_WAIT_SECONDS)
+            writing.join(_WAIT_SECONDS)
+        entry = UsageCache.load(self.cache_path).get(ACCOUNTS[0])
+        assert entry is not None
+        self.assertEqual(entry.latest.quota.buckets["c5"], Bucket(0, window.reset))
 
 
 if __name__ == "__main__":
