@@ -14,7 +14,7 @@
 // - get: 登录 shell 环境
 // - home: 账号主目录
 // [POS] 登录 shell 环境。取得用户登录 shell 的环境（补全 PATH 与 UTF-8 locale，HOME 固定为账号
-//       主目录）并只解析一次，核心与终端都以它启动。
+//       主目录，去掉会让终端里的 agy 关闭颜色的 NO_COLOR）并只解析一次，核心与终端都以它启动。
 
 #[cfg(windows)]
 use crate::platform;
@@ -69,11 +69,14 @@ pub fn home() -> String {
 }
 
 fn resolve() -> EnvMap {
-    let mut env: EnvMap = std::env::vars().collect();
+    resolve_from(std::env::vars().collect())
+}
+
+/// Builds the environment the app's children run with, starting from the app's own `env`.
+fn resolve_from(mut env: EnvMap) -> EnvMap {
     #[cfg(windows)]
     {
         resolve_windows(&mut env);
-        env
     }
     #[cfg(not(windows))]
     {
@@ -85,8 +88,11 @@ fn resolve() -> EnvMap {
         env.insert("TERM".into(), "xterm-256color".into());
         env.insert("COLORTERM".into(), "truecolor".into());
         ensure_utf8_locale(&mut env);
-        env
     }
+    // The terminals draw colour, and agy switches its colour off under NO_COLOR. Either the
+    // app's own environment or the login shell may carry it, so it is dropped after both merge.
+    env.remove("NO_COLOR");
+    env
 }
 
 /// The home directory the system lists for the account running the app, whatever `$HOME` says.
@@ -355,5 +361,13 @@ mod tests {
         let env = get();
         assert!(env.get("PATH").is_some_and(|path| !path.is_empty()));
         assert_eq!(env["TERM"], "xterm-256color");
+    }
+
+    #[test]
+    fn an_inherited_no_color_does_not_reach_the_terminals() {
+        let env = resolve_from(EnvMap::from([("NO_COLOR".to_string(), "1".to_string())]));
+        assert!(!env.contains_key("NO_COLOR"));
+        assert_eq!(env["TERM"], "xterm-256color");
+        assert_eq!(env["COLORTERM"], "truecolor");
     }
 }
