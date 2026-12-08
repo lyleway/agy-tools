@@ -13,7 +13,7 @@ to take over: it stays where it is, and its status says what ran out and when it
 [INPUT]
 - agylib._platform (POS: 平台分发入口)
 - agylib.accounts::AccountError, AccountStore (POS: 账号与槽位仓库)
-- agylib.agy_process::AgyProcess (POS: agy 子进程)
+- agylib.agy_process::AgyProcess, Launch (POS: agy 子进程)
 - agylib.argv::resume_args (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.errors::ProbeCancelledError, with_detail (POS: 面向用户的错误)

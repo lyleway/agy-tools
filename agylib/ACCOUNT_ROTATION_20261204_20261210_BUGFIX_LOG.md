@@ -12,13 +12,13 @@
 | ROT-02 | AUTO 启动会话时轮换池账号都被缓存标为已拒绝，`choose_account` 抛 `IndexError` | `bc3977d`（2026-11-21），`b56094d` 同样含有 | `a3ccc97` | 1 | 已修复，2026-12-04 装入本机，随 1.0.3 发布 |
 | ROT-03 | 测试 `test_sigterm_while_probing_stops_without_relaunching` 在机器繁忙时偶发 `143 != 0` | `263fd40`（2026-11-27） | `96111db` | 1 | 已修复（仅测试） |
 | ROT-04 | agy 自己更新后，自动切换还能不能用没人检查：终端只有一行要手动跑自检才会消失的提示，桌面会话什么提示也没有 | `9cf7ff0`（2026-11-16，只有手动自检和「尚未通过自检」提示）；`1df7752`（2026-11-27，桌面会话入口 `cli_sessions.py` 没有接入） | `d59a6e7`（2026-12-05） | 1 | 已合入 main，随 v1.0.5 发布（2026-12-06），当日装入本机 |
-| ROT-05 | 官方报告只列出部分额度窗口（如只有 Gemini 每周）的账号：汇总处的 Gemini 与「最低」显示 `—`，轮换里记为没有额度 | `9cf7ff0`（2026-11-16，核心 `score`）、`09c8fee`（2026-11-18，桌面端 `remaining`），均随 v1.0.0 起发布 | `735c145`（2026-12-06），补测试 `eca176d`，没有数字的分窗口加悬停说明 `3741297` | 1 | 已合入 main；修复含在标签 v1.0.5 里，2026-12-06 随 v1.0.5 装入本机；悬停说明在其后，随 v1.0.6 发布（2026-12-07）；本机现在装的是 `810b9db` 的本地构建（2026-12-07 10:24 装入，版本标着 1.0.5），含悬停说明 |
-| ROT-06 | 探测已读到完整的额度报告，却被记成失败 `(-1, 'exited')`：agy 在探测最后一次查看与清理之间退出，macOS 对这个还没被回收的进程组拒绝终止信号（`EPERM`），异常把成功的结果改写了；表现为测试 `test_other_open_calls_do_not_fail_the_probe` 偶发失败 | `410fb7c`（2026-11-25，`kill_process_tree` 只忽略「进程组不存在」），首个标签 `v1.0.3`，v1.0.4、v1.0.5 同样含有 | `6a0df28`（2026-12-06） | 1 | 已合入 main，随 v1.0.6 发布（2026-12-07）；本机现在装的是 `810b9db` 的本地构建（2026-12-07 10:24 装入，版本标着 1.0.5），已含修复；终端里的 `agy-auto`、`agyq` 等是指向仓库的链接，也已含修复 |
-| ROT-07 | 添加账号的伪终端子进程在 exec 之前收到终止信号，会在子进程里解开调用方栈的副本；表现为测试 `test_the_app_going_away_counts_as_cancelling` 偶发失败（v1.0.5 发布提交的 CI 上出现过一次） | `cd0d0c1`（2026-11-18，添加账号在 `exit_on_termination` 下用 `pty.fork()`，同一提交加入该测试），首个标签 `v1.0.0` | `2fa2905`（2026-12-06） | 1 | 已合入 main，随 v1.0.6 发布（2026-12-07）；本机现在装的是 `810b9db` 的本地构建（2026-12-07 10:24 装入，版本标着 1.0.5），已含修复 |
-| ROT-08 | agy 已提示「Third-party quota reached … Resets in 4h59m45s」，账号卡片上该账号的 Claude • GPT 却仍显示 5 小时、每周「已重置」100%，用户以为还有额度 | `9cf7ff0`（2026-11-16，`events.py` 只认 `Individual quota reached`，别的 429 措辞只当「没能确认原因」）；`60e6767`（2026-12-04，状态栏载荷整份覆盖缓存）；桌面端会话汇报状态时从不重读账号（`wiring.ts`） | `318697b`、`83ba3b6`（2026-12-07） | 1 | 已修复，未发布，未装入本机 |
+| ROT-05 | 官方报告只列出部分额度窗口（如只有 Gemini 每周）的账号：汇总处的 Gemini 与「最低」显示 `—`，轮换里记为没有额度 | `9cf7ff0`（2026-11-16，核心 `score`）、`09c8fee`（2026-11-18，桌面端 `remaining`），均随 v1.0.0 起发布 | `735c145`（2026-12-06），补测试 `eca176d`，没有数字的分窗口加悬停说明 `3741297` | 1 | 已合入 main，2026-12-06 随 v1.0.5 装入本机；悬停说明随 v1.0.6 发布（2026-12-07）；本机应用 2026-12-08 重装，核心与 `e8a1ba9` 一致，界面未核实 |
+| ROT-06 | 探测已读到完整的额度报告，却被记成失败 `(-1, 'exited')`：agy 在探测最后一次查看与清理之间退出，macOS 对这个还没被回收的进程组拒绝终止信号（`EPERM`），异常把成功的结果改写了；表现为测试 `test_other_open_calls_do_not_fail_the_probe` 偶发失败 | `410fb7c`（2026-11-25，`kill_process_tree` 只忽略「进程组不存在」），首个标签 `v1.0.3`，v1.0.4、v1.0.5 同样含有 | `6a0df28`（2026-12-06） | 1 | 已合入 main，随 v1.0.6 发布（2026-12-07）；本机应用 2026-12-08 重装，核心与 `e8a1ba9` 一致，已含修复 |
+| ROT-07 | 添加账号的伪终端子进程在 exec 之前收到终止信号，会在子进程里解开调用方栈的副本；表现为测试 `test_the_app_going_away_counts_as_cancelling` 偶发失败（v1.0.5 发布提交的 CI 上出现过一次） | `cd0d0c1`（2026-11-18，添加账号在 `exit_on_termination` 下用 `pty.fork()`，同一提交加入该测试），首个标签 `v1.0.0` | `2fa2905`（2026-12-06） | 1 | 已合入 main，随 v1.0.6 发布（2026-12-07）；本机应用 2026-12-08 重装，核心与 `e8a1ba9` 一致，已含修复 |
+| ROT-08 | agy 已提示「Third-party quota reached … Resets in 4h59m45s」，账号卡片上该账号的 Claude • GPT 却仍显示 5 小时、每周「已重置」100%，用户以为还有额度 | `9cf7ff0`（2026-11-16，`events.py` 只认 `Individual quota reached`，别的 429 措辞只当「没能确认原因」）；`60e6767`（2026-12-04，状态栏载荷整份覆盖缓存）；桌面端会话汇报状态时从不重读账号（`wiring.ts`） | `318697b`、`83ba3b6`（2026-12-07）；`e8a1ba9`（2026-12-08，Claude / GPT 限额改为换号） | 2 | 已修复，随 v1.0.11 发布（2026-12-08）；本机应用 2026-12-08 重装（版本标着 1.0.10），核心与 `e8a1ba9` 一致，界面未核实 |
 | APP-01 | 安装后启动应用，界面停在「没有找到 Antigravity」，账号为空 | `09c8fee`（2026-11-18）起：`shell_env.rs` 以启动者的环境为底，`HOME` 跟着启动者走 | `5610a0f`（2026-12-04） | 1 | 已修复，随 1.0.3 发布并装入本机，2026-12-05 端到端验证通过；界面补充「已查找」路径（`4c699c4`）2026-12-05 装入本机，随 v1.0.4 发布（2026-12-05） |
 
-这些修复（ROT-01 的第 2 轮、ROT-04 至 ROT-08 除外，见状态列）随 App 1.0.3 发布；装入本机的构建在修复前后都标着 1.0.2，所以本文的「版本」都以提交为准。APP-01 不是选号问题，而是安装 ROT-01、ROT-02 的修复时碰到的桌面端启动问题，同一次安装里暴露，记在同一组。ROT-04 也不是选号错误，是用户问「agy 升级会不会提醒」时查出的缺口，属于同一个自动切换功能，记在同一组。ROT-05 是用户问「这个账号的额度显示不对吧」时查出的：同一个额度判断在桌面端与核心里各有一份，两份读「缺数据」的规则一致地偏严，也记在同一组。ROT-06 是 ROT-05 验证时撞上、当时没查出原因的偶发测试失败，ROT-07 是 v1.0.5 发布提交的 CI 上的一次偶发失败；两者都是早就存在的竞态，不是选号逻辑，但前者会让一次成功的探测变成失败，也记在同一组。ROT-08 是用户看到 agy 报额度用尽、而额度卡片仍显示 100% 时查出的：额度用尽的事实在报错当场没有进入额度缓存，选号与展示读的正是这份缓存，所以也记在同一组。
+这些修复（ROT-01 的第 2 轮、ROT-04 至 ROT-08 除外，见状态列）随 App 1.0.3 发布。应用的版本号分不出构建（同一版本号可以装着不同的修复），所以本文的「版本」都指提交。APP-01 不是选号问题，而是安装 ROT-01、ROT-02 的修复时碰到的桌面端启动问题，同一次安装里暴露，记在同一组。ROT-04 也不是选号错误，是用户问「agy 升级会不会提醒」时查出的缺口，属于同一个自动切换功能，记在同一组。ROT-05 是用户问「这个账号的额度显示不对吧」时查出的：同一个额度判断在桌面端与核心里各有一份，两份读「缺数据」的规则一致地偏严，也记在同一组。ROT-06 是 ROT-05 验证时撞上、当时没查出原因的偶发测试失败，ROT-07 是 v1.0.5 发布提交的 CI 上的一次偶发失败；两者都是早就存在的竞态，不是选号逻辑，但前者会让一次成功的探测变成失败，也记在同一组。ROT-08 是用户看到 agy 报额度用尽、而额度卡片仍显示 100% 时查出的：额度用尽的事实在报错当场没有进入额度缓存，选号与展示读的正是这份缓存，所以也记在同一组。
 
 ## ROT-01 自动换号误报「其余账号额度均不足」
 
@@ -59,12 +59,12 @@
 
 ### 修复了什么
 
-- `agylib/selection.py`：除新鲜的 `ok` 报告外，候选账号的任何回答（失败、拒绝、没登录，无论多新）都用 `refresh_stale(need_report=True)` 重新询问；重问仍失败时，用最后一份显示过额度的好报告兜底（`Choice.confirmed=False`，切换提示写明「这次没能确认」），登录失效（`auth_failed`）与「上次显示已用完」不兜底（`selection.py:154-168`）；没有可用账号且有候选没查清时抛 `UnjudgedAccountsError`，「额度均不足」只在每个候选都给出新鲜报告且都没额度时才说（`selection.py:228-232`）；`rank` 把已拒绝账号排到最后而不是丢掉。
-- `agylib/usage_cache.py`、`agylib/quota.py`：`unsupported_region` 不再按 24 小时缓存，和报告一样 30 分钟，只有 `ineligible` 保持 24 小时；`needs_probe` 新增 `need_report`（`usage_cache.py:126`）。
+- `agylib/selection.py`：除新鲜的 `ok` 报告外，候选账号的任何回答（失败、拒绝、没登录，无论多新）都用 `refresh_stale(need_report=True)` 重新询问；重问仍失败时，用最后一份显示过额度的好报告兜底（`Choice.confirmed=False`，切换提示写明「这次没能确认」），登录失效（`auth_failed`）与「上次显示已用完」不兜底（`selection.py:172-186`）；没有可用账号且有候选没查清时抛 `UnjudgedAccountsError`，「额度均不足」只在每个候选都给出新鲜报告且都没额度时才说（`selection.py:246-250`）；`rank` 把已拒绝账号排到最后而不是丢掉。
+- `agylib/usage_cache.py`、`agylib/quota.py`：`unsupported_region` 不再按 24 小时缓存，和报告一样 30 分钟，只有 `ineligible` 保持 24 小时；`needs_probe` 新增 `need_report`（`usage_cache.py:130`）。
 - `agylib/supervisor_settings.py`：放弃后的冷却从 600 秒降到 60 秒（`supervisor_settings.py:32`）。
 - `agylib/supervisor_messages.py`：切换提示区分「剩余 X%」与「上次查到剩余 X%，这次没能确认」。
-- `desktop/src/domain/quota.ts`：`unsupported_region` 与核心保持同一有效期（`quota.ts:271-274`）。
-- 第 2 轮（`1f240ee`、`8f9b886`，2026-12-05）：`agylib/selection.py` 的 `pick_account` 在每个候选都给出新鲜报告且都没额度时返回 `Shortfall`（原来返回 `None`），`detail` 逐个写出候选在该模型家族各窗口的剩余额度，报告里没有数据的窗口写「无数据」（`selection.py:47-51`、`171-176`、`232`）；`agylib/supervisor.py` 把它写进事件日志，接在照旧的提示后面（`supervisor.py:330`）。桌面通知和会话状态里的提示文字不变，选号结果与询问顺序不变。四个窗口的显示名收进 `agylib/quota.py` 的 `BUCKET_LABELS`，终端的额度视图 `render.py` 共用；`BUCKET_KEYS` 由它推出（`8f9b886`），两处不会分叉，否则放弃时拼日志会因缺显示名抛 `KeyError`。
+- `desktop/src/domain/quota.ts`：`unsupported_region` 与核心保持同一有效期（`quota.ts:298-299`）。
+- 第 2 轮（`1f240ee`、`8f9b886`，2026-12-05）：`agylib/selection.py` 的 `pick_account` 在每个候选都给出新鲜报告且都没额度时返回 `Shortfall`（原来返回 `None`），`detail` 逐个写出候选在该模型家族各窗口的剩余额度，报告里没有数据的窗口写「无数据」（`selection.py:50-54`、`189-194`、`250`）；`agylib/supervisor.py` 把它写进事件日志，接在照旧的提示后面（`supervisor.py:328`）。桌面通知和会话状态里的提示文字不变，选号结果与询问顺序不变。四个窗口的显示名收进 `agylib/quota.py` 的 `BUCKET_LABELS`，终端的额度视图 `render.py` 共用；`BUCKET_KEYS` 由它推出（`8f9b886`），两处不会分叉，否则放弃时拼日志会因缺显示名抛 `KeyError`。
 
 ### 回放结果
 
@@ -82,7 +82,7 @@
 ### 解决了什么
 
 - S1、S1b、S2、S3、S4 五种情形不再被说成「额度均不足」：能再问的再问，问不到时用上次显示过额度的报告，再不行就如实说「没能确认」，并把每个候选的状态写进日志。
-- 「其余账号额度均不足」现在只在每个候选都给出新鲜报告、且报告里这个模型家族没有可用额度时才出现。「没有可用额度」包括用尽，也包括报告里根本没有该家族的额度行（`score` 记为 -1，`selection.py:111-130`）：2026-12-05 本机缓存里 `yululiu2018`（Trial）的 Claude 两行就是这样，按这条规则它不会被选去接 Claude 会话。
+- 「其余账号额度均不足」现在只在每个候选都给出新鲜报告、且报告里这个模型家族没有可用额度时才出现。「没有可用额度」包括用尽，也包括报告里根本没有该家族的额度行（`score` 记为 -1，`selection.py:139-148`）：2026-12-05 本机缓存里 `yululiu2018`（Trial）的 Claude 两行就是这样，按这条规则它不会被选去接 Claude 会话。
 - 区域拒绝不再被锁 24 小时；放弃后 60 秒内就会重新判断。
 - 「其余账号额度均不足」再次出现时，事件日志同一行的括号里写着每个候选在该家族各窗口剩多少，能当场分清是真用尽（0%）还是该家族没有额度行（无数据），不必再拿事后会被刷新覆盖的缓存去核对。格式例（按本机 2026-12-05 的缓存生成，不是真实事件）：`yululiu2018@gmail.com: Gemini 每周 0%, Gemini 5小时 100%`。
 
@@ -138,14 +138,14 @@
 ## ROT-02 轮换池账号都被缓存标为已拒绝时 AUTO 启动崩溃
 
 - 现象：`agy-core launch --account auto` 在轮换池内每个账号都被缓存标为已拒绝时，`choose_account` 的 `rank(...)[0]` 抛 `IndexError: list index out of range`（`b56094d:agylib/launch.py:84`）。
-- 出现版本：`bc3977d` 起（`rank` 开始丢掉已拒绝账号），`b56094d` 同样含有。桌面端在这种状态下不会提供 AUTO（`desktop/src/components/dialogs/AccountChoice.tsx:114`、`NewSessionDialog.tsx:231-233` 要求 `autoPick` 非空），所以只有命令行直接启动，或界面与核心对拒绝的判断不一致时才会碰到。
-- 修复：`a3ccc97` 让 `rank` 把已拒绝账号排到最后而不是丢掉，由 agy 自己判断（`agylib/launch.py:84` 不变）；用例 `test_auto_still_starts_when_every_pool_account_is_known_refused`。修复前的 `fd8c64e` 树上运行该用例、旧构建 `b56094d` 的代码上直接调用 `choose_account`，都得到 `IndexError: list index out of range`。
+- 出现版本：`bc3977d` 起（`rank` 开始丢掉已拒绝账号），`b56094d` 同样含有。桌面端在这种状态下不会提供 AUTO（`b56094d:desktop/src/components/dialogs/AccountChoice.tsx:114`、`b56094d:desktop/src/components/dialogs/NewSessionDialog.tsx:231-233` 要求 `autoPick` 非空），所以只有命令行直接启动，或界面与核心对拒绝的判断不一致时才会碰到。
+- 修复：`a3ccc97` 让 `rank` 把已拒绝账号排到最后而不是丢掉，由 agy 自己判断（`agylib/launch.py` 的 `choose_account` 不变）；用例 `test_auto_still_starts_when_every_pool_account_is_known_refused`。修复前的 `fd8c64e` 树上运行该用例、旧构建 `b56094d` 的代码上直接调用 `choose_account`，都得到 `IndexError: list index out of range`。
 - 经验：过滤掉候选之后，调用方取 `[0]` 之前必须保证非空；「过滤」和「排序」放在同一个函数里时，过滤会悄悄改变调用方的前提。
 
 ## ROT-03 SIGTERM 测试偶发失败
 
 - 现象：全量测试中 `test_sigterm_while_probing_stops_without_relaunching` 失败一次，`AssertionError: 143 != 0`；单独运行与分组运行都通过。
-- 根因：测试用 0.5 秒的定时器发 SIGTERM，而假 agy 要先启动 Python 才装上 SIGTERM 处理器（`tests/fake_agy.py:210-215`）；机器繁忙时 0.5 秒内没装好，agy 被信号直接杀掉（143）。定时器自 `263fd40`（2026-11-27）起一直是这样。
+- 根因：测试用 0.5 秒的定时器发 SIGTERM，而假 agy 要先启动 Python 才装上 SIGTERM 处理器（`tests/fake_agy.py:246-249`）；机器繁忙时 0.5 秒内没装好，agy 被信号直接杀掉（143）。定时器自 `263fd40`（2026-11-27）起一直是这样。
 - 复现：`PYTHONPATH` 指向一个只含 `sitecustomize.py`（`import time; time.sleep(1.0)`）的目录，让每个 Python 子进程慢启动 1 秒。旧测试在修复前的工作树 3/3 失败、在 `fd8c64e` 树 1/1 失败，报错同上。
 - 修复：`96111db` 让测试等到选号真正开始（`Scenario.pick_calls` 非空，此时假 agy 的处理器早已装好）再发信号（`tests/test_supervisor_process.py:50-59`）。同一慢启动条件下 5/5 通过，常规条件 20/20 通过；把选号对停止请求的响应拿掉（变异）后，该测试因耗时 30.8 秒不小于 10 秒而失败，说明它仍能抓住原本要保护的行为。
 - 经验：测试里用固定延时去撞进程内部状态，机器繁忙时有偶发的风险；要等一个可观察的状态。
@@ -158,7 +158,7 @@
 用户问「antigravity cli 是最新版本吗？如果不是最新版本会提醒用户升级吗？」（2026-12-05）。核对代码与本机后：
 
 - 本机 `agy` 是 1.5.25（`agy --version`），可执行文件 262077584 字节、修改时间 2026-12-05 14:38:08。2026-12-04 12:02 写下的旧标记 `~/.cache/agy-tools/verified.json` 记的是 234095040 字节、修改时间 2026-12-03 15:54:42 的构建，所以 `agy` 在这两次之间被替换过。`agy` 带自动更新（设了 `AGY_CLI_DISABLE_AUTO_UPDATE=true` 后，它的日志写 `auto_updater.go:285] Auto-update disabled via environment variable`）；更新过程没有实测，「替换是它自己完成的」是按这一点推断的。
-- agy-tools 对这种升级没有提醒。唯一的机制是 `agy-auto` 启动时的一行「当前 agy 版本尚未通过自检，建议运行 agy-auto --selftest」（`1eb1955:agylib/cli_auto.py:117`，判断在 `1eb1955:agylib/selftest.py:209-218`），用户手动跑通自检才会消失（记录只在通过时写，`selftest.py:191`）；桌面会话（`agy-core launch`）既不检查也不提醒（`1eb1955:agylib/cli_sessions.py` 里没有 `selftest`、`verified` 的任何引用）。桌面端前端、Rust 外壳和核心里也没有别处读取 agy 的版本（在 `desktop/src`、`desktop/src-tauri/src`、`agylib`、`bin` 里搜过 `--version`、`agy_version`、`selftest`）。
+- agy-tools 对这种升级没有提醒。唯一的机制是 `agy-auto` 启动时的一行「当前 agy 版本尚未通过自检，建议运行 agy-auto --selftest」（`1eb1955:agylib/cli_auto.py:117`，判断在 `1eb1955:agylib/selftest.py:209-218`），用户手动跑通自检才会消失（记录只在通过时写，`1eb1955:agylib/selftest.py:191`）；桌面会话（`agy-core launch`）既不检查也不提醒（`1eb1955:agylib/cli_sessions.py` 里没有 `selftest`、`verified` 的任何引用）。桌面端前端、Rust 外壳和核心里也没有别处读取 agy 的版本（在 `desktop/src`、`desktop/src-tauri/src`、`agylib`、`bin` 里搜过 `--version`、`agy_version`、`selftest`）。
 - 风险：自动切换依赖 agy 的 Stop 钩子送出什么、额度错误怎么分类。`agy` 一升级这些就可能变，切换会悄悄失效，用户要等到某次额度用尽却没换号才会发现。本机这次升级后这些行为是否还成立，修复前没人检查；修复后的检查在 1.5.25 上全部通过（见验证）。
 
 ### 出现版本与时间
@@ -247,7 +247,7 @@
 用户问「yululiu2018 这个账号的额度显示不对吧？怎么显示 - 呢」（2026-12-06）。核对后分成两件事：
 
 - 分窗口的 `—` 没有错。本机缓存（2026-12-06）里这个账号只有 Gemini 每周 98%（重置 `2026-12-13T03:13:15Z`），Gemini 5小时、Claude 每周、Claude 5小时都没有数字，档位 `Antigravity Starter Quota`，模型只有 `Gemini 4 Hydrogen`。实机运行 `agy usage --json` 的原文与此一致：一个分组 `Gemini Models`、一个桶 `gemini-weekly`（`remaining_fraction` 0.9792），没有 5 小时窗口，也没有 Claude/GPT 分组（已存为 `tests/fixtures/usage_weekly_only.json`）。官方没给的数字，界面如实写 `—`。
-- 汇总处是错的（下列行号取自修复前的 `f82311e`）。选号弹窗（`AccountChoice.tsx:186`）、托盘（`tray.ts:29-30`）、卡片折叠摘要（`AccountCard.tsx:125-126`、`PopoverAccountCard.tsx:89-90`）、紧凑行（`AccountRow.tsx:113`）对这个账号的 Gemini 与「最低」都显示 `—`，而它唯一的窗口还剩 98%；面板折叠摘要的「最低」（`AccountsPanel.tsx:65-72`、`109-115`）则把它排除在外。原因是 `remaining()` 在家族里有一个窗口没列出时就返回未知（`f82311e:desktop/src/domain/quota.ts:61-71`）。核心里的同一条规则（`f82311e:agylib/selection.py:120-125` 的 `score`）把这个账号记成 -1，选号会当它没有额度。
+- 汇总处是错的。选号弹窗（`f82311e:desktop/src/components/dialogs/AccountChoice.tsx:186`）、托盘（`f82311e:desktop/src/domain/tray.ts:29-30`）、卡片折叠摘要（`f82311e:desktop/src/components/dialogs/AccountCard.tsx:125-126`、`f82311e:desktop/src/components/PopoverAccountCard.tsx:89-90`）、紧凑行（`f82311e:desktop/src/components/AccountRow.tsx:113`）对这个账号的 Gemini 与「最低」都显示 `—`，而它唯一的窗口还剩 98%；面板折叠摘要的「最低」（`f82311e:desktop/src/components/AccountsPanel.tsx:65-72`、`109-115`）则把它排除在外。原因是 `remaining()` 在家族里有一个窗口没列出时就返回未知（`f82311e:desktop/src/domain/quota.ts:61-71`）。核心里的同一条规则（`f82311e:agylib/selection.py:120-125` 的 `score`）把这个账号记成 -1，选号会当它没有额度。
 - 同一账号 2026-12-05 的缓存档位是 Trial，报告里有 `Gemini 5小时 100%`（见 ROT-01「解决了什么」）；12-06 变成 Starter，5 小时窗口不再列出。档位为什么变、官方对 Starter 的窗口还有没有别的说法，没有查（本机没有留下当时的完整报告）；修复不依赖这一点。
 
 ### 出现版本与时间
@@ -262,17 +262,17 @@
 
 ### 根因
 
-「报告里没有这个窗口」被当成了「这个家族的额度未知」。一个账号可以没有某一类窗口（`agylib/live_quota.py:70-71` 写着试用档位只列 Gemini；本机 12-06 的 Starter 报告只列 Gemini 每周），没列出的窗口本来什么也不说明。仓库里别处早就这样读它：`desktop/src/domain/quota.ts:164-171` 的 `familyHasQuota` 注释写着「A window that cannot be read says nothing either way (a free account has no 5-hour one)」；只有 `remaining` 与 `score` 用了更严的规则，同一个概念在代码里有两种约定。
+「报告里没有这个窗口」被当成了「这个家族的额度未知」。一个账号可以没有某一类窗口（`agylib/live_quota.py:79` 写着试用档位只列 Gemini；本机 12-06 的 Starter 报告只列 Gemini 每周），没列出的窗口本来什么也不说明。仓库里别处早就这样读它：`desktop/src/domain/quota.ts:180` 的 `familyHasQuota` 注释写着「A window that cannot be read says nothing either way (a free account has no 5-hour one)」；只有 `remaining` 与 `score` 用了更严的规则，同一个概念在代码里有两种约定。
 
 ### 修复了什么
 
 规则统一为：某个范围（一个家族，或不指定家族时的全部窗口）剩余的份额，取报告里列出的窗口中最小的一个；一个都没列出就是未知；账号状态不是 ok 也是未知。桌面端另把已过重置时间的窗口算作 100%（原有行为，没改）。
 
-- `agylib/selection.py:111-130`：`score` 只在报告列出的桶里取最小值，一个都没有（或状态不是 ok）记 -1；不熟悉的模型仍看四个桶，取最紧的那个。
-- `desktop/src/domain/quota.ts:60-76`：新增 `listedShares`，`remaining` 与 `familyHasQuota`（`:168-171`）共用，两处不会再各读各的。
+- `agylib/selection.py:139-148`：`score` 只在报告列出的桶里取最小值，一个都没有（或状态不是 ok）记 -1；不熟悉的模型仍看四个桶，取最紧的那个。
+- `desktop/src/domain/quota.ts:63-79`：新增 `listedShares`，`remaining` 与 `familyHasQuota`（`:178-185`）共用，两处不会再各读各的。
 - 新夹具 `tests/fixtures/usage_weekly_only.json`（实机 `agy usage --json` 的原文，不含账号信息）；用例在 `tests/test_selection.py`、`desktop/src/domain/quota.test.ts`、`tray.test.ts`、`AccountChoice.test.tsx`。
 - `agylib/ACCOUNT_ROTATION_SYSTEM.md` 的 Selection 一条写明了这条规则。
-- 没有数字的分窗口，悬停时说明原因（`3741297`）：`desktop/src/domain/quota.ts:78-85` 的 `unlistedWindowNote` 在账号额度已读到（状态 ok）而报告没列出该窗口（或列出但没有数字）时，给出「官方没有给出这项额度」；额度没读到时不给，那时 `—` 说明不了任何一个窗口。账号管理卡片（`AccountCard.tsx:72`）、托盘（`PopoverAccountCard.tsx:63`）、侧栏行（`AccountRow.tsx:62-63`，有数字的窗口仍显示重置时间）共用它。汇总处的 `—`（折叠摘要、选号弹窗、托盘文字）没有这条说明。
+- 没有数字的分窗口，悬停时说明原因（`3741297`）：`desktop/src/domain/quota.ts:81-88` 的 `unlistedWindowNote` 在账号额度已读到（状态 ok）而报告没列出该窗口（或列出但没有数字）时，给出「官方没有给出这项额度」；额度没读到时不给，那时 `—` 说明不了任何一个窗口。账号管理卡片（`AccountCard.tsx:74`）、托盘（`PopoverAccountCard.tsx:65`）、侧栏行（`AccountRow.tsx:64-65`，有数字的窗口仍显示重置时间）共用它。汇总处的 `—`（折叠摘要、选号弹窗、托盘文字）没有这条说明。
 
 ### 回放结果
 
@@ -286,13 +286,13 @@
 
 - 红绿：新增与改写的用例在旧规则上失败，在新规则上通过。
 - 新旧规则回放：Python 20 万个、TS 10 万个随机场景，报告列出范围内全部窗口时新旧结果一致，只在有窗口没列出时不同。
-- 变异（2026-12-06，逐个改、跑 `tests/test_selection.py` 或三个前端测试文件、再还原）：Python 5 处（`score` 取最大值、一个都没列出时给 100、没列出的桶重新按未知算、不看账号状态、不熟悉的模型只看 Gemini），TS 6 处（`remaining` 取最大值、一个都没列出时给 100、不看账号状态、`familyHasQuota` 把没列出窗口的家族算作有额度、`listedShares` 丢掉 0%、不指定家族时只看 Gemini）。第一次运行时最后一处存活：样本里最低值恰好在 Gemini，只看 Gemini 与看全部都是 35；`eca176d` 补了一条最低值在 Claude 的断言（`quota.test.ts:68`），之后 11 处全部被抓住。还原后源码与原文件逐字节一致（`git status` 干净）。
+- 变异（2026-12-06，逐个改、跑 `tests/test_selection.py` 或三个前端测试文件、再还原）：Python 5 处（`score` 取最大值、一个都没列出时给 100、没列出的桶重新按未知算、不看账号状态、不熟悉的模型只看 Gemini），TS 6 处（`remaining` 取最大值、一个都没列出时给 100、不看账号状态、`familyHasQuota` 把没列出窗口的家族算作有额度、`listedShares` 丢掉 0%、不指定家族时只看 Gemini）。第一次运行时最后一处存活：样本里最低值恰好在 Gemini，只看 Gemini 与看全部都是 35；`eca176d` 补了一条最低值在 Claude 的断言（`quota.test.ts:67`），之后 11 处全部被抓住。还原后源码与原文件逐字节一致（`git status` 干净）。
 - 全量（本机）：`ruff check`、`ruff format --check`、`mypy`（主机与 `--platform win32`，131 个文件）、`tsc`、`eslint` 通过；`pytest` 781 通过、7 跳过；`vitest` 33 个文件 350 个用例通过。
 - 干净导出：`735c145` 的 `git archive` 导出里，6 个相关 Python 测试文件 123 个用例、3 个相关前端测试文件 42 个用例通过，`ruff check` 通过，说明提交没有漏文件（新夹具在内）。
 - CI（手动触发，Python 与桌面端任务，macOS 与 Windows，在推送后的 `735c145` 上，2026-12-06，run 47604856967）：四个任务全部通过。Python：`ruff`、`mypy`（主机与 win32，131 个文件）通过；macOS 的 `pytest` 781 通过、7 跳过，与本机一致，Windows 735 通过、53 跳过。桌面端：`tsc`、`eslint` 通过，前端 33 个测试文件通过，Rust 外壳的 `cargo test` 与 `clippy` 通过。
 - 悬停说明（`3741297`）：新增 6 个用例（`quota.window.test.ts` 3 个，三个视图各 1 个）。本机 `tsc`、`eslint` 通过，`vitest` 34 个文件 356 个用例通过。变异 12 处（没读到额度时也给说明；有数字的窗口也给说明；状态判断取反；有数字判断取反；换了文字；账号管理卡片、托盘各去掉说明；侧栏行忽略说明、侧栏行丢掉重置时间；三个视图各读错窗口），每处改完跑 4 个相关测试文件（65 个用例），全部被抓住，还原后 `git status` 干净。
 - CI（手动触发，只跑桌面端任务，macOS 与 Windows，在 `3741297` 上，run 47606250924）：两个任务通过，各自的前端为 34 个测试文件通过。
-- 构建（本机，`3741297`，`cargo tauri build --bundles app`，退出码 0）：产物版本 1.0.5；包里 61 个 `.py` 与 `agy-core` 和仓库逐字节一致，`selection.py:130` 是新的 `score`；前端入口 `index-BZ99qmzm.js` 含说明文字，二进制里嵌的是同名入口；ad-hoc 签名与现装版一致，`codesign --verify --deep --strict` 通过。
+- 构建（本机，`3741297`，`cargo tauri build --bundles app`，退出码 0）：产物版本 1.0.5；包里 61 个 `.py` 与 `agy-core` 和仓库逐字节一致，`3741297:agylib/selection.py:130` 是新的 `score`；前端入口 `index-BZ99qmzm.js` 含说明文字，二进制里嵌的是同名入口；ad-hoc 签名与现装版一致，`codesign --verify --deep --strict` 通过。
 - 装入本机（2026-12-06 16:08，装的是 v1.0.5 的发布包，不是上一条的本机构建）：下载的压缩包 sha256 与发布接口给出的 `digest` 一致（`10a7bba9…`）；包内 62 个核心文件与 `f01c9c3` 逐字节一致；ad-hoc 签名，`codesign -v --deep --strict` 通过。用 `env -i HOME=/Users/yululiu … open …` 启动：`lsappinfo` 显示版本 1.0.5，应用的 `HOME` 是真实主目录；包里的 `agy-core health` 报 `agy_installed: true`，`accounts` 读到 4 个账号。终端里的 `agy-who`、`agyq`（指向仓库）运行正常，`agyq` 用真实 agy 刷新了 2 个账号。
 
 ### 遗漏了什么
@@ -308,7 +308,7 @@
 - 只列出部分窗口的账号，现在按它列出的窗口判断：Gemini 会话会把它当作有额度的候选（原来记 -1 被跳过）；它没有 Claude/GPT 分组，Claude 会话对它仍记 -1，不会被选去接。
 - 取舍：官方报告偶发缺窗口时（本机真实缓存里没见到，另外三个账号四个窗口都在），会按剩下的窗口判断，可能偏乐观；旧规则则对只列部分窗口的档位一直当没有数据。
 - 面板折叠摘要的「最低」现在把这个账号算进去（98%），之前排除在外。
-- 本机这个账号在 `agy-manual-only.txt`（`agylib/paths.py:19`）里，不参与自动轮换，所以本机的自动换号行为没有因此改变。
+- 本机这个账号当时在 `agy-manual-only.txt`（`735c145:agylib/paths.py:19`）里，不参与自动轮换，所以本机的自动换号行为没有因此改变。
 
 ### 踩坑经验
 
@@ -326,9 +326,9 @@
 
 - 现象：探测拿到了完整的额度报告，结果却是 `AgyResult(-1, "", "[Errno 1] Operation not permitted")`，账号这一次的额度记为 `error`（`account_probe.py:60`）。测试里表现为 `test_other_open_calls_do_not_fail_the_probe` 偶发失败（ROT-05 验证时 `f82311e` 的干净导出上 1/20，当时没查出原因）。
 - 出现版本：`410fb7c`（2026-11-25）加入 `kill_process_tree`，只忽略 `ProcessLookupError`；`v1.0.2` 里没有（`git grep` 无结果），首个包含的标签 `v1.0.3`，v1.0.4、v1.0.5 同样含有。
-- 根因：`probe.py:175-179`：清理（`finally` 里的 `kill_process_tree`）在 `except OSError → AgyResult(-1, "", str(exc))` 之内。agy 在探测最后一次查看与清理之间退出、还没被回收（`ps` 状态 `Z`）时，macOS 对这个进程组的 `killpg` 返回 `EPERM`（`PermissionError`），回收之后才是 `ESRCH`（本机直接验证）；`darwin_pty.py:91`、`darwin_proc.py:143` 早已同时忽略两者，`darwin.py:273` 漏了。
+- 根因：`6a0df28^:agylib/probe.py:175-179`：清理（`finally` 里的 `kill_process_tree`）在 `except OSError → AgyResult(-1, "", str(exc))` 之内。agy 在探测最后一次查看与清理之间退出、还没被回收（`ps` 状态 `Z`）时，macOS 对这个进程组的 `killpg` 返回 `EPERM`（`PermissionError`），回收之后才是 `ESRCH`（本机直接验证）；`6a0df28^:agylib/_platform/darwin_pty.py:90`、`6a0df28^:agylib/_platform/darwin_proc.py:143` 早已同时忽略两者，`6a0df28^:agylib/_platform/darwin.py:272-273` 漏了。
 - 复现：假 agy（`other_open` 场景）在 Python 3.14 下四路并发重复，180 次里 3 次失败，错误都是 `[Errno 1] Operation not permitted`。
-- 修复：`6a0df28`，`kill_process_tree` 同时忽略 `PermissionError`（`darwin.py:273`）；用例 `test_a_kill_the_system_refuses_does_not_turn_a_whole_report_into_a_failure`（`tests/test_probe.py:138`）让 `killpg` 真的杀掉进程组再抛 `EPERM`，报告必须仍是 `(0, 'exited')`、四行。
+- 修复：`6a0df28`，`kill_process_tree` 同时忽略 `PermissionError`（`agylib/_platform/darwin.py:291`）；用例 `test_a_kill_the_system_refuses_does_not_turn_a_whole_report_into_a_failure`（`tests/test_probe.py:138`）让 `killpg` 真的杀掉进程组再抛 `EPERM`，报告必须仍是 `(0, 'exited')`、四行。
 - 验证：新用例在旧代码上失败（`(-1, 'exited') != (0, 'exited')`），新代码上通过；变异（把 `PermissionError` 去掉）被抓住；同样的重复运行 360 次 0 失败。全量结果见 ROT-07。
 - 遗漏：没有在真实 agy 上观察到。`probe.py:120-121` 的注释说 agy 打印后还要拆几秒辅助进程，进程组那时多半还有活成员，不会碰到这条错误（推断，没验证）。`run_agy` 的 `except OSError` 仍同时包住启动与清理，清理里别的 `OSError` 仍会盖掉已拿到的结果（没有已知触发，没改）。
 - 经验：把清理放进「把异常变成结果」的 `try` 里，清理的错误会盖掉已经拿到的结果；同一个系统调用的容错在各文件里要一致（pty、proc 都有，只有这一处漏）。
@@ -337,8 +337,8 @@
 
 - 现象：`test_the_app_going_away_counts_as_cancelling` 偶发失败：v1.0.5 发布提交 `f01c9c3` 的 CI（run 47606045707）第 1 次尝试里 macOS 的 Python 任务失败（`1 failed, 780 passed, 7 skipped`；取消本身按预期发生，`tests/test_add_account.py:160` 的 `assert_slot_untouched` 报 `AssertionError: None != '{"token":{"access_token":"backup",…`），重跑通过。本机重复运行 1/80 失败，有两份失败报告：副本的回溯是 `pty.py:95 in fork` → `termination.py:31 SystemExit: 143`，父进程的与 CI 相同（同一行、同样的值）；CI 日志里只有父进程那一份。
 - 出现版本：`cd0d0c1`（2026-11-18）让添加账号在 `exit_on_termination` 下用 `pty.fork()`，同一提交加入该测试；首个标签 `v1.0.0`。
-- 根因：`pty.fork()` 的子进程是调用方的完整副本，Python 层装的处理器一起复制。信号来自父进程自己：测试一开始就关掉命令管道（`tests/test_add_account.py:157`），读到管道结尾即取消（`add_account.py:86-88`），`session.stop()`（`darwin_pty.py:68`）紧接着给子进程发 SIGTERM，而子进程这时可能还没 exec。它继承的 `exit_on_termination()` 处理器抛 `SystemExit(128+signum)`（`termination.py:30-31`），在子进程里解开调用方栈的副本：测试里副本接着跑完 pytest 和它的清理，所以失败报告出现两份；父进程随后读到的槽位是 `None`（推断是副本的清理把文件删了）。
-- 生产里的对应情形：刚拉起 agy 就被取消。窗口只有 fork 到 exec 之间的几行 Python；没有在生产里观察到，副本会经过 `with tempfile.TemporaryDirectory`（`add_account.py:128`）并删掉父进程还在用的临时目录，这一点是读代码得出的推断。
+- 根因：`pty.fork()` 的子进程是调用方的完整副本，Python 层装的处理器一起复制。信号来自父进程自己：测试一开始就关掉命令管道（`tests/test_add_account.py:157`），读到管道结尾即取消（`add_account.py:89-90`），`session.stop()`（`darwin_pty.py:68`）紧接着给子进程发 SIGTERM，而子进程这时可能还没 exec。它继承的 `exit_on_termination()` 处理器抛 `SystemExit(128+signum)`（`termination.py:30-31`），在子进程里解开调用方栈的副本：测试里副本接着跑完 pytest 和它的清理，所以失败报告出现两份；父进程随后读到的槽位是 `None`（推断是副本的清理把文件删了）。
+- 生产里的对应情形：刚拉起 agy 就被取消。窗口只有 fork 到 exec 之间的几行 Python；没有在生产里观察到，副本会经过 `with tempfile.TemporaryDirectory`（`add_account.py:130`）并删掉父进程还在用的临时目录，这一点是读代码得出的推断。
 - 复现：测试加两个低优先级的满载循环，旧代码重复运行：最初 1/80，之后 6/160（那一轮期间机器 1 分钟负载均值 10 到 43），另一轮在前 153 次里失败 4 次；失败的回溯与 CI 一致。
 - 修复：`2fa2905`，`spawn_pty` 在 fork 前屏蔽所有装了 Python 处理器的信号（`darwin_pty.py:95-122`）；子进程先把它们复位成默认动作，再恢复信号掩码，再 exec，提早到达的信号等到默认动作生效就直接结束子进程；父进程在 fork 返回后马上恢复自己的掩码。用例 `tests/test_pty_spawn.py`：在新解释器里让 `forkpty` 的子进程一出生就给自己发 SIGTERM，子进程必须被信号结束（不是带着解开后的状态退出），父进程的掩码事后为空；用新解释器是因为被复制的测试进程会接着跑别的测试。
 - 验证：新用例在旧代码上失败（`'exit 3' != 'signal 15'`）；5 处变异（不屏蔽、子进程保留处理器、子进程不放行、父进程不放行、子进程先放行再复位）全部被抓住，还原后与原文件逐字节一致；原来失败的测试在新代码上重复 3 轮、每轮 160 次，0 失败（第 3 轮开始时机器 1 分钟负载均值 43）。Python 3.12.5 与 3.14.7 上，真实 agy 1.5.25 经 `spawn_pty` 运行 `--version` 退出 0 并打印版本；在非主线程里调用 `spawn_pty` 起一个 shell，子进程照常复位处理器并运行，退出码 7。
@@ -352,36 +352,35 @@
 
 用户在会话里看到 agy 提示「⚠ Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 4h59m45s.」（2026-12-07 19:42），同时账号卡片上 jinxiayang2025 的 Claude • GPT 一行是 5 小时「已重置」、每周「已重置」，都是 100%（用户反馈）。
 
-- 事件文件 `~/.cache/agy-tools/events/91698-1.jsonl` 的第一条 `Stop`：`modelName` 为 `claude-opus-5-5-high`，`terminationReason` 为 `ERROR`，`fullyIdle` 为真，`error` 是 `generating and executing: transport error (ResourceExhausted, HTTP 429): Third-party quota reached. …Resets in 4h59m45s.: RESOURCE_EXHAUSTED (code 429): Third-party quota reached. …`。之后用户改用 Gemini，接着是两条 `NO_TOOL_CALL` 的 `Stop`（`gemini-4-hydrogen-xhigh`）。
+- 事件文件 `~/.cache/agy-tools/events/91698-1.jsonl`（2026-12-07 的文件，现已不存在）的第一条 `Stop`：`modelName` 为 `claude-opus-5-5-high`，`terminationReason` 为 `ERROR`，`fullyIdle` 为真，`error` 是 `generating and executing: transport error (ResourceExhausted, HTTP 429): Third-party quota reached. …Resets in 4h59m45s.: RESOURCE_EXHAUSTED (code 429): Third-party quota reached. …`。之后用户改用 Gemini，接着是两条 `NO_TOOL_CALL` 的 `Stop`（`gemini-4-hydrogen-xhigh`）。
 - 事件日志 19:42:00 记了一行：「额度可能已用完，但没能确认原因，自动切换没有启动」。
-- 事件时间 19:41:59.716（+08:00）加 4h59m45s 是 16:41:44Z，与同一会话状态栏载荷里 `3p-5h` 的重置时间 `2026-12-07T16:41:44Z`（`~/.cache/agy-tools/live/91698.json`）一致。
+- 事件时间 19:41:59.716（+08:00）加 4h59m45s 是 16:41:44Z，与同一会话状态栏载荷里 `3p-5h` 的重置时间 `2026-12-07T16:41:44Z`（2026-12-07 的 `~/.cache/agy-tools/live/91698.json`，现已不存在）一致。
 
 ### 出现版本与时间
 
-- 识别：`9cf7ff0`（2026-11-16）创建 `events.py` 时，`_QUOTA` 只认 `RESOURCE_EXHAUSTED (code 429): Individual quota reached`（修复前 `events.py:29`），Claude / GPT 的 `Third-party quota reached` 落到 `_SUSPECT`（`events.py:30`），监管器只发一条「没能确认原因」的提醒（修复前 `supervisor.py:238-239`），什么都不记。
+- 识别：`9cf7ff0`（2026-11-16）创建 `events.py` 时，`_QUOTA` 只认 `RESOURCE_EXHAUSTED (code 429): Individual quota reached`（`318697b^:agylib/events.py:29`），Claude / GPT 的 `Third-party quota reached` 落到 `_SUSPECT`（`318697b^:agylib/events.py:30`），监管器只发一条「没能确认原因」的提醒（`318697b^:agylib/supervisor.py:238-239`），什么都不记。
 - 展示：缓存里是报错之前的探测快照。这个账号的 Claude • GPT 两个窗口之前没用过，官方报告里它们的重置时间是 `1970-01-01T00:00:00Z`，界面把已过的重置时间读成「已重置」、100%。账号用起来之后，缓存要等下一次探测（30 分钟有效期）或状态栏载荷才会变。
 - 载荷：`60e6767`（2026-12-04）让状态栏载荷进缓存，任何比缓存新的载荷整份覆盖对应账号的额度，没有「窗口结束前额度不会回来」的保护。
 - 界面：桌面端只在刷新事件、定时器和窗口重新聚焦时重读账号，会话汇报状态时不读（修复前 `wiring.ts` 的 `onSessionStatus` 只转给 `sessions.applyStatus`）。
 
 ### 根因
 
-报错当场没有任何一环把「这个窗口刚用完」写进缓存：措辞没被认出，认出了也没有记账，记了也可能被落后的载荷盖掉，写好了界面也不会去读。四环任何一环断开，用户看到的都是报错之前的数字。状态栏载荷在报错当时是否真的还给旧数字，没有抓到当时的载荷原文（现在的载荷里 `3p-5h` 已是 0%）；防护按「窗口结束前额度不会回来」这条规则写，不依赖这个推断。
+报错当场没有任何一环把「这个窗口刚用完」写进缓存：措辞没被认出，认出了也没有记账，记了也可能被落后的载荷盖掉，写好了界面也不会去读。四环任何一环断开，用户看到的都是报错之前的数字。状态栏载荷在报错当时是否真的还给旧数字，没有抓到当时的载荷原文；防护按「窗口结束前额度不会回来」这条规则写，不依赖这个推断。
 
 ### 修复了什么
 
 - 识别：`events.py` 新增 `Verdict.THIRD_PARTY`（`Third-party quota reached`）与 `reset_seconds`（读「Resets in 4h59m45s」，只认小时、分钟、秒）。
-- 记账：新模块 `exhaustion.py`。`exhausted_by` 从报错读出哪个窗口、何时恢复（家族取自当时运行的模型，Claude / GPT 的限额错误固定为 Claude / GPT；倒计时不超过 5 小时 5 分钟是 5 小时窗口，不超过一周加 5 分钟是每周窗口，更长或读不出就不记）；`QuotaLedger.record` 经 `UsageCache.exhaust` 把该窗口写成 0%、恢复时间为报错时刻加倒计时，其余窗口保持上次所知；没列入账号清单、额度从未读到（`status` 不是 `ok`）或只有别的 `CACHE_VERSION` 写的记录的账号不改。`QuotaIncidents.handle` 是监管器处理事件的第一步，先于换号与状态汇报，因此缓存先于「正在切换 / 额度用尽」的状态写好；它不依赖 `LiveQuota`（Windows 上没有）。
-- 防护：`live_quota._not_older`，缓存知道仍在进行、直到将来某刻才结束的窗口，不被「显示未使用」或同一窗口（重置时间相差一分钟内）里更满的载荷盖掉；窗口已结束、或载荷说的是另一个窗口，照载荷。记账、载荷合并与刷新的保存都在 `usage_cache.changing` 这一个轮次里改缓存，同一进程里的线程排队进行：否则一方在另一方读出之后、保存之前写入，保存的一方会把对方刚写好的窗口盖回去（用例用线程把两种顺序钉死：载荷合并与记账，以及刷新的保存与记账；去掉轮次就失败）。
-- 不换号：Third-party 只记账和提示，不换号：另一个账号要收到整段对话、没有提示缓存，可能把那个账号的额度也用掉（这一点是推断，没有实测）。会话状态写「Claude / GPT 额度已用尽（约 4 小时 59 分钟后恢复），可输入 /model 改用 Gemini 继续」，桌面通知每个账号每个窗口一次，窗口结束前不重复；`Individual quota reached` 照旧换号。切换提示里的倒计时也由 `33m32s` 改成「约 33 分钟后恢复」。
-- 2026-12-08 更正：上一条「不换号」已撤销。Claude / GPT 限额与账号自己的限额一样换号：候选账号按 Claude / GPT 窗口（`cw`、`c5`）挑选，会话的模型要求保留时，候选须列出该模型；没有账号能接手时，会话留在原账号，状态与横幅照旧，日志里保留 agy 原话。撤销的原因：不换号的依据是「整段对话不带缓存，可能把那个账号的额度也用掉」，这一点至今只是推断、没有实测，不足以让会话停在那里等用户处理。需要重新安装后才生效，这次没有动已装入的应用。
+- 记账：新模块 `exhaustion.py`。`exhausted_by` 从报错读出哪个窗口、何时恢复（家族取自当时运行的模型，Claude / GPT 的限额错误固定为 Claude / GPT；倒计时不超过 5 小时 5 分钟是 5 小时窗口，不超过一周加 5 分钟是每周窗口，更长、读不出，或模型家族不认识，就不记）；`QuotaLedger.record` 经 `UsageCache.exhaust` 把该窗口写成 0%、恢复时间为报错时刻加倒计时，其余窗口保持上次所知；没列入账号清单、额度从未读到（`status` 不是 `ok`）或只有别的 `CACHE_VERSION` 写的记录的账号不改。`QuotaIncidents.handle` 是监管器处理事件的第一步，先于换号与状态汇报，因此缓存先于「正在切换 / 额度用尽」的状态写好；它不依赖 `LiveQuota`（Windows 上没有）。
+- 防护：`live_quota._not_older`：缓存里仍在进行、重置时间还在将来的窗口，不被「显示未使用」的载荷盖掉，也不被同一窗口（重置时间相差一分钟内）里剩余更多的载荷盖掉；窗口已结束、载荷说的是另一个窗口，或任一方没有数字，照载荷。记账、载荷合并与刷新的保存都在 `usage_cache.changing` 这一个轮次里改缓存，同一进程里的线程排队进行：否则一方在另一方读出之后、保存之前写入，保存的一方会把对方刚写好的窗口盖回去（用例用线程把两种顺序钉死：载荷合并与记账，以及刷新的保存与记账；去掉轮次就失败）。
+- 换号：Claude / GPT 限额与账号自己的限额一样换号：候选账号按 Claude / GPT 窗口（`cw`、`c5`）挑选；当前账号列出会话的模型时，候选也须列出它。没有账号能接手时，会话留在原账号，状态写「Claude / GPT 额度已用尽（约 4 小时 59 分钟后恢复），可输入 /model 改用 Gemini 继续」，日志里保留 agy 原话；Claude / GPT 限额的桌面通知每个账号每个窗口只发一次，窗口结束前不重复。`Individual quota reached` 照旧换号，切换提示的恢复时间写作「（约 33 分钟后恢复）」。整段对话不带缓存发给新账号，可能也会用掉它的额度（推断，没有实测）。
 - 界面：`domain/session.ts` 的 `reportsQuotaLimit` 判断一次状态汇报是否带来新消息（进入 `exhausted` / `switching`，或同一状态下消息变了）；`state/wiring.ts` 在这时重读账号，同一份汇报重复、忙闲变化都不读。
 - 接线：`cli_sessions.py`、`cli_auto.py` 给监管器接入 `QuotaLedger`；`accounts.listed_as`（账号清单里不分大小写找邮箱）与 `quota.bucket_key` / `reset_epoch` 是它们共用的小件。
 
 ### 验证
 
-- 真实数据回放（2026-12-07，只读本机文件，写入的是临时缓存）：把真实事件文件第一条放进新代码，`classify` 是 `THIRD_PARTY`，`reset_seconds` 是 17985，窗口 `c5`、恢复时间 `2026-12-07T16:41:44Z`，与上面载荷里 `3p-5h` 的重置时间相同；账号的 Claude • GPT 两个窗口先设成修复前那样（100%、重置时间 1970），记账后 `c5` 是 0%、`cw` 与 Gemini 各窗口不变。
-- `ruff check`、`ruff format --check`、`mypy`（主机与 `--platform win32`，159 个文件）通过；`pytest` 1019 通过、7 跳过，1 个 warning（既有的 `forkpty` `DeprecationWarning`，与本次无关）。桌面端：`tsc`、`eslint` 无输出，`vitest` 48 个文件 486 个用例通过（已提交的树）。
-- 变异验证（改一处、跑相关用例、还原）：防护整个关掉，3 个用例失败；记账不写，10 个用例失败；Third-party 也走换号，4 个用例失败；缓存改写不排队，1 个用例失败；刷新的保存不在轮次里，1 个用例失败（去掉它的顺序检查后，保存的窗口确实被盖回 100%）；轮次本身不生效，2 个用例失败；界面不重读账号，1 个用例失败。还原后没有留下变异代码。
+- 真实数据回放（2026-12-07，只读本机事件文件（现已不存在），写入的是临时缓存）：把当时的事件文件第一条放进新代码，`classify` 是 `THIRD_PARTY`，`reset_seconds` 是 17985，窗口 `c5`、恢复时间 `2026-12-07T16:41:44Z`，与上面载荷里 `3p-5h` 的重置时间相同；账号的 Claude • GPT 两个窗口先设成修复前那样（100%、重置时间 1970），记账后 `c5` 是 0%、`cw` 与 Gemini 各窗口不变。
+- 最终复跑（2026-12-08，`e8a1ba9` 的代码，含文档字符串修订）：`ruff check`、`ruff format --check`、`mypy`（主机与 `--platform win32`，159 个文件）通过；`pytest` 1030 通过、7 跳过，1 个 warning（既有的 `forkpty` `DeprecationWarning`，与本次无关）。桌面端不在 `e8a1ba9` 的改动里（该提交不含 `desktop/`）。
+- 变异验证（改一处、跑相关用例、还原）：第 1 轮（`318697b`、`83ba3b6`）的防护、记账、缓存改写排队、刷新的保存、界面重读，各被至少一个用例抓住（去掉刷新保存的顺序检查后，保存的窗口确实被盖回 100%）；第 2 轮（`e8a1ba9`）的换号判断做了 11 处注入缺陷的变异验证，全部被至少一个用例抓住。还原后没有留下变异代码。
 - 变异还抓出一个自己写的假通过：监管器端到端用例的第一版里，状态栏载荷在会话启动时就送出，早于记账，被「比缓存新才合并」的判断挡掉，所以关掉防护也通过。`tests/fake_agy.py` 因此新增 `status_refreshes`（报错之后再送一次载荷），用例并断言同一次载荷里别的窗口确实被读进缓存。
 
 ### 遗漏了什么
@@ -389,16 +388,16 @@
 1. 没有让真实 agy 撞一次限额：那会消耗真实额度，也不能按需触发。验证只有真实事件的离线回放、用例和真实载荷里的数字对照。
 2. 探测没有同样的保护：上一次回答过了 30 分钟有效期后，一次探测会记下 `agy usage` 当时所说的；探测按写入的时刻记时（`advance` 不比较时间），取数在报错之前、写入在报错之后的探测，会把记账的 0% 盖回去，直到下一次探测或之后的状态栏载荷纠正。要堵住需要按取数时刻记时并拒绝更早的记录，这改变所有探测的新鲜度语义，本次不改，另作决定。
 3. 倒计时只认小时、分钟、秒；别的写法（如带天数）读不出，那次不记账，仍会提示。目前只见过 `4h59m45s`、`33m32s`，每周窗口的真实写法没见过。倒计时不超过 5 小时 5 分钟一律判为 5 小时窗口：每周窗口恰好只剩这么久时会记在 5 小时窗口名下，时间是对的。
-4. 跨进程的缓存改写没有锁（同一进程里的写入方已排在同一个轮次里）：应用的刷新是另一个进程，它在保存前合并磁盘上较新的记录，但读与保存之间没有锁；两边在毫秒级的窗口里交错时，后保存的一方会把先保存的一方刚写的结果盖掉，记账的 0% 可能因此回到 100%，直到下一次记账、探测或载荷补上。
+4. 跨进程的缓存改写没有锁，`changing()` 只在同一进程内排队。刷新在保存前合并磁盘上较新的记录（`absorb_disk_changes`），记账与载荷合并则只在轮次开始时读一次磁盘；两个进程在毫秒级的窗口里交错时，后保存的一方会把先保存的一方刚写的结果盖掉，记账的 0% 可能因此回到 100%，直到下一次记账、探测或载荷补上。
 5. 报错里没有倒计时时每次都提醒一次（没有窗口可去重）；没有观察到这种报错。
-6. 已装入本机的应用不含这次修复，正在跑的旧会话（91698）用旧代码；需要重新安装（`./install.sh --build`）或发布新版后才生效，这次没有动已装入的应用。
+6. 本机应用于 2026-12-08 18:54 装入（版本标着 1.0.10），核心与 `e8a1ba9` 一致，含这次修复。
 7. 没有在界面里点按确认：桌面端只跑了 `tsc`、`eslint`、`vitest`。
 
 ### 导致了什么（代价与行为变化，不是缺陷）
 
-- Third-party 报错现在有桌面通知和会话横幅文字；之前只有一条「没能确认原因」的提醒。
+- Claude / GPT 报错有桌面通知，会话状态写明何时恢复；不再只给一条「没能确认原因」的提醒。
 - 额度报错当场多一次缓存读写和一次账号重读（桌面端多跑一次 `agy-core accounts`）。
-- 自动轮换的会话碰到 Claude / GPT 限额不再换号，也不会重试，由用户决定：用 `/model` 改用 Gemini，或在横幅里换个账号继续。（2026-12-08 更正：此条已不成立；只有没有账号能接手时才由用户决定，见上文「不换号」的更正。）
+- 自动轮换的会话碰到 Claude / GPT 限额时先换号；没有账号能接手时留在原账号，由用户决定：用 `/model` 改用 Gemini，或自行切换账号。
 
 ### 踩坑经验
 
@@ -409,7 +408,7 @@
 
 ### 修复统计与根治反思
 
-- 修复轮次 1；提交 2 个（`318697b`、`83ba3b6`），之后只改本日志的补充提交不计。
+- 修复轮次 2；提交 3 个（`318697b`、`83ba3b6`、`e8a1ba9`），之后只改本日志的补充提交不计。
 - 同一类问题此前出现过：把「一次回答」当成账号事实（ROT-01）。这次相反，是事实发生了、没人记。仍需留意：agy 的报错措辞一旦又变，会重新落入 `SUSPECT`，只有提醒、没有记账；`tests/test_events.py` 里的真实事件夹具（`stop_third_party_payload.json`）只能保证已见过的措辞。
 
 ## APP-01 安装后启动应用报「没有找到 Antigravity」
@@ -420,8 +419,8 @@
 
 ### 出现版本与时间
 
-- `shell_env.rs` 以启动者的环境为底：`09c8fee`（2026-11-18，桌面端脚手架）的 `shell_env.rs:39` 和 `5610a0f^` 的 `shell_env.rs:62` 都是 `std::env::vars().collect()`，再用登录 shell 补 `PATH` 与 locale，`HOME` 一直跟着启动者走。
-- 触发条件：启动者的 `HOME` 不是账号主目录。Cursor 的工具终端把 `HOME` 设成 `/Users/yululiu/.cursor-latest`，`open` 把调用者的环境交给被打开的应用，应用和它启动的核心就都以那个目录为家：核心在那里找不到 `~/.local/bin/agy`（`agylib/_platform/darwin.py:70-76`），`agy_installed` 为假（`agylib/cli_core.py:55`），账号库也是空的。
+- `shell_env.rs` 以启动者的环境为底：`09c8fee:desktop/src-tauri/src/shell_env.rs:39`（2026-11-18，桌面端脚手架）和 `5610a0f^:desktop/src-tauri/src/shell_env.rs:62` 都是 `std::env::vars().collect()`，再用登录 shell 补 `PATH` 与 locale，`HOME` 一直跟着启动者走。
+- 触发条件：启动者的 `HOME` 不是账号主目录。Cursor 的工具终端把 `HOME` 设成 `/Users/yululiu/.cursor-latest`，`open` 把调用者的环境交给被打开的应用，应用和它启动的核心就都以那个目录为家：核心在那里找不到 `~/.local/bin/agy`（`5610a0f^:agylib/_platform/darwin.py:70-76`），`agy_installed` 为假（`5610a0f^:agylib/cli_core.py:55`），账号库也是空的。
 - 这次出现在 2026-12-04 装入 ROT-01、ROT-02 的修复版之后，从该终端启动应用时。此前几次重装是不是同一个原因无法核实（当时的进程已经不在）。
 - 2026-12-05 用户又问「为什么老是出现」。1.0.3（`8372de7`）在这样的终端里启动，核心拿到的是真实 `HOME`（见「验证」），`agy` 在 `~/.local/bin/agy` 就找得到；同 bundle id 的旧构建（如 `~/.cache/agy-tools/app-backup/` 里 `b56094d` 的备份）会停在这个界面。这一次看到的是哪个实例无法核实：没有截图，也没有进程记录。
 
@@ -437,11 +436,11 @@
 
 - 单变量对照（修复前的代码）：只换 `HOME`，`agy-core health` 报 `agy_installed: false`、账号 0 个；用真 `HOME` 报 `true`、账号 3 个。
 - `5610a0f` 带 5 个用例，3 处变异都被抓住：不固定 `HOME`（复现事故，取到 `/Users/yululiu/.cursor-latest`）、登录 shell 仍用启动者的环境启动、固定时不覆盖已有的 `HOME`。
-- 端到端（2026-12-05）：在 `HOME` 被重定向的终端里用 `open -n` 启动两份改了 bundle id 的副本（不碰正在运行的应用）。旧构建（`b56094d` 的备份）：应用与它启动的 Python 子进程的 `HOME` 都是 `/Users/yululiu/.cursor-latest`。当时已装的 1.0.3：应用的 `HOME` 同样是被重定向的值，它启动的 Python 子进程是 `/Users/yululiu`，并接着启动了读钥匙串的 `security` 进程（`agylib/_platform/darwin.py:99-105`），旧构建没有。
+- 端到端（2026-12-05）：在 `HOME` 被重定向的终端里用 `open -n` 启动两份改了 bundle id 的副本（不碰正在运行的应用）。旧构建（`b56094d` 的备份）：应用与它启动的 Python 子进程的 `HOME` 都是 `/Users/yululiu/.cursor-latest`。当时已装的 1.0.3：应用的 `HOME` 同样是被重定向的值，它启动的 Python 子进程是 `/Users/yululiu`，并接着启动了读钥匙串的 `security` 进程（`c57ceca:agylib/_platform/darwin.py:99-105`），旧构建没有。
 - CI：`56fa197` 的 `desktop (macos-latest)` 与 `desktop (windows-latest)` 里「Test and lint Rust shell」都通过。
 - 查找路径的提示（`4c699c4`，2026-12-05）：`health` 多带 `agy_path`，没找到时界面写出「已查找：<路径>，以及 PATH 中的 agy」，检测逻辑不变。真实 `bin/agy-core health` 只换 `HOME`：`/Users/yululiu/.cursor-latest` 时 `agy_installed: false`、`agy_path: /Users/yululiu/.cursor-latest/.local/bin/agy`；`/Users/yululiu` 时 `true`、`/Users/yululiu/.local/bin/agy`。
 - 新增 4 个用例：核心 `tests/test_cli_core.py` 的 `test_health_names_the_agy_it_found`、`test_health_names_where_it_looked_when_agy_is_missing`，界面 `desktop/src/state/wiring.test.ts` 与 `desktop/src/App.test.tsx` 的未安装用例。在上一个提交 `95a06fd` 的代码上都失败（核心 `KeyError: 'agy_path'`，界面少了「已查找」一句），在 `4c699c4` 上通过。
-- 装入本机（2026-12-05 15:25）：从 `c57ceca` 的干净导出构建，不含当时工作区里其它会话的改动。干净导出上前端 345 个用例、Python 629 个用例（3 个按平台跳过）通过；包内 55 个 `.py` 与 `bin/agy-core` 同该提交的源码逐字节一致，签名为 ad-hoc 且校验通过。用 `env -i HOME=/Users/yululiu … open …` 启动，采样时沿父进程链确认是新应用的子进程：先 `health`、后 `accounts`（PID 递增），没有崩溃报告。`health` 未通过时 `boot` 在 `desktop/src/state/wiring.ts:53-61` 返回，蓝屏状态下定时器也因 `boot.phase !== 'ready'` 不动（`wiring.ts:132`），应用不会去请求 `accounts`，所以这次启动没有停在这个界面；窗口内容本身没有直接看到（没有屏幕权限）。
+- 装入本机（2026-12-05 15:25）：从 `c57ceca` 的干净导出构建，不含当时工作区里其它会话的改动。干净导出上前端 345 个用例、Python 629 个用例（3 个按平台跳过）通过；包内 55 个 `.py` 与 `bin/agy-core` 同该提交的源码逐字节一致，签名为 ad-hoc 且校验通过。用 `env -i HOME=/Users/yululiu … open …` 启动，采样时沿父进程链确认是新应用的子进程：先 `health`、后 `accounts`（PID 递增），没有崩溃报告。`health` 未通过时 `boot` 在 `c57ceca:desktop/src/state/wiring.ts:53-61` 返回，蓝屏状态下定时器也因 `boot.phase !== 'ready'` 不动（`c57ceca:desktop/src/state/wiring.ts:132`），应用不会去请求 `accounts`，所以这次启动没有停在这个界面；窗口内容本身没有直接看到（没有屏幕权限）。
 
 ### 遗漏了什么
 

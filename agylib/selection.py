@@ -11,7 +11,7 @@
 - pick_account / Choice / Shortfall / Picker: 选出下一个账号及其剩余额度；都没有额度时说明各账号
   还剩多少；选号函数的类型
 - UnjudgedAccountsError: 候选账号没能查清额度
-- need_of / Need: 一次切换所需的模型与家族，以及没人能接手时的原因
+- need_of / Need: 会话模型须由候选账号列出（capable），模型家族用于启动选号，没人能接手时说明原因
 - rank / score: 按额度给候选排序
 - Family / family_of: 模型家族（gemini、claude）与模型名所属的家族
 [POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按额度排序，查不清时据实说明。
@@ -33,7 +33,7 @@ from agylib.usage_cache import Entry, UsageCache
 
 Family = Literal["gemini", "claude"]
 
-# An account must have at least this much left in every bucket of the model family
+# An account must have at least this much left in every bucket of the family it is judged by
 # to be worth switching to (same threshold agyq uses to flag an account as low).
 MIN_GOOD_PCT = 20
 
@@ -58,8 +58,8 @@ class UnjudgedAccountsError(AccountError):
     """Nobody took over because candidates could not be judged, not for lack of quota."""
 
 
-# The shape of `pick_account`: the store, the candidates, the current account, the model family
-# the account must serve (None: all of them) and the signal that gives the choice up.
+# The shape of `pick_account`: the store, the candidates, the current account, the family
+# the quota is judged by (None: all of them) and the signal that gives the choice up.
 Picker = Callable[
     [AccountStore, Sequence[str], str, Family | None, threading.Event], Choice | Shortfall
 ]
@@ -77,7 +77,12 @@ def family_of(model_name: str) -> Family | None:
 
 @dataclass(frozen=True)
 class Need:
-    """What an account must offer to take over a session: quota of its family, and its model."""
+    """What the session's model asks of the accounts it may move to.
+
+    `capable` keeps the accounts that list the model, if the account it leaves lists it.
+    `family` is the model's: a start ranks by it. A switch judges quota by the family of its
+    limit (`limit_family`) instead.
+    """
 
     family: Family | None
     model: Model | None = None  # set when the session's model must be kept (see `need_of`)
@@ -196,7 +201,7 @@ def pick_account(
     family: Family | None,
     cancel: threading.Event,
 ) -> Choice | Shortfall:
-    """First account whose quota is above MIN_GOOD_PCT, else the best one with any quota.
+    """First account whose quota is at least MIN_GOOD_PCT, else the best one with any quota.
 
     A recent quota report stands as it is: nobody is using an idle account, so its quota can
     only have grown. Anything else, a failure or a refusal however recent, is asked for again
