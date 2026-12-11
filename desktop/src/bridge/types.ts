@@ -83,6 +83,7 @@ export interface Bridge {
    */
   setRotationGroup: (email: string, group: string) => Promise<string | null>;
   removeAccount: (email: string) => Promise<void>;
+  openAntigravity: () => Promise<void>;
   /** A running app is quit and reopened only when `quitRunning` says the user agreed to it. */
   switchApp: (email: string, quitRunning: boolean) => Promise<AppSwitchStatus>;
   /**

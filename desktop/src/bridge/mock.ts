@@ -213,6 +213,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => item.email !== email) };
       return answer(undefined);
     },
+    openAntigravity: () => answer(undefined),
     switchApp: (email, quitRunning) => {
       if (snapshot.app_email === undefined) {
         return Promise.reject(new Error('Antigravity 还没有登录账号，请先在 Antigravity 里登录一次'));

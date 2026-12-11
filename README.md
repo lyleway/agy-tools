@@ -36,6 +36,10 @@ There is no prebuilt installer yet, so build it from source (needs `pnpm`, `carg
 .\install.ps1 -Build
 ```
 
+On Windows, **Account Management** detects the installed Antigravity desktop app and can open it
+for an account change. In Antigravity, go to **Settings → Account**, sign out, and sign in to the
+other Google account.
+
 ## Features
 
 - **One account per session**: pick one or let a rotation group take turns, with each account's plan and quota in view.

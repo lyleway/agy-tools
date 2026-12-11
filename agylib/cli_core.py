@@ -36,6 +36,7 @@ import time
 from collections.abc import Sequence
 
 from agylib import guard, hooks, inventory, roster, rotation_groups
+from agylib._platform import win32_app
 from agylib.accounts import load_accounts
 from agylib.add_account import (
     AccountAdder,
@@ -88,18 +89,25 @@ def _guard(_args: argparse.Namespace, _env: Environment) -> int:
 
 
 def _accounts(_args: argparse.Namespace, env: Environment) -> int:
-    emit(
-        inventory.snapshot(
-            env.store,
-            time.time(),
-            env.accounts_file,
-            env.rotation_groups_file,
-            env.cache_path,
-            env.models_cache,
-            app_email(env),
-            app_auto_group(env),
-        )
+    data = inventory.snapshot(
+        env.store,
+        time.time(),
+        env.accounts_file,
+        env.rotation_groups_file,
+        env.cache_path,
+        env.models_cache,
+        app_email(env),
+        app_auto_group(env),
     )
+    if sys.platform == "win32":
+        data["windows_app_installed"] = win32_app.installed_app() is not None
+    emit(data)
+    return 0
+
+
+def _open_antigravity(_args: argparse.Namespace, _env: Environment) -> int:
+    win32_app.open_app()
+    emit({"opened": True})
     return 0
 
 
@@ -201,6 +209,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("install-hook").set_defaults(run=_install_hook)
     commands.add_parser("guard").set_defaults(run=_guard)
     commands.add_parser("accounts").set_defaults(run=_accounts)
+    commands.add_parser("app-open").set_defaults(run=_open_antigravity)
     conversations = commands.add_parser("conversations")
     conversations.add_argument("--limit", type=int, default=20)
     conversations.set_defaults(run=_conversations)

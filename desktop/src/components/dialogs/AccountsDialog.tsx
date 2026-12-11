@@ -35,6 +35,7 @@ import { Icon } from '../ui/Icon';
 import { AccountCard } from './AccountCard';
 import { AppAutoBar } from './AppAutoBar';
 import { DefaultProxyBar } from './DefaultProxyBar';
+import { WindowsAppBar } from './WindowsAppBar';
 
 export function AccountsDialog({ inert }: { inert: boolean }) {
   const close = useUi((state) => state.close);
@@ -102,6 +103,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
       </div>
       <DefaultProxyBar />
       <AppAutoBar />
+      <WindowsAppBar />
       {accounts.length === 0 ? (
         <p className="notice">还没有账号。点「添加账号」，用浏览器登录一次 Google 账号即可。</p>
       ) : (

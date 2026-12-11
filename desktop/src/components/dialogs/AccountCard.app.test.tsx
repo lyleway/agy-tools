@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { quotaOf, sampleSnapshot } from '../../bridge/mock-data';
 import type { MockApp } from '../../bridge/mock-types';
 import type { AccountsSnapshot } from '../../domain/types';
@@ -57,6 +57,32 @@ describe('the Antigravity app on the account cards', () => {
 
     expect(screen.queryByText(IN_USE)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: SWITCH })).not.toBeInTheDocument();
+    expect(screen.queryByText('Antigravity 桌面版')).not.toBeInTheDocument();
+  });
+
+  it('opens the installed Windows app for a manual account change', async () => {
+    const snapshot = { ...sampleSnapshot(), windows_app_installed: true };
+    delete snapshot.app_email;
+    const { bridge, user } = await openAccounts(snapshot);
+    const launch = vi.spyOn(bridge, 'openAntigravity');
+    const switchAccount = vi.spyOn(bridge, 'switchApp');
+
+    const button = screen.getByRole('button', { name: '打开桌面版换号' });
+    expect(button).toHaveAccessibleDescription(/退出当前账号/);
+    await user.click(button);
+
+    expect(launch).toHaveBeenCalledOnce();
+    expect(switchAccount).not.toHaveBeenCalled();
+    expect(screen.queryByText(IN_USE)).not.toBeInTheDocument();
+  });
+
+  it('shows the missing Windows installation without a launch action', async () => {
+    const snapshot = { ...sampleSnapshot(), windows_app_installed: false };
+    delete snapshot.app_email;
+    await openAccounts(snapshot);
+
+    expect(screen.getByText('未检测到')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '打开桌面版换号' })).not.toBeInTheDocument();
   });
 
   it('switches the app with one click when it is not running', async () => {
