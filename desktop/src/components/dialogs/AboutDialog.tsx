@@ -7,6 +7,7 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/updateCheck::AgyCliVersion, CURRENT_VERSION (POS: 更新检查的数据与节奏)
  * - state/ui::useUi (POS: 界面状态)
+ * - state/wiring::checkForUpdateNow (POS: 后端接线)
  * [OUTPUT]
  * - AboutDialog: 关于应用对话框
  * [POS] 关于对话框。展示应用版本、官方 agy CLI 版本与更新提示、作者署名、开源协议与可直达浏览器打开的 GitHub / X 入口。
@@ -17,6 +18,7 @@ import { getBridge } from '../../bridge';
 import type { AgyCliVersion } from '../../domain/updateCheck';
 import { CURRENT_VERSION } from '../../domain/updateCheck';
 import { useUi } from '../../state/ui';
+import { checkForUpdateNow } from '../../state/wiring';
 import { BrandMark } from '../ui/BrandMark';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
@@ -37,6 +39,7 @@ export function AboutDialog({ inert }: { inert: boolean }) {
   const notify = useUi((state) => state.notify);
   const [cli, setCli] = useState<CliVersionState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +59,13 @@ export function AboutDialog({ inert }: { inert: boolean }) {
   const recheck = () => {
     setCli({ kind: 'loading' });
     setAttempt((value) => value + 1);
+  };
+
+  const onCheckForUpdate = () => {
+    setCheckingUpdate(true);
+    void checkForUpdateNow(getBridge()).finally(() => {
+      setCheckingUpdate(false);
+    });
   };
 
   const copyUpdateCommand = () => {
@@ -124,6 +134,15 @@ export function AboutDialog({ inert }: { inert: boolean }) {
         <div className="about-hero__title">
           <h3>Agy 管家</h3>
           <span className="about-hero__version">v{CURRENT_VERSION}</span>
+          <Button
+            variant="ghost"
+            small
+            busy={checkingUpdate}
+            icon={<Icon name="refresh" size={12} />}
+            onClick={onCheckForUpdate}
+          >
+            检查更新
+          </Button>
         </div>
         <p className="muted about-hero__desc">基于官方 agy CLI 的开源多账号桌面管家</p>
       </div>

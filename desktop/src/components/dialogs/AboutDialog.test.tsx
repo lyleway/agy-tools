@@ -180,4 +180,28 @@ describe('AboutDialog', () => {
     await user.click(within(dialog).getByRole('button', { name: /复制更新命令/ }));
     expect(await screen.findByText('未能复制更新命令')).toBeInTheDocument();
   });
+
+  it('checks for an app update by hand and shows the banner when one is out', async () => {
+    installBridge({
+      update: {
+        version: '9.9.9',
+        url: 'https://github.com/lyleway/agy-tools/releases/tag/v9.9.9',
+        download_url: 'https://example.test/app.tar.gz',
+      },
+    });
+    const { dialog, user } = await openAbout();
+
+    await user.click(within(dialog).getByRole('button', { name: '检查更新' }));
+
+    expect(await screen.findByText('发现新版本 v9.9.9')).toBeInTheDocument();
+  });
+
+  it('says the app is up to date when the manual check finds nothing', async () => {
+    installBridge();
+    const { dialog, user } = await openAbout();
+
+    await user.click(within(dialog).getByRole('button', { name: '检查更新' }));
+
+    expect(await screen.findByText(`已是最新版本 v${CURRENT_VERSION}`)).toBeInTheDocument();
+  });
 });

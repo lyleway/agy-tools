@@ -4,7 +4,16 @@ import { saveDefaultProxy } from './prefs';
 import { useAccounts } from './accounts';
 import { useSessions } from './sessions';
 import { useUi } from './ui';
-import { boot, checkForUpdate, connect, repairHook, startQuotaTimer, startUpdateTimer } from './wiring';
+import { CURRENT_VERSION } from '../domain/updateCheck';
+import {
+  boot,
+  checkForUpdate,
+  checkForUpdateNow,
+  connect,
+  repairHook,
+  startQuotaTimer,
+  startUpdateTimer,
+} from './wiring';
 
 vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
 
@@ -322,5 +331,43 @@ describe('update checks', () => {
     expect(check).toHaveBeenCalledTimes(3);
 
     stop();
+  });
+
+  it('says the app is up to date when a manual check finds nothing', async () => {
+    const bridge = installBridge();
+
+    await checkForUpdateNow(bridge);
+
+    expect(useUi.getState().updateState).toBeNull();
+    expect(toasts()).toEqual([`已是最新版本 v${CURRENT_VERSION}`]);
+  });
+
+  it('shows a dismissed update again on a manual check', async () => {
+    const release = {
+      version: '1.0.2',
+      url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',
+      download_url: 'https://github.com/lyleway/agy-tools/releases/download/v1.0.2/app.tar.gz',
+    };
+    const bridge = installBridge({ update: release });
+
+    await checkForUpdate(bridge);
+    useUi.getState().dismissUpdate();
+    expect(useUi.getState().updateState).toBeNull();
+
+    await checkForUpdateNow(bridge);
+
+    expect(useUi.getState().updateState).toEqual({ kind: 'available', update: release });
+  });
+
+  it('says why when a manual check fails', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'checkUpdate').mockRejectedValueOnce(
+      new Error('检查更新失败，请检查网络或代理设置'),
+    );
+
+    await checkForUpdateNow(bridge);
+
+    expect(useUi.getState().updateState).toBeNull();
+    expect(toasts()).toEqual(['检查更新失败，请检查网络或代理设置']);
   });
 });

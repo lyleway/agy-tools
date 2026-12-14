@@ -5,8 +5,8 @@
  * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
  * - domain/quota::AUTO_REFRESH_COOLDOWN_MS (POS: 额度读取与自动选号)
  * - domain/session::reportsQuotaLimit (POS: 会话状态语义)
- * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS,
- *   UPDATE_FAILURE_RETRY_MS (POS: 更新检查的数据与节奏)
+ * - domain/updateCheck::CURRENT_VERSION, ReleaseUpdate, UPDATE_CHECK_INTERVAL_MS,
+ *   UPDATE_FOCUS_COOLDOWN_MS, UPDATE_FAILURE_RETRY_MS (POS: 更新检查的数据与节奏)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/appAuto::useAppAuto (POS: 桌面应用自动换号)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
@@ -14,7 +14,8 @@
  * - state/sessions::useSessions (POS: 会话状态)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
- * - connect / boot / checkForUpdate / startQuotaTimer / startUpdateTimer / repairHook: 订阅、启动、定时器、修复钩子
+ * - connect / boot / checkForUpdate / checkForUpdateNow / startQuotaTimer / startUpdateTimer /
+ *   repairHook: 订阅、启动、定时器、修复钩子
  * [POS] 后端接线。连接应用与后端：订阅事件（会话报告额度用尽时立即重读账号额度）、让桌面应用自动换号的任务
  *       跟随所选分组、启动检查与默认代理同步、额度定时刷新、更新检查与钩子修复。
  */
@@ -23,10 +24,12 @@ import type { Bridge, Unsubscribe } from '../bridge';
 import { AUTO_REFRESH_COOLDOWN_MS } from '../domain/quota';
 import { reportsQuotaLimit } from '../domain/session';
 import {
+  CURRENT_VERSION,
   UPDATE_CHECK_INTERVAL_MS,
   UPDATE_FAILURE_RETRY_MS,
   UPDATE_FOCUS_COOLDOWN_MS,
 } from '../domain/updateCheck';
+import type { ReleaseUpdate } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from './accounts';
 import { useAppAuto } from './appAuto';
 import { handleMenu, requestQuit } from './commands';
@@ -101,28 +104,47 @@ export async function boot(bridge: Bridge): Promise<void> {
   }
 }
 
+/** Puts a found release on screen unless it was dismissed (a manual check passes force). */
+function presentUpdate(update: ReleaseUpdate, force: boolean): void {
+  const ui = useUi.getState();
+  if (!force && ui.dismissedUpdateVersion === update.version) return;
+  if (ui.updateState && ui.updateState.update.version === update.version) return;
+  if (
+    ui.updateState &&
+    (ui.updateState.kind === 'downloading' ||
+      ui.updateState.kind === 'ready' ||
+      ui.updateState.kind === 'restarting')
+  ) {
+    return;
+  }
+  ui.setUpdateState({ kind: 'available', update });
+  useAccounts.getState().syncTray();
+}
+
 /** Whether the backend answered; a failure returns false so callers can retry sooner. */
 export async function checkForUpdate(bridge: Bridge): Promise<boolean> {
   try {
     const update = await bridge.checkUpdate();
-    if (!update) return true;
-    const ui = useUi.getState();
-    if (ui.dismissedUpdateVersion === update.version) return true;
-    if (ui.updateState && ui.updateState.update.version === update.version) return true;
-    if (
-      ui.updateState &&
-      (ui.updateState.kind === 'downloading' ||
-        ui.updateState.kind === 'ready' ||
-        ui.updateState.kind === 'restarting')
-    ) {
-      return true;
-    }
-    ui.setUpdateState({ kind: 'available', update });
-    useAccounts.getState().syncTray();
+    if (update) presentUpdate(update, false);
     return true;
   } catch {
     // Update checks are strictly non-blocking and silent on transient network failures.
     return false;
+  }
+}
+
+/** The manual check from About: says the outcome out loud instead of failing silently. */
+export async function checkForUpdateNow(bridge: Bridge): Promise<void> {
+  const ui = useUi.getState();
+  try {
+    const update = await bridge.checkUpdate();
+    if (!update) {
+      ui.notify(`已是最新版本 v${CURRENT_VERSION}`, 'success');
+      return;
+    }
+    presentUpdate(update, true);
+  } catch (error) {
+    ui.notify(errorMessage(error), 'error');
   }
 }
 
