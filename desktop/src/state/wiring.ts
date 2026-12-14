@@ -5,8 +5,8 @@
  * - bridge::Bridge, Unsubscribe (POS: 后端桥入口)
  * - domain/quota::AUTO_REFRESH_COOLDOWN_MS (POS: 额度读取与自动选号)
  * - domain/session::reportsQuotaLimit (POS: 会话状态语义)
- * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS
- *   (POS: 更新检查的数据与节奏)
+ * - domain/updateCheck::UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS,
+ *   UPDATE_FAILURE_RETRY_MS (POS: 更新检查的数据与节奏)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/appAuto::useAppAuto (POS: 桌面应用自动换号)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
@@ -22,7 +22,11 @@
 import type { Bridge, Unsubscribe } from '../bridge';
 import { AUTO_REFRESH_COOLDOWN_MS } from '../domain/quota';
 import { reportsQuotaLimit } from '../domain/session';
-import { UPDATE_CHECK_INTERVAL_MS, UPDATE_FOCUS_COOLDOWN_MS } from '../domain/updateCheck';
+import {
+  UPDATE_CHECK_INTERVAL_MS,
+  UPDATE_FAILURE_RETRY_MS,
+  UPDATE_FOCUS_COOLDOWN_MS,
+} from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from './accounts';
 import { useAppAuto } from './appAuto';
 import { handleMenu, requestQuit } from './commands';
@@ -97,45 +101,58 @@ export async function boot(bridge: Bridge): Promise<void> {
   }
 }
 
-export async function checkForUpdate(bridge: Bridge): Promise<void> {
+/** Whether the backend answered; a failure returns false so callers can retry sooner. */
+export async function checkForUpdate(bridge: Bridge): Promise<boolean> {
   try {
     const update = await bridge.checkUpdate();
-    if (!update) return;
+    if (!update) return true;
     const ui = useUi.getState();
-    if (ui.dismissedUpdateVersion === update.version) return;
-    if (ui.updateState && ui.updateState.update.version === update.version) return;
+    if (ui.dismissedUpdateVersion === update.version) return true;
+    if (ui.updateState && ui.updateState.update.version === update.version) return true;
     if (
       ui.updateState &&
       (ui.updateState.kind === 'downloading' ||
         ui.updateState.kind === 'ready' ||
         ui.updateState.kind === 'restarting')
     ) {
-      return;
+      return true;
     }
     ui.setUpdateState({ kind: 'available', update });
     useAccounts.getState().syncTray();
+    return true;
   } catch {
     // Update checks are strictly non-blocking and silent on transient network failures.
+    return false;
   }
 }
 
-/** Periodically checks for new releases and re-checks when returning after the cooldown. */
+/**
+ * Periodically checks for new releases and re-checks when returning after the cooldown.
+ * A failed check earns a short retry cooldown instead of the full one, so a transient
+ * failure (say a rate-limited request) does not hide a release for half an hour.
+ */
 export function startUpdateTimer(bridge: Bridge): Unsubscribe {
-  let lastCheckedAt = Date.now();
+  // The boot check's outcome is unknown here, so the first focus retry comes soon;
+  // any answered check then stretches the cooldown to the full interval.
+  let lastAttemptAt = Date.now();
+  let cooldownMs = UPDATE_FAILURE_RETRY_MS;
+  const attempt = () => {
+    lastAttemptAt = Date.now();
+    void checkForUpdate(bridge).then((answered) => {
+      cooldownMs = answered ? UPDATE_FOCUS_COOLDOWN_MS : UPDATE_FAILURE_RETRY_MS;
+    });
+  };
   const checkIfDue = () => {
     if (useUi.getState().boot.phase !== 'ready' || !isWindowActive()) return;
-    const now = Date.now();
-    if (now - lastCheckedAt < UPDATE_FOCUS_COOLDOWN_MS) return;
-    lastCheckedAt = now;
-    void checkForUpdate(bridge);
+    if (Date.now() - lastAttemptAt < cooldownMs) return;
+    attempt();
   };
   const onVisibilityChange = () => {
     if (!document.hidden) checkIfDue();
   };
   const timer = setInterval(() => {
     if (useUi.getState().boot.phase !== 'ready') return;
-    lastCheckedAt = Date.now();
-    void checkForUpdate(bridge);
+    attempt();
   }, UPDATE_CHECK_INTERVAL_MS);
   window.addEventListener('focus', checkIfDue);
   document.addEventListener('visibilitychange', onVisibilityChange);

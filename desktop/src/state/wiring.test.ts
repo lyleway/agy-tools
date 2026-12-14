@@ -293,4 +293,34 @@ describe('update checks', () => {
 
     stop();
   });
+
+  it('retries a failed check on the next focus soon, not after the full cooldown', async () => {
+    const bridge = installBridge();
+    const check = vi.spyOn(bridge, 'checkUpdate').mockRejectedValueOnce(new Error('rate limited'));
+    useUi.getState().setBoot({ phase: 'ready' });
+    const stop = startUpdateTimer(bridge);
+
+    window.dispatchEvent(new Event('focus'));
+    expect(check).not.toHaveBeenCalled();
+
+    // The first attempt fails (rate limited); an answered retry is due a minute later.
+    await vi.advanceTimersByTimeAsync(61_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(check).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(61_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(check).toHaveBeenCalledTimes(2);
+
+    // The retry answered, so the full focus cooldown applies again.
+    await vi.advanceTimersByTimeAsync(29 * 60_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(check).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(check).toHaveBeenCalledTimes(3);
+
+    stop();
+  });
 });

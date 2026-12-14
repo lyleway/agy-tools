@@ -41,7 +41,7 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `tray.test.ts` | Test | Native tray summary tests covering slot label, quota-first account lines, unavailable reasons, and the update label. | — |
 | `tray.ts` | Core | Formats the active slot and each account (accounts with quota left first) into menu bar tray lines with tier, quotas, or the reason an account cannot be used. | ✅ |
 | `types.ts` | Core | Canonical domain interfaces (`Account` with its rotation group, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`, and the snapshot with the account the Antigravity app uses, present only where it can be switched, and the group it switches within by itself, present only while one is chosen and has an account) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
-| `updateCheck.ts` | Core | The release the backend found (`ReleaseUpdate`, including its notes), the official agy CLI version report (`AgyCliVersion`; a null version is unknown), the running app version, and the background/focus update-check intervals. | ✅ |
+| `updateCheck.ts` | Core | The release the backend found (`ReleaseUpdate`, including its notes), the official agy CLI version report (`AgyCliVersion`; a null version is unknown), the running app version, and the background/focus update-check intervals (a failed check retrying on the next focus after a short interval instead of the full cooldown). | ✅ |
 
 ## Module Dependencies
 

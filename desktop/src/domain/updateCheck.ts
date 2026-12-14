@@ -6,7 +6,8 @@
  * [OUTPUT]
  * - ReleaseUpdate: 后端检查到的新版本信息，含发布说明
  * - AgyCliVersion: 官方 agy CLI 的本机版本与最新版（读不到为 null，表示未知）
- * - CURRENT_VERSION / UPDATE_CHECK_INTERVAL_MS / UPDATE_FOCUS_COOLDOWN_MS: 当前版本与后台检查节奏
+ * - CURRENT_VERSION / UPDATE_CHECK_INTERVAL_MS / UPDATE_FOCUS_COOLDOWN_MS /
+ *   UPDATE_FAILURE_RETRY_MS: 当前版本与后台检查节奏（失败时按更短的间隔重试）
  * [POS] 更新检查的数据与节奏。新版本由后端对比 GitHub 最新 Release 得出，这里只定义交给界面的信息与检查间隔。
  */
 
@@ -34,3 +35,5 @@ export interface AgyCliVersion {
 export const CURRENT_VERSION = pkg.version;
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 3_600_000;
 export const UPDATE_FOCUS_COOLDOWN_MS = 30 * 60_000;
+/** How soon a failed check may be retried on the next focus, instead of the full cooldown. */
+export const UPDATE_FAILURE_RETRY_MS = 60_000;
