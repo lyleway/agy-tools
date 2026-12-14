@@ -102,3 +102,26 @@ describe('the Antigravity app switching by itself', () => {
     await expect(tauriBridge.setAppAutoGroup('Nope')).rejects.toThrow(refusal);
   });
 });
+
+describe('agyVersion', () => {
+  it('asks without arguments and gives back the report as the core spelled it', async () => {
+    const report = {
+      agy_installed: true,
+      installed_version: '1.5.25',
+      latest_version: '1.5.26',
+      auto_update_enabled: false,
+      update_available: true,
+    };
+    invoke.mockResolvedValue(report);
+
+    await expect(tauriBridge.agyVersion()).resolves.toEqual(report);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('agy_version', undefined);
+  });
+
+  it('passes on the sentence the backend gave when the check itself fails', async () => {
+    invoke.mockRejectedValue('找不到 Agy 核心组件，请重新安装应用');
+
+    await expect(tauriBridge.agyVersion()).rejects.toThrow('找不到 Agy 核心组件，请重新安装应用');
+  });
+});

@@ -8,6 +8,7 @@ per line. `launch` is different: it becomes the terminal session itself.
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError (POS:
   添加账号流程)
+- agylib.agy_release::auto_update_enabled, installed_version, latest_version (POS: agy 的版本信息)
 - agylib.cli_app::app_auto_group, app_email, set_app_auto_group, switch_app, watch_app
   (POS: agy-core 的桌面应用命令)
 - agylib.cli_env::Environment, Handler, emit, log_error (POS: agy-core 命令的共用底座)
@@ -34,6 +35,7 @@ import argparse
 import sys
 import time
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 
 from agylib import guard, hooks, inventory, roster, rotation_groups
 from agylib.accounts import load_accounts
@@ -42,6 +44,7 @@ from agylib.add_account import (
     AddAccountCancelledError,
     AddAccountError,
 )
+from agylib.agy_release import Version, auto_update_enabled, installed_version, latest_version
 from agylib.cli_app import (
     app_auto_group,
     app_email,
@@ -67,6 +70,42 @@ def _health(_args: argparse.Namespace, env: Environment) -> int:
             # The app names this path when agy is missing, so a wrong home reads at a glance.
             "agy_path": str(env.agy_bin),
             "hook_problem": hooks.problem(env.hooks_file, env.hook_bin),
+        }
+    )
+    return 0
+
+
+def _agy_version(_args: argparse.Namespace, env: Environment) -> int:
+    # Both lookups wait on subprocesses, so they run side by side; either one failing
+    # to answer is reported as unknown (null), never as a wrong version.
+    present = env.agy_bin.is_file()
+    installed_found: Version | None = None
+    latest_found: Version | None = None
+    if present:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            installed_future = pool.submit(installed_version, env.agy_bin)
+            latest_future = pool.submit(latest_version)
+            # A lookup that blows up is unknown, and must not take the other's answer with it.
+            try:
+                installed_found = installed_future.result()
+            except Exception:
+                installed_found = None
+            try:
+                latest_found = latest_future.result()
+            except Exception:
+                latest_found = None
+    update_available = (
+        latest_found > installed_found
+        if installed_found is not None and latest_found is not None
+        else None
+    )
+    emit(
+        {
+            "agy_installed": present,
+            "installed_version": str(installed_found) if installed_found is not None else None,
+            "latest_version": str(latest_found) if latest_found is not None else None,
+            "auto_update_enabled": auto_update_enabled(),
+            "update_available": update_available,
         }
     )
     return 0
@@ -198,6 +237,10 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agy-core", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("health").set_defaults(run=_health)
+    version_parser = commands.add_parser(
+        "agy-version", help="the installed agy version and the newest one"
+    )
+    version_parser.set_defaults(run=_agy_version)
     commands.add_parser("install-hook").set_defaults(run=_install_hook)
     commands.add_parser("guard").set_defaults(run=_guard)
     commands.add_parser("accounts").set_defaults(run=_accounts)

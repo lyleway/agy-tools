@@ -80,6 +80,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::health,
+            commands::agy_version,
             commands::install_hook,
             commands::accounts,
             commands::conversations,

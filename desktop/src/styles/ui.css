@@ -192,7 +192,7 @@
   width: 18px;
   padding: 0;
 }
-/* Subscription tier pill (Ultra / Pro / Free): consistent everywhere accounts appear. */
+/* Subscription tier pill (Ultra / Pro / Plus / Free): consistent everywhere accounts appear. */
 .tier-badge {
   display: inline-flex;
   flex: none;
@@ -214,6 +214,10 @@
 .tier-badge--pro {
   background: rgba(96, 165, 250, 0.14);
   color: #60a5fa;
+}
+.tier-badge--plus {
+  background: rgba(167, 139, 250, 0.14);
+  color: #a78bfa;
 }
 .dot {
   width: 7px;

@@ -36,12 +36,12 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `rotation.ts` | Core | Rotation groups as the window reads them: the `auto:<group>` session target (and a stored bare `auto` read as the group `默认`, where the core puts the whole pool), the groups in use, a group's accounts, the groups with at least two accounts (the ones the Antigravity app can switch within), and the snapshot with the app's group set or cleared; the core alone names, stores and normalizes them. | ✅ |
 | `session.test.ts` | Test | Tests for session lifecycle phases, active indicators, title fallback, account/mode labels (including the group an automatic session rotates in), connection errors, and which status reports bring news of a quota running out. | — |
 | `session.ts` | Core | Session lifecycle semantics mapping process/status payloads into UI phase, execution animation state, title, errors, whether and in which group a session rotates, and whether a status report brings news that a quota ran out. | ✅ |
-| `tier.test.ts` | Test | Subscription tier parsing tests (`Ultra` / `Pro` / `Free`). | — |
-| `tier.ts` | Core | Normalizes the plan name `agy` reports for an account into display badges and labels. | ✅ |
+| `tier.test.ts` | Test | Subscription tier parsing tests (`Ultra` / `Pro` / `Plus` / `Free`, the free plan under each name agy gives it). | — |
+| `tier.ts` | Core | Normalizes the plan name `agy` reports for an account into display badges and labels (`Ultra`, `Pro`, `Plus`, `Free`; a plan it does not know keeps its own name). | ✅ |
 | `tray.test.ts` | Test | Native tray summary tests covering slot label, quota-first account lines, unavailable reasons, and the update label. | — |
 | `tray.ts` | Core | Formats the active slot and each account (accounts with quota left first) into menu bar tray lines with tier, quotas, or the reason an account cannot be used. | ✅ |
 | `types.ts` | Core | Canonical domain interfaces (`Account` with its rotation group, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`, and the snapshot with the account the Antigravity app uses, present only where it can be switched, and the group it switches within by itself, present only while one is chosen and has an account) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
-| `updateCheck.ts` | Core | The release the backend found (`ReleaseUpdate`, including its notes), the running app version, and the background/focus update-check intervals. | ✅ |
+| `updateCheck.ts` | Core | The release the backend found (`ReleaseUpdate`, including its notes), the official agy CLI version report (`AgyCliVersion`; a null version is unknown), the running app version, and the background/focus update-check intervals. | ✅ |
 
 ## Module Dependencies
 

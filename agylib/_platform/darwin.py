@@ -15,7 +15,7 @@
 - termination_signals / supervisor_signals / terminal_sane / desktop_notification:
   要处理的信号、终端复位与桌面通知
 - app_paths / hook_commands / ensure_hook_installed / agy_spawn_env / command_for / curl_binary /
-  install_browser_stub: 路径、钩子命令（钩子文件由安装脚本放置，ensure_hook_installed 不做事）、
+  install_browser_stub: 路径、钩子命令（ensure_hook_installed 把包内钩子脚本装到 ~/.local/bin）、
   agy 启动环境、curl 与浏览器拦截 stub
 - antigravity_app: 可控制的 Antigravity 桌面应用
 [POS] macOS 平台后端。封装 security CLI、fcntl.flock、PTY 与通知，进程树操作委托给 darwin_proc，
@@ -106,8 +106,34 @@ def hook_commands() -> HookCommands:
     )
 
 
-def ensure_hook_installed(_hook_bin: Path) -> None:
-    """macOS CLI hooks are installed as scripts in ~/.local/bin by install/setup."""
+def _hook_script_source(name: str) -> Path:
+    """Where the bundled hook script `name` lives: the repo's bin/, or core/bin/ in the app."""
+    return Path(__file__).resolve().parents[2] / "bin" / name
+
+
+def _install_hook_script(source: Path, dest: Path) -> None:
+    if not source.is_file():
+        return
+    try:
+        if dest.is_file() and dest.read_bytes() == source.read_bytes():
+            dest.chmod(0o755)
+            return
+    except OSError:
+        pass
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    staged = dest.with_name(f"{dest.name}.{os.getpid()}.tmp")
+    shutil.copyfile(source, staged)
+    staged.chmod(0o755)
+    # Replaces a stale copy or a dangling symlink itself, never its target.
+    staged.replace(dest)
+
+
+def ensure_hook_installed(hook_bin: Path) -> None:
+    """Put the bundled hook scripts where agy's hooks.json expects them: ~/.local/bin."""
+    _install_hook_script(_hook_script_source("agy-auto-hook"), hook_bin)
+    _install_hook_script(
+        _hook_script_source("agy-auto-guard"), hook_bin.with_name("agy-auto-guard")
+    )
 
 
 def antigravity_app() -> AntigravityApp | None:

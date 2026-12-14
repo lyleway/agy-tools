@@ -10,9 +10,10 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-from agylib import account_probe, hooks, refresh
+from agylib import account_probe, cli_core, hooks, refresh
 from agylib.account_probe import ProbeResult
 from agylib.accounts import AccountError, load_accounts
+from agylib.agy_release import Version
 from agylib.probe import AgyResult
 from agylib.probe_home import ProbeHome
 from agylib.quota import AccountQuota
@@ -137,6 +138,102 @@ class SetupCommandTest(CoreCommandTest):
 
     def test_conversations_lists_empty_when_cli_data_dir_is_absent(self) -> None:
         self.assertEqual(self.result("conversations"), {"conversations": []})
+
+
+class AgyVersionCommandTest(CoreCommandTest):
+    def version_of(
+        self,
+        installed: Version | None,
+        latest: Version | None,
+        *,
+        auto_update: bool = True,
+    ) -> dict[str, object]:
+        with (
+            mock.patch.object(
+                cli_core, "installed_version", return_value=installed
+            ) as installed_version,
+            mock.patch.object(cli_core, "latest_version", return_value=latest) as latest_version,
+            mock.patch.object(cli_core, "auto_update_enabled", return_value=auto_update),
+        ):
+            payload = self.result("agy-version")
+        installed_version.assert_called_once_with(self.env.agy_bin)
+        latest_version.assert_called_once_with()
+        return payload
+
+    def test_an_outdated_agy_reports_the_update_and_who_does_it(self) -> None:
+        self.assertEqual(
+            self.version_of(Version(1, 5, 25), Version(1, 5, 26), auto_update=False),
+            {
+                "agy_installed": True,
+                "installed_version": "1.5.25",
+                "latest_version": "1.5.26",
+                "auto_update_enabled": False,
+                "update_available": True,
+            },
+        )
+
+    def test_the_newest_agy_is_not_an_update(self) -> None:
+        payload = self.version_of(Version(1, 5, 26), Version(1, 5, 26))
+        self.assertEqual(payload["update_available"], False)
+        self.assertEqual(payload["auto_update_enabled"], True)
+
+    def test_versions_compare_by_number_not_by_text(self) -> None:
+        payload = self.version_of(Version(1, 5, 100), Version(1, 5, 26))
+        self.assertEqual(payload["update_available"], False)
+
+    def test_an_unknown_newest_version_is_reported_as_unknown(self) -> None:
+        payload = self.version_of(Version(1, 5, 25), None)
+        self.assertIsNone(payload["latest_version"])
+        self.assertIsNone(payload["update_available"])
+
+    def test_an_unknown_installed_version_is_reported_as_unknown(self) -> None:
+        payload = self.version_of(None, Version(1, 5, 26))
+        self.assertTrue(payload["agy_installed"])
+        self.assertIsNone(payload["installed_version"])
+        self.assertIsNone(payload["update_available"])
+
+    def test_a_failing_installed_lookup_is_unknown_and_keeps_the_newest(self) -> None:
+        with (
+            mock.patch.object(cli_core, "installed_version", side_effect=RuntimeError("boom")),
+            mock.patch.object(cli_core, "latest_version", return_value=Version(1, 5, 26)),
+            mock.patch.object(cli_core, "auto_update_enabled", return_value=True),
+        ):
+            payload = self.result("agy-version")
+        self.assertIsNone(payload["installed_version"])
+        self.assertEqual(payload["latest_version"], "1.5.26")
+        self.assertIsNone(payload["update_available"])
+
+    def test_a_failing_latest_lookup_is_unknown_and_keeps_the_installed(self) -> None:
+        with (
+            mock.patch.object(cli_core, "installed_version", return_value=Version(1, 5, 25)),
+            mock.patch.object(cli_core, "latest_version", side_effect=RuntimeError("boom")),
+            mock.patch.object(cli_core, "auto_update_enabled", return_value=True),
+        ):
+            payload = self.result("agy-version")
+        self.assertEqual(payload["installed_version"], "1.5.25")
+        self.assertIsNone(payload["latest_version"])
+        self.assertIsNone(payload["update_available"])
+
+    def test_a_missing_agy_is_reported_without_asking_it_or_the_network(self) -> None:
+        self.env = dataclasses.replace(self.env, agy_bin=self.tmp / "bin" / "agy")
+        with (
+            mock.patch.object(cli_core, "installed_version") as installed,
+            mock.patch.object(cli_core, "latest_version") as latest,
+            mock.patch.object(cli_core, "auto_update_enabled", return_value=False),
+        ):
+            payload = self.result("agy-version")
+        installed.assert_not_called()
+        latest.assert_not_called()
+        self.assertEqual(
+            payload,
+            {
+                "agy_installed": False,
+                "installed_version": None,
+                "latest_version": None,
+                "auto_update_enabled": False,
+                "update_available": None,
+            },
+        )
 
 
 class RefreshCommandTest(CoreCommandTest):

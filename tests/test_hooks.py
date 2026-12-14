@@ -8,8 +8,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from agylib import hooks
+from agylib._platform import darwin
 from agylib.hooks import HookConfigError
 
 BIN_DIR = Path(__file__).resolve().parent.parent / "bin"
@@ -22,21 +24,22 @@ class HookConfigTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.path = Path(self._tmp.name) / "config" / "hooks.json"
+        self.hook_bin = Path(self._tmp.name) / "agy-auto-hook"
 
     def _load(self) -> dict[str, object]:
         loaded: dict[str, object] = json.loads(self.path.read_text(encoding="utf-8"))
         return loaded
 
     def test_install_creates_the_file_and_is_idempotent(self) -> None:
-        self.assertTrue(hooks.install(self.path))
+        self.assertTrue(hooks.install(self.path, hook_bin=self.hook_bin))
         self.assertEqual(self._load(), {"agy-auto": hooks.hook_entry()})
-        self.assertFalse(hooks.install(self.path))
+        self.assertFalse(hooks.install(self.path, hook_bin=self.hook_bin))
 
     def test_install_keeps_other_hooks_and_refreshes_a_stale_entry(self) -> None:
         other: dict[str, object] = {"audit": {"Stop": [{"type": "command", "command": "true"}]}}
         self.path.parent.mkdir(parents=True)
         self.path.write_text(json.dumps({**other, "agy-auto": {"Stop": []}}), encoding="utf-8")
-        self.assertTrue(hooks.install(self.path))
+        self.assertTrue(hooks.install(self.path, hook_bin=self.hook_bin))
         self.assertEqual(self._load(), {**other, "agy-auto": hooks.hook_entry()})
 
     def test_unreadable_config_is_never_overwritten(self) -> None:
@@ -44,7 +47,7 @@ class HookConfigTest(unittest.TestCase):
         for content in ("{not json", "[]"):
             self.path.write_text(content, encoding="utf-8")
             with self.assertRaises(HookConfigError):
-                hooks.install(self.path)
+                hooks.install(self.path, hook_bin=self.hook_bin)
             with self.assertRaises(HookConfigError):
                 hooks.uninstall(self.path)
             self.assertEqual(self.path.read_text(encoding="utf-8"), content)
@@ -56,7 +59,7 @@ class HookConfigTest(unittest.TestCase):
         for content in ("{not json", "[]"):
             self.path.write_text(content, encoding="utf-8")
             with self.assertRaises(HookConfigError) as caught:
-                hooks.install(self.path)
+                hooks.install(self.path, hook_bin=self.hook_bin)
             self.assertNotIn(str(self.path), str(caught.exception))
             self.assertIn(str(self.path), caught.exception.detail)
 
@@ -71,16 +74,17 @@ class HookConfigTest(unittest.TestCase):
         self.assertFalse(hooks.uninstall(self.path))
 
     def test_uninstall_deletes_a_file_that_would_be_empty(self) -> None:
-        hooks.install(self.path)
+        hooks.install(self.path, hook_bin=self.hook_bin)
         self.assertTrue(hooks.uninstall(self.path))
         self.assertFalse(self.path.exists())
         self.assertFalse(hooks.uninstall(self.path))
 
     def test_problem_reports_what_blocks_switching(self) -> None:
-        script = Path(self._tmp.name) / "agy-auto-hook"
+        script = Path(self._tmp.name) / "local-bin" / "agy-auto-hook"
         self.assertIn("未安装", hooks.problem(self.path, script) or "")
-        hooks.install(self.path)
+        hooks.install(self.path, hook_bin=self.hook_bin)
         self.assertIn("不存在", hooks.problem(self.path, script) or "")
+        script.parent.mkdir(parents=True)
         script.write_text("#!/bin/sh\n", encoding="utf-8")
         self.assertIsNone(hooks.problem(self.path, script))
         self.path.write_text("{oops", encoding="utf-8")
@@ -112,6 +116,43 @@ class HookConfigTest(unittest.TestCase):
                     command = json.dumps(entry[event])
                     self.assertIn(f"[ -x ~/.local/bin/{script} ]", command)
                     self.assertIn("|| echo '{}'", command)
+
+
+@unittest.skipIf(sys.platform == "win32", "POSIX shell hook scripts")
+class HookEnsureTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.hook_bin = Path(self._tmp.name) / "local-bin" / "agy-auto-hook"
+        self.guard_bin = self.hook_bin.with_name("agy-auto-guard")
+
+    def test_both_scripts_are_installed_executable(self) -> None:
+        darwin.ensure_hook_installed(self.hook_bin)
+        self.assertEqual(self.hook_bin.read_bytes(), HOOK_SCRIPT.read_bytes())
+        self.assertEqual(self.guard_bin.read_bytes(), GUARD_SCRIPT.read_bytes())
+        self.assertTrue(os.access(self.hook_bin, os.X_OK))
+        self.assertTrue(os.access(self.guard_bin, os.X_OK))
+
+    def test_a_dangling_symlink_is_replaced_by_a_real_script(self) -> None:
+        self.hook_bin.parent.mkdir(parents=True)
+        self.hook_bin.symlink_to(Path(self._tmp.name) / "gone" / "agy-auto-hook")
+        darwin.ensure_hook_installed(self.hook_bin)
+        self.assertTrue(self.hook_bin.is_file())
+        self.assertFalse(self.hook_bin.is_symlink())
+        self.assertEqual(self.hook_bin.read_bytes(), HOOK_SCRIPT.read_bytes())
+
+    def test_an_up_to_date_script_is_left_alone(self) -> None:
+        self.hook_bin.parent.mkdir(parents=True)
+        self.hook_bin.write_bytes(HOOK_SCRIPT.read_bytes())
+        darwin.ensure_hook_installed(self.hook_bin)
+        self.assertEqual(self.hook_bin.read_bytes(), HOOK_SCRIPT.read_bytes())
+
+    def test_a_missing_source_leaves_the_destination_alone(self) -> None:
+        with mock.patch.object(
+            darwin, "_hook_script_source", side_effect=lambda name: Path(self._tmp.name) / name
+        ):
+            darwin.ensure_hook_installed(self.hook_bin)
+        self.assertFalse(self.hook_bin.exists())
 
 
 @unittest.skipIf(sys.platform == "win32", "POSIX shell hook script")

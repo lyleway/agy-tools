@@ -21,4 +21,19 @@ describe('tierMark', () => {
       label: 'Free',
     });
   });
+
+  it('classifies the free plan by the name agy reports for it, with no id', () => {
+    expect(tierMark({ id: '', name: 'Antigravity Starter Quota' })).toEqual({
+      kind: 'free',
+      label: 'Free',
+    });
+  });
+
+  it('classifies Plus as a tier of its own, whether agy reports its name, its id, or both', () => {
+    const plus = { kind: 'plus', label: 'Plus' };
+    // The status line reports the plan name only, so a live-sourced tier has no id.
+    expect(tierMark({ id: '', name: 'Google AI Plus' })).toEqual(plus);
+    expect(tierMark({ id: 'g1-plus-tier', name: '' })).toEqual(plus);
+    expect(tierMark({ id: 'g1-plus-tier', name: 'Google AI Plus' })).toEqual(plus);
+  });
 });

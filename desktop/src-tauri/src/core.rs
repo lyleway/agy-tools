@@ -9,7 +9,7 @@
 // - command: 带登录 shell 环境的核心命令
 // - command_with_env: 带指定环境变量的核心命令
 // - invocation_with_env: 核心的启动程序与参数（Windows 上经 Python 运行），供终端会话启动
-// - run_json: 运行短命令并解析其输出的 JSON
+// - run_json / run_json_with_env: 运行短命令并解析其输出的 JSON
 // [POS] Python 核心调用。找到 agy-core（应用包内，开发版回退到源码目录），以用户的登录 shell
 //       环境运行短命令并取回 JSON。
 
@@ -138,7 +138,16 @@ pub fn command(args: &[&str]) -> Result<Command, String> {
 
 /// Runs a short command and returns the JSON object it printed.
 pub fn run_json(args: &[&str]) -> Result<Value, String> {
-    let output = proc::run(&mut command(args)?, SHORT_COMMAND_TIMEOUT).map_err(|error| {
+    run_json_command(args, command(args)?)
+}
+
+/// Runs a short command with a caller-built environment (for example the app proxy).
+pub fn run_json_with_env(args: &[&str], env: &shell_env::EnvMap) -> Result<Value, String> {
+    run_json_command(args, command_with_env(args, env)?)
+}
+
+fn run_json_command(args: &[&str], mut command: Command) -> Result<Value, String> {
+    let output = proc::run(&mut command, SHORT_COMMAND_TIMEOUT).map_err(|error| {
         eprintln!("agy-core {args:?}: {error}");
         match error.kind() {
             std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => {
@@ -238,10 +247,27 @@ mod tests {
         #[cfg(not(target_os = "macos"))]
         let expected = Some(Path::new(BUNDLED_CORE));
         assert_eq!(expected, Some(Path::new(target)));
+        // The hook scripts ship beside the core so the app can install them itself.
+        for script in ["agy-auto-hook", "agy-auto-guard"] {
+            assert_eq!(
+                config["bundle"]["resources"][format!("../../bin/{script}")].as_str(),
+                Some(format!("core/bin/{script}").as_str())
+            );
+        }
     }
 
     #[test]
     fn a_development_build_finds_the_core_in_the_sources() {
         assert!(locate().is_ok());
+    }
+
+    // Construction only: spawning the core needs a Python the test runner may not have.
+    #[cfg(not(windows))]
+    #[test]
+    fn an_env_built_invocation_names_the_core_and_the_command() {
+        let env = shell_env::EnvMap::new();
+        let (program, args) = invocation_with_env(&["agy-version"], &env).expect("invocation");
+        assert!(program.ends_with("bin/agy-core"));
+        assert_eq!(args, ["agy-version"]);
     }
 }

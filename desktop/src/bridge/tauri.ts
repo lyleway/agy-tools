@@ -2,7 +2,7 @@
  * [INPUT]
  * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
+ * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
  * - tauriBridge: 真实后端桥
  * [POS] Tauri 后端桥。把桥接口映射到 Tauri 的命令与事件，失败统一成用户能读懂的句子。
@@ -19,7 +19,7 @@ import type {
   SessionRequest,
   SessionStatus,
 } from '../domain/types';
-import type { ReleaseUpdate } from '../domain/updateCheck';
+import type { AgyCliVersion, ReleaseUpdate } from '../domain/updateCheck';
 import type {
   AddAccountEvent,
   AppAutoEvent,
@@ -36,6 +36,7 @@ const GENERIC_FAILURE = '操作没有成功，请再试一次';
 /** Every backend command with the arguments it takes and the answer it gives. */
 interface Commands {
   health: { args: undefined; result: Health };
+  agy_version: { args: undefined; result: AgyCliVersion };
   install_hook: { args: undefined; result: undefined };
   accounts: { args: undefined; result: AccountsSnapshot };
   conversations: { args: undefined; result: { conversations: RecentConversation[] } };
@@ -127,6 +128,7 @@ function toBytes(message: ArrayBuffer | number[]): Uint8Array {
 
 export const tauriBridge: Bridge = {
   health: () => call('health'),
+  agyVersion: () => call('agy_version'),
   installHook: () => call('install_hook'),
   accounts: () => call('accounts'),
   conversations: async () => (await call('conversations')).conversations,

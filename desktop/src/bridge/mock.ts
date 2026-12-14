@@ -11,6 +11,7 @@
  * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
  * - domain/rotation::autoGroup, groupNames, withAppAutoGroup, GROUP_NAME_MAX (POS: 轮换分组)
  * - domain/types::SessionRequest, SessionStatus (POS: 领域类型)
+ * - domain/updateCheck::AgyCliVersion (POS: 更新检查的数据与节奏)
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
@@ -19,6 +20,7 @@
 
 import { parseProxyInput } from '../domain/proxy';
 import type { SessionRequest, SessionStatus } from '../domain/types';
+import type { AgyCliVersion } from '../domain/updateCheck';
 import { autoPick, familyOf } from '../domain/quota';
 import { GROUP_NAME_MAX, autoGroup, groupNames, withAppAutoGroup } from '../domain/rotation';
 import { account, quotaOf, sampleConversations, sampleSnapshot } from './mock-data';
@@ -65,6 +67,13 @@ class Listeners<A extends unknown[]> {
 
 const encoder = new TextEncoder();
 const NEW_ACCOUNT = 'new.user@gmail.com';
+const SAMPLE_AGY_VERSION: AgyCliVersion = {
+  agy_installed: true,
+  installed_version: '1.5.25',
+  latest_version: '1.5.25',
+  auto_update_enabled: true,
+  update_available: false,
+};
 /** Session ids stay unique across bridges, as the real backend's do. */
 let sessionCounter = 0;
 
@@ -181,6 +190,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     controls,
     health: () =>
       answer(options.health ?? { agy_installed: true, agy_path: `${home}/.local/bin/agy`, hook_problem: null }),
+    agyVersion: () => answer(options.agyVersion ?? SAMPLE_AGY_VERSION),
     installHook: () => answer(undefined),
     accounts: () => {
       const current = structuredClone(snapshot);

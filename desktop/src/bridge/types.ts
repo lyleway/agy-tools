@@ -4,7 +4,7 @@
  *
  * [INPUT]
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
+ * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
  * - Bridge: 后端桥接口（含默认代理与会话代理控制）
  * - RefreshEvent / AddAccountEvent / AppAutoEvent / MenuAction / Unsubscribe: 事件与订阅类型
@@ -20,7 +20,7 @@ import type {
   SessionRequest,
   SessionStatus,
 } from '../domain/types';
-import type { ReleaseUpdate } from '../domain/updateCheck';
+import type { AgyCliVersion, ReleaseUpdate } from '../domain/updateCheck';
 
 export type Unsubscribe = () => void;
 
@@ -73,6 +73,8 @@ export interface TraySummary {
 
 export interface Bridge {
   health: () => Promise<Health>;
+  /** The installed official agy CLI version and the newest one; unknown parts are null. */
+  agyVersion: () => Promise<AgyCliVersion>;
   installHook: () => Promise<void>;
   accounts: () => Promise<AccountsSnapshot>;
   conversations: () => Promise<RecentConversation[]>;

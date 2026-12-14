@@ -289,12 +289,15 @@ describe('AccountsPanel', () => {
         account('bob@gmail.com', { tier: { id: 'g1-pro-tier', name: 'Google AI Pro' } }),
         account('carol@gmail.com', { tier: { id: 'free-tier', name: 'Antigravity' } }),
         account('dave@gmail.com'),
+        // A tier learned from a session's status line has a name only.
+        account('erin@gmail.com', { tier: { id: '', name: 'Google AI Plus' } }),
       ],
     };
     await showPanel(snapshot);
 
     expect(within(row('alice')).getByText('Ultra')).toHaveClass('tier-badge--ultra');
     expect(within(row('bob')).getByText('Pro', { selector: '.tier-badge' })).toHaveClass('tier-badge--pro');
+    expect(within(row('erin')).getByText('Plus')).toHaveClass('tier-badge--plus');
     expect(within(row('carol')).getByText('Free')).toHaveClass('tier-badge--free');
     expect(row('dave').querySelector('.tier-badge')).toBeNull();
   });

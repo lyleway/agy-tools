@@ -32,6 +32,8 @@
     "category": "DeveloperTool",
     "resources": {
       "../../bin/agy-core": "core/bin/agy-core",
+      "../../bin/agy-auto-hook": "core/bin/agy-auto-hook",
+      "../../bin/agy-auto-guard": "core/bin/agy-auto-guard",
       "../../agylib/*.py": "core/agylib/",
       "../../agylib/_platform/*.py": "core/agylib/_platform/"
     },

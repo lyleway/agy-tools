@@ -19,7 +19,7 @@ Business-agnostic UI building blocks shared across views and dialogs: buttons, m
 | `Icon.tsx` | Helper | Inline SVG icon set used throughout the UI. | ✅ |
 | `QuotaBar.tsx` | Helper | Color-coded remaining quota progress bar styled by threshold and health state. | ✅ |
 | `Spinner.tsx` | Helper | Compact spinning loading indicator. | ✅ |
-| `TierBadge.tsx` | Helper | Unified subscription badge rendering `Ultra`, `Pro`, or `Free` consistently wherever accounts appear (hidden when unknown). | ✅ |
+| `TierBadge.tsx` | Helper | Unified subscription badge rendering `Ultra`, `Pro`, `Plus`, or `Free` consistently wherever accounts appear (hidden when unknown). | ✅ |
 | `Toasts.tsx` | Helper | Dismissible toast notification stack driven by UI store state. | ✅ |
 | `WaveBars.tsx` | Helper | Three-bar staggered equalizer animation marking actively executing sessions and accounts. | ✅ |
 

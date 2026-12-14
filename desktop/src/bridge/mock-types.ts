@@ -4,7 +4,7 @@
  * [INPUT]
  * - bridge/types::AppAutoEvent, Bridge, MenuAction (POS: 后端桥接口)
  * - domain/types::AccountsSnapshot, Health, RecentConversation (POS: 领域类型)
- * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
+ * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
  * - MockOptions / MockApp: 模拟桥的选项与其中 Antigravity 应用的状态
  * - MockControls / MockBridge: 模拟桥的控制接口与带控制接口的桥
@@ -12,7 +12,7 @@
  */
 
 import type { AccountsSnapshot, Health, RecentConversation } from '../domain/types';
-import type { ReleaseUpdate } from '../domain/updateCheck';
+import type { AgyCliVersion, ReleaseUpdate } from '../domain/updateCheck';
 import type { AppAutoEvent, Bridge, MenuAction } from './types';
 
 /**
@@ -29,6 +29,7 @@ export interface MockOptions {
   homeDirectory?: string;
   conversations?: RecentConversation[];
   update?: ReleaseUpdate | null;
+  agyVersion?: AgyCliVersion;
   /** Defaults to `closed`. */
   app?: MockApp;
 }

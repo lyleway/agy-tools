@@ -80,7 +80,7 @@ export async function boot(bridge: Bridge): Promise<void> {
       });
       return;
     }
-    ui.setHookProblem(health.hook_problem !== null);
+    ui.setHookProblem(await hookProblemAfterRepair(bridge, health.hook_problem !== null));
     ui.setHome(await bridge.defaultDirectory());
     const savedProxy = loadDefaultProxy();
     const appliedProxy = await bridge.setDefaultProxy(savedProxy).catch(() => savedProxy);
@@ -165,13 +165,32 @@ export function startQuotaTimer(): Unsubscribe {
   };
 }
 
-/** Repairs the hook that lets sessions report quota exhaustion. */
+/**
+ * The hook is a prerequisite for automatic rotation, not a preference: repair it silently
+ * while the loading screen is up, and leave the banner only for repairs that did not take.
+ */
+async function hookProblemAfterRepair(bridge: Bridge, problem: boolean): Promise<boolean> {
+  if (!problem) return false;
+  try {
+    await bridge.installHook();
+    return (await bridge.health()).hook_problem !== null;
+  } catch {
+    return true;
+  }
+}
+
+/** Repairs the hook that lets sessions report quota exhaustion, then verifies it took. */
 export async function repairHook(bridge: Bridge): Promise<void> {
   const ui = useUi.getState();
   try {
     await bridge.installHook();
-    ui.setHookProblem(false);
-    ui.notify('已启用额度用尽提醒', 'success');
+    const healthy = (await bridge.health()).hook_problem === null;
+    ui.setHookProblem(!healthy);
+    if (healthy) {
+      ui.notify('已启用额度用尽提醒', 'success');
+    } else {
+      ui.notify('自动轮换仍未启用，请检查 agy 设置后重试', 'error');
+    }
   } catch (error) {
     ui.notify(errorMessage(error), 'error');
   }

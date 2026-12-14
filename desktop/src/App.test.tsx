@@ -78,9 +78,15 @@ describe('opening the app', () => {
   });
 
   it('offers to switch on the pieces automatic rotation needs, and does it', async () => {
-    const { user } = launch({
-      health: { agy_installed: true, agy_path: '/Users/me/.local/bin/agy', hook_problem: 'missing' },
-    });
+    // Boot's automatic repair still leaves the hook broken; the manual retry then fixes it.
+    const broken = { agy_installed: true, agy_path: '/Users/me/.local/bin/agy', hook_problem: 'missing' };
+    const bridge = installBridge({ health: broken });
+    vi.spyOn(bridge, 'health')
+      .mockResolvedValueOnce(broken)
+      .mockResolvedValueOnce(broken)
+      .mockResolvedValue({ ...broken, hook_problem: null });
+    render(<App />);
+    const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: '一键启用' }));
 

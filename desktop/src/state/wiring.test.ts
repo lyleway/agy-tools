@@ -59,12 +59,40 @@ describe('boot', () => {
     expect(bootState()).toEqual({ phase: 'blocked', title: '无法启动', detail: '读取账号失败' });
   });
 
-  it('flags a broken hook', async () => {
+  it('flags a hook that stays broken after the automatic repair', async () => {
     const bridge = installBridge({ health: { ...HEALTHY, hook_problem: 'missing' } });
+    const installHook = vi.spyOn(bridge, 'installHook');
+
+    await boot(bridge);
+
+    expect(installHook).toHaveBeenCalledOnce();
+    expect(useUi.getState().hookProblem).toBe(true);
+    expect(toasts()).toEqual([]);
+  });
+
+  it('repairs a broken hook at boot without alarming the user', async () => {
+    const bridge = installBridge({ health: { ...HEALTHY, hook_problem: 'missing' } });
+    vi.spyOn(bridge, 'health')
+      .mockResolvedValueOnce({ ...HEALTHY, hook_problem: 'missing' })
+      .mockResolvedValue(HEALTHY);
+    const installHook = vi.spyOn(bridge, 'installHook');
+
+    await boot(bridge);
+
+    expect(installHook).toHaveBeenCalledOnce();
+    expect(useUi.getState().hookProblem).toBe(false);
+    expect(bootState()).toEqual({ phase: 'ready' });
+    expect(toasts()).toEqual([]);
+  });
+
+  it('keeps the banner when the automatic repair fails, and still opens', async () => {
+    const bridge = installBridge({ health: { ...HEALTHY, hook_problem: 'missing' } });
+    vi.spyOn(bridge, 'installHook').mockRejectedValueOnce(new Error('没有写入权限'));
 
     await boot(bridge);
 
     expect(useUi.getState().hookProblem).toBe(true);
+    expect(bootState()).toEqual({ phase: 'ready' });
     expect(toasts()).toEqual([]);
   });
 });
@@ -78,6 +106,16 @@ describe('repairHook', () => {
 
     expect(useUi.getState().hookProblem).toBe(false);
     expect(toasts()).toEqual(['已启用额度用尽提醒']);
+  });
+
+  it('keeps the warning and says so when the hook is still not in place after installing', async () => {
+    const bridge = installBridge({ health: { ...HEALTHY, hook_problem: 'missing' } });
+    useUi.getState().setHookProblem(true);
+
+    await repairHook(bridge);
+
+    expect(useUi.getState().hookProblem).toBe(true);
+    expect(toasts()).toEqual(['自动轮换仍未启用，请检查 agy 设置后重试']);
   });
 
   it('keeps the warning and says why when installing fails', async () => {

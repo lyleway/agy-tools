@@ -5,7 +5,7 @@
 
 // [INPUT]
 // - core::run_json (POS: Python 核心调用)
-// - proxy::AppProxy (POS: 网络代理支持)
+// - proxy::AppProxy, env_with_proxy (POS: 网络代理支持)
 // - sessions::NewSession, Sessions (POS: 终端会话管理)
 // - shell_env::home (POS: 登录 shell 环境)
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
@@ -20,6 +20,7 @@
 // - start_app_auto / stop_app_auto: 开始、停止看管 Antigravity 应用账号额度的长任务
 // - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
+// - agy_version: 本机 agy CLI 版本与最新版（经核心，带应用默认代理）
 // - default_directory / quit_app: 用户主目录与退出应用
 // - update_tray / show_main: 更新托盘图标的提示文字；收起托盘悬浮窗并唤起主窗口
 // [POS] 窗口命令。窗口能让后端做的事：短命令转交核心，流式任务与终端会话交给各自的管理器；
@@ -48,6 +49,18 @@ where
 #[tauri::command]
 pub async fn health() -> Result<Value, String> {
     blocking(|| core::run_json(&["health"])).await
+}
+
+/// The installed agy version and the newest one, asked of the core with the app proxy
+/// applied so the manifest lookup follows the user's proxy setting.
+#[tauri::command]
+pub async fn agy_version(app_proxy: State<'_, AppProxy>) -> Result<Value, String> {
+    let proxy_url = app_proxy.get();
+    blocking(move || {
+        let env = crate::proxy::env_with_proxy(shell_env::get(), &proxy_url)?;
+        core::run_json_with_env(&["agy-version"], &env)
+    })
+    .await
 }
 
 #[tauri::command]
