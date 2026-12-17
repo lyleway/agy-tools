@@ -71,6 +71,8 @@ export interface Account {
 export interface AccountsSnapshot {
   slot_email: string | null;
   accounts: Account[];
+  /** Whether the Windows Antigravity desktop app is installed. */
+  windows_app_installed?: boolean;
   /**
    * The account the Antigravity app is signed in with. Absent where this app cannot switch it
    * and while the app has no login (or one that cannot be read).

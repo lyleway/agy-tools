@@ -87,6 +87,7 @@ pub fn run() {
             commands::set_rotation_group,
             commands::remove_account,
             commands::switch_app,
+            commands::open_antigravity,
             commands::set_app_auto_group,
             commands::default_directory,
             commands::set_default_proxy,
