@@ -13,6 +13,7 @@ per line. `launch` is different: it becomes the terminal session itself.
   (POS: agy-core 的桌面应用命令)
 - agylib.cli_env::Environment, Handler, emit, log_error (POS: agy-core 命令的共用底座)
 - agylib.cli_hud::set_hud (POS: agy-core 的 HUD 命令)
+- agylib.cli_proxy::ACTIONS, run_proxy (POS: agy-core 的代理命令)
 - agylib.cli_sessions::launch (POS: agy-core 的会话命令)
 - agylib.conversation_meta::SummaryReader, latest_conversation_model (POS: 对话元数据)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
@@ -55,6 +56,8 @@ from agylib.cli_app import (
 )
 from agylib.cli_env import Environment, Handler, emit, log_error
 from agylib.cli_hud import set_hud
+from agylib.cli_proxy import ACTIONS as PROXY_ACTIONS
+from agylib.cli_proxy import run_proxy
 from agylib.cli_sessions import launch
 from agylib.conversation_meta import SummaryReader, latest_conversation_model
 from agylib.errors import UserFacingError
@@ -299,6 +302,17 @@ def _parser() -> argparse.ArgumentParser:
     hud = commands.add_parser("hud", help="show or change the HUD below agy's status line")
     hud.add_argument("mode", nargs="?", choices=("on", "off"), help="omitted: only report")
     hud.set_defaults(run=set_hud)
+
+    proxy_parser = commands.add_parser(
+        "proxy", help="show or change the proxy agy goes through (no TUN mode needed)"
+    )
+    proxy_parser.add_argument("action", nargs="?", choices=PROXY_ACTIONS, default="status")
+    proxy_parser.add_argument(
+        "values",
+        nargs="*",
+        help="manual: the proxy address; bypass: the hosts that skip the proxy ('' for none)",
+    )
+    proxy_parser.set_defaults(run=run_proxy)
 
     launch_parser = commands.add_parser("launch")
     launch_parser.add_argument(

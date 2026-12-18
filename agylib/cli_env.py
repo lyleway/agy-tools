@@ -7,9 +7,11 @@
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::ACCOUNTS_FILE, AGY_BIN, APP_AUTO_FILE, APP_AUTO_LOCK, APP_DAEMON_DIR,
   BUILD_RECORD_FILE, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, HUD_BIN, HUD_FILE,
-  JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE,
+  JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MODELS_CACHE, PROBE_HOMES_DIR, PROXY_FILE, QUOTA_CACHE,
   ROTATION_GROUPS_FILE, STATUSLINE_BIN, UPDATE_NOTICE_FILE
   (POS: 文件路径常量)
+- agylib.proxy::Detector (POS: 代理设置与注入)
+- agylib.proxy_detect::detect (POS: 代理探测)
 [OUTPUT]
 - Environment: 各命令使用的文件与依赖，测试时可替换
 - Handler: 命令处理函数的类型
@@ -48,11 +50,14 @@ from agylib.paths import (
     LIVE_DIR,
     MODELS_CACHE,
     PROBE_HOMES_DIR,
+    PROXY_FILE,
     QUOTA_CACHE,
     ROTATION_GROUPS_FILE,
     STATUSLINE_BIN,
     UPDATE_NOTICE_FILE,
 )
+from agylib.proxy import Detector
+from agylib.proxy_detect import detect as detect_proxies
 
 
 @dataclass(frozen=True)
@@ -88,6 +93,9 @@ class Environment:
     # The HUD program sessions show below agy's status line, and whether the user switched it off.
     hud_bin: Path = HUD_BIN
     hud_file: Path = HUD_FILE
+    # The proxy setting, and the search for the proxies this machine runs.
+    proxy_file: Path = PROXY_FILE
+    find_proxies: Detector = detect_proxies
     # Where the verdict on the installed agy build is kept; None switches the background check off.
     build_record_file: Path | None = BUILD_RECORD_FILE
     # Where the newest agy version the user heard of is kept; None switches the notice off.

@@ -7,6 +7,7 @@ changed shape) comes back as "unknown", never as a wrong answer.
 
 [INPUT]
 - agylib._platform::agy_spawn_env, command_for, curl_binary (POS: 平台分发入口)
+- agylib.proxy::with_proxy (POS: 代理设置与注入)
 [OUTPUT]
 - Version / parse_version: agy 的版本号及其解析
 - NO_AUTO_UPDATE_ENV / auto_update_enabled: agy 是否自己检查更新
@@ -26,7 +27,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from agylib import _platform
+from agylib import _platform, proxy
 
 # agy looks for a newer build as it starts, unless this is switched on.
 NO_AUTO_UPDATE_ENV = "AGY_CLI_DISABLE_AUTO_UPDATE"
@@ -103,7 +104,7 @@ def _manifest_name() -> str | None:
 
 
 def _fetch(url: str) -> str | None:
-    """The text at `url`, or None. curl follows the user's proxy settings, socks ones too."""
+    """The text at `url`, or None. curl follows the proxy the sessions use, socks ones too."""
     command = [
         _platform.curl_binary(),
         "--fail",
@@ -123,6 +124,7 @@ def _fetch(url: str) -> str | None:
             command,
             capture_output=True,
             stdin=subprocess.DEVNULL,
+            env=proxy.with_proxy(os.environ),
             timeout=_FETCH_SECONDS + 5,
             check=False,
         )

@@ -12,6 +12,7 @@ existed yet.
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.paths::ACCOUNTS_FILE, AGY_BIN (POS: 文件路径常量)
 - agylib.probe::install_open_stub, OAUTH_MARKER_ENV (POS: agy 探测运行)
+- agylib.proxy::with_proxy (POS: 代理设置与注入)
 - agylib.roster (POS: 账号名单编辑)
 - agylib.termination::exit_on_termination (POS: 终止信号处理)
 - agylib.token_slot::FileTokenSlot (POS: 独立 CLI 文件槽位存储)
@@ -37,7 +38,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from agylib import _platform, roster
+from agylib import _platform, proxy, roster
 from agylib.accounts import (
     LOCK_TIMEOUT_SECONDS,
     AccountError,
@@ -136,12 +137,16 @@ class AccountAdder:
             ensure_keyring_bypass_marker(marker)
             temp_slot = FileTokenSlot(cli_dir / "antigravity-oauth-token")
             env = _platform.agy_spawn_env(
-                {
-                    **os.environ,
-                    "TERM": "xterm-256color",
-                    "PATH": os.pathsep.join([str(install_open_stub()), os.environ.get("PATH", "")]),
-                    OAUTH_MARKER_ENV: str(scratch_dir / "browser-requested"),
-                }
+                proxy.with_proxy(
+                    {
+                        **os.environ,
+                        "TERM": "xterm-256color",
+                        "PATH": os.pathsep.join(
+                            [str(install_open_stub()), os.environ.get("PATH", "")]
+                        ),
+                        OAUTH_MARKER_ENV: str(scratch_dir / "browser-requested"),
+                    }
+                )
             )
             argv = [str(self._agy_bin), "--gemini_dir", str(gemini_dir), "-p", "/usage"]
             session = _platform.spawn_pty(self._agy_bin, argv, env)

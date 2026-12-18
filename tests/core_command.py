@@ -13,10 +13,16 @@ from unittest import mock
 from agylib import cli_core
 from agylib.accounts import AccountStore
 from agylib.cli_env import Environment
+from agylib.proxy_detect import Candidate
 from tests.support import ACCOUNTS, FAKE_AGY, FakeAntigravityApp, FileKeychain
 from tests.tmpdir import TempDirTestCase
 
 A, B, C = ACCOUNTS
+
+
+def no_proxies() -> list[Candidate]:
+    """A proxy search that finds nothing: the real one would ask the machine running the tests."""
+    return []
 
 
 class CoreCommandTest(TempDirTestCase):
@@ -46,6 +52,8 @@ class CoreCommandTest(TempDirTestCase):
             hook_bin=self.tmp / "hook-bin",
             hud_bin=self.tmp / "hud-bin",
             hud_file=self.tmp / "hud.json",
+            proxy_file=self.tmp / "proxy.json",
+            find_proxies=no_proxies,
             cli_data_dir=None,
             live_dir=None,
             build_record_file=None,

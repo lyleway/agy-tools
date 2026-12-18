@@ -13,6 +13,7 @@
 - agylib.live_quota::for_session (POS: 会话实时额度)
 - agylib.paths::AGY_BIN, CLI_DATA_DIR, EVENTS_DIR, GUARD_BIN, HOOK_BIN, HOOKS_FILE
   (POS: 文件路径常量)
+- agylib.proxy (POS: 代理设置与注入)
 - agylib.rotation_groups::Peers, load_rotation_groups (POS: 轮换分组)
 - agylib.selection::pick_account (POS: 换号选择)
 - agylib.selftest (POS: 钩子契约自检)
@@ -22,7 +23,8 @@
 [OUTPUT]
 - main: agy-auto 命令行入口
 [POS] agy-auto 入口。决定是否监管 agy 会话（监管时后台检查新的 agy 构建、提醒 agy 新版本；
-      不监管的交互会话也带上 HUD），并处理钩子安装、手动自检与状态查看等子命令。
+      不监管的交互会话也带上 HUD），不监管的会话同样带上代理环境，并处理钩子安装、手动自检与
+      状态查看等子命令。
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ import sys
 from collections.abc import Sequence
 from typing import NoReturn
 
-from agylib import _platform, guard, hooks, selftest, status
+from agylib import _platform, guard, hooks, proxy, selftest, status
 from agylib.accounts import AccountStore, load_accounts
 from agylib.agy_watch import watch_agy
 from agylib.argv import should_supervise
@@ -64,7 +66,7 @@ def _exec_agy(args: Sequence[str], *, interactive: bool = False) -> NoReturn:
     The environment says so, so the guard hook does not warn about a session left alone
     on purpose. An `interactive` session still gets the HUD under agy's status line.
     """
-    env = _platform.agy_spawn_env({**os.environ, hooks.PASSTHROUGH_ENV: "1"})
+    env = _platform.agy_spawn_env(proxy.with_proxy({**os.environ, hooks.PASSTHROUGH_ENV: "1"}))
     argv = hud_args(AGY_BIN, args, CLI_DATA_DIR / "settings.json") if interactive else args
     try:
         _platform.exec_or_run(AGY_BIN, argv, env)

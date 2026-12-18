@@ -11,8 +11,8 @@
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `__init__.py` | Helper | Package guard pointing `probe.AGY_BIN` and the probe homes' installation id at a nonexistent path, so a probe a test forgot to fake fails loudly instead of running the real `agy`. | — |
-| `core_command.py` | Helper | Isolated temporary filesystem (including the app's language-server announcement folder, automatic-switching setting and lock, the HUD program and its switch), Keychain and scripted Antigravity app test harness shared by `agy-core` CLI tests. | — |
+| `__init__.py` | Helper | Package guard pointing `probe.AGY_BIN`, the probe homes' installation id and the user's proxy setting at a nonexistent path, so a probe a test forgot to fake fails loudly instead of running the real `agy`, and no test depends on (or searches the machine for) the user's proxy. | — |
+| `core_command.py` | Helper | Isolated temporary filesystem (including the app's language-server announcement folder, automatic-switching setting and lock, the HUD program and its switch, the proxy setting with a proxy search that finds nothing), Keychain and scripted Antigravity app test harness shared by `agy-core` CLI tests. | — |
 | `e2e_guard.py` | Manual | End-to-end check for the `guard` hook against real `agy`: `python -m tests.e2e_guard`. | — |
 | `e2e_tui.py` | Manual | End-to-end PTY check for `agy-auto` against real `agy`: `python -m tests.e2e_tui`. | — |
 | `fake_agy.py` | Helper | Scripted fake `agy` process used by supervisor, launch and self-test tests; records each launch (arguments, folder, and the environment variables the code under test sets), can make the model call against `CLOUD_CODE_URL` or stop with a message, can also run the `--settings` status line command on a scripted payload at start-up and again at scripted times, as `agy` does when it redraws, and answers `--help` with the flag list. | — |
@@ -36,6 +36,7 @@
 | `golden/single_plain.bin` | Golden | Expected plain non-TTY single-account view output. | — |
 | `golden/stale_color.bin` | Golden | Expected ANSI-colored matrix output with stale cache and failed accounts. | — |
 | `golden/stale_plain.bin` | Golden | Expected plain matrix output with stale cache and failed accounts. | — |
+| `local_services.py` | Helper | Services on free local ports that answer a first message in a scripted way (an HTTP proxy, a SOCKS5 proxy, a refusing web server, a silent one, one that speaks first) and a port nothing listens on: the proxy search is tested against real sockets, never against the user's machine. | — |
 | `mcp_stub.py` | Helper | Minimal stdio MCP server used to verify subprocess cleanup on `agy` exit. | — |
 | `notice_harness.py` | Helper | The stand-in world of the newer-`agy` reminder tests: versions and builds the stand-ins report (changeable between looks), a journal that collects notifications, the notice record and its lock in a temporary folder, and a notifier built on them. | — |
 | `probe_results.py` | Helper | Canonical `AgyResult` fixtures for probe outcome and catalog tests. | — |
@@ -67,6 +68,7 @@
 | `test_cli_core.py` | Test | In-process `agy-core` subcommand tests (the `group` command with its name rules, an account leaving its group when removed, health, the `agy-version` report with its unknown parts and missing-agy short circuit, refresh and add-account) in isolated environments and Keychains. | — |
 | `test_cli_hud.py` | Test | `agy-core hud`: on until switched off, only `on` and `off` are asked for, a choice that cannot be saved is reported. | — |
 | `test_cli_launch.py` | Test | In-process `agy-core launch`, the terminal session: an automatic session starting inside its group or refused for a group too small to rotate, agy started in full screen mode unless the user's settings hold a mode, the HUD shown unless the user switched it off, the watch beside it, and a limit the session runs into reaching the quota cache the app reads. | — |
+| `test_cli_proxy.py` | Test | `agy-core proxy`: a fresh install changes nothing and writes nothing, manual saves the canonical address (or the one saved earlier), a wrong address or host is refused by name and saves nothing, auto uses what the search finds and says when nothing is found, off keeps the address, detect lists without choosing, the hosts that skip the proxy are replaced and cleared, and a proxy the terminal names wins and is said so with its credentials hidden. | — |
 | `test_cli_quota.py` | Test | `agyq` CLI refresh, rendering, and exit behavior. | — |
 | `test_conversation_meta.py` | Test | Conversation ID, title, status, and error tracking from logs and summary databases. | — |
 | `test_curl_binary.py` | Test | The `curl` that fetches the release manifest: the system's own on POSIX whatever the search path holds, the one in `System32` on Windows when it is there and a search-path lookup when it is not. | — |
@@ -91,6 +93,10 @@
 | `test_probe_home.py` | Test | `ProbeHome`: private login copy and shared installation id, a login agy refreshed kept while a new sign-in replaces it, folder naming, mutual exclusion, discard and cancellation. | — |
 | `test_proctree.py` | Test | Live child process tree enumeration and termination cleanup. | — |
 | `test_pty_spawn.py` | Test | `spawn_pty`: a signal that reaches the child right after the fork ends it, instead of running the caller's handler on a copy of the caller's stack, and the caller's signals stay unblocked (run in a fresh interpreter, so that no forked copy of the test runner can carry on running tests). | — |
+| `test_proxy.py` | Test | The proxy setting file (defaults for what is missing or wrong, round trip, unsavable), the hosts that skip the proxy, which proxy a process uses in each mode (the environment's always wins, nothing is searched for when the answer is known) and how it reaches the environment (all six variables, `NO_PROXY` keeping what was there and the loopback, the original never changed). | — |
+| `test_proxy_address.py` | Test | The addresses the core accepts and the form it gives them, the same cases as the desktop app's validation, plain-worded refusals, credentials hidden for display (also on an unchecked address), and where an address listens. | — |
+| `test_proxy_detect.py` | Test | `scutil --proxy` parsing (on and off), the system proxies, and the local port search against real sockets: tunnel answers (2xx, 403, 407, 502-504) are proxies, a web server's refusals are not, SOCKS5 greeting answers are (one that wants a password is not), silent and talkative services are not, order and parallelism, and reachability. | — |
+| `test_proxy_wiring.py` | Test | Each place that starts a process talking to the internet hands it the user's proxy: a supervised session, an unsupervised one, a quota probe, adding an account, and the newest-version request (asking for the installed version needs none). | — |
 | `test_quota.py` | Test | Usage report parsing, serialized quota structures, bucket names, and the moment a reset text names. | — |
 | `test_quota_from_result.py` | Test | Mapping `agy usage` probe exits and stderr messages to account health states. | — |
 | `test_refresh.py` | Test | `refresh_stale` due filtering, bounded concurrency, single-flight, the retry pass, cancellation, live slot isolation invariants, and one-time re-probing of outcomes cached by another version. | — |

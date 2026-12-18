@@ -10,12 +10,13 @@ killed. Their pids are noted while agy runs, since once agy exits they cannot be
 - agylib.hooks::EVENTS_ENV (POS: agy 钩子配置)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)
 - agylib.proctree (POS: 进程树工具)
+- agylib.proxy::with_proxy (POS: 代理设置与注入)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
 - agylib.terminal (POS: 终端复位)
 [OUTPUT]
 - AgyProcess: 启动、停止、转发信号与回收 agy 子进程
 - Launch: 一次运行的进程与它的事件文件
-[POS] agy 子进程。启动 agy 并为它备好事件文件，请它退出，并回收它留下的辅助进程。
+[POS] agy 子进程。启动 agy 并为它备好事件文件与代理环境，请它退出，并回收它留下的辅助进程。
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from agylib import _platform, proctree, terminal
+from agylib import _platform, proctree, proxy, terminal
 from agylib.events import EventTail
 from agylib.hooks import EVENTS_ENV
 from agylib.live_quota import LiveQuota
@@ -78,7 +79,9 @@ class AgyProcess:
         self._events_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         events_path = self._events_dir / f"{os.getpid()}-{self._launches}.jsonl"
         events_path.touch(mode=0o600)
-        env = _platform.agy_spawn_env({**os.environ, EVENTS_ENV: str(events_path)})
+        env = _platform.agy_spawn_env(
+            proxy.with_proxy({**os.environ, EVENTS_ENV: str(events_path)})
+        )
         argv = self._live.wrap(self._agy_bin, args) if self._live is not None else args
         child = subprocess.Popen(_platform.command_for(self._agy_bin, argv), env=env)
         self._launch = Launch(child, EventTail(events_path), events_path)
