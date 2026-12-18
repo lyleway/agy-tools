@@ -201,6 +201,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       return answer(current);
     },
     conversations: () => answer(options.conversations ?? sampleConversations(home)),
+    conversationModel: (id) => answer(options.conversationModels?.[id] ?? ''),
     setRotationGroup: (email, group) => {
       // Like the core: spaces collapse, and a name spelled like an existing group joins it.
       const name = group.split(/\s+/).filter(Boolean).join(' ');

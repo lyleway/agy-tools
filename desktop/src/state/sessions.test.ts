@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { created } from '../test/fakeTerminal';
 import { installBridge, resetApp } from '../test/harness';
+import { loadSavedSessions } from './prefs';
 import { useSessions } from './sessions';
 import type { StartOptions } from './sessions';
 import { useUi } from './ui';
@@ -291,6 +292,94 @@ describe('account changes of an auto-rotating session', () => {
     useSessions.setState(useSessions.getInitialState(), true);
     useSessions.getState().restoreSaved();
     expect(sessions()).toEqual([]);
+  });
+
+  it('tracks the model the backend reports and keeps it across a relaunch', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    useSessions.getState().applyStatus(id, {
+      mode: 'auto',
+      model: 'claude-sonnet-5-5-high',
+      account: 'alice@gmail.com',
+      state: 'running',
+      conversation_id: 'conv-model',
+      message: '',
+      updated_at: 1,
+    });
+
+    expect(sessions()[0]?.model).toBe('claude-sonnet-5-5-high');
+    expect(loadSavedSessions()[0]?.model).toBe('claude-sonnet-5-5-high');
+
+    useSessions.setState(useSessions.getInitialState(), true);
+    useSessions.getState().restoreSaved();
+    expect(sessions()[0]?.model).toBe('claude-sonnet-5-5-high');
+    expect(sessions()[0]?.status?.model).toBe('claude-sonnet-5-5-high');
+  });
+
+  it('keeps the known model when a status report leaves it empty', async () => {
+    installBridge();
+    const id = await useSessions.getState().start({
+      ...AUTO_OPTIONS,
+      model: 'claude-sonnet-5-5-high',
+    });
+    useSessions.getState().applyStatus(id, {
+      mode: 'auto',
+      model: '',
+      account: 'alice@gmail.com',
+      state: 'running',
+      conversation_id: 'conv-model',
+      message: '',
+      updated_at: 1,
+    });
+    expect(sessions()[0]?.model).toBe('claude-sonnet-5-5-high');
+  });
+
+  it('corrects restored sessions with the model their conversation last ran on', async () => {
+    const bridge = installBridge({
+      conversationModels: { 'conv-old': 'claude-sonnet-5-5-high' },
+    });
+    localStorage.setItem(
+      'agy.sessions',
+      JSON.stringify([
+        {
+          id: 's-old',
+          title: '旧会话',
+          cwd: '/Users/me/demo',
+          account: 'auto:Pro',
+          model: '',
+          conversationId: 'conv-old',
+          lastAccount: 'alice@gmail.com',
+        },
+      ]),
+    );
+    useSessions.getState().restoreSaved();
+    await useSessions.getState().refreshModels((id) => bridge.conversationModel(id));
+
+    expect(sessions()[0]?.model).toBe('claude-sonnet-5-5-high');
+    expect(sessions()[0]?.status?.model).toBe('claude-sonnet-5-5-high');
+    expect(loadSavedSessions()[0]?.model).toBe('claude-sonnet-5-5-high');
+  });
+
+  it('keeps the saved model when the conversation model cannot be read', async () => {
+    installBridge();
+    localStorage.setItem(
+      'agy.sessions',
+      JSON.stringify([
+        {
+          id: 's-old',
+          title: '旧会话',
+          cwd: '/Users/me/demo',
+          account: 'auto:Pro',
+          model: 'claude-sonnet-5-5-medium',
+          conversationId: 'conv-old',
+          lastAccount: 'alice@gmail.com',
+        },
+      ]),
+    );
+    useSessions.getState().restoreSaved();
+    await useSessions.getState().refreshModels(() => Promise.reject(new Error('unreadable')));
+
+    expect(sessions()[0]?.model).toBe('claude-sonnet-5-5-medium');
   });
 
   it('never misreads PTY text as connectionProblem and tracks backend status + dismissal', async () => {

@@ -132,6 +132,7 @@ class Supervisor:
             log_file=anchor.log_file if anchor is not None else None,
             app_data_dir=app_data_dir,
             initial_conversation_id=initial_conversation_id,
+            model_id_for_label=self._model_id_for_label,
         )
 
     @property
@@ -236,6 +237,7 @@ class Supervisor:
     def _drain_updates(self, launch: Launch) -> StopEvent | None:
         # Poll log before Stop events so a normal Stop turn clears an earlier transient error.
         self._tracker.poll_log()
+        self._observe_live_model()
         events = launch.tail.poll()
         for index, event in enumerate(events):
             self._tracker.observe_stop(event, launch)
@@ -273,6 +275,18 @@ class Supervisor:
 
     def _exhausted(self) -> bool:
         return self._status is not None and self._status.state == "exhausted"
+
+    def _observe_live_model(self) -> None:
+        if self._live is None:
+            return
+        self._live.sync()
+        if label := self._live.model_label():
+            self._tracker.observe_model_label(label)
+
+    def _model_id_for_label(self, label: str) -> str | None:
+        if not self._account:
+            return None
+        return self._catalog().id_for_label(self._account, label)
 
     # -- switching --------------------------------------------------------------------
 

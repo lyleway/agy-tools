@@ -13,7 +13,7 @@ per line. `launch` is different: it becomes the terminal session itself.
   (POS: agy-core 的桌面应用命令)
 - agylib.cli_env::Environment, Handler, emit, log_error (POS: agy-core 命令的共用底座)
 - agylib.cli_sessions::launch (POS: agy-core 的会话命令)
-- agylib.conversation_meta::SummaryReader (POS: 对话元数据)
+- agylib.conversation_meta::SummaryReader, latest_conversation_model (POS: 对话元数据)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.guard (POS: 未监管会话提示)
 - agylib.hooks (POS: agy 钩子配置)
@@ -54,7 +54,7 @@ from agylib.cli_app import (
 )
 from agylib.cli_env import Environment, Handler, emit, log_error
 from agylib.cli_sessions import launch
-from agylib.conversation_meta import SummaryReader
+from agylib.conversation_meta import SummaryReader, latest_conversation_model
 from agylib.errors import UserFacingError
 from agylib.probe_home import ProbeHome
 from agylib.refresh import Progress, refresh_stale
@@ -145,6 +145,11 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
 def _conversations(args: argparse.Namespace, env: Environment) -> int:
     items = SummaryReader(env.cli_data_dir).recent(limit=args.limit)
     emit({"conversations": [item.to_json() for item in items]})
+    return 0
+
+
+def _conversation_model(args: argparse.Namespace, env: Environment) -> int:
+    emit({"model": latest_conversation_model(env.cli_data_dir, args.conversation_id)})
     return 0
 
 
@@ -247,6 +252,9 @@ def _parser() -> argparse.ArgumentParser:
     conversations = commands.add_parser("conversations")
     conversations.add_argument("--limit", type=int, default=20)
     conversations.set_defaults(run=_conversations)
+    conversation_model = commands.add_parser("conversation-model")
+    conversation_model.add_argument("conversation_id")
+    conversation_model.set_defaults(run=_conversation_model)
     commands.add_parser("add-account").set_defaults(run=_add_account)
 
     refresh = commands.add_parser("refresh")

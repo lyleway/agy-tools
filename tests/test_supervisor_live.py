@@ -6,6 +6,7 @@ import json
 import sys
 import unittest
 
+from agylib.catalog import Model, ModelCatalog
 from agylib.selection import Choice
 from agylib.usage_cache import UsageCache
 from tests.scenario import RESUME, Scenario, quota_event, status_payload
@@ -75,6 +76,24 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(_argv(second)[2:], RESUME)
         self.assertEqual(_settings_of(first), _settings_of(second))
         self.assertEqual([self._cached(s, "a@x.com"), self._cached(s, "b@x.com")], [1, 90])
+
+    def test_the_reported_model_label_updates_the_session_status(self) -> None:
+        catalog = ModelCatalog()
+        catalog.record("b@x.com", [Model("claude-sonnet-5-5-high", "Claude Sonnet 5.5 (High)")], 1)
+        payload = status_payload("b@x.com")
+        payload["model"] = {
+            "id": "Claude Sonnet 5.5 (High)",
+            "display_name": "Claude Sonnet 5.5 (High)",
+        }
+        s = Scenario(
+            self,
+            [{"status_payload": payload, "exit_after": 0.3}],
+            anchor="b@x.com",
+            live=True,
+            catalog=lambda: catalog,
+        )
+        s.run()
+        self.assertEqual(s.status()["model"], "claude-sonnet-5-5-high")
 
     def test_a_session_without_live_quota_gets_its_arguments_untouched(self) -> None:
         s = Scenario(self, [{"exit_after": 0.3}])

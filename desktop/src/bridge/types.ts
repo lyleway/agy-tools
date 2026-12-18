@@ -78,6 +78,8 @@ export interface Bridge {
   installHook: () => Promise<void>;
   accounts: () => Promise<AccountsSnapshot>;
   conversations: () => Promise<RecentConversation[]>;
+  /** The model the conversation's last recorded turn ran on; empty when unknown. */
+  conversationModel: (conversationId: string) => Promise<string>;
   /**
    * Puts the account in a rotation group; an empty name takes it out of its group. Resolves with
    * the group it is in now, spelled as the core keeps it (a name matching an existing group

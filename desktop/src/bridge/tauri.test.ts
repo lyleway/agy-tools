@@ -103,6 +103,16 @@ describe('the Antigravity app switching by itself', () => {
   });
 });
 
+describe('conversationModel', () => {
+  it('asks the core for the conversation model and gives back the id', async () => {
+    invoke.mockResolvedValue({ model: 'claude-sonnet-5-5-high' });
+
+    await expect(tauriBridge.conversationModel('conv-1')).resolves.toBe('claude-sonnet-5-5-high');
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('conversation_model', { id: 'conv-1' });
+  });
+});
+
 describe('agyVersion', () => {
   it('asks without arguments and gives back the report as the core spelled it', async () => {
     const report = {

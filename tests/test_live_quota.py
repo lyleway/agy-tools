@@ -13,7 +13,12 @@ from pathlib import Path
 from unittest import mock
 
 from agylib import live_quota
-from agylib.live_quota import LiveQuota, for_session, quota_from_status
+from agylib.live_quota import (
+    LiveQuota,
+    for_session,
+    model_label_from_status,
+    quota_from_status,
+)
 from agylib.quota import AccountQuota, Bucket
 from agylib.usage_cache import UsageCache, advance
 from tests.support import FAKE_AGY
@@ -78,6 +83,19 @@ class QuotaFromStatusTest(unittest.TestCase):
             reported = quota_from_status(_payload(plan_tier=plan))
             assert reported is not None
             self.assertEqual(reported[1].tier_name, "")
+
+    def test_the_selected_model_label_is_read_from_the_payload(self) -> None:
+        self.assertEqual(model_label_from_status(PAYLOAD), "Gemini 4 Neon (High)")
+        self.assertEqual(model_label_from_status('{"model":{"id":"Only Id"}}'), "Only Id")
+        for text in (
+            "",
+            "not json",
+            "[]",
+            "{}",
+            '{"model":{}}',
+            '{"model":{"display_name":"  ","id":3}}',
+        ):
+            self.assertEqual(model_label_from_status(text), "", text)
 
 
 class LiveQuotaTest(TempDirTestCase):
@@ -180,6 +198,20 @@ class LiveQuotaTest(TempDirTestCase):
     def test_no_report_changes_nothing(self) -> None:
         self.live.sync()
         self.assertFalse(self.cache_path.exists())
+
+    def test_the_reported_model_label_follows_the_newest_payload(self) -> None:
+        self.assertEqual(self.live.model_label(), "")
+        self._report()
+        self.live.sync()
+        self.assertEqual(self.live.model_label(), "Gemini 4 Neon (High)")
+        self._report(
+            _payload(
+                model={"id": "Claude Sonnet 5.5 (High)", "display_name": "Claude Sonnet 5.5 (High)"}
+            ),
+            at=time.time() + 5,
+        )
+        self.live.sync()
+        self.assertEqual(self.live.model_label(), "Claude Sonnet 5.5 (High)")
 
 
 class WrapTest(TempDirTestCase):

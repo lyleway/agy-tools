@@ -14,6 +14,7 @@ from agylib.conversation_meta import (
     ConversationMeta,
     SummaryReader,
     app_data_dir_from_transcript,
+    latest_conversation_model,
 )
 from tests.summaries_db import create_summaries_db, upsert_summary
 
@@ -111,6 +112,26 @@ class ConversationLogTailTest(unittest.TestCase):
         tail.poll()
         self.assertEqual(tail.take_problem_update(), (True, "network"))
 
+    def test_tracks_the_newest_selected_model_label(self) -> None:
+        tail = ConversationLogTail(self.log)
+        self.assertIsNone(tail.take_selected_model())
+        self.log.write_text(
+            "I1218 13:16:23.721240 1811 model_config_manager.go:410] "
+            'Propagating selected model override to backend: label="Claude Sonnet 5.5 (High)"\n',
+            encoding="utf-8",
+        )
+        tail.poll()
+        self.assertEqual(tail.take_selected_model(), "Claude Sonnet 5.5 (High)")
+        self.assertIsNone(tail.take_selected_model())
+        with self.log.open("a", encoding="utf-8") as handle:
+            handle.write(
+                "I1218 13:20:00.000000 1812 model_config_manager.go:410] "
+                "Propagating selected model override to backend: "
+                'label="Gemini 4 Neon (High)"\n'
+            )
+        tail.poll()
+        self.assertEqual(tail.take_selected_model(), "Gemini 4 Neon (High)")
+
     def test_detects_turn_start_on_dispatched_message_or_stream_only(self) -> None:
         tail = ConversationLogTail(self.log)
         self.log.write_text(
@@ -134,6 +155,46 @@ class ConversationLogTailTest(unittest.TestCase):
         tail.poll()
         self.assertTrue(tail.take_turn_started())
         self.assertFalse(tail.take_turn_started())
+
+
+class LatestConversationModelTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "cli-data"
+        self.logs = self.root / "brain" / "conv-1" / ".system_generated" / "logs"
+        self.logs.mkdir(parents=True)
+
+    def test_reads_the_newest_model_even_far_behind_a_large_afterward(self) -> None:
+        transcript = self.logs / "transcript.jsonl"
+        transcript.write_text(
+            '{"type":"PLANNER_RESPONSE","model":"gemini-4-neon-high"}\n'
+            '{"type":"PLANNER_RESPONSE","model":"claude-sonnet-5-5-high"}\n'
+            + '{"type":"GENERIC","content":"'
+            + "x" * (600 * 1024)
+            + '"}\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(latest_conversation_model(self.root, "conv-1"), "claude-sonnet-5-5-high")
+
+    def test_falls_back_to_the_full_transcript_and_missing_data_is_empty(self) -> None:
+        self.assertEqual(latest_conversation_model(self.root, "conv-1"), "")
+        (self.logs / "transcript_full.jsonl").write_text(
+            '{"type":"PLANNER_RESPONSE","model":"gemini-4-neon-high"}\n', encoding="utf-8"
+        )
+        self.assertEqual(latest_conversation_model(self.root, "conv-1"), "gemini-4-neon-high")
+        self.assertEqual(latest_conversation_model(self.root, "missing"), "")
+        self.assertEqual(latest_conversation_model(self.root, "../outside"), "")
+        self.assertEqual(latest_conversation_model(None, "conv-1"), "")
+
+    def test_damaged_lines_are_skipped(self) -> None:
+        (self.logs / "transcript.jsonl").write_text(
+            '{"type":"PLANNER_RESPONSE","model":"gemini-4-neon-high"}\n'
+            "{broken\n"
+            '{"type":"PLANNER_RESPONSE","model":3}\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(latest_conversation_model(self.root, "conv-1"), "gemini-4-neon-high")
 
 
 class SummaryReaderTest(unittest.TestCase):

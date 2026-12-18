@@ -65,6 +65,8 @@ interface SessionsState {
   applyStatus: (id: string, status: SessionStatus) => void;
   applyExit: (id: string, code: number | null) => void;
   restoreSaved: () => void;
+  /** Updates restored sessions with the model their conversation last actually ran on. */
+  refreshModels: (lookup: (conversationId: string) => Promise<string>) => Promise<void>;
 }
 
 export const isAlive = (session: Session): boolean => session.exitCode === undefined;
@@ -224,10 +226,12 @@ export const useSessions = create<SessionsState>()((set, get) => {
         ((prevDisplay === 'busy' && nextDisplay === 'idle') ||
           (prevPhase !== 'exhausted' && status.state === 'exhausted') ||
           (prevPhase !== 'failed' && status.state === 'failed'));
+      const reportedModel = status.model.trim();
       patch(id, (current) => ({
         ...current,
         status,
         title: nextTitle,
+        model: reportedModel !== '' ? reportedModel : current.model,
         unread: continuing ? false : current.unread || needsAttention,
         ...(status.connection_problem ? {} : { dismissedProblemAt: undefined }),
       }));
@@ -283,6 +287,34 @@ export const useSessions = create<SessionsState>()((set, get) => {
         },
       }));
       set({ sessions: restored, activeId: restored[0]?.id ?? null });
+    },
+
+    refreshModels: async (lookup) => {
+      const restored = get().sessions;
+      const found = await Promise.all(
+        restored.map(async (session): Promise<[string, string]> => {
+          const conversation = session.status?.conversation_id ?? '';
+          if (conversation === '') return [session.id, ''];
+          try {
+            return [session.id, (await lookup(conversation)).trim()];
+          } catch {
+            return [session.id, ''];
+          }
+        }),
+      );
+      let changed = false;
+      for (const [id, model] of found) {
+        if (model === '') continue;
+        const current = get().sessions.find((session) => session.id === id);
+        if (!current || current.model === model) continue;
+        patch(id, (session) => ({
+          ...session,
+          model,
+          status: session.status ? { ...session.status, model } : null,
+        }));
+        changed = true;
+      }
+      if (changed) persistSessions(get().sessions);
     },
   };
 });

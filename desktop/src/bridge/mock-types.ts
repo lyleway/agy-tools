@@ -28,6 +28,7 @@ export interface MockOptions {
   health?: Health;
   homeDirectory?: string;
   conversations?: RecentConversation[];
+  conversationModels?: Record<string, string>;
   update?: ReleaseUpdate | null;
   agyVersion?: AgyCliVersion;
   /** Defaults to `closed`. */

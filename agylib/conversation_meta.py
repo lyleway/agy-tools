@@ -26,6 +26,10 @@ from agylib.session_status import SessionActivity
 
 _ACTIVE_CONVERSATION = re.compile(r"(?:Created|Streaming) conversation ([0-9a-fA-F-]+)\b")
 _APP_DATA_DIR = re.compile(r"CLI app data directory:\s*(.+)")
+_SELECTED_MODEL = re.compile(r'Propagating selected model override to backend: label="([^"]+)"')
+_CONVERSATION_ID = re.compile(r"^[0-9A-Za-z_-]+$")
+_TRANSCRIPT_CHUNK_BYTES = 512 * 1024
+_TRANSCRIPT_MAX_SCAN = 4 * 1024 * 1024
 # Only match agy's Go glog error lines (E...) so user input (I... input_loop.go) is never misread.
 _GO_ERROR_LINE = re.compile(r"^E\d{4}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\S+\.go:\d+\]\s*(.+)")
 _LOG_AUTH_401 = re.compile(
@@ -88,6 +92,56 @@ def app_data_dir_from_transcript(transcript_path: str) -> Path | None:
     return None
 
 
+def _model_of_transcript_line(line: bytes) -> str:
+    if b'"model"' not in line:
+        return ""
+    try:
+        payload: object = json.loads(line)
+    except ValueError:
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    model = payload.get("model")
+    return model if isinstance(model, str) else ""
+
+
+def latest_conversation_model(app_data_dir: Path | None, conversation_id: str) -> str:
+    """The model the last recorded turn of `conversation_id` ran on, or "" when unknown.
+
+    Reads the conversation's transcript from its end in chunks, so a large conversation is not
+    loaded whole just to know which model it last used.
+    """
+    if app_data_dir is None or not _CONVERSATION_ID.fullmatch(conversation_id):
+        return ""
+    logs = app_data_dir / "brain" / conversation_id / ".system_generated" / "logs"
+    path = next(
+        (p for p in (logs / "transcript.jsonl", logs / "transcript_full.jsonl") if p.is_file()),
+        None,
+    )
+    if path is None:
+        return ""
+    try:
+        with path.open("rb") as handle:
+            handle.seek(0, 2)
+            pos = handle.tell()
+            tail = b""
+            scanned = 0
+            while pos > 0 and scanned < _TRANSCRIPT_MAX_SCAN:
+                start = max(0, pos - _TRANSCRIPT_CHUNK_BYTES)
+                handle.seek(start)
+                piece = handle.read(pos - start)
+                pos = start
+                scanned += len(piece)
+                lines = (piece + tail).split(b"\n")
+                tail = lines[0] if pos > 0 else b""
+                for line in reversed(lines[1:] if pos > 0 else lines):
+                    if model := _model_of_transcript_line(line):
+                        return model
+            return _model_of_transcript_line(tail)
+    except OSError:
+        return ""
+
+
 class ConversationLogTail:
     """Incrementally reads an agy `--log-file` for conversation id and structured runtime errors."""
 
@@ -99,6 +153,7 @@ class ConversationLogTail:
         self._connection_problem: ConnectionProblem | None = None
         self._problem_changed = False
         self._turn_started = False
+        self._selected_model: str | None = None
 
     def take_problem_update(self) -> tuple[bool, ConnectionProblem | None]:
         """Return `(changed, problem)` observed since the previous call."""
@@ -112,6 +167,12 @@ class ConversationLogTail:
         self._turn_started = False
         return started
 
+    def take_selected_model(self) -> str | None:
+        """Return the newest selected-model label observed since the previous call."""
+        selected = self._selected_model
+        self._selected_model = None
+        return selected
+
     def poll(self) -> str | None:
         """Return the latest conversation id reported since the previous poll, if any."""
         try:
@@ -119,6 +180,7 @@ class ConversationLogTail:
             if (self._inode is not None and st.st_ino != self._inode) or st.st_size < self._offset:
                 self._offset = 0
                 self._turn_started = False
+                self._selected_model = None
                 if self._connection_problem is not None:
                     self._connection_problem = None
                     self._problem_changed = True
@@ -133,6 +195,7 @@ class ConversationLogTail:
             return None
         self._offset += complete
         latest: str | None = None
+        selected: str | None = None
         for line in chunk[:complete].decode("utf-8", "replace").splitlines():
             if self.app_data_dir is None:
                 dir_match = _APP_DATA_DIR.search(line)
@@ -143,6 +206,8 @@ class ConversationLogTail:
             conv_match = _ACTIVE_CONVERSATION.search(line)
             if conv_match:
                 latest = conv_match.group(1)
+            if model_match := _SELECTED_MODEL.search(line):
+                selected = model_match.group(1)
             if _LOG_TURN_START.match(line):
                 self._turn_started = True
             if err_match := _GO_ERROR_LINE.match(line):
@@ -156,6 +221,8 @@ class ConversationLogTail:
             elif self._connection_problem is not None and _LOG_STREAM_SUCCESS.match(line):
                 self._connection_problem = None
                 self._problem_changed = True
+        if selected is not None:
+            self._selected_model = selected
         return latest
 
 

@@ -94,6 +94,7 @@ export async function boot(bridge: Bridge): Promise<void> {
     ui.setDefaultProxy(appliedProxy);
     await useAccounts.getState().load();
     useSessions.getState().restoreSaved();
+    await useSessions.getState().refreshModels((id) => bridge.conversationModel(id));
     ui.setBoot({ phase: 'ready' });
     void useAccounts.getState().refreshQuota(false);
     if (!import.meta.env.VITEST) {

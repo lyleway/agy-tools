@@ -59,6 +59,30 @@ describe('boot', () => {
     expect(useAccounts.getState().snapshot).toBeNull();
   });
 
+  it('restores saved sessions with the model their conversation last ran on', async () => {
+    localStorage.setItem(
+      'agy.sessions',
+      JSON.stringify([
+        {
+          id: 's-old',
+          title: '旧会话',
+          cwd: '/Users/me/demo',
+          account: 'auto:Pro',
+          model: '',
+          conversationId: 'conv-old',
+          lastAccount: 'alice@gmail.com',
+        },
+      ]),
+    );
+    const bridge = installBridge({
+      conversationModels: { 'conv-old': 'claude-sonnet-5-5-high' },
+    });
+
+    await boot(bridge);
+
+    expect(useSessions.getState().sessions[0]?.model).toBe('claude-sonnet-5-5-high');
+  });
+
   it('stops with the reason when something cannot be read', async () => {
     const bridge = installBridge();
     vi.spyOn(bridge, 'accounts').mockRejectedValueOnce(new Error('读取账号失败'));

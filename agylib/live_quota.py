@@ -72,6 +72,24 @@ def _bucket(raw: object) -> Bucket | None:
     return Bucket(percent_of(fraction), reset if used and isinstance(reset, str) else "")
 
 
+def model_label_from_status(text: str) -> str:
+    """The selected model's display label in a status payload, or "" when none is reported."""
+    try:
+        status: object = json.loads(text)
+    except ValueError:
+        return ""
+    if not isinstance(status, dict):
+        return ""
+    model = status.get("model")
+    if not isinstance(model, dict):
+        return ""
+    for key in ("display_name", "id"):
+        value = model.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
 def quota_from_status(text: str) -> tuple[str, AccountQuota] | None:
     """The account and its quota in a status payload; None unless it reports some limit.
 
@@ -175,6 +193,7 @@ class LiveQuota:
         self._thread: threading.Thread | None = None
         self._accounts = accounts
         self._settings_flag: bool | None = None
+        self._model_label = ""
 
     def wrap(self, agy_bin: Path, args: Sequence[str]) -> list[str]:
         """Arguments for a run of `agy_bin` whose status line feeds this object.
@@ -206,9 +225,15 @@ class LiveQuota:
         self._prune_abandoned()
         self._live_file.unlink(missing_ok=True)
         self._synced_stamp = 0
+        self._model_label = ""
         self._done.clear()
         self._thread = threading.Thread(target=self._follow, name="live-quota", daemon=True)
         self._thread.start()
+
+    def model_label(self) -> str:
+        """The newest model display label in the session's status payload, or ""."""
+        with self._lock:
+            return self._model_label
 
     def finish(self) -> None:
         """Stop following, take what the session last reported, and tidy up."""
@@ -223,12 +248,14 @@ class LiveQuota:
         with self._lock:
             try:
                 stamp = self._live_file.stat().st_mtime_ns
+                if stamp == self._synced_stamp:
+                    return
                 text = self._live_file.read_text(encoding="utf-8")
             except OSError:
                 return
-            if stamp == self._synced_stamp:
-                return
             self._synced_stamp = stamp
+            if label := model_label_from_status(text):
+                self._model_label = label
             reported = quota_from_status(text)
             email = listed_as(self._accounts(), reported[0]) if reported else None
             if reported is None or email is None:

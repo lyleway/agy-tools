@@ -138,6 +138,35 @@ describe('resumeSession', () => {
     stop();
   });
 
+  it('continues with the model the session actually used, not its original launch model', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    const create = vi.spyOn(bridge, 'createSession');
+    const id = await useSessions.getState().start(OPTIONS);
+    useSessions.getState().applyStatus(id, {
+      mode: 'auto',
+      model: 'claude-sonnet-5-5-high',
+      account: 'alice@gmail.com',
+      state: 'running',
+      conversation_id: 'conv-model',
+      message: '',
+      updated_at: 1,
+    });
+    const session = sessions()[0] as Session;
+
+    await resumeSession(session, session.account);
+
+    expect(create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        account: 'auto:Pro',
+        model: 'claude-sonnet-5-5-high',
+        resume: 'conv-model',
+      }),
+      expect.any(Function),
+    );
+    stop();
+  });
+
   it('continues a session an older version saved as rotating in the whole pool, in the group that pool became', async () => {
     const bridge = installBridge();
     const create = vi.spyOn(bridge, 'createSession');

@@ -139,6 +139,21 @@ class SetupCommandTest(CoreCommandTest):
     def test_conversations_lists_empty_when_cli_data_dir_is_absent(self) -> None:
         self.assertEqual(self.result("conversations"), {"conversations": []})
 
+    def test_conversation_model_reads_the_latest_model_from_its_transcript(self) -> None:
+        cli = self.tmp / "cli-data"
+        logs = cli / "brain" / "conv-1" / ".system_generated" / "logs"
+        logs.mkdir(parents=True)
+        (logs / "transcript.jsonl").write_text(
+            '{"type":"PLANNER_RESPONSE","model":"gemini-4-neon-high"}\n'
+            '{"type":"PLANNER_RESPONSE","model":"claude-sonnet-5-5-high"}\n',
+            encoding="utf-8",
+        )
+        self.env = dataclasses.replace(self.env, cli_data_dir=cli)
+        self.assertEqual(
+            self.result("conversation-model", "conv-1"), {"model": "claude-sonnet-5-5-high"}
+        )
+        self.assertEqual(self.result("conversation-model", "missing"), {"model": ""})
+
 
 class AgyVersionCommandTest(CoreCommandTest):
     def version_of(

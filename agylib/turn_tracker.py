@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from agylib import proctree
@@ -30,7 +31,7 @@ from agylib.session_status import SessionActivity, SessionStatus
 
 
 class TurnTracker:
-    """Tracks conversation identity, turn busy/idle state, and connection diagnostics."""
+    """Tracks conversation identity, model, turn busy/idle state, and connection diagnostics."""
 
     def __init__(
         self,
@@ -38,6 +39,7 @@ class TurnTracker:
         log_file: Path | None,
         app_data_dir: Path | None,
         initial_conversation_id: str = "",
+        model_id_for_label: Callable[[str], str | None] | None = None,
     ) -> None:
         self.conversation_id = initial_conversation_id
         self._fallback_title = ""
@@ -51,6 +53,9 @@ class TurnTracker:
         self._startup_detached_pids: set[int] = set()
         self._background_pids: set[int] = set()
         self._observed_db_activity: dict[str, SessionActivity] = {}
+        self._model = ""
+        self._model_label = ""
+        self._model_id_for_label = model_id_for_label
 
     def set_conversation(self, conversation_id: str) -> None:
         if conversation_id and conversation_id != self.conversation_id:
@@ -75,6 +80,15 @@ class TurnTracker:
         if launch.child.poll() is None:
             self._startup_detached_pids = proctree.detached_children(launch.child.pid)
 
+    def observe_model_label(self, label: str) -> None:
+        """Take a model display label from agy's log or status line, keeping the last known id."""
+        cleaned = label.strip()
+        if not cleaned or cleaned == self._model_label:
+            return
+        self._model_label = cleaned
+        if self._model_id_for_label is not None and (model_id := self._model_id_for_label(cleaned)):
+            self._model = model_id
+
     def poll_log(self) -> None:
         if self._log_tail is None:
             return
@@ -83,6 +97,8 @@ class TurnTracker:
             self._summaries.set_app_data_dir(self._log_tail.app_data_dir)
         if logged is not None:
             self.set_conversation(logged)
+        if label := self._log_tail.take_selected_model():
+            self.observe_model_label(label)
         if self._log_tail.take_turn_started():
             self._turn_active = True
             self._turn_from_log = True
@@ -95,6 +111,8 @@ class TurnTracker:
 
     def observe_stop(self, event: StopEvent, launch: Launch) -> None:
         self.set_conversation(event.conversation_id)
+        if event.model_name:
+            self._model = event.model_name
         if event.last_user_input and not self._fallback_title:
             self._fallback_title = normalize_title(event.last_user_input)
         data_dir = app_data_dir_from_transcript(event.transcript_path)
@@ -141,11 +159,13 @@ class TurnTracker:
         activity = self._resolve_activity(
             status, self.conversation_id, meta.activity if meta is not None else None
         )
+        model = self._model or None
         if write:
             status.update_conversation(
                 conversation_id=self.conversation_id,
                 title=title,
                 activity=activity,
+                model=model,
                 connection_problem=self._connection_problem,
                 connection_problem_at=self._connection_problem_at,
             )
@@ -153,6 +173,8 @@ class TurnTracker:
             status.conversation_id = self.conversation_id
             status.title = title
             status.activity = activity
+            if model is not None:
+                status.model = model
 
     def _resolve_activity(
         self, status: SessionStatus, conversation_id: str, db_activity: SessionActivity | None

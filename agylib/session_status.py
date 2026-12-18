@@ -78,6 +78,7 @@ class SessionStatus:
         conversation_id: str | None = None,
         title: str | None = None,
         activity: SessionActivity | None = None,
+        model: str | None = None,
         connection_problem: ConnectionProblem | _UnsetType | None = _UNSET,
         connection_problem_at: float | None = None,
     ) -> None:
@@ -85,6 +86,9 @@ class SessionStatus:
         changed = False
         if conversation_id is not None and conversation_id != self.conversation_id:
             self.conversation_id = conversation_id
+            changed = True
+        if model is not None and model != self.model:
+            self.model = model
             changed = True
         if title is not None and title != self.title:
             self.title = title

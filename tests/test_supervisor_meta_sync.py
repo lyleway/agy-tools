@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from agylib.accounts import AccountStore
-from agylib.catalog import ModelCatalog
+from agylib.catalog import Model, ModelCatalog
 from agylib.conversation_meta import (
     ConversationMeta,
     SummaryReader,
@@ -181,6 +181,75 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                 self.assertEqual(reader.read("c-busy"), meta)
 
             self.assertEqual(reader.read("c-busy"), ConversationMeta("执行任务2", "idle"))
+
+    def test_supervisor_writes_the_model_reported_by_log_and_stop_events(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            keychain = FileKeychain(tmp / "keychain.json")
+            keychain.seed(ACCOUNTS, live="a@x.com")
+            store = AccountStore(keychain, tmp / "slot.lock")
+            status_file = tmp / "status.json"
+            log_file = tmp / "agy.log"
+            catalog = ModelCatalog()
+            catalog.record(
+                "a@x.com",
+                [Model("claude-sonnet-5-5-high", "Claude Sonnet 5.5 (High)")],
+                1.0,
+            )
+            models: list[str] = []
+
+            class RecordingStatus(SessionStatus):
+                def _write(self) -> None:
+                    super()._write()
+                    models.append(self.model)
+
+            plan = write_plan(
+                tmp,
+                [
+                    {
+                        "log_lines": [
+                            {
+                                "after": 0.05,
+                                "line": (
+                                    "I1218 13:16:23.721240 1811 model_config_manager.go:410] "
+                                    "Propagating selected model override to backend: "
+                                    'label="Claude Sonnet 5.5 (High)"'
+                                ),
+                            }
+                        ],
+                        "events": [
+                            {
+                                "after": 0.2,
+                                "reason": "NO_TOOL_CALL",
+                                "conversation_id": "conv-model",
+                                "model_name": "gemini-4-neon-high",
+                            }
+                        ],
+                        "exit_after": 0.45,
+                    }
+                ],
+            )
+            supervisor = Supervisor(
+                agy_bin=FAKE_AGY,
+                store=store,
+                groups=lambda: ONE_GROUP,
+                pick=lambda *_: Shortfall(),
+                catalog=lambda: catalog,
+                journal=Journal(tmp / "journal.log"),
+                events_dir=tmp / "events",
+                settings=TEST_SETTINGS,
+                anchor=Anchor("a@x.com", log_file),
+                pinned=True,
+                status=RecordingStatus(status_file, "pinned", ""),
+                say=lambda _: None,
+            )
+            with mock.patch.dict("os.environ", {"FAKE_AGY_PLAN": str(plan)}):
+                code = supervisor.run([])
+
+            self.assertEqual(code, 0)
+            payload = json.loads(status_file.read_text(encoding="utf-8"))
+            self.assertEqual(payload["model"], "gemini-4-neon-high")
+            self.assertIn("claude-sonnet-5-5-high", models)
 
     def test_supervisor_writes_and_clears_connection_problem_from_stop_events(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

@@ -73,7 +73,8 @@ class SupervisorBackgroundBusyTest(unittest.TestCase):
                         timers.append(timer)
                         timer.start()
 
-            session_status = RecordingStatus(status_file, "pinned", "")
+            # The fake agy's Stop event reports the same model, so model tracking adds no write.
+            session_status = RecordingStatus(status_file, "pinned", "gemini-3.8-flash-high")
             plan = write_plan(
                 tmp,
                 [
@@ -191,7 +192,8 @@ class SupervisorBackgroundBusyTest(unittest.TestCase):
                         t1.start()
                         t2.start()
 
-            session_status = RecordingStatus(status_file, "pinned", "")
+            # The fake agy's Stop event reports the same model, so model tracking adds no write.
+            session_status = RecordingStatus(status_file, "pinned", "gemini-3.8-flash-high")
             plan = write_plan(
                 tmp,
                 [

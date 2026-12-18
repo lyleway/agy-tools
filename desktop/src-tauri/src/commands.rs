@@ -12,7 +12,8 @@
 // - tray::show_main_window, TRAY_WINDOW_LABEL, TraySummary, update (POS: 状态栏托盘)
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
-// - health / install_hook / accounts / conversations / set_rotation_group / remove_account: 转交核心的短命令
+// - health / install_hook / accounts / conversations / conversation_model / set_rotation_group /
+//   remove_account: 转交核心的短命令
 // - switch_app: 让 Antigravity 桌面应用改用某个账号（原地切换，必要时退出重开，都由核心完成）
 // - set_app_auto_group: 选定 Antigravity 桌面应用自动换号用的轮换分组（空则关闭）
 // - set_default_proxy: 更新应用默认代理
@@ -76,6 +77,11 @@ pub async fn accounts() -> Result<Value, String> {
 #[tauri::command]
 pub async fn conversations() -> Result<Value, String> {
     blocking(|| core::run_json(&["conversations"])).await
+}
+
+#[tauri::command]
+pub async fn conversation_model(id: String) -> Result<Value, String> {
+    blocking(move || core::run_json(&["conversation-model", &id])).await
 }
 
 /// `--name=value` keeps a group name that starts with a dash from being read as an option; an

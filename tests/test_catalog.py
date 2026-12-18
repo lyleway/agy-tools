@@ -58,6 +58,17 @@ class AskingTest(unittest.TestCase):
         self.assertFalse(catalog.offers("a@x.com", "gemini-4-neon-high"))
         self.assertFalse(catalog.offers("b@x.com", "claude-sonnet-4-6"))
 
+    def test_a_display_label_maps_to_the_id_only_for_the_account_that_lists_it(self) -> None:
+        catalog = ModelCatalog()
+        catalog.record("a@x.com", LISTED, NOW)
+        self.assertEqual(catalog.id_for_label("a@x.com", "Claude Sonnet 4.6"), "claude-sonnet-4-6")
+        self.assertEqual(
+            catalog.id_for_label("a@x.com", " claude-sonnet-4-6 "), "claude-sonnet-4-6"
+        )
+        self.assertIsNone(catalog.id_for_label("a@x.com", "Claude Opus 4.6"))
+        self.assertIsNone(catalog.id_for_label("b@x.com", "Claude Sonnet 4.6"))
+        self.assertIsNone(catalog.id_for_label("a@x.com", "  "))
+
     def test_an_account_with_gemini_4_lists_ids_the_others_reject(self) -> None:
         catalog = ModelCatalog()
         catalog.record("new@x.com", GEMINI_4, NOW)

@@ -84,6 +84,7 @@ pub fn run() {
             commands::install_hook,
             commands::accounts,
             commands::conversations,
+            commands::conversation_model,
             commands::set_rotation_group,
             commands::remove_account,
             commands::switch_app,

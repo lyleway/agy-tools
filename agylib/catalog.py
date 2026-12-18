@@ -146,6 +146,16 @@ class ModelCatalog:
         """`model_id` as `email` lists it, or None when it does not (or is unknown)."""
         return next((m for m in self.models(email) or () if m.id == model_id), None)
 
+    def id_for_label(self, email: str, label: str) -> str | None:
+        """The id `email` lists under display `label` (its name or id), if known."""
+        wanted = label.strip().casefold()
+        if not wanted:
+            return None
+        for model in self.models(email) or ():
+            if wanted in (model.name.casefold(), model.id.casefold()):
+                return model.id
+        return None
+
     def offers(self, email: str, model_id: str) -> bool:
         return self.find(email, model_id) is not None
 
