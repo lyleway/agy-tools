@@ -1,0 +1,357 @@
+"""The HUD below agy's own status line: what a supervised session is doing and has left.
+
+agy runs its status line command with the session's state as JSON on stdin. This program prints
+up to two lines from it: the session's activity, the quota left and the context used, the account
+in use and where it works. The status-line helper runs it as the command whose output agy shows,
+so it takes no part in keeping the payload for the supervisor: whatever goes wrong here leaves the
+status line empty and costs nothing else.
+
+agy runs it on every status update, about three times a second while the agent works, so it is one
+file of the standard library alone, copied to a place of its own (`statusline.install_hud`) and
+started by `python -I -S`. It stays clear of the imports that would nearly double its start-up
+time (`typing`, `dataclasses`, `subprocess`), and `tests/test_hud.py` keeps it so.
+
+[INPUT] 无项目内依赖
+[OUTPUT]
+- Activity / Status / parse: 载荷里的会话活动，及渲染所需的字段
+- render / run / main: 渲染两行 HUD；一次状态更新的完整输出；独立运行的入口
+[POS] 会话 HUD。把 agy 状态栏载荷渲染成账号、活动、上下文与额度的两行提示，与载荷留存互不依赖。
+"""
+
+from __future__ import annotations
+
+import contextlib
+import enum
+import json
+import math
+import os
+import re
+import sys
+import unicodedata
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+_DEFAULT_WIDTH = 100
+_BAR_CELLS = 8
+_SEPARATOR = " · "
+_MIN_TITLE_CELLS = 8
+_MAX_TITLE_CELLS = 36
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_SGR = {"dim": "2", "bold": "1", "red": "31", "green": "32", "yellow": "33", "cyan": "36"}
+# The limits agy lists for the Gemini models and for the Claude / GPT ones, each as (5 hours, week).
+_LIMIT_FAMILIES = (("gemini-5h", "gemini-weekly"), ("3p-5h", "3p-weekly"))
+_LIMIT_LABELS = ("5小时", "每周")
+# Values of agy's `usageIndicators` setting with which agy shows context or quota by itself.
+_NATIVE_CONTEXT = "context"
+_NATIVE_QUOTA = frozenset({"quota", "reset"})
+_GIT_SEARCH_DEPTH = 24
+
+
+class Activity(enum.Enum):
+    """What a session is doing, as the user would put it. The values are what other tools store."""
+
+    STARTING = "starting"
+    IDLE = "idle"
+    WORKING = "working"
+    CONFIRM = "confirm"  # a command waits for the user's approval
+    INPUT = "input"  # the agent waits for the user's answer
+    REVIEW = "review"  # the agent waits for the user to review what it wrote
+    SUBAGENT = "subagent"  # the agent is idle, a subagent is not
+    ERROR = "error"
+
+
+# (glyph, label, colour) of each activity.
+_LOOKS = {
+    Activity.STARTING: ("◌", "启动中", "dim"),
+    Activity.IDLE: ("○", "空闲", "dim"),
+    Activity.WORKING: ("●", "运行中", "cyan"),
+    Activity.CONFIRM: ("⚑", "待确认", "yellow"),
+    Activity.INPUT: ("⚑", "待输入", "yellow"),
+    Activity.REVIEW: ("⚑", "待评审", "yellow"),
+    Activity.SUBAGENT: ("●", "运行中", "cyan"),
+    Activity.ERROR: ("✗", "出错", "red"),
+}
+# The activities that wait for the user, or went wrong: shown bold.
+_STANDS_OUT = frozenset({Activity.CONFIRM, Activity.INPUT, Activity.REVIEW, Activity.ERROR})
+
+
+def _mapping(value: object) -> Mapping[str, object]:
+    return value if isinstance(value, dict) else {}
+
+
+def _number(value: object) -> float | None:
+    """`value` when it is a finite number; JSON booleans, NaN and infinities are not."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
+def _share(value: float) -> float:
+    return min(max(value, 0.0), 1.0)
+
+
+def _text(value: object) -> str:
+    """One line of printable characters.
+
+    The title and the paths come from outside, and a control character in them must never reach
+    the terminal.
+    """
+    if not isinstance(value, str):
+        return ""
+    return "".join(ch for ch in value if ch.isprintable()).strip()
+
+
+class Window:
+    """One quota limit: the share left of it, and the seconds until it resets (0 when unused)."""
+
+    __slots__ = ("remaining", "resets_in")
+
+    def __init__(self, remaining: float, resets_in: int) -> None:
+        self.remaining = remaining
+        self.resets_in = resets_in
+
+
+def _window(raw: object) -> Window | None:
+    limit = _mapping(raw)
+    remaining = _number(limit.get("remaining_fraction"))
+    if remaining is None:
+        return None
+    return Window(_share(remaining), int(_number(limit.get("reset_in_seconds")) or 0))
+
+
+def _windows(quota: Mapping[str, object], third_party: bool) -> list[tuple[str, Window]]:
+    """The limits of the family the model draws on, or of the other when only that is listed."""
+    for keys in _LIMIT_FAMILIES[::-1] if third_party else _LIMIT_FAMILIES:
+        listed = zip(_LIMIT_LABELS, (_window(quota.get(key)) for key in keys), strict=True)
+        found = [(label, window) for label, window in listed if window is not None]
+        if found:
+            return found
+    return []
+
+
+class Status:
+    """What the HUD needs of one status payload; anything the payload lacks is left empty."""
+
+    __slots__ = (
+        "activity",  # None when the payload does not say
+        "context_used",
+        "cwd",
+        "email",
+        "plan",
+        "subagents",
+        "title",
+        "width",
+        "windows",
+    )
+
+    def __init__(self, payload: Mapping[str, object]) -> None:
+        agents = payload.get("subagents")
+        self.subagents = sum(
+            1
+            for agent in (agents if isinstance(agents, list) else ())
+            if _mapping(agent).get("status") == "running"
+        )
+        state = _text(payload.get("agent_state"))
+        confirming = payload.get("tool_confirmation_pending") is True
+        self.activity = self._activity(state, confirming) if state else None
+        self.email = _text(payload.get("email"))
+        self.plan = _text(payload.get("plan_tier"))
+        self.title = _text(payload.get("conversation_title"))
+        self.cwd = _text(payload.get("cwd"))
+        used = _number(_mapping(payload.get("context_window")).get("used_percentage"))
+        self.context_used = None if used is None else _share(used / 100)
+        model = _mapping(payload.get("model"))
+        name = _text(model.get("id")) or _text(model.get("display_name"))
+        third_party = bool(name) and not name.lower().startswith("gemini")
+        self.windows = _windows(_mapping(payload.get("quota")), third_party)
+        width = _number(payload.get("terminal_width"))
+        self.width = int(width) if width and width > 0 else _DEFAULT_WIDTH
+
+    def _activity(self, state: str, confirming: bool) -> Activity:
+        # On agy 1.6.0 `tool_use` shows only while the agent waits for the user: a command that
+        # needs approval (flagged `tool_confirmation_pending`) or a question. A command that runs
+        # by itself stays `working`.
+        if state == "error":
+            return Activity.ERROR
+        if confirming:
+            return Activity.CONFIRM
+        if state == "reviewing":
+            return Activity.REVIEW
+        if state == "tool_use":
+            return Activity.INPUT
+        if state in ("authenticating", "initializing"):
+            return Activity.STARTING
+        if state == "idle":
+            return Activity.SUBAGENT if self.subagents else Activity.IDLE
+        return Activity.WORKING
+
+
+def parse(raw: str | bytes) -> Status | None:
+    """The status in one payload; None unless it is a JSON object."""
+    try:
+        payload: object = json.loads(raw)
+    except ValueError:
+        return None
+    return Status(payload) if isinstance(payload, dict) else None
+
+
+def _cells(text: str) -> int:
+    """How many terminal cells `text` takes: CJK characters take two, accents none."""
+    total = 0
+    for ch in _ANSI.sub("", text):
+        if not unicodedata.combining(ch):
+            total += 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+    return total
+
+
+def _clip(text: str, cells: int) -> str:
+    if _cells(text) <= cells:
+        return text
+    kept: list[str] = []
+    used = 1  # one cell stays free for the ellipsis
+    for ch in text:
+        used += _cells(ch)
+        if used > cells:
+            break
+        kept.append(ch)
+    return "".join(kept) + "…"
+
+
+def _paint(text: str, *styles: str, color: bool) -> str:
+    if not color or not text:
+        return text
+    return f"\x1b[{';'.join(_SGR[style] for style in styles)}m{text}\x1b[0m"
+
+
+def _bar(share: float, hue: str, color: bool) -> str:
+    filled = round(share * _BAR_CELLS)
+    return _paint("█" * filled, hue, color=color) + _paint(
+        "░" * (_BAR_CELLS - filled), "dim", color=color
+    )
+
+
+def _countdown(seconds: int) -> str:
+    days, rest = divmod(seconds, 86400)
+    hours, rest = divmod(rest, 3600)
+    if days:
+        return f"{days}天{hours}时"
+    if hours:
+        return f"{hours}时{rest // 60:02d}分"
+    return f"{max(rest // 60, 1)}分"
+
+
+def _badge(status: Status, color: bool) -> str:
+    if status.activity is None:
+        return ""
+    glyph, label, hue = _LOOKS[status.activity]
+    if status.activity is Activity.SUBAGENT:
+        label = f"子代理×{status.subagents} {label}"
+    elif status.subagents:
+        label = f"{label} 子代理×{status.subagents}"
+    styles = (hue, "bold") if status.activity in _STANDS_OUT else (hue,)
+    return _paint(f"{glyph} {label}", *styles, color=color)
+
+
+def _context(used: float | None, color: bool) -> str:
+    if used is None:
+        return ""
+    hue = "green" if used < 0.6 else "yellow" if used < 0.85 else "red"
+    return f"上下文 {_bar(used, hue, color)} 已用{used * 100:.0f}%"
+
+
+def _limit(label: str, window: Window, color: bool) -> str:
+    left = window.remaining
+    hue = "green" if left >= 0.5 else "yellow" if left >= 0.2 else "red"
+    text = f"{label} {_bar(left, hue, color)} 剩{left * 100:.0f}%"
+    return f"{text} ↻{_countdown(window.resets_in)}" if window.resets_in > 0 else text
+
+
+def _git_dir(folder: Path) -> Path | None:
+    """The git directory of the repository holding `folder`: a linked worktree has a file here."""
+    for candidate in (folder, *folder.parents)[:_GIT_SEARCH_DEPTH]:
+        dot_git = candidate / ".git"
+        if dot_git.is_dir():
+            return dot_git
+        if dot_git.is_file():
+            target = dot_git.read_text(encoding="utf-8").strip().removeprefix("gitdir:").strip()
+            return candidate / target  # an absolute target replaces the folder
+    return None
+
+
+def _branch(directory: str) -> str:
+    """The branch checked out in the repository holding `directory`; "" outside one.
+
+    Reads `.git/HEAD` itself: asking `git` would start a process on every status update.
+    """
+    if not directory:
+        return ""
+    try:
+        git_dir = _git_dir(Path(directory))
+        head = git_dir.joinpath("HEAD").read_text(encoding="utf-8").strip() if git_dir else ""
+    except OSError:
+        return ""
+    return head.removeprefix("ref: refs/heads/") if head.startswith("ref:") else head[:7]
+
+
+def _fit(segments: Sequence[str], title: str, width: int, color: bool) -> str:
+    """The segments that fit in `width` cells, dropping from the end; then as much of `title`."""
+    line, used = "", 0
+    for segment in segments:
+        extra = _cells(segment) + (len(_SEPARATOR) if line else 0)
+        if used + extra > width:
+            return line
+        line += (_SEPARATOR if line else "") + segment
+        used += extra
+    room = width - used - len(_SEPARATOR)
+    if title and line and room >= _MIN_TITLE_CELLS:
+        shown = _clip(title, min(room, _MAX_TITLE_CELLS))
+        line += _SEPARATOR + _paint(shown, "dim", color=color)
+    return line
+
+
+def render(status: Status, *, branch: str, native: frozenset[str], color: bool) -> list[str]:
+    """The HUD lines. What agy itself shows (`native`: its `usageIndicators`) is not repeated."""
+    width = max(status.width - 1, 0)  # a line as wide as the terminal may wrap
+    # A narrow terminal loses segments from the end, and the quota matters more than the context.
+    usage = [] if native & _NATIVE_QUOTA else [_limit(w, v, color) for w, v in status.windows]
+    if _NATIVE_CONTEXT not in native:
+        usage.append(_context(status.context_used, color))
+    where = Path(status.cwd).name or status.cwd
+    if where and branch:
+        where = f"{where} ({branch})"
+    account = f"{status.email} ({status.plan})" if status.email and status.plan else status.email
+    identity = [_paint(part, "dim", color=color) for part in (account, where) if part]
+    first = [part for part in (_badge(status, color), *usage) if part]
+    if len(first) <= 1:  # too little for a line of its own, so the two lines become one
+        return [line for line in [_fit(first + identity, status.title, width, color)] if line]
+    lines = [_fit(first, "", width, color), _fit(identity, status.title, width, color)]
+    return [line for line in lines if line]
+
+
+def run(argv: Sequence[str], payload: bytes, environ: Mapping[str, str]) -> str:
+    """The text for one status update; empty when there is nothing to show.
+
+    `argv[1]`, when given, lists the `usageIndicators` the user switched on in agy, comma-separated.
+    """
+    status = parse(payload)
+    if status is None:
+        return ""
+    native = frozenset(argv[1].split(",")) if len(argv) > 1 else frozenset()
+    color = not environ.get("NO_COLOR")
+    lines = render(status, branch=_branch(status.cwd), native=native, color=color)
+    return "".join(f"{line}\n" for line in lines)
+
+
+def main() -> None:
+    try:
+        text = run(sys.argv, sys.stdin.buffer.read(), os.environ)
+    except Exception:  # a HUD that fails shows nothing, never an error line in the status bar
+        text = ""
+    # agy stopped reading when this fails: there is no one left to show the text to.
+    with contextlib.suppress(OSError):
+        sys.stdout.buffer.write(text.encode("utf-8"))
+        sys.stdout.buffer.flush()
+
+
+if __name__ == "__main__":
+    main()

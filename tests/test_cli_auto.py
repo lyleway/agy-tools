@@ -14,7 +14,7 @@ from unittest import mock
 from agylib import cli_auto
 from agylib.exhaustion import QuotaLedger
 from agylib.hooks import PASSTHROUGH_ENV, HookConfigError
-from agylib.paths import AGY_BIN, EVENTS_DIR
+from agylib.paths import AGY_BIN, CLI_DATA_DIR, EVENTS_DIR
 from agylib.rotation_groups import RotationGroups
 
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
@@ -57,6 +57,16 @@ def refused_supervisor() -> mock.Mock:
     return mock.Mock(side_effect=AssertionError("this launch must not be supervised"))
 
 
+def plain_hud() -> mock.Mock:
+    """A `hud_args` that leaves the arguments alone: the real one asks the real agy and settings."""
+    return mock.Mock(side_effect=lambda _agy, args, _settings: list(args))
+
+
+def settings_hud() -> mock.Mock:
+    """A `hud_args` that gives the session a `--settings` argument, as the real one does."""
+    return mock.Mock(side_effect=lambda _agy, args, _settings: ["--settings", "{}", *args])
+
+
 def refused_watch() -> mock.Mock:
     """A `watch_agy` that fails the test calling it: plain agy needs no watching."""
     return mock.Mock(side_effect=AssertionError("this launch must not watch the agy build"))
@@ -94,6 +104,7 @@ def session(
     execve: Execve,
     supervisor: mock.Mock | None = None,
     watch: mock.Mock | None = None,
+    hud: mock.Mock | None = None,
 ) -> Iterator[tuple[Terminal, Terminal]]:
     out, err = Terminal(stdout_tty), Terminal(stdout_tty)
 
@@ -101,6 +112,7 @@ def session(
         mock.patch("agylib.cli_auto.load_rotation_groups", side_effect=lambda: groups),
         mock.patch("agylib.cli_auto.Supervisor", supervisor or refused_supervisor()),
         mock.patch("agylib.cli_auto.watch_agy", watch or refused_watch()),
+        mock.patch("agylib.cli_auto.hud_args", hud or plain_hud()),
         mock.patch("agylib.cli_auto._platform.exec_or_run", execve),
         mock.patch("sys.stdin", Terminal(stdin_tty)),
         contextlib.redirect_stdout(out),
@@ -117,8 +129,9 @@ def run_main(
     execve: Execve = fake_execve,
     supervisor: mock.Mock | None = None,
     watch: mock.Mock | None = None,
+    hud: mock.Mock | None = None,
 ) -> Outcome:
-    with session(stdin_tty, stdout_tty, groups, execve, supervisor, watch) as (out, err):
+    with session(stdin_tty, stdout_tty, groups, execve, supervisor, watch, hud) as (out, err):
         try:
             code: int | None = cli_auto.main(argv)
         except SystemExit as request:
@@ -187,6 +200,37 @@ class PassThroughTest(unittest.TestCase):
         for argv in (["-p", "hello"], ["--version"], ["mcp", "list"], ["--help"]):
             with self.subTest(argv=argv):
                 self.assert_becomes_agy(argv)
+
+    def test_an_interactive_session_left_alone_still_gets_the_hud(self) -> None:
+        hud = settings_hud()
+        with self.assertRaises(ExecError) as caught:
+            run_main(["--model", "m"], groups=RotationGroups({}), hud=hud)
+        self.assertEqual(caught.exception.argv, [str(AGY_BIN), "--settings", "{}", "--model", "m"])
+        hud.assert_called_once_with(AGY_BIN, ["--model", "m"], CLI_DATA_DIR / "settings.json")
+
+    def test_a_session_on_an_account_alone_in_its_group_gets_the_hud_too(self) -> None:
+        hud = settings_hud()
+        groups = RotationGroups({"G": ("a@x.com", "b@x.com"), "Solo": ("c@x.com",)})
+        with (
+            session(True, True, groups, fake_execve, supervisor_on("c@x.com"), hud=hud),
+            self.assertRaises(ExecError) as caught,
+        ):
+            cli_auto.main(["--model", "m"])
+        self.assertEqual(caught.exception.argv, [str(AGY_BIN), "--settings", "{}", "--model", "m"])
+
+    def test_print_mode_subcommands_and_pipes_get_no_hud(self) -> None:
+        for argv, stdin_tty, stdout_tty in (
+            (["-p", "hello"], True, True),
+            (["mcp", "list"], True, True),
+            ([], False, True),
+            ([], True, False),
+        ):
+            hud = settings_hud()
+            with self.subTest(argv=argv, stdin_tty=stdin_tty, stdout_tty=stdout_tty):
+                with self.assertRaises(ExecError) as caught:
+                    run_main(argv, stdin_tty, stdout_tty, RotationGroups({}), hud=hud)
+                self.assertEqual(caught.exception.argv, [str(AGY_BIN), *argv])
+                hud.assert_not_called()
 
     def test_an_unlaunchable_agy_exits_127_with_the_reason(self) -> None:
         broken = mock.Mock(side_effect=OSError("no such file"))

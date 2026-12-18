@@ -114,6 +114,8 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
             env.cache_path,
             live_dir=env.live_dir,
             helper=env.statusline_bin,
+            hud_bin=env.hud_bin,
+            hud_file=env.hud_file,
             # The app's terminal hands the mouse to agy, which uses it in full screen mode only.
             full_screen=True,
         ),

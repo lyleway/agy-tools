@@ -44,6 +44,8 @@ class CoreCommandTest(TempDirTestCase):
             journal_file=self.tmp / "journal.log",
             hooks_file=self.tmp / "hooks.json",
             hook_bin=self.tmp / "hook-bin",
+            hud_bin=self.tmp / "hud-bin",
+            hud_file=self.tmp / "hud.json",
             cli_data_dir=None,
             live_dir=None,
             build_record_file=None,

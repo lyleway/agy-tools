@@ -17,11 +17,12 @@
 - agylib.selection::pick_account (POS: 换号选择)
 - agylib.selftest (POS: 钩子契约自检)
 - agylib.status (POS: 监管状态查看)
+- agylib.statusline::hud_args (POS: 状态栏接管)
 - agylib.supervisor::Supervisor (POS: 会话监管器)
 [OUTPUT]
 - main: agy-auto 命令行入口
-[POS] agy-auto 入口。决定是否监管 agy 会话（监管时后台检查新的 agy 构建、提醒 agy 新版本），
-      并处理钩子安装、手动自检与状态查看等子命令。
+[POS] agy-auto 入口。决定是否监管 agy 会话（监管时后台检查新的 agy 构建、提醒 agy 新版本；
+      不监管的交互会话也带上 HUD），并处理钩子安装、手动自检与状态查看等子命令。
 """
 
 from __future__ import annotations
@@ -50,21 +51,23 @@ from agylib.paths import (
 )
 from agylib.rotation_groups import Peers, load_rotation_groups
 from agylib.selection import pick_account
+from agylib.statusline import hud_args
 from agylib.supervisor import Supervisor
 
 # Shell convention for a process ended by Ctrl-C (128 + SIGINT).
 _EXIT_INTERRUPTED = 130
 
 
-def _exec_agy(args: Sequence[str]) -> NoReturn:
+def _exec_agy(args: Sequence[str], *, interactive: bool = False) -> NoReturn:
     """Become agy itself: used whenever supervision would add nothing.
 
     The environment says so, so the guard hook does not warn about a session left alone
-    on purpose.
+    on purpose. An `interactive` session still gets the HUD under agy's status line.
     """
     env = _platform.agy_spawn_env({**os.environ, hooks.PASSTHROUGH_ENV: "1"})
+    argv = hud_args(AGY_BIN, args, CLI_DATA_DIR / "settings.json") if interactive else args
     try:
-        _platform.exec_or_run(AGY_BIN, args, env)
+        _platform.exec_or_run(AGY_BIN, argv, env)
     except OSError as exc:
         print(f"agy-auto: 无法启动 {AGY_BIN}: {exc}", file=sys.stderr)
         sys.exit(127)
@@ -100,9 +103,9 @@ def _unsupervised_reason(current: str, peers: Peers) -> str:
 
 
 def _launch(args: Sequence[str]) -> int:
-    interactive = sys.stdin.isatty() and sys.stdout.isatty()
-    if not load_rotation_groups().rotates() or not should_supervise(args, interactive):
-        _exec_agy(args)
+    interactive = should_supervise(args, sys.stdin.isatty() and sys.stdout.isatty())
+    if not interactive or not load_rotation_groups().rotates():
+        _exec_agy(args, interactive=interactive)
     store = AccountStore()
     journal = Journal()
     supervisor = Supervisor(
@@ -128,7 +131,7 @@ def _launch(args: Sequence[str]) -> int:
     peers = load_rotation_groups().peers(current)
     if current and not peers.others:
         print(f"[agy-auto] {_unsupervised_reason(current, peers)}", file=sys.stderr)
-        _exec_agy(args)
+        _exec_agy(args, interactive=True)
     if warning := hooks.problem():
         print(f"[agy-auto] {warning}", file=sys.stderr)
     with watch_agy(journal, AGY_BIN):

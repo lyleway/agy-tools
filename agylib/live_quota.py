@@ -5,17 +5,18 @@ into the cache means the account in use needs no probe of its own, and every rea
 cache sees its numbers as fresh as agy does.
 
 [INPUT]
-- agylib._platform::command_for (POS: 平台分发入口)
 - agylib.accounts::listed_as (POS: 账号与槽位仓库)
 - agylib.argv::has_flag (POS: 命令行参数判定)
-- agylib.paths::LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN (POS: 文件路径常量)
+- agylib.hud_setting::is_enabled (POS: HUD 开关)
+- agylib.paths::HUD_BIN, HUD_FILE, LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN (POS: 文件路径常量)
 - agylib.quota::AccountQuota, Bucket, percent_of, reset_epoch (POS: 额度模型与解析)
 - agylib.rendering::default_rendering (POS: 渲染模式默认值)
-- agylib.statusline::install_helper, status_line_settings (POS: 状态栏接管)
+- agylib.settings_flag::lists_settings_flag (POS: agy 能力探测)
+- agylib.statusline::install_helper, install_hud, status_line_settings (POS: 状态栏接管)
 - agylib.usage_cache::updating (POS: 额度缓存)
 [OUTPUT]
 - LiveQuota: 让一次监管会话的状态栏载荷汇入额度缓存（不让滞后的载荷冲掉缓存里已知用尽的窗口），
-  并备好这次运行的 `--settings`
+  并备好这次运行的 `--settings`（用户没有自己的状态栏、也没关掉 HUD 时，带上 HUD）
 - for_session: 为当前监管会话创建 LiveQuota，可令会话默认全屏渲染；不支持的平台返回 None
 - quota_from_status: 状态栏载荷中的账号与额度
 [POS] 会话实时额度。把 agy 在状态栏里给出的额度并入额度缓存，使正在使用的账号无需单独探测。
@@ -25,8 +26,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
-import subprocess
 import sys
 import threading
 import time
@@ -34,13 +33,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from agylib import _platform
 from agylib.accounts import listed_as
 from agylib.argv import has_flag
-from agylib.paths import LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN
+from agylib.hud_setting import is_enabled
+from agylib.paths import HUD_BIN, HUD_FILE, LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN
 from agylib.quota import AccountQuota, Bucket, percent_of, reset_epoch
 from agylib.rendering import default_rendering
-from agylib.statusline import install_helper, status_line_settings
+from agylib.settings_flag import lists_settings_flag
+from agylib.statusline import install_helper, install_hud, status_line_settings
 from agylib.usage_cache import updating
 
 # agy's names for the four limits, and the bucket each fills.
@@ -52,9 +52,6 @@ _UNUSED_WINDOW_RESET = "1970-01-01"
 _SAME_WINDOW_SECONDS = 60.0
 _SYNC_INTERVAL_SECONDS = 10.0
 _JOIN_TIMEOUT_SECONDS = 2.0
-_HELP_TIMEOUT_SECONDS = 10.0
-# A line of `agy --help` that lists the flag: `  --settings   Settings for this session only`.
-_SETTINGS_FLAG_LINE = re.compile(r"^\s*(?:-\w,\s*)?--settings\b")
 # A payload (or half-published one) left by a supervisor or helper that was killed.
 _ABANDONED_AFTER_SECONDS = 24 * 3600
 
@@ -146,22 +143,8 @@ def _folded(reported: AccountQuota, known: AccountQuota | None, at: float) -> Ac
     return replace(reported, buckets=buckets, members=known.members)
 
 
-def _lists_settings_flag(agy_bin: Path) -> bool:
-    """Whether this agy's help lists `--settings`; an agy without it would not start."""
-    try:
-        done = subprocess.run(
-            _platform.command_for(agy_bin, ["--help"]),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=_HELP_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    lines = (done.stdout + done.stderr).splitlines()
-    return any(_SETTINGS_FLAG_LINE.match(line) for line in lines)
+def _no_hud() -> None:
+    return None
 
 
 class LiveQuota:
@@ -176,16 +159,19 @@ class LiveQuota:
         cache_path: Path,
         accounts: Callable[[], Sequence[str]],
         full_screen: bool = False,
+        hud: Callable[[], Path | None] = _no_hud,
     ) -> None:
         """Only the `accounts` listed now are taken into the cache at `cache_path`.
 
         With `full_screen`, a run starts in full screen mode too, unless `user_settings` holds
-        a rendering mode.
+        a rendering mode. `hud` names, each time agy is started, the HUD program that run shows
+        below agy's status line, or None for no HUD.
         """
         self._helper = helper
         self._live_file = live_file
         self._user_settings = user_settings
         self._full_screen = full_screen
+        self._hud = hud
         self._cache_path = cache_path
         self._lock = threading.Lock()
         self._synced_stamp = 0
@@ -207,7 +193,7 @@ class LiveQuota:
         if has_flag(args, "settings"):
             return list(args)
         if self._settings_flag is None:
-            self._settings_flag = _lists_settings_flag(agy_bin)
+            self._settings_flag = lists_settings_flag(agy_bin)
         if not self._settings_flag:
             return list(args)
         try:
@@ -215,10 +201,26 @@ class LiveQuota:
             self._live_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         except OSError:
             return list(args)
-        settings = status_line_settings(self._helper, self._live_file, self._user_settings)
+        settings = status_line_settings(
+            self._helper, self._live_file, self._user_settings, self._installed_hud()
+        )
         if self._full_screen:
             settings.update(default_rendering(self._user_settings))
         return ["--settings", json.dumps(settings), *args]
+
+    def _installed_hud(self) -> Path | None:
+        """The HUD program this run shows, put in place; None when there is none.
+
+        A HUD that cannot be written costs the session only the HUD: its payloads still arrive.
+        """
+        script = self._hud()
+        if script is None:
+            return None
+        try:
+            install_hud(script)
+        except OSError:
+            return None
+        return script
 
     def start(self) -> None:
         """Keep the cache in step with the session until `finish`."""
@@ -288,18 +290,22 @@ def for_session(
     *,
     live_dir: Path | None = LIVE_DIR,
     helper: Path = STATUSLINE_BIN,
+    hud_bin: Path = HUD_BIN,
+    hud_file: Path = HUD_FILE,
     full_screen: bool = False,
 ) -> LiveQuota | None:
     """The live quota of this process's session.
 
     None without a `live_dir`, and on Windows, where agy runs status lines through `cmd` and
     the helper is a POSIX shell script. With `full_screen` the session also starts in full
-    screen mode, unless `user_settings` holds a rendering mode.
+    screen mode, unless `user_settings` holds a rendering mode. The HUD program `hud_bin` is
+    shown unless the user switched it off in `hud_file`.
     """
     if live_dir is None or sys.platform == "win32":
         return None
     return LiveQuota(
         helper=helper,
+        hud=lambda: hud_bin if is_enabled(hud_file) else None,
         live_file=live_dir / f"{os.getpid()}.json",
         user_settings=user_settings,
         cache_path=cache_path,

@@ -3,13 +3,13 @@
 [INPUT]
 - agylib._platform::app_paths (POS: 平台分发入口)
 [OUTPUT]
-- SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / APP_AUTO_FILE / PROBE_HOMES_DIR:
-  账号名册、轮换分组、桌面应用的自动换号分组与各账号私有探测目录的位置
+- SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / APP_AUTO_FILE / HUD_FILE / PROBE_HOMES_DIR:
+  账号名册、轮换分组、桌面应用的自动换号分组、会话 HUD 的开关与各账号私有探测目录的位置
 - AGY_BIN / HOOK_BIN / GUARD_BIN / REAL_GEMINI_DIR / CLI_DATA_DIR / CLI_OAUTH_TOKEN_FILE /
   INSTALLATION_ID_FILE / KEYRING_UNAVAILABLE_MARKER / HOOKS_FILE / APP_DAEMON_DIR: agy 本体、
   钩子与守卫程序、agy 自身数据与桌面应用语言服务登记目录的位置
 - STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
-  EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN /
+  EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN / HUD_BIN /
   JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE: 运行状态、缓存与日志的位置
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
@@ -28,6 +28,8 @@ ROTATION_GROUPS_FILE = SPARKLE_DIR / "agy-rotation-groups.json"
 # The one rotation group the Antigravity app switches between by itself (`{"group": name}`); kept
 # apart from the CLI's own switching, and no group means the app is never switched on its own.
 APP_AUTO_FILE = SPARKLE_DIR / "agy-app-auto.json"
+# Whether sessions show the HUD below agy's status line (`{"enabled": false}` when switched off).
+HUD_FILE = SPARKLE_DIR / "agy-hud.json"
 # One private gemini dir per account: `agy usage` runs there so no session slot is touched.
 PROBE_HOMES_DIR = SPARKLE_DIR / "agy-probe"
 
@@ -57,6 +59,8 @@ GUARD_DIR = STATE_DIR / "guard"
 # Each supervised session leaves the newest status payload agy gave it here.
 LIVE_DIR = STATE_DIR / "live"
 STATUSLINE_BIN = STATE_DIR / "bin" / "agy-auto-statusline"
+# The HUD program agy runs as the status line command of a session without one of the user's own.
+HUD_BIN = STATE_DIR / "bin" / "agy-hud.py"
 JOURNAL_FILE = STATE_DIR / "events.log"
 # Which agy build the hook self-test judged last, and what it found.
 BUILD_RECORD_FILE = STATE_DIR / "build-record.json"
