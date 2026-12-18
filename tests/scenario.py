@@ -51,6 +51,14 @@ THIRD_PARTY = (
     "Please switch to Gemini models or upgrade your subscription to increase your limits. "
     "Resets in 4h59m45s."
 )
+# agy 1.6 words the 5-hour third-party limit as a "usage limit reached" error.
+THIRD_PARTY_USAGE_LIMIT = (
+    "generating and executing: transport error (ResourceExhausted, HTTP 429): 5-hour "
+    "third-party usage limit reached. Switch to Gemini models or wait for your limit to "
+    "reset. Resets in 4h59m45s.: RESOURCE_EXHAUSTED (code 429): 5-hour third-party usage "
+    "limit reached. Switch to Gemini models or wait for your limit to reset. Resets in "
+    "4h59m45s."
+)
 RESUME = [f"--conversation={CONVERSATION}", "-i", "继续"]
 WATCHDOG_SECONDS = 30.0
 _STATUS_PAYLOAD: dict[str, object] = json.loads(

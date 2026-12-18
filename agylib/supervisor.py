@@ -1,8 +1,8 @@
 """Run agy under supervision; when its account runs out of quota, continue on another.
 
 agy reads its login once at startup, so a running session cannot change account. The
-supervisor is agy's parent: when the Stop hook reports "Individual quota reached" (or the
-Claude / GPT "Third-party quota reached") it picks an account with quota left for that limit,
+supervisor is agy's parent: when the Stop hook reports a quota limit (the account's own, or
+the one its Claude and GPT models share) it picks an account with quota left for that limit,
 stops agy, and starts a fresh agy that reopens the same conversation (`--conversation=<id>`)
 and sends a first message.
 

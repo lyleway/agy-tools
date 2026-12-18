@@ -24,15 +24,17 @@ from typing import Literal
 
 ConnectionProblem = Literal["auth", "network"]
 
-# The two quota failures agy words alike: the account's own limit, and the one its Claude and GPT
-# models share. Anything else that merely mentions quota is reported as SUSPECT so message drift
-# is noticed, never acted on.
-_QUOTA = re.compile(r"RESOURCE_EXHAUSTED \(code 429\):\s*Individual quota reached", re.IGNORECASE)
-_THIRD_PARTY = re.compile(
-    r"RESOURCE_EXHAUSTED \(code 429\):\s*Third-party quota reached", re.IGNORECASE
+# The signature agy uses for an exhausted quota, the gRPC status in the Stop event and the
+# transport wrapper carrying it. Matching these stable structures with quota semantics instead
+# of whole sentences keeps classification working when agy rewords its messages.
+_QUOTA_SIGNATURE = re.compile(
+    r"(?:RESOURCE_EXHAUSTED\s*\(\s*code\s*429\s*\)|ResourceExhausted\s*,\s*HTTP\s+429)",
+    re.IGNORECASE,
 )
+_QUOTA_WORDING = re.compile(r"\b(?:quota|usage[- ]limit)\b", re.IGNORECASE)
+_LIMIT_FAMILY = re.compile(r"\b(?:third[- ]party|claude|gpt)\b", re.IGNORECASE)
 _SUSPECT = re.compile(r"RESOURCE_EXHAUSTED|\b429\b|quota", re.IGNORECASE)
-_RESET = re.compile(r"Resets in ((?:\d+[hms])+)")
+_RESET = re.compile(r"Resets in ((?:\d+[hms])+)", re.IGNORECASE)
 _RESET_PART = re.compile(r"(\d+)([hms])")
 _UNIT_SECONDS = {"h": 3600, "m": 60, "s": 1}
 _AUTH_401 = re.compile(
@@ -88,13 +90,28 @@ def parse_event(line: str) -> StopEvent | None:
     )
 
 
+def _quota_verdict(error: str) -> Verdict | None:
+    """The quota limit `error` reports, or None when it is not a quota exhaustion.
+
+    A quota error carries agy's 429 signature and either a quota / usage-limit wording or a
+    reset countdown (the fallback for a reworded message). The Claude / GPT limit is named by
+    the text when it mentions third-party models; otherwise the account's own limit is assumed,
+    and `exhausted_by` still judges Claude / GPT by the running model's family.
+    """
+    if not _QUOTA_SIGNATURE.search(error):
+        return None
+    if not (_QUOTA_WORDING.search(error) or reset_hint(error) is not None):
+        return None
+    if _LIMIT_FAMILY.search(error):
+        return Verdict.THIRD_PARTY
+    return Verdict.QUOTA
+
+
 def classify(event: StopEvent) -> Verdict:
     if event.termination_reason != "ERROR":
         return Verdict.IGNORE
-    if _QUOTA.search(event.error):
-        return Verdict.QUOTA
-    if _THIRD_PARTY.search(event.error):
-        return Verdict.THIRD_PARTY
+    if (verdict := _quota_verdict(event.error)) is not None:
+        return verdict
     if _SUSPECT.search(event.error):
         return Verdict.SUSPECT
     return Verdict.IGNORE

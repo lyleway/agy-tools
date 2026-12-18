@@ -88,6 +88,14 @@ class ClassifyTest(unittest.TestCase):
         "Resets in 4h59m45s."
     )
 
+    AGY_1_6_THIRD_PARTY = (
+        "generating and executing: transport error (ResourceExhausted, HTTP 429): "
+        "5-hour third-party usage limit reached. Switch to Gemini models or wait for your "
+        "limit to reset. Resets in 4h52m34s.: RESOURCE_EXHAUSTED (code 429): "
+        "5-hour third-party usage limit reached. Switch to Gemini models or wait for your "
+        "limit to reset. Resets in 4h52m34s."
+    )
+
     def test_quota_error_is_actionable(self) -> None:
         self.assertEqual(classify(_event(error=self.QUOTA)), Verdict.QUOTA)
 
@@ -97,6 +105,50 @@ class ClassifyTest(unittest.TestCase):
             classify(_event(error=self.THIRD_PARTY.replace("Third-party", "third-PARTY"))),
             Verdict.THIRD_PARTY,
         )
+
+    def test_the_agy_1_6_third_party_usage_limit_is_recognized(self) -> None:
+        self.assertEqual(classify(_event(error=self.AGY_1_6_THIRD_PARTY)), Verdict.THIRD_PARTY)
+        self.assertEqual(reset_seconds(self.AGY_1_6_THIRD_PARTY), 4 * 3600 + 52 * 60 + 34)
+        weekly = self.AGY_1_6_THIRD_PARTY.replace("5-hour", "weekly")
+        self.assertEqual(classify(_event(error=weekly)), Verdict.THIRD_PARTY)
+
+    def test_reworded_quota_errors_are_recognized_by_signature_and_semantics(self) -> None:
+        for error, verdict in (
+            # Only the transport wrapper carries the error.
+            (
+                "generating and executing: transport error (ResourceExhausted, HTTP 429): "
+                "5-hour third-party usage limit reached. Resets in 4h52m34s.",
+                Verdict.THIRD_PARTY,
+            ),
+            # Spacing, case and window wording vary without affecting the verdict.
+            (
+                "resource_exhausted ( code 429 ) : Weekly Third-Party Usage Limit Reached. "
+                "Resets in 70h12m.",
+                Verdict.THIRD_PARTY,
+            ),
+            # A Claude / GPT hint in the text still names the shared limit.
+            (
+                "RESOURCE_EXHAUSTED (code 429): Claude usage limit reached. Resets in 4h52m34s.",
+                Verdict.THIRD_PARTY,
+            ),
+            # Without a third-party hint the account's own limit is assumed; the model family
+            # still picks Claude windows for Claude / GPT sessions.
+            (
+                "RESOURCE_EXHAUSTED (code 429): 5-hour usage limit reached. Resets in 4h52m34s.",
+                Verdict.QUOTA,
+            ),
+            # A hyphenated usage-limit wording is still a quota error.
+            (
+                "RESOURCE_EXHAUSTED (code429): 5-hour third-party usage-limit reached.",
+                Verdict.THIRD_PARTY,
+            ),
+            # A changed wording with a reset countdown still counts as an exhausted quota.
+            (
+                "RESOURCE_EXHAUSTED (code 429): 5-hour limit reached. resets in 4h52m34s.",
+                Verdict.QUOTA,
+            ),
+        ):
+            self.assertEqual(classify(_event(error=error)), verdict, error)
 
     def test_only_errors_count(self) -> None:
         for reason in ("NO_TOOL_CALL", "USER_CANCELED", "MAX_INVOCATIONS", ""):

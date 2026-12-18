@@ -18,6 +18,7 @@ from agylib.usage_cache import UsageCache, advance
 from tests.scenario import (
     RESUME,
     THIRD_PARTY,
+    THIRD_PARTY_USAGE_LIMIT,
     Scenario,
     quota_event,
     status_payload,
@@ -117,6 +118,21 @@ class ThirdPartyLimitTest(unittest.TestCase):
         first, second = s.launches()
         self.assertEqual((first["slot"], second["slot"]), (A, B))
         self._assert_ran_out_for(s, A, "c5", THIRD_PARTY_SECONDS)
+
+    def test_the_agy_1_6_third_party_usage_limit_moves_on_as_well(self) -> None:
+        steps: list[dict[str, object]] = [
+            {"events": [third_party_event(error=THIRD_PARTY_USAGE_LIMIT)]},
+            {"exit_after": 0.2},
+        ]
+        s = Scenario(self, steps, [Choice(C, 90)], anchor=B, ledger=True)
+        _know(s, B)
+        self.assertEqual(self._run(s), 0)
+        self.assertEqual(s.pick_calls, [(B, "claude")])
+        first, second = s.launches()
+        self.assertEqual((first["slot"], second["slot"], second["argv"]), (B, C, RESUME))
+        self.assertEqual((s.status()["state"], s.status()["account"]), ("running", C))
+        self.assertIn("b Claude / GPT 额度已用尽", s.journal())
+        self._assert_ran_out_for(s, B, "c5", THIRD_PARTY_SECONDS)
 
     def test_a_third_party_limit_asks_for_claude_quota_whatever_the_model_name(self) -> None:
         steps: list[dict[str, object]] = [
