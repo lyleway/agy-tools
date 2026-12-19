@@ -12,6 +12,7 @@ while it is still as the migration left it: whatever the user did since stays.
 - Watch: 迁移可能碰到的文件与文件夹
 - Journal / recording: 迁移前后的指纹与备份；整个迁移期间记录，结束时写下清单
 - Undone / undo: 撤销一次迁移，报告还原了什么、什么因为迁移之后又被改过而没有动
+- undoable: 现在撤销会撤销哪一次迁移（没有则为空）
 - new_stamp: 一次迁移的名字（按时间）
 [POS] 迁移记录。迁移前给要碰的文件拍指纹并备份，结束后再比一次得到改动清单，撤销时只还原仍保持
       迁移后样子的文件。备份里只有程序文件与设置，不含任何登录凭据。
@@ -317,6 +318,12 @@ def _folder_of(root: Path, stamp: str | None) -> Path | None:
         return _latest(root)
     # A name, never a path: records are only looked for under `root`.
     return root / stamp if Path(stamp).name == stamp else None
+
+
+def undoable(root: Path) -> str:
+    """The name of the migration `undo` puts back by default; "" when there is none."""
+    folder = _latest(root)
+    return folder.name if folder is not None else ""
 
 
 def undo(root: Path, stamp: str | None, store: AccountStore) -> Undone:

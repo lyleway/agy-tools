@@ -131,6 +131,14 @@ class JsonTest(MigrateCommandTest):
         self.assertEqual(data["applied"], True)
         self.assertTrue((self.env.migrations_dir / str(data["record"])).is_dir())
 
+    def test_the_app_is_told_which_migration_can_be_undone(self) -> None:
+        self.install_agy_bar("vault")
+        self.assertEqual(self.as_json()["undoable"], "")
+        record = str(self.as_json("--apply")["record"])
+        self.assertEqual(self.as_json()["undoable"], record)
+        self.ok("--rollback")
+        self.assertEqual(self.as_json()["undoable"], "")
+
     def test_no_login_is_ever_in_the_json(self) -> None:
         self.install_agy_bar("vault")
         for argv in ((), ("--apply",)):

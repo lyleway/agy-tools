@@ -52,12 +52,14 @@ def _proxy_json(setting: ProxySetting | None) -> dict[str, object] | None:
     }
 
 
-def plan_json(plan: Plan, *, applied: bool, record: str) -> dict[str, object]:
+def plan_json(plan: Plan, *, applied: bool, record: str, undoable: str) -> dict[str, object]:
     footprint = plan.footprint
     return {
         "found": plan.found,
         "applied": applied,
         "record": record,
+        # The migration that can be undone now, whenever it was made.
+        "undoable": undoable,
         "accounts": [item.to_json() for item in plan.accounts],
         "group": plan.group,
         "proxy": _proxy_json(plan.proxy),

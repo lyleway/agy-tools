@@ -13,7 +13,7 @@ from pathlib import Path
 
 from agylib.accounts import AccountStore
 from agylib.errors import UserFacingError
-from agylib.migrate_journal import Undone, Watch, new_stamp, recording, undo
+from agylib.migrate_journal import Undone, Watch, new_stamp, recording, undo, undoable
 from tests.support import FileKeychain, make_token
 from tests.tmpdir import TempDirTestCase
 
@@ -270,6 +270,19 @@ class RecordTest(JournalTestCase):
         self.assertEqual(stat.S_IMODE((folder / "manifest.json").stat().st_mode), 0o600)
         for copy in (folder / "files").iterdir():
             self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o600)
+
+
+class UndoableTest(JournalTestCase):
+    def test_the_migration_that_can_be_undone_is_named_until_it_is_undone(self) -> None:
+        path = self.put("a.txt", "x")
+        self.assertEqual(undoable(self.root), "")
+        self.migrate(Watch(files=(path,)), writing(path, "y"), stamp="one")
+        self.migrate(Watch(files=(path,)), writing(path, "z"), stamp="two")
+        self.assertEqual(undoable(self.root), "two")
+        self.undo()
+        self.assertEqual(undoable(self.root), "one")
+        self.undo()
+        self.assertEqual(undoable(self.root), "")
 
 
 class StampTest(JournalTestCase):

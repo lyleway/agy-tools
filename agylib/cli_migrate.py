@@ -4,7 +4,7 @@
 - agylib.cli_env::Environment, emit, log_error (POS: agy-core 命令的共用底座)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.migrate_apply::MigrationError, apply (POS: 执行迁移)
-- agylib.migrate_journal::undo (POS: 迁移记录)
+- agylib.migrate_journal::undo, undoable (POS: 迁移记录)
 - agylib.migrate_plan::Options, build_plan (POS: 迁移计划)
 - agylib.migrate_report (POS: 迁移报告)
 [OUTPUT]
@@ -24,7 +24,7 @@ from datetime import datetime
 from agylib.cli_env import Environment, emit, log_error
 from agylib.errors import UserFacingError
 from agylib.migrate_apply import MigrationError, apply
-from agylib.migrate_journal import undo
+from agylib.migrate_journal import undo, undoable
 from agylib.migrate_plan import Options, build_plan
 from agylib.migrate_report import plan_json, render, render_undone, undone_json
 
@@ -56,7 +56,7 @@ def _migrate(args: argparse.Namespace, env: Environment) -> int:
     record = apply(env, plan, datetime.now()) if applied else ""
     _show(
         args,
-        plan_json(plan, applied=applied, record=record),
+        plan_json(plan, applied=applied, record=record, undoable=undoable(env.migrations_dir)),
         render(plan, applied=applied, record=record),
     )
     return 0
