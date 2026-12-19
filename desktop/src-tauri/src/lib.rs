@@ -1,5 +1,6 @@
 // [INPUT]
 // - commands (POS: 窗口命令)
+// - commands_terminal (POS: 终端相关的窗口命令)
 // - core (POS: Python 核心调用)
 // - menu::build (POS: 原生菜单栏)
 // - platform (POS: 跨平台原生原语层)
@@ -20,6 +21,7 @@
 //       退出时收尾会话与流式任务，启动时清理过期的状态文件。
 
 mod commands;
+mod commands_terminal;
 mod core;
 mod menu;
 mod platform;
@@ -108,6 +110,14 @@ pub fn run() {
             commands::check_update,
             commands::prepare_update,
             commands::apply_update,
+            commands_terminal::terminal_status,
+            commands_terminal::terminal_install,
+            commands_terminal::terminal_uninstall,
+            commands_terminal::display_settings,
+            commands_terminal::set_display,
+            commands_terminal::migration_preview,
+            commands_terminal::migration_apply,
+            commands_terminal::migration_rollback,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the app")

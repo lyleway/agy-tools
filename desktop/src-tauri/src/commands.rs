@@ -37,7 +37,7 @@ use serde_json::{json, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, State};
 
-async fn blocking<T, F>(job: F) -> Result<T, String>
+pub(crate) async fn blocking<T, F>(job: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,

@@ -4,7 +4,7 @@
 
 ## Overview
 
-`commands` exposes all Tauri RPC entrypoints for the frontend, routing short JSON queries to `core`, long-running JSONL commands to `stream`, interactive PTY terminals to `sessions`, and default network proxy updates to `proxy`.
+`commands` exposes the Tauri RPC entrypoints for the frontend, routing short JSON queries to `core`, long-running JSONL commands to `stream`, interactive PTY terminals to `sessions`, and default network proxy updates to `proxy`; `commands_terminal` does the same for the terminal commands, what sessions show, and the move from agy-bar.
 `proc`, `proxy`, `pty`, `shell_env`, and `status` provide shared low-level infrastructure.
 
 ## File Inventory
@@ -12,10 +12,11 @@
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `commands.rs` | Core | Tauri command handlers delegating short queries (`health`, `agy_version` — the official agy CLI version against the newest one, asked of the core with the app default proxy applied so the lookup follows it, `accounts`, `conversations`, `set_rotation_group`, `remove_account`, `switch_app` — which only forwards the user's consent to quit a running Antigravity as a flag, `set_app_auto_group`), streaming jobs (including starting and stopping the task that switches the Antigravity app's account by itself), PTY sessions, default proxy updates (`set_default_proxy`), and in-app updates off the main thread with human-readable error strings. | ✅ |
-| `core.rs` | Core | Python core executor resolving `agy-core` (and bundled/PATH `python.exe` on Windows) to run short JSON commands (in the login-shell environment or a caller-built one) and build PTY launch args cleanly without flashing console windows. | ✅ |
+| `commands_terminal.rs` | Core | Tauri command handlers for the terminal side, each the matching `agy-core` command: `terminal_status` / `terminal_install` / `terminal_uninstall` (the commands in the shell), `display_settings` / `set_display` (whether sessions show the HUD and the terminal title; only those two names are accepted), and `migration_preview` / `migration_apply` / `migration_rollback` (moving from agy-bar; the migration itself may wait ten minutes for a system permission dialog). | ✅ |
+| `core.rs` | Core | Python core executor resolving `agy-core` (and bundled/PATH `python.exe` on Windows) to run short JSON commands (in the login-shell environment or a caller-built one) and build PTY launch args cleanly without flashing console windows. A command that may wait on the user (`run_json_within`) is given its own limit. | ✅ |
 | `lib.rs` | Core | App builder registering plugins, managed states (`AppProxy`, `Sessions`, `Streams`, `Updater`), commands, native menu & tray icon, quit confirmation while sessions are live, teardown cleanup, and stale status file pruning. | ✅ |
 | `main.rs` | Helper | Binary entrypoint invoking `lib::run` with Windows console suppression in release builds. | ✅ |
-| `menu.rs` | Helper | Adaptive macOS (App/Session/Edit/View/Window) & Windows (File/Session/Edit/View/Help) native menu bar builder forwarding selections via `lib.rs` menu events. | ✅ |
+| `menu.rs` | Helper | Adaptive macOS (App/Session/Edit/View/Window) & Windows (File/Session/Edit/View/Help) native menu bar builder forwarding selections via `lib.rs` menu events. On macOS the app menu also opens the terminal settings. | ✅ |
 | `platform.rs` | Helper | Isolated OS primitives (`CREATE_NO_WINDOW`, detached spawns, signal/taskkill process-tree teardown, Windows Registry `PATH`, the Microsoft Store `python.exe` alias check, system `curl`, platform status paths). | ✅ |
 | `proc.rs` | Helper | Bounded-timeout process runner suppressing child console windows on Windows and collecting stdout/stderr cleanly without hanging on orphaned pipe holders. | ✅ |
 | `proxy.rs` | Core | Network proxy URL validation/normalization (`http`/`https`/`socks5`/`socks5h`), shared default proxy state (`AppProxy`), and loopback-safe env injection. | ✅ |
