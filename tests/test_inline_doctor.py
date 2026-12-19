@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from contextlib import ExitStack
 from dataclasses import replace
 
 from agylib import hooks, hud_setting, skills
@@ -11,7 +12,7 @@ from agylib.accounts import BACKUP_SERVICE
 from agylib.inline_actions import Session
 from agylib.inline_doctor import Health, collect_health, report
 from tests.inline_env import A, B, C, InlineTestCase
-from tests.support import hook_answering_commands
+from tests.support import hook_answering_commands, hook_scripts_current
 from tests.test_inline_view import plain
 
 HEALTHY = Health(hook_problem=None, hud_on=True, proxy="")
@@ -85,6 +86,9 @@ class CollectHealthTest(InlineTestCase):
         self.hook_bin = self.tmp / "agy-auto-hook"
         self.hud_file = self.tmp / "hud.json"
         self.skills_dir = self.tmp / "skills"
+        scripts = ExitStack()
+        self.addCleanup(scripts.close)
+        scripts.enter_context(hook_scripts_current(True))
 
     def collect(self, environ: dict[str, str] | None = None) -> Health:
         return collect_health(
@@ -108,6 +112,11 @@ class CollectHealthTest(InlineTestCase):
         self.install_hook_entry()
         with hook_answering_commands(True):
             self.assertIn("/swap", self.collect().hook_problem or "")
+
+    def test_scripts_that_are_not_the_bundled_ones_are_a_problem(self) -> None:
+        self.install_hook_entry()
+        with hook_scripts_current(False):
+            self.assertIn("脚本已过期", self.collect().hook_problem or "")
 
     def test_a_hook_without_its_script_is_a_problem(self) -> None:
         self.hooks_file.write_text(json.dumps({hooks.HOOK_NAME: hooks.hook_entry()}))

@@ -141,6 +141,8 @@ def problem(
         return "agy 钩子已过期，自动切换或未监管提示可能失效（运行 agy-auto --install-hook）"
     if not hook_bin.is_file():
         return f"钩子脚本 {hook_bin} 不存在，自动切换不会生效"
+    if not _platform.hook_scripts_current(hook_bin):
+        return "agy 钩子脚本已过期，会话命令或未监管提示可能失效（运行 agy-auto --install-hook）"
     if (wanted := _session_skills(skills_dir)) is not None:
         return skills.problem(wanted)
     return None

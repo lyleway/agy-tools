@@ -14,7 +14,7 @@ from agylib import hooks
 from agylib._platform import darwin
 from agylib.hooks import HookConfigError
 from agylib.skills import SKILLS
-from tests.support import hook_answering_commands
+from tests.support import hook_answering_commands, hook_scripts_current
 from tests.tmpdir import TempDirTestCase
 
 BIN_DIR = Path(__file__).resolve().parent.parent / "bin"
@@ -89,10 +89,18 @@ class HookConfigTest(unittest.TestCase):
         self.assertIn("不存在", hooks.problem(self.path, script) or "")
         script.parent.mkdir(parents=True)
         script.write_text("#!/bin/sh\n", encoding="utf-8")
-        self.assertIsNone(hooks.problem(self.path, script))
-        self.path.write_text("{oops", encoding="utf-8")
-        self.assertIn("读取不了", hooks.problem(self.path, script) or "")
-        self.assertIn(str(self.path), hooks.problem(self.path, script) or "")
+        with hook_scripts_current(True):
+            self.assertIsNone(hooks.problem(self.path, script))
+            self.path.write_text("{oops", encoding="utf-8")
+            self.assertIn("读取不了", hooks.problem(self.path, script) or "")
+            self.assertIn(str(self.path), hooks.problem(self.path, script) or "")
+
+    def test_scripts_that_are_no_longer_the_bundled_ones_are_reported_as_outdated(self) -> None:
+        hooks.install(self.path, hook_bin=self.hook_bin)
+        with hook_scripts_current(False):
+            message = hooks.problem(self.path, self.hook_bin) or ""
+        self.assertIn("脚本已过期", message)
+        self.assertIn("--install-hook", message)
 
     def test_an_entry_from_an_older_install_is_reported_as_outdated_not_missing(self) -> None:
         script = Path(self._tmp.name) / "agy-auto-hook"
@@ -218,6 +226,29 @@ class HookEnsureTest(unittest.TestCase):
         self.hook_bin.write_bytes(HOOK_SCRIPT.read_bytes())
         darwin.ensure_hook_installed(self.hook_bin)
         self.assertEqual(self.hook_bin.read_bytes(), HOOK_SCRIPT.read_bytes())
+
+    def test_installed_scripts_are_current_until_one_differs_vanishes_or_loses_its_execute_bit(
+        self,
+    ) -> None:
+        self.assertFalse(darwin.hook_scripts_current(self.hook_bin))
+        darwin.ensure_hook_installed(self.hook_bin)
+        self.assertTrue(darwin.hook_scripts_current(self.hook_bin))
+        self.guard_bin.chmod(0o644)
+        self.assertFalse(darwin.hook_scripts_current(self.hook_bin))
+        darwin.ensure_hook_installed(self.hook_bin)
+        self.assertTrue(darwin.hook_scripts_current(self.hook_bin))
+        self.hook_bin.write_bytes(HOOK_SCRIPT.read_bytes() + b"# older\n")
+        self.hook_bin.chmod(0o755)
+        self.assertFalse(darwin.hook_scripts_current(self.hook_bin))
+        darwin.ensure_hook_installed(self.hook_bin)
+        self.guard_bin.unlink()
+        self.assertFalse(darwin.hook_scripts_current(self.hook_bin))
+
+    def test_with_nothing_bundled_there_is_no_verdict_against_the_installed_scripts(self) -> None:
+        with mock.patch.object(
+            darwin, "_hook_script_source", side_effect=lambda name: Path(self._tmp.name) / name
+        ):
+            self.assertTrue(darwin.hook_scripts_current(self.hook_bin))
 
     def test_a_missing_source_leaves_the_destination_alone(self) -> None:
         with mock.patch.object(

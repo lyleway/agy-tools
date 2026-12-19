@@ -12,8 +12,9 @@
   ps_ancestor_row: 进程树的查询、回收与结束
 - termination_signals / supervisor_signals / terminal_sane / desktop_notification:
   要处理的信号、终端复位与桌面通知
-- app_paths / hook_commands / ensure_hook_installed / agy_spawn_env / command_for / curl_binary /
-  install_browser_stub / antigravity_app: 路径、钩子、agy 启动环境、curl、浏览器拦截与桌面应用控制
+- app_paths / hook_commands / ensure_hook_installed / hook_scripts_current / agy_spawn_env /
+  command_for / curl_binary / install_browser_stub / antigravity_app: 路径、钩子（含装好的钩子
+  是否就是包内版本）、agy 启动环境、curl、浏览器拦截与桌面应用控制
 - Keychain / FileLockBackend / PtySession / AntigravityApp / AppPaths / HookCommands / ProcessRow:
   平台契约类型
 [POS] 平台分发入口。根据操作系统选择 macOS 或 Windows 后端实现，避免业务模块充斥平台分支。
@@ -53,6 +54,7 @@ if sys.platform == "win32":
         exec_or_run,
         has_tty,
         hook_commands,
+        hook_scripts_current,
         install_browser_stub,
         kill_process_tree,
         live_pids,
@@ -86,6 +88,7 @@ else:
         exec_or_run,
         has_tty,
         hook_commands,
+        hook_scripts_current,
         install_browser_stub,
         kill_process_tree,
         live_pids,
@@ -122,6 +125,7 @@ __all__ = [
     "exec_or_run",
     "has_tty",
     "hook_commands",
+    "hook_scripts_current",
     "install_browser_stub",
     "kill_process_tree",
     "live_pids",

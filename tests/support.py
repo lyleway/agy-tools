@@ -283,6 +283,11 @@ def hook_answering_commands(answers: bool) -> AbstractContextManager[object]:
     )
 
 
+def hook_scripts_current(current: bool) -> AbstractContextManager[object]:
+    """Run with the scripts agy's hooks run reported as the bundled ones (or as outdated)."""
+    return mock.patch.object(_platform, "hook_scripts_current", return_value=current)
+
+
 def process_exists(pid: int) -> bool:
     return pid in _platform.live_pids([pid])
 

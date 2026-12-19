@@ -15,9 +15,9 @@
   ps_ancestor_row: 进程树的查询、回收与结束
 - termination_signals / supervisor_signals / terminal_sane / desktop_notification:
   要处理的信号（含 SIGBREAK）、控制台模式恢复与 toast 通知
-- app_paths / hook_commands / ensure_hook_installed / agy_spawn_env / command_for / curl_binary /
-  install_browser_stub: 路径、钩子命令与 agy-hook.exe 的安装、agy 启动环境、System32 的 curl 与
-  浏览器拦截 stub
+- app_paths / hook_commands / ensure_hook_installed / hook_scripts_current / agy_spawn_env /
+  command_for / curl_binary / install_browser_stub: 路径、钩子命令、agy-hook.exe 的安装与是否
+  已是包内的版本、agy 启动环境、System32 的 curl 与浏览器拦截 stub
 - antigravity_app: 不支持，恒为 None
 [POS] Windows 平台后端。收口 Windows 路径、钩子命令、原生 stub、控制台恢复与通知；Antigravity
       桌面应用的进程控制明确不支持。
@@ -67,6 +67,7 @@ __all__ = [
     "exec_or_run",
     "has_tty",
     "hook_commands",
+    "hook_scripts_current",
     "install_browser_stub",
     "kill_process_tree",
     "live_pids",
@@ -139,16 +140,25 @@ def hook_commands() -> HookCommands:
     )
 
 
+def _is_copy_of(source: Path, hook_bin: Path) -> bool:
+    try:
+        return hook_bin.is_file() and hook_bin.stat().st_size == source.stat().st_size
+    except OSError:
+        return False
+
+
+def hook_scripts_current(hook_bin: Path) -> bool:
+    """Whether the installed agy-hook.exe is the bundled one; none bundled, none to judge."""
+    source = _repo_or_bundled_hook_exe()
+    return source is None or source.resolve() == hook_bin.resolve() or _is_copy_of(source, hook_bin)
+
+
 def ensure_hook_installed(hook_bin: Path) -> None:
     source = _repo_or_bundled_hook_exe()
     if source is None or source.resolve() == hook_bin.resolve():
         return
     hook_bin.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        same = hook_bin.is_file() and hook_bin.stat().st_size == source.stat().st_size
-    except OSError:
-        same = False
-    if same:
+    if _is_copy_of(source, hook_bin):
         return
     staged = hook_bin.with_name(f"agy-hook.{os.getpid()}.tmp")
     shutil.copyfile(source, staged)
