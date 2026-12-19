@@ -4,8 +4,10 @@
  * - components/dialogs/AccountsDialog::AccountsDialog (POS: 账号管理对话框)
  * - components/dialogs/AddAccountDialog::AddAccountDialog (POS: 添加账号对话框)
  * - components/dialogs/ConfirmDialogs::ApplyUpdateDialog, CloseSessionDialog, QuitDialog, SwitchAppDialog (POS: 确认对话框)
+ * - components/dialogs/MigrationDialog::MigrationDialog (POS: 迁移对话框)
  * - components/dialogs/NewSessionDialog::NewSessionDialog (POS: 新建会话对话框)
  * - components/dialogs/ReleaseNotesDialog::ReleaseNotesDialog (POS: 更新内容对话框)
+ * - components/dialogs/TerminalDialog::TerminalDialog (POS: 终端设置对话框)
  * - state/ui::Dialog, useUi (POS: 界面状态)
  * [OUTPUT]
  * - DialogHost: 对话框宿主
@@ -23,8 +25,10 @@ import {
   QuitDialog,
   SwitchAppDialog,
 } from './dialogs/ConfirmDialogs';
+import { MigrationDialog } from './dialogs/MigrationDialog';
 import { NewSessionDialog } from './dialogs/NewSessionDialog';
 import { ReleaseNotesDialog } from './dialogs/ReleaseNotesDialog';
+import { TerminalDialog } from './dialogs/TerminalDialog';
 
 function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
   switch (dialog.kind) {
@@ -34,6 +38,10 @@ function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
       return <AccountsDialog inert={inert} />;
     case 'add-account':
       return <AddAccountDialog inert={inert} />;
+    case 'terminal':
+      return <TerminalDialog inert={inert} />;
+    case 'migration':
+      return <MigrationDialog inert={inert} />;
     case 'about':
       return <AboutDialog inert={inert} />;
     case 'close-session':

@@ -9,15 +9,19 @@
  *   UPDATE_FOCUS_COOLDOWN_MS, UPDATE_FAILURE_RETRY_MS (POS: 更新检查的数据与节奏)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/appAuto::useAppAuto (POS: 桌面应用自动换号)
+ * - platform/env::isMacOS (POS: 前端平台工具)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
+ * - state/migration::useMigration (POS: 从 agy-bar 迁移)
  * - state/prefs::loadDefaultProxy (POS: 本地偏好)
  * - state/sessions::useSessions (POS: 会话状态)
+ * - state/terminal::useTerminal (POS: 终端设置)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
  * - connect / boot / checkForUpdate / checkForUpdateNow / startQuotaTimer / startUpdateTimer /
  *   repairHook: 订阅、启动、定时器、修复钩子
  * [POS] 后端接线。连接应用与后端：订阅事件（会话报告额度用尽时立即重读账号额度）、让桌面应用自动换号的任务
- *       跟随所选分组、启动检查与默认代理同步、额度定时刷新、更新检查与钩子修复。
+ *       跟随所选分组、启动检查与默认代理同步、额度定时刷新、更新检查与钩子修复；macOS 上启动后还会
+ *       接上失效的终端命令，并看一眼 agy-bar 有没有留下可以迁移的内容。
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
@@ -30,11 +34,14 @@ import {
   UPDATE_FOCUS_COOLDOWN_MS,
 } from '../domain/updateCheck';
 import type { ReleaseUpdate } from '../domain/updateCheck';
+import { isMacOS } from '../platform/env';
 import { isWindowActive, useAccounts } from './accounts';
 import { useAppAuto } from './appAuto';
 import { handleMenu, requestQuit } from './commands';
+import { useMigration } from './migration';
 import { loadDefaultProxy } from './prefs';
 import { useSessions } from './sessions';
+import { useTerminal } from './terminal';
 import { errorMessage, useUi } from './ui';
 
 export function connect(bridge: Bridge): Unsubscribe {
@@ -97,6 +104,13 @@ export async function boot(bridge: Bridge): Promise<void> {
     await useSessions.getState().refreshModels((id) => bridge.conversationModel(id));
     ui.setBoot({ phase: 'ready' });
     void useAccounts.getState().refreshQuota(false);
+    if (isMacOS()) {
+      // One after the other: the second look should see what the first one left.
+      void useTerminal
+        .getState()
+        .mend()
+        .then(() => useMigration.getState().check());
+    }
     if (!import.meta.env.VITEST) {
       void checkForUpdate(bridge);
     }

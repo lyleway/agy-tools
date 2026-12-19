@@ -19,6 +19,8 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `DialogHost.tsx` | Core | Modal stack renderer isolating interaction to the topmost dialog. | ✅ |
 | `EmptyStage.tsx` | Helper | Empty workspace onboarding guiding the user to add an account or start a new session. | ✅ |
 | `HookBanner.tsx` | Helper | Banner alerting when `agy-auto` hooks are missing with a one-click enable action. | ✅ |
+| `MigrationBanner.test.tsx` | Test | The offer to move from agy-bar: naming the accounts that can come over, opening the plan, turned off for good with a pointer to where it can be found later, absent once declined, where agy-bar left nothing, or once the move is done. | — |
+| `MigrationBanner.tsx` | Helper | Banner offering the move from agy-bar once, with a way to the plan and a “not again”. | ✅ |
 | `PopoverAccountCard.tsx` | Core | One account card of the tray popover: tier, Gemini 4 and rotation group badges, collapsible dual-window family quotas with reset countdowns (hovering a window the report leaves out says so), and refresh, verify, and re-login actions. | ✅ |
 | `SessionBanner.test.tsx` | Test | Session banner connection-problem tests covering the hidden banner of a healthy session, account switch and accounts dialog on a 401 auth failure, one-click reconnect and dismissal on a network failure, and the session proxy kept across both. | — |
 | `SessionBanner.tsx` | Core | Contextual session banner shown on quota exhaustion, connection errors, startup failure, or completion with quick recovery actions preserving session proxy across switch/reconnect/retry. | ✅ |
@@ -27,8 +29,9 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `SessionStateBadge.tsx` | Core | Session state badge: animated three-bar waves while the agent or a subagent works or accounts switch, a coloured dot (with its word, also in the list) while the session waits for an approval, an answer or a review or failed; nothing during setup, idle, or exit. | ✅ |
 | `SessionStateBadge.test.tsx` | Test | The badge for every activity: nothing when idle, starting or ended, waves while working (word in the header only), the subagent count, and the dot with its word in both places for a session that waits for the user or failed. | — |
 | `SessionHeader.test.tsx` | Test | The account chip: offered when idle or after an error, held while a reply is under way or the session waits for the user (each with its hint) and before the conversation begins, and the state shown beside the title. | — |
-| `Sidebar.tsx` | Core | Left navigation sidebar with New Session action, session list, account summary panel, version/about footer, and draggable resize splitter. | ✅ |
-| `Stage.tsx` | Core | Right main workspace rendering the hook banner, active session header/banner, and all managed terminals (visible for active tab only) or empty state. | ✅ |
+| `Sidebar.test.tsx` | Test | The terminal settings entry in the sidebar foot: it opens the dialog on a Mac and is absent elsewhere. | — |
+| `Sidebar.tsx` | Core | Left navigation sidebar with New Session action, session list, account summary panel, version/about footer, and draggable resize splitter. On macOS the footer also opens the terminal settings. | ✅ |
+| `Stage.tsx` | Core | Right main workspace rendering the hook banner, active session header/banner, and all managed terminals (visible for active tab only) or empty state. Also the migration offer. | ✅ |
 | `TerminalHost.test.tsx` | Test | Terminal component tests for focus management, background sizing, search, scroll-to-bottom, context menu, and themes. | — |
 | `TerminalHost.tsx` | Core | Per-session terminal container integrating search bar, jump-to-bottom, clear, context menu, theme syncing, and ResizeObserver fitting. | ✅ |
 | `TerminalContextMenu.tsx` | Helper | Terminal context menu providing copy, paste, select-all, find, and clear actions. | ✅ |
@@ -37,8 +40,8 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `TrayPopover.tsx` | Core | macOS menu bar tray popover syncing persisted default proxy on open and displaying the active Keychain slot and one `PopoverAccountCard` per account (accounts with quota left first), full refresh, the update jump action, and open-window actions. | ✅ |
 | `UpdateBanner.test.tsx` | Test | In-app updater banner tests covering one-click download, idle vs active-session restart confirmation, failure retry fallback, and the release notes entry (in the app, or the release page when there are none). | — |
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases, offering their notes in the app, and driving one-click download, verification, and safe restart updates. | ✅ |
-| `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, About, release notes, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |
-| `ui/` | Submodule | `ui` — Pure presentational primitives (`Button`, `Dialog`, `Icon`, `QuotaBar`, `Avatar`, `TierBadge`, `Gemini4Badge`, `Toasts`). | [_ARCH.md](ui/_ARCH.md) |
+| `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, terminal settings, moving from agy-bar, About, release notes, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |
+| `ui/` | Submodule | `ui` — Pure presentational primitives (`Button`, `Dialog`, `Icon`, `Pill`, `FlowState`, `QuotaBar`, `Avatar`, `TierBadge`, `Gemini4Badge`, `Toasts`). | [_ARCH.md](ui/_ARCH.md) |
 
 ## Module Dependencies
 

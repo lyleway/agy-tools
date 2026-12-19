@@ -10,6 +10,7 @@
  * - loadLaunch / saveLaunch / LaunchPrefs: 上次启动的目录、账号、模型与代理，及最近用过的目录与代理；
  *   读出的账号里，旧写法 `auto` 已是 `auto:默认`
  * - loadDefaultProxy / saveDefaultProxy: 应用默认代理
+ * - loadMigrationDeclined / saveMigrationDeclined: 用户是否选了不再主动提示从 agy-bar 迁移
  * - loadColors / saveColors: 账号颜色
  * - loadSidebarWidth / saveSidebarWidth / clampSidebarWidth: 侧栏宽度，夹在 SIDEBAR_WIDTH_MIN 与
  *   SIDEBAR_WIDTH_MAX 之间（默认 SIDEBAR_WIDTH_DEFAULT）
@@ -19,9 +20,9 @@
  *   终端外观与字号
  * - loadSavedSessions / saveSavedSessions / SavedSession: 上次运行时有对话的会话，供下次启动时恢复；
  *   读出的会话里，旧写法 `auto` 已是 `auto:默认`
- * [POS] 本地偏好。用 localStorage 记住上次的启动选择、默认代理、账号颜色、界面布局、终端外观与待恢复的
- *       会话；读不出来就用默认值，绝不阻止应用启动。保存下来的账号目标在这里统一读成现在的写法，
- *       下次保存时落盘的就是新写法。
+ * [POS] 本地偏好。用 localStorage 记住上次的启动选择、默认代理、账号颜色、界面布局、终端外观、是否
+ *       不再提示迁移与待恢复的会话；读不出来就用默认值，绝不阻止应用启动。保存下来的账号目标在这里
+ *       统一读成现在的写法，下次保存时落盘的就是新写法。
  */
 
 import type { ColorAssignments } from '../domain/palette';
@@ -168,6 +169,11 @@ export function saveLaunch(choice: {
     if (choice.proxy !== '') rememberRecentProxy(choice.proxy);
   }
 }
+
+export const loadMigrationDeclined = (): boolean => read('migrationDeclined', isBoolean, false);
+export const saveMigrationDeclined = (declined: boolean): void => {
+  write('migrationDeclined', declined);
+};
 
 export const loadColors = (): ColorAssignments => read('colors', isColorMap, {});
 export const saveColors = (colors: ColorAssignments): void => {

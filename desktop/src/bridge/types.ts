@@ -3,6 +3,8 @@
  * the Rust backend; a simulated one backs browser previews and tests.
  *
  * [INPUT]
+ * - domain/migration::MigrationPlan, MigrationUndone (POS: 从 agy-bar 迁移)
+ * - domain/terminal::DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
@@ -13,6 +15,8 @@
  * [POS] 后端桥接口。前端对后端的全部要求：命令、默认代理控制、流式事件与订阅；真实桥与模拟桥都实现它。
  */
 
+import type { MigrationPlan, MigrationUndone } from '../domain/migration';
+import type { DisplayItem, DisplaySettings, TerminalStatus } from '../domain/terminal';
 import type {
   AccountsSnapshot,
   Health,
@@ -63,6 +67,7 @@ export type MenuAction =
   | 'previous-session'
   | 'next-session'
   | 'refresh-quota'
+  | 'terminal-settings'
   | 'open-update';
 
 export interface TraySummary {
@@ -97,6 +102,20 @@ export interface Bridge {
   /** The task that does the switching; events arrive through `onAppAuto`. Harmless to repeat. */
   startAppAuto: () => Promise<void>;
   stopAppAuto: () => Promise<void>;
+  /** The terminal commands, as they are set up now. */
+  terminalStatus: () => Promise<TerminalStatus>;
+  /** Sets them up (`agy` runs agy-auto) and resolves with what is set up now. */
+  terminalInstall: () => Promise<TerminalStatus>;
+  terminalUninstall: () => Promise<TerminalStatus>;
+  displaySettings: () => Promise<DisplaySettings>;
+  /** Resolves with whether the item is on now; running sessions follow when agy starts next. */
+  setDisplay: (item: DisplayItem, enabled: boolean) => Promise<boolean>;
+  /** What moving from agy-bar would do. Nothing is changed and no login is read. */
+  migrationPreview: (accountsOnly: boolean) => Promise<MigrationPlan>;
+  /** Moves, and resolves with the plan as it was carried out; `accountsOnly` leaves agy-bar as it is. */
+  migrationApply: (accountsOnly: boolean) => Promise<MigrationPlan>;
+  /** Puts back what the latest migration changed. */
+  migrationRollback: () => Promise<MigrationUndone>;
   defaultDirectory: () => Promise<string>;
   pickDirectory: (start: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;

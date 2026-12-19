@@ -11,6 +11,7 @@ import {
 } from './commands';
 import { useAccounts } from './accounts';
 import { useSessions } from './sessions';
+import { useTerminal } from './terminal';
 import { useUi } from './ui';
 import { connect } from './wiring';
 
@@ -207,6 +208,18 @@ describe('handleMenu', () => {
     handleMenu('accounts');
 
     expect(dialogs().map((dialog) => dialog.kind)).toEqual(['new-session', 'accounts']);
+  });
+
+  it('opens the terminal settings, reading them afresh', async () => {
+    const bridge = installBridge();
+    const status = vi.spyOn(bridge, 'terminalStatus');
+
+    handleMenu('terminal-settings');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(dialogs()).toEqual([{ kind: 'terminal' }]);
+    expect(status).toHaveBeenCalledOnce();
+    expect(useTerminal.getState().status).toMatchObject({ supported: true });
   });
 
   it('closes the visible session, if there is one', async () => {

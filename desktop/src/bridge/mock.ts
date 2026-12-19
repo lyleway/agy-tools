@@ -4,8 +4,10 @@
  *
  * [INPUT]
  * - bridge/mock-data::account, quotaOf, sampleConversations, sampleSnapshot (POS: 模拟桥样例数据)
+ * - bridge/mock-listeners::Listeners (POS: 模拟桥的事件订阅)
+ * - bridge/mock-setup::createMockSetup (POS: 模拟桥的终端部分)
  * - bridge/mock-types::MockApp, MockBridge, MockControls, MockOptions (POS: 模拟桥类型)
- * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, MenuAction, RefreshEvent, Unsubscribe
+ * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, MenuAction, RefreshEvent
  *   (POS: 后端桥接口)
  * - domain/proxy::parseProxyInput (POS: 网络代理规则)
  * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
@@ -15,7 +17,8 @@
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
- *       默认代理、桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局）。
+ *       默认代理、桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局），
+ *       终端命令与迁移交给 mock-setup。
  */
 
 import { parseProxyInput } from '../domain/proxy';
@@ -24,6 +27,8 @@ import type { AgyCliVersion } from '../domain/updateCheck';
 import { autoPick, familyOf } from '../domain/quota';
 import { GROUP_NAME_MAX, autoGroup, groupNames, withAppAutoGroup } from '../domain/rotation';
 import { account, quotaOf, sampleConversations, sampleSnapshot } from './mock-data';
+import { Listeners } from './mock-listeners';
+import { createMockSetup } from './mock-setup';
 import type { MockApp, MockBridge, MockControls, MockOptions } from './mock-types';
 import type {
   AddAccountEvent,
@@ -31,7 +36,6 @@ import type {
   AppSwitchStatus,
   MenuAction,
   RefreshEvent,
-  Unsubscribe,
 } from './types';
 
 const APP_SWITCHED: Record<MockApp, AppSwitchStatus> = {
@@ -46,23 +50,6 @@ interface LiveSession {
   title: string;
   onOutput: (bytes: Uint8Array) => void;
   line: string;
-}
-
-class Listeners<A extends unknown[]> {
-  private readonly handlers = new Set<(...args: A) => void>();
-
-  add(handler: (...args: A) => void): Unsubscribe {
-    this.handlers.add(handler);
-    return () => {
-      this.handlers.delete(handler);
-    };
-  }
-
-  emit(...args: A): void {
-    this.handlers.forEach((handler) => {
-      handler(...args);
-    });
-  }
 }
 
 const encoder = new TextEncoder();
@@ -90,6 +77,23 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   const closing = new Listeners<[]>();
   const live = new Map<string, LiveSession>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
+  const later = (ms: number, action: () => void) => {
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      action();
+    }, ms);
+    timers.add(timer);
+  };
+  const answer = <T>(value: T): Promise<T> =>
+    delay === 0
+      ? Promise.resolve(value)
+      : new Promise((resolve) => {
+          later(delay, () => {
+            resolve(value);
+          });
+        });
+
+  const setup = createMockSetup(options, answer);
   let defaultProxy = '';
   let appAutoRunning = false;
   const controls: MockControls = {
@@ -110,26 +114,11 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       appAuto.emit(event);
     },
     appAutoRunning: () => appAutoRunning,
+    ...setup.controls,
   };
   let refreshing = false;
   let addingAccount = false;
   const app = options.app ?? 'closed';
-
-  const later = (ms: number, action: () => void) => {
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      action();
-    }, ms);
-    timers.add(timer);
-  };
-  const answer = <T>(value: T): Promise<T> =>
-    delay === 0
-      ? Promise.resolve(value)
-      : new Promise((resolve) => {
-          later(delay, () => {
-            resolve(value);
-          });
-        });
 
   const write = (id: string, text: string) => {
     live.get(id)?.onOutput(encoder.encode(text));
@@ -188,6 +177,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
 
   return {
     controls,
+    ...setup.bridge,
     health: () =>
       answer(options.health ?? { agy_installed: true, agy_path: `${home}/.local/bin/agy`, hook_problem: null }),
     agyVersion: () => answer(options.agyVersion ?? SAMPLE_AGY_VERSION),

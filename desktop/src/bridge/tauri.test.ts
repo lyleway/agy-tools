@@ -135,3 +135,102 @@ describe('agyVersion', () => {
     await expect(tauriBridge.agyVersion()).rejects.toThrow('找不到 Agy 核心组件，请重新安装应用');
   });
 });
+
+describe('the terminal commands', () => {
+  const status = {
+    supported: true,
+    commands: { 'agy-auto': 'linked', 'agy-core': 'linked' },
+    agy: 'wrapped',
+    shell: 'zsh',
+    rc_file: '/Users/me/.zshrc',
+    command_dir: '/Users/me/.local/bin',
+    on_path: true,
+  };
+
+  it('reads, sets up and takes away the setup, each time giving back what is set up now', async () => {
+    invoke.mockResolvedValue(status);
+
+    await expect(tauriBridge.terminalStatus()).resolves.toEqual(status);
+    await expect(tauriBridge.terminalInstall()).resolves.toEqual(status);
+    await expect(tauriBridge.terminalUninstall()).resolves.toEqual(status);
+
+    expect(invoke.mock.calls).toEqual([
+      ['terminal_status', undefined],
+      ['terminal_install', undefined],
+      ['terminal_uninstall', undefined],
+    ]);
+  });
+
+  it('says plainly where there is nothing to set up', async () => {
+    invoke.mockResolvedValue({ supported: false });
+
+    await expect(tauriBridge.terminalStatus()).resolves.toEqual({ supported: false });
+  });
+
+  it('passes on the sentence the core gave when it cannot write the files', async () => {
+    const refusal = '没能写入终端命令，请确认磁盘与目录可以写入后再试';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.terminalInstall()).rejects.toThrow(refusal);
+  });
+});
+
+describe('what sessions show', () => {
+  it('reads both switches at once', async () => {
+    invoke.mockResolvedValue({ hud: true, title: false });
+
+    await expect(tauriBridge.displaySettings()).resolves.toEqual({ hud: true, title: false });
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('display_settings', undefined);
+  });
+
+  it('switches one and gives back whether it is on now', async () => {
+    invoke.mockResolvedValue({ enabled: false });
+
+    await expect(tauriBridge.setDisplay('hud', false)).resolves.toBe(false);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_display', { item: 'hud', enabled: false });
+  });
+});
+
+describe('moving from agy-bar', () => {
+  const plan = { found: true, applied: false, record: '', undoable: '', accounts: [] };
+
+  it('previews, saying whether only the accounts are to move', async () => {
+    invoke.mockResolvedValue(plan);
+
+    await expect(tauriBridge.migrationPreview(true)).resolves.toEqual(plan);
+    await tauriBridge.migrationPreview(false);
+
+    expect(invoke.mock.calls).toEqual([
+      ['migration_preview', { accountsOnly: true }],
+      ['migration_preview', { accountsOnly: false }],
+    ]);
+  });
+
+  it('moves, saying the same, and gives back the plan as it was carried out', async () => {
+    invoke.mockResolvedValue({ ...plan, applied: true, record: '20261219-120000' });
+
+    await expect(tauriBridge.migrationApply(false)).resolves.toMatchObject({
+      applied: true,
+      record: '20261219-120000',
+    });
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('migration_apply', { accountsOnly: false });
+  });
+
+  it('undoes, and gives back what was restored', async () => {
+    const undone = { restored: 9, kept: [], logins_removed: 2, logins_kept: 0 };
+    invoke.mockResolvedValue(undone);
+
+    await expect(tauriBridge.migrationRollback()).resolves.toEqual(undone);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('migration_rollback', undefined);
+  });
+
+  it('passes on the sentence the core gave when the move fails', async () => {
+    invoke.mockRejectedValue('迁移到一半没能写入文件');
+
+    await expect(tauriBridge.migrationApply(false)).rejects.toThrow('迁移到一半没能写入文件');
+  });
+});

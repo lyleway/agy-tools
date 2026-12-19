@@ -26,6 +26,8 @@ export type Dialog =
   | { kind: 'new-session'; preset?: SessionPreset }
   | { kind: 'accounts' }
   | { kind: 'add-account' }
+  | { kind: 'terminal' }
+  | { kind: 'migration' }
   | { kind: 'about' }
   | { kind: 'close-session'; id: string }
   | { kind: 'switch-app'; email: string }

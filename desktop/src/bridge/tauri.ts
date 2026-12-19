@@ -1,6 +1,8 @@
 /**
  * [INPUT]
  * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - domain/migration::MigrationPlan, MigrationUndone (POS: 从 agy-bar 迁移)
+ * - domain/terminal::DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
@@ -12,6 +14,8 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import type { MigrationPlan, MigrationUndone } from '../domain/migration';
+import type { DisplayItem, DisplaySettings, TerminalStatus } from '../domain/terminal';
 import type {
   AccountsSnapshot,
   Health,
@@ -51,6 +55,14 @@ interface Commands {
     result: { status: AppSwitchStatus };
   };
   set_app_auto_group: { args: { group: string }; result: { group: string | null } };
+  terminal_status: { args: undefined; result: TerminalStatus };
+  terminal_install: { args: undefined; result: TerminalStatus };
+  terminal_uninstall: { args: undefined; result: TerminalStatus };
+  display_settings: { args: undefined; result: DisplaySettings };
+  set_display: { args: { item: DisplayItem; enabled: boolean }; result: { enabled: boolean } };
+  migration_preview: { args: { accountsOnly: boolean }; result: MigrationPlan };
+  migration_apply: { args: { accountsOnly: boolean }; result: MigrationPlan };
+  migration_rollback: { args: undefined; result: MigrationUndone };
   default_directory: { args: undefined; result: string };
   set_default_proxy: { args: { proxy: string }; result: string };
   start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
@@ -142,6 +154,14 @@ export const tauriBridge: Bridge = {
   setAppAutoGroup: async (group) => (await call('set_app_auto_group', { group })).group,
   startAppAuto: () => call('start_app_auto'),
   stopAppAuto: () => call('stop_app_auto'),
+  terminalStatus: () => call('terminal_status'),
+  terminalInstall: () => call('terminal_install'),
+  terminalUninstall: () => call('terminal_uninstall'),
+  displaySettings: () => call('display_settings'),
+  setDisplay: async (item, enabled) => (await call('set_display', { item, enabled })).enabled,
+  migrationPreview: (accountsOnly) => call('migration_preview', { accountsOnly }),
+  migrationApply: (accountsOnly) => call('migration_apply', { accountsOnly }),
+  migrationRollback: () => call('migration_rollback'),
   defaultDirectory: () => call('default_directory'),
   pickDirectory: async (start) => {
     const chosen = await open({ directory: true, multiple: false, defaultPath: start });

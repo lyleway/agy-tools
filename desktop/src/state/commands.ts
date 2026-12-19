@@ -8,11 +8,13 @@
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/appAuto::useAppAuto (POS: 桌面应用自动换号)
+ * - state/migration::useMigration (POS: 从 agy-bar 迁移)
  * - state/prefs::saveDefaultProxy, saveLaunch (POS: 本地偏好)
  * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
  * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
  * [OUTPUT]
- * - openNewSession / openAccounts / openAbout / requestCloseSession / requestQuit: 打开对话框
+ * - openNewSession / openAccounts / openAbout / openTerminalSettings / openMigration /
+ *   requestCloseSession / requestQuit: 打开对话框
  * - startSession / resumeSession / applyDefaultProxy: 启动、续接会话与保存默认代理（后台任务随之换用新代理）
  * - showReleaseNotes / downloadUpdate / requestApplyUpdate / applyUpdateNow: 查看更新内容、应用内下载并重启更新
  * - handleMenu: 响应菜单
@@ -26,9 +28,11 @@ import type { Session } from '../domain/types';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import { useAccounts } from './accounts';
 import { useAppAuto } from './appAuto';
+import { useMigration } from './migration';
 import { saveDefaultProxy, saveLaunch } from './prefs';
 import { isAlive, useSessions } from './sessions';
 import type { StartOptions } from './sessions';
+import { useTerminal } from './terminal';
 import { errorMessage, useUi } from './ui';
 import type { SessionPreset } from './ui';
 
@@ -42,6 +46,16 @@ export function openAccounts(): void {
 
 export function openAbout(): void {
   useUi.getState().open({ kind: 'about' });
+}
+
+export function openTerminalSettings(): void {
+  void useTerminal.getState().load();
+  useUi.getState().open({ kind: 'terminal' });
+}
+
+export function openMigration(): void {
+  void useMigration.getState().begin();
+  useUi.getState().open({ kind: 'migration' });
 }
 
 /** A running session asks first; an ended one just goes. */
@@ -152,6 +166,9 @@ export function handleMenu(action: MenuAction): void {
       break;
     case 'accounts':
       openAccounts();
+      break;
+    case 'terminal-settings':
+      openTerminalSettings();
       break;
     case 'close-session':
       if (sessions.activeId) requestCloseSession(sessions.activeId);
