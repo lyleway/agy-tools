@@ -1,16 +1,23 @@
 //! Proxy URL validation, normalization, and child-process environment injection.
 
 // [INPUT]
+// - core::run_json_within (POS: Python 核心调用)
 // - pty::open, size (POS: 伪终端子进程)
-// - shell_env::EnvMap (POS: 登录 shell 环境)
+// - shell_env::get, EnvMap (POS: 登录 shell 环境)
 // [OUTPUT]
-// - AppProxy: 应用默认代理状态（供额度刷新、添加账号与更新器使用）
 // - normalize_and_validate / apply_proxy_env / env_with_proxy: 代理地址校验规范化与环境变量注入
-// [POS] 网络代理支持。校验规范化代理地址、维护应用默认代理，并注入大小写 HTTP/HTTPS/ALL 代理变量与本地回环 NO_PROXY 排除规则。
+// - online_env: 登录环境加上核心的代理设置要求加入的变量，供应用自己联网时使用
+// [POS] 网络代理支持。校验规范化代理地址，给某个会话单独指定的代理注入大小写 HTTP/HTTPS/ALL 代理变量与
+//       本地回环 NO_PROXY 排除规则；应用自己联网（检查更新）时的代理由核心的设置决定，与终端共用同一份。
 
-use crate::shell_env::EnvMap;
+use crate::core;
+use crate::shell_env::{self, EnvMap};
+use serde_json::Value;
 use std::net::Ipv6Addr;
-use std::sync::Mutex;
+use std::time::Duration;
+
+/// Looking for a proxy to use may try a few local ports, one after the other.
+const ENV_TIMEOUT: Duration = Duration::from_secs(15);
 
 const SUPPORTED_SCHEMES: [&str; 4] = ["http", "https", "socks5", "socks5h"];
 const PROXY_ENV_KEYS: [&str; 6] = [
@@ -22,31 +29,6 @@ const PROXY_ENV_KEYS: [&str; 6] = [
     "all_proxy",
 ];
 const LOOPBACK_HOSTS: [&str; 3] = ["127.0.0.1", "localhost", "::1"];
-
-#[derive(Default)]
-pub struct AppProxy {
-    default_url: Mutex<Option<String>>,
-}
-
-impl AppProxy {
-    pub fn get(&self) -> String {
-        self.default_url
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-            .unwrap_or_default()
-    }
-
-    pub fn set(&self, raw: &str) -> Result<String, String> {
-        let normalized = normalize_and_validate(raw)?;
-        let mut guard = self
-            .default_url
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = (!normalized.is_empty()).then(|| normalized.clone());
-        Ok(normalized)
-    }
-}
 
 fn validate_port(raw: &str) -> Result<(), String> {
     if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
@@ -127,7 +109,10 @@ pub fn normalize_and_validate(raw: &str) -> Result<String, String> {
     if trimmed.is_empty() {
         return Ok(String::new());
     }
-    if trimmed.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
+    if trimmed
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
         return Err("代理地址不能包含空格或换行".to_string());
     }
     if let Some((raw_scheme, rest)) = trimmed.split_once("://") {
@@ -154,14 +139,20 @@ fn merged_no_proxy(env: &EnvMap) -> String {
     for key in ["NO_PROXY", "no_proxy"] {
         if let Some(value) = env.get(key) {
             for item in value.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-                if !entries.iter().any(|existing| existing.eq_ignore_ascii_case(item)) {
+                if !entries
+                    .iter()
+                    .any(|existing| existing.eq_ignore_ascii_case(item))
+                {
                     entries.push(item.to_string());
                 }
             }
         }
     }
     for host in LOOPBACK_HOSTS {
-        if !entries.iter().any(|existing| existing.eq_ignore_ascii_case(host)) {
+        if !entries
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(host))
+        {
             entries.push(host.to_string());
         }
     }
@@ -186,6 +177,30 @@ pub fn env_with_proxy(base: &EnvMap, raw_proxy: &str) -> Result<EnvMap, String> 
     let mut env = base.clone();
     apply_proxy_env(&mut env, raw_proxy)?;
     Ok(env)
+}
+
+/// `base` with the variables in the core's `{"env": {...}}` answer added; anything that is not a
+/// text variable is ignored.
+fn with_core_variables(mut base: EnvMap, answer: &Value) -> EnvMap {
+    if let Some(added) = answer.get("env").and_then(Value::as_object) {
+        for (key, value) in added {
+            if let Some(text) = value.as_str() {
+                base.insert(key.clone(), text.to_string());
+            }
+        }
+    }
+    base
+}
+
+/// The login environment with the proxy variables the user's proxy setting calls for. A core that
+/// cannot answer leaves the environment as it is: going online without the setting beats not
+/// going online.
+pub fn online_env() -> EnvMap {
+    let base = shell_env::get().clone();
+    match core::run_json_within(&["proxy", "env"], ENV_TIMEOUT) {
+        Ok(answer) => with_core_variables(base, &answer),
+        Err(_) => base,
+    }
 }
 
 #[cfg(test)]
@@ -251,19 +266,43 @@ mod tests {
 
     #[test]
     fn empty_proxy_leaves_existing_environment_untouched() {
-        let base = EnvMap::from([("HTTPS_PROXY".to_string(), "http://10.0.0.1:8080".to_string())]);
+        let base = EnvMap::from([(
+            "HTTPS_PROXY".to_string(),
+            "http://10.0.0.1:8080".to_string(),
+        )]);
         let env = env_with_proxy(&base, "").unwrap();
         assert_eq!(env, base);
     }
 
     #[test]
-    fn app_proxy_stores_and_clears_normalized_value() {
-        let state = AppProxy::default();
-        assert_eq!(state.get(), "");
-        assert_eq!(state.set("127.0.0.1:7897").unwrap(), "http://127.0.0.1:7897");
-        assert_eq!(state.get(), "http://127.0.0.1:7897");
-        assert_eq!(state.set("   ").unwrap(), "");
-        assert_eq!(state.get(), "");
+    fn the_cores_variables_are_added_over_the_environment() {
+        let base = EnvMap::from([
+            ("PATH".to_string(), "/usr/bin".to_string()),
+            ("NO_PROXY".to_string(), "old".to_string()),
+        ]);
+        let answer = serde_json::json!({
+            "env": { "HTTPS_PROXY": "http://127.0.0.1:7890", "NO_PROXY": "old,127.0.0.1" }
+        });
+        let env = with_core_variables(base, &answer);
+        assert_eq!(env["PATH"], "/usr/bin");
+        assert_eq!(env["HTTPS_PROXY"], "http://127.0.0.1:7890");
+        assert_eq!(env["NO_PROXY"], "old,127.0.0.1");
+    }
+
+    #[test]
+    fn an_answer_without_variables_leaves_the_environment_as_it_is() {
+        let base = EnvMap::from([(
+            "HTTPS_PROXY".to_string(),
+            "http://10.0.0.1:8080".to_string(),
+        )]);
+        for answer in [
+            serde_json::json!({ "env": {} }),
+            serde_json::json!({}),
+            serde_json::json!({ "env": ["HTTPS_PROXY"] }),
+            serde_json::json!({ "env": { "HTTPS_PROXY": 7 } }),
+        ] {
+            assert_eq!(with_core_variables(base.clone(), &answer), base);
+        }
     }
 
     // The child is `/bin/sh`, which exists only on POSIX; the environment handed to it is built and

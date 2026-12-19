@@ -33,10 +33,10 @@ export function AppAutoBar() {
   else if (tooSmall) hint = `「${chosen}」里的账号不足 2 个，暂时换不了；再给它加一个账号即可。`;
 
   return (
-    <div className="proxy-bar app-auto-bar">
-      <div className="proxy-bar__summary">
+    <div className="setting-bar app-auto-bar">
+      <div className="setting-bar__summary">
         <Icon name="rotate" size={14} />
-        <span className="proxy-bar__label">Antigravity 自动换号</span>
+        <span className="setting-bar__label">Antigravity 自动换号</span>
       </div>
       <label className="group-picker">
         <span className="select-wrap">

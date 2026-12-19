@@ -2,9 +2,9 @@
  * [INPUT]
  * - bridge::getBridge (POS: 后端桥入口)
  * - components/dialogs/AccountChoice::AccountChoice (POS: 账号选择)
- * - components/dialogs/DefaultProxyBar::DefaultProxyBar (POS: 默认代理配置条)
  * - components/dialogs/DirectoryField::DirectoryField (POS: 目录选择)
  * - components/dialogs/ModelField::ModelField (POS: 模型选择)
+ * - components/dialogs/ProxyBar::ProxyBar (POS: 网络代理配置条)
  * - components/dialogs/ProxyField::ProxyField (POS: 代理选择)
  * - components/dialogs/RecentConversationPicker::RecentConversationPicker (POS: 历史对话选择器)
  * - components/ui/Button::Button (POS: 按钮)
@@ -20,15 +20,16 @@
  * - domain/session::currentAccount (POS: 会话状态语义)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
- * - state/commands::applyDefaultProxy, startSession (POS: 用户命令)
- * - state/prefs::loadDefaultProxy, loadLaunch (POS: 本地偏好)
+ * - state/commands::startSession (POS: 用户命令)
+ * - state/prefs::loadLaunch (POS: 本地偏好)
+ * - state/proxy::useProxy (POS: 网络代理设置)
  * - state/sessions::useSessions (POS: 会话状态)
  * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - NewSessionDialog: 新建会话对话框
- * [POS] 新建会话对话框。选目录、账号（或某个轮换分组）、模型与可选代理后开始会话（无账号时先引导配置默认
- *       代理并添加账号）；也用于换个账号续接对话，保证所选账号与模型相互兼容后才允许开始。
+ * [POS] 新建会话对话框。选目录、账号（或某个轮换分组）、模型与只对这个会话生效的可选代理后开始会话
+ *       （无账号时先引导配置网络代理并添加账号）；也用于换个账号续接对话，保证所选账号与模型相互兼容后才允许开始。
  */
 
 import { useEffect, useState } from 'react';
@@ -47,8 +48,9 @@ import { autoGroup, autoTarget, groupNames } from '../../domain/rotation';
 import { currentAccount } from '../../domain/session';
 import type { Account, Family, RecentConversation } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
-import { applyDefaultProxy, startSession } from '../../state/commands';
-import { loadDefaultProxy, loadLaunch } from '../../state/prefs';
+import { startSession } from '../../state/commands';
+import { loadLaunch } from '../../state/prefs';
+import { useProxy } from '../../state/proxy';
 import { useSessions } from '../../state/sessions';
 import { errorMessage, useUi } from '../../state/ui';
 import type { SessionPreset } from '../../state/ui';
@@ -58,9 +60,9 @@ import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { AccountChoice } from './AccountChoice';
-import { DefaultProxyBar } from './DefaultProxyBar';
 import { DirectoryField } from './DirectoryField';
 import { ModelField } from './ModelField';
+import { ProxyBar } from './ProxyBar';
 import { ProxyField } from './ProxyField';
 import { RecentConversationPicker } from './RecentConversationPicker';
 
@@ -140,7 +142,7 @@ export function NewSessionDialog({ preset, inert }: { preset?: SessionPreset; in
             添加账号
           </Button>
         </div>
-        <DefaultProxyBar hint="未开启 TUN 模式时，可先填写代理再添加账号" />
+        <ProxyBar hint="未开启 TUN 模式时，可先设置网络代理再添加账号" />
       </Dialog>
     );
   }
@@ -158,7 +160,7 @@ function NewSessionForm({
 }) {
   const close = useUi((state) => state.close);
   const home = useUi((state) => state.home);
-  const uiDefaultProxy = useUi((state) => state.defaultProxy);
+  const proxyStatus = useProxy((state) => state.status);
   const notify = useUi((state) => state.notify);
   const resume = preset?.resume;
   const replaced = useSessions((state) =>
@@ -166,12 +168,12 @@ function NewSessionForm({
   );
   const now = useNow(60_000);
   const [saved] = useState(loadLaunch);
-  const currentDefaultProxy = uiDefaultProxy || loadDefaultProxy();
 
   const [cwd, setCwd] = useState(preset?.cwd ?? (saved.cwd === '' ? home : saved.cwd));
-  const [proxy, setProxy] = useState(() => preset?.proxy ?? saved.proxy);
-  const [saveAsDefault, setSaveAsDefault] = useState(
-    () => resume === undefined && currentDefaultProxy === '',
+  const [proxy, setProxy] = useState(() => preset?.proxy ?? '');
+  // Offered up front only while there is no network proxy yet: the first one typed is likely the one.
+  const [saveAsSetting, setSaveAsSetting] = useState(
+    () => resume === undefined && proxyStatus?.mode === 'off',
   );
   const locked = resume !== undefined && resume.unlockModel !== true;
   const [initial] = useState(() => {
@@ -262,9 +264,9 @@ function NewSessionForm({
     if (!ready) return;
     setStarting(true);
     const normalizedProxy = parsedProxy.value;
-    if (saveAsDefault && normalizedProxy !== '') {
+    if (saveAsSetting && normalizedProxy !== '') {
       try {
-        await applyDefaultProxy(normalizedProxy);
+        await useProxy.getState().apply({ mode: 'manual', url: normalizedProxy });
       } catch (error) {
         notify(errorMessage(error), 'error');
         setStarting(false);
@@ -380,10 +382,10 @@ function NewSessionForm({
           value={proxy}
           normalizedValue={parsedProxy.ok ? parsedProxy.value : ''}
           error={proxyError}
-          saveAsDefault={saveAsDefault}
+          saveAsSetting={saveAsSetting}
           recentProxies={saved.recentProxies}
           onChange={setProxy}
-          onSaveAsDefaultChange={setSaveAsDefault}
+          onSaveAsSettingChange={setSaveAsSetting}
         />
         <button type="submit" hidden />
       </form>

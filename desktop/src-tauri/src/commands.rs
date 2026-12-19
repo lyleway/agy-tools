@@ -5,7 +5,7 @@
 
 // [INPUT]
 // - core::run_json (POS: Python 核心调用)
-// - proxy::AppProxy, env_with_proxy (POS: 网络代理支持)
+// - proxy::online_env (POS: 网络代理支持)
 // - sessions::NewSession, Sessions (POS: 终端会话管理)
 // - shell_env::home (POS: 登录 shell 环境)
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
@@ -16,19 +16,18 @@
 //   remove_account: 转交核心的短命令
 // - switch_app: 让 Antigravity 桌面应用改用某个账号（原地切换，必要时退出重开，都由核心完成）
 // - set_app_auto_group: 选定 Antigravity 桌面应用自动换号用的轮换分组（空则关闭）
-// - set_default_proxy: 更新应用默认代理
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
 // - start_app_auto / stop_app_auto: 开始、停止看管 Antigravity 应用账号额度的长任务
 // - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
-// - agy_version: 本机 agy CLI 版本与最新版（经核心，带应用默认代理）
+// - agy_version: 本机 agy CLI 版本与最新版（经核心，代理由核心的设置决定）
 // - default_directory / quit_app: 用户主目录与退出应用
 // - update_tray / show_main: 更新托盘图标的提示文字；收起托盘悬浮窗并唤起主窗口
 // [POS] 窗口命令。窗口能让后端做的事：短命令转交核心，流式任务与终端会话交给各自的管理器；
 //       任何会等待进程或登录 shell 的工作都不占主线程，失败以用户能读懂的句子返回。
 
 use crate::core;
-use crate::proxy::AppProxy;
+use crate::proxy;
 use crate::sessions::{NewSession, Sessions};
 use crate::shell_env;
 use crate::stream::{Kind, Started, Streams};
@@ -52,16 +51,10 @@ pub async fn health() -> Result<Value, String> {
     blocking(|| core::run_json(&["health"])).await
 }
 
-/// The installed agy version and the newest one, asked of the core with the app proxy
-/// applied so the manifest lookup follows the user's proxy setting.
+/// The installed agy version and the newest one; the core's proxy setting applies to the lookup.
 #[tauri::command]
-pub async fn agy_version(app_proxy: State<'_, AppProxy>) -> Result<Value, String> {
-    let proxy_url = app_proxy.get();
-    blocking(move || {
-        let env = crate::proxy::env_with_proxy(shell_env::get(), &proxy_url)?;
-        core::run_json_with_env(&["agy-version"], &env)
-    })
-    .await
+pub async fn agy_version() -> Result<Value, String> {
+    blocking(|| core::run_json(&["agy-version"])).await
 }
 
 #[tauri::command]
@@ -145,18 +138,11 @@ pub async fn default_directory() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn set_default_proxy(app_proxy: State<'_, AppProxy>, proxy: String) -> Result<String, String> {
-    app_proxy.set(&proxy)
-}
-
-#[tauri::command]
 pub async fn start_refresh(
     app: AppHandle,
-    app_proxy: State<'_, AppProxy>,
     force: bool,
     email: Option<String>,
 ) -> Result<(), String> {
-    let proxy_url = app_proxy.get();
     blocking(move || {
         let mut args: Vec<String> = vec!["refresh".to_string()];
         if force {
@@ -171,22 +157,18 @@ pub async fn start_refresh(
         }
         let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
         app.state::<Streams>()
-            .start(&app, Kind::Refresh, &arg_refs, &proxy_url)
+            .start(&app, Kind::Refresh, &arg_refs)
             .map(|_| ())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn start_add_account(
-    app: AppHandle,
-    app_proxy: State<'_, AppProxy>,
-) -> Result<(), String> {
-    let proxy_url = app_proxy.get();
+pub async fn start_add_account(app: AppHandle) -> Result<(), String> {
     blocking(move || {
         match app
             .state::<Streams>()
-            .start(&app, Kind::AddAccount, &["add-account"], &proxy_url)?
+            .start(&app, Kind::AddAccount, &["add-account"])?
         {
             Started::Launched => Ok(()),
             Started::AlreadyRunning => Err("已有一个添加账号的流程正在进行".to_string()),
@@ -212,11 +194,10 @@ pub fn cancel_add_account(streams: State<'_, Streams>) {
 
 /// Starting it again while it runs changes nothing.
 #[tauri::command]
-pub async fn start_app_auto(app: AppHandle, app_proxy: State<'_, AppProxy>) -> Result<(), String> {
-    let proxy_url = app_proxy.get();
+pub async fn start_app_auto(app: AppHandle) -> Result<(), String> {
     blocking(move || {
         app.state::<Streams>()
-            .start(&app, Kind::AppAuto, &["app-auto"], &proxy_url)
+            .start(&app, Kind::AppAuto, &["app-auto"])
             .map(|_| ())
     })
     .await
@@ -275,19 +256,13 @@ pub fn show_main(app: AppHandle) {
 }
 
 #[tauri::command]
-pub async fn check_update(app_proxy: State<'_, AppProxy>) -> Result<Option<UpdateInfo>, String> {
-    let proxy_url = app_proxy.get();
-    blocking(move || updater::check(&proxy_url)).await
+pub async fn check_update() -> Result<Option<UpdateInfo>, String> {
+    blocking(|| updater::check(&proxy::online_env())).await
 }
 
 #[tauri::command]
-pub async fn prepare_update(
-    app: AppHandle,
-    app_proxy: State<'_, AppProxy>,
-    info: UpdateInfo,
-) -> Result<String, String> {
-    let proxy_url = app_proxy.get();
-    blocking(move || app.state::<Updater>().prepare(info, &proxy_url)).await
+pub async fn prepare_update(app: AppHandle, info: UpdateInfo) -> Result<String, String> {
+    blocking(move || app.state::<Updater>().prepare(info, &proxy::online_env())).await
 }
 
 #[tauri::command]

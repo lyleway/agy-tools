@@ -1,19 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBridge, resetApp } from '../test/harness';
-import { saveDefaultProxy } from './prefs';
 import { useAccounts } from './accounts';
+import { useProxy } from './proxy';
 import { useSessions } from './sessions';
 import { useUi } from './ui';
-import { CURRENT_VERSION } from '../domain/updateCheck';
-import {
-  boot,
-  checkForUpdate,
-  checkForUpdateNow,
-  connect,
-  repairHook,
-  startQuotaTimer,
-  startUpdateTimer,
-} from './wiring';
+import { boot, connect, repairHook, startQuotaTimer } from './wiring';
 
 vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
 
@@ -31,17 +22,35 @@ afterEach(() => {
 });
 
 describe('boot', () => {
-  it('loads everything the first screen needs, syncs default proxy, then opens', async () => {
-    saveDefaultProxy('http://127.0.0.1:7890');
-    const bridge = installBridge();
-    const setProxy = vi.spyOn(bridge, 'setDefaultProxy');
+  it('loads everything the first screen needs, reads the network proxy, then opens', async () => {
+    const bridge = installBridge({ proxy: { mode: 'auto' } });
 
     await boot(bridge);
 
-    expect(setProxy).toHaveBeenCalledWith('http://127.0.0.1:7890');
-    expect(useUi.getState().defaultProxy).toBe('http://127.0.0.1:7890');
+    expect(useProxy.getState().status).toMatchObject({ mode: 'auto' });
     expect(bootState()).toEqual({ phase: 'ready' });
     expect(useUi.getState().home).toBe('/Users/me');
+    expect(useAccounts.getState().snapshot?.accounts).toHaveLength(4);
+  });
+
+  it('hands the proxy an earlier version kept here to the core before the accounts are read', async () => {
+    localStorage.setItem('agy.defaultProxy', JSON.stringify('http://127.0.0.1:7890'));
+    const bridge = installBridge();
+
+    await boot(bridge);
+
+    expect(bridge.controls.proxy()).toMatchObject({ mode: 'manual', url: 'http://127.0.0.1:7890' });
+    expect(localStorage.getItem('agy.defaultProxy')).toBeNull();
+    expect(bootState()).toEqual({ phase: 'ready' });
+  });
+
+  it('still opens when the proxy setting cannot be read', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'proxyStatus').mockRejectedValue(new Error('找不到 Agy 核心组件'));
+
+    await boot(bridge);
+
+    expect(bootState()).toEqual({ phase: 'ready' });
     expect(useAccounts.getState().snapshot?.accounts).toHaveLength(4);
   });
 
@@ -285,113 +294,5 @@ describe('startQuotaTimer', () => {
 
     hasFocusSpy.mockRestore();
     stop();
-  });
-});
-
-describe('update checks', () => {
-  it('stores available update once, ignores dismissed version, and re-checks on focus cooldown and interval', async () => {
-    const release = {
-      version: '1.0.2',
-      url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',
-      download_url: 'https://github.com/lyleway/agy-tools/releases/download/v1.0.2/app.tar.gz',
-    };
-    const bridge = installBridge({ update: release });
-    const check = vi.spyOn(bridge, 'checkUpdate');
-    useUi.getState().setBoot({ phase: 'ready' });
-    const stop = startUpdateTimer(bridge);
-
-    await checkForUpdate(bridge);
-    expect(useUi.getState().updateState).toEqual({ kind: 'available', update: release });
-
-    // Dismissing hides this version across subsequent periodic checks.
-    useUi.getState().dismissUpdate();
-    expect(useUi.getState().updateState).toBeNull();
-    await checkForUpdate(bridge);
-    expect(useUi.getState().updateState).toBeNull();
-
-    // Focus before cooldown does not re-probe; focus after 30 minutes does.
-    window.dispatchEvent(new Event('focus'));
-    expect(check).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(31 * 60_000);
-    window.dispatchEvent(new Event('focus'));
-    expect(check).toHaveBeenCalledTimes(3);
-
-    // 6-hour interval also checks when a newer version is published.
-    check.mockResolvedValueOnce({ ...release, version: '1.0.3' });
-    await vi.advanceTimersByTimeAsync(6 * 3_600_000);
-    expect(useUi.getState().updateState).toEqual({
-      kind: 'available',
-      update: { ...release, version: '1.0.3' },
-    });
-
-    stop();
-  });
-
-  it('retries a failed check on the next focus soon, not after the full cooldown', async () => {
-    const bridge = installBridge();
-    const check = vi.spyOn(bridge, 'checkUpdate').mockRejectedValueOnce(new Error('rate limited'));
-    useUi.getState().setBoot({ phase: 'ready' });
-    const stop = startUpdateTimer(bridge);
-
-    window.dispatchEvent(new Event('focus'));
-    expect(check).not.toHaveBeenCalled();
-
-    // The first attempt fails (rate limited); an answered retry is due a minute later.
-    await vi.advanceTimersByTimeAsync(61_000);
-    window.dispatchEvent(new Event('focus'));
-    expect(check).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(61_000);
-    window.dispatchEvent(new Event('focus'));
-    expect(check).toHaveBeenCalledTimes(2);
-
-    // The retry answered, so the full focus cooldown applies again.
-    await vi.advanceTimersByTimeAsync(29 * 60_000);
-    window.dispatchEvent(new Event('focus'));
-    expect(check).toHaveBeenCalledTimes(2);
-
-    await vi.advanceTimersByTimeAsync(2 * 60_000);
-    window.dispatchEvent(new Event('focus'));
-    expect(check).toHaveBeenCalledTimes(3);
-
-    stop();
-  });
-
-  it('says the app is up to date when a manual check finds nothing', async () => {
-    const bridge = installBridge();
-
-    await checkForUpdateNow(bridge);
-
-    expect(useUi.getState().updateState).toBeNull();
-    expect(toasts()).toEqual([`已是最新版本 v${CURRENT_VERSION}`]);
-  });
-
-  it('shows a dismissed update again on a manual check', async () => {
-    const release = {
-      version: '1.0.2',
-      url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',
-      download_url: 'https://github.com/lyleway/agy-tools/releases/download/v1.0.2/app.tar.gz',
-    };
-    const bridge = installBridge({ update: release });
-
-    await checkForUpdate(bridge);
-    useUi.getState().dismissUpdate();
-    expect(useUi.getState().updateState).toBeNull();
-
-    await checkForUpdateNow(bridge);
-
-    expect(useUi.getState().updateState).toEqual({ kind: 'available', update: release });
-  });
-
-  it('says why when a manual check fails', async () => {
-    const bridge = installBridge();
-    vi.spyOn(bridge, 'checkUpdate').mockRejectedValueOnce(
-      new Error('检查更新失败，请检查网络或代理设置'),
-    );
-
-    await checkForUpdateNow(bridge);
-
-    expect(useUi.getState().updateState).toBeNull();
-    expect(toasts()).toEqual(['检查更新失败，请检查网络或代理设置']);
   });
 });

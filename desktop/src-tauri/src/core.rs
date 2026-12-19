@@ -7,9 +7,8 @@
 // [OUTPUT]
 // - locate: 定位 agy-core
 // - command: 带登录 shell 环境的核心命令
-// - command_with_env: 带指定环境变量的核心命令
 // - invocation_with_env: 核心的启动程序与参数（Windows 上经 Python 运行），供终端会话启动
-// - run_json / run_json_with_env / run_json_within: 运行短命令并解析其输出的 JSON（最后一个可指定等多久）
+// - run_json / run_json_within: 运行短命令并解析其输出的 JSON（后者可指定等多久）
 // [POS] Python 核心调用。找到 agy-core（应用包内，开发版回退到源码目录），以用户的登录 shell
 //       环境运行短命令并取回 JSON。
 
@@ -119,7 +118,7 @@ fn locate_windows_python(env: &shell_env::EnvMap) -> Option<PathBuf> {
 }
 
 /// A core invocation with the given environment, ready to be spawned.
-pub fn command_with_env(args: &[&str], env: &shell_env::EnvMap) -> Result<Command, String> {
+fn command_with_env(args: &[&str], env: &shell_env::EnvMap) -> Result<Command, String> {
     let (program, full_args) = invocation_with_env(args, env)?;
     let mut command = Command::new(program);
     command
@@ -144,11 +143,6 @@ pub fn run_json(args: &[&str]) -> Result<Value, String> {
 /// Like `run_json`, for a command that may wait on the user (a system dialog) for a long time.
 pub fn run_json_within(args: &[&str], timeout: Duration) -> Result<Value, String> {
     run_json_command(args, command(args)?, timeout)
-}
-
-/// Runs a short command with a caller-built environment (for example the app proxy).
-pub fn run_json_with_env(args: &[&str], env: &shell_env::EnvMap) -> Result<Value, String> {
-    run_json_command(args, command_with_env(args, env)?, SHORT_COMMAND_TIMEOUT)
 }
 
 fn run_json_command(

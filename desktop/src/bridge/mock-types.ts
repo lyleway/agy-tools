@@ -4,6 +4,7 @@
  * [INPUT]
  * - bridge/types::AppAutoEvent, Bridge, MenuAction (POS: 后端桥接口)
  * - domain/migration::MigrationPlan (POS: 从 agy-bar 迁移)
+ * - domain/proxy::ProxySetting (POS: 网络代理规则)
  * - domain/terminal::DisplaySettings, TerminalStatus (POS: 终端命令)
  * - domain/types::AccountsSnapshot, Health, RecentConversation (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
@@ -15,6 +16,7 @@
  */
 
 import type { MigrationPlan } from '../domain/migration';
+import type { ProxySetting } from '../domain/proxy';
 import type { DisplaySettings, TerminalStatus } from '../domain/terminal';
 import type { AccountsSnapshot, Health, RecentConversation } from '../domain/types';
 import type { AgyCliVersion, ReleaseUpdate } from '../domain/updateCheck';
@@ -47,6 +49,12 @@ export interface MockOptions {
   display?: DisplaySettings;
   /** What agy-bar left on the machine; defaults to nothing (it was never there). */
   agyBar?: MigrationPlan;
+  /** The saved proxy setting at the start; defaults to off with no address. */
+  proxy?: Partial<ProxySetting>;
+  /** The proxy software the machine runs, which the automatic mode finds; defaults to none. */
+  proxyFound?: string;
+  /** A proxy the terminal environment already names, which wins over the setting. */
+  proxyEnvironment?: string;
 }
 
 export interface MockControls {
@@ -57,12 +65,12 @@ export interface MockControls {
   closed: string[];
   /** Cancels whatever the simulation still has scheduled. */
   dispose: () => void;
-  /** Most recent default proxy applied via `setDefaultProxy`. */
-  getDefaultProxy: () => string;
   /** Plays an event of the simulated task that switches the Antigravity app's account. */
   emitAppAuto: (event: AppAutoEvent) => void;
   /** Whether that task is running. */
   appAutoRunning: () => boolean;
+  /** The saved proxy setting as it is now. */
+  proxy: () => ProxySetting;
   /** The terminal commands as they are now. */
   terminal: () => TerminalStatus;
   /** What sessions show now. */

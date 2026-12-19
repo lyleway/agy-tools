@@ -175,6 +175,50 @@ describe('the terminal commands', () => {
   });
 });
 
+describe('the network proxy', () => {
+  const status = {
+    mode: 'manual',
+    url: 'http://127.0.0.1:7890',
+    bypass: ['.local'],
+    effective: { url: 'http://127.0.0.1:7890', source: 'saved', reachable: true },
+  };
+
+  it('reads how it stands', async () => {
+    invoke.mockResolvedValue(status);
+
+    await expect(tauriBridge.proxyStatus()).resolves.toEqual(status);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('proxy_status', undefined);
+  });
+
+  it('chooses a way, with the address that matters to the manual one, and gives back how it stands', async () => {
+    invoke.mockResolvedValue(status);
+
+    await expect(tauriBridge.proxySet('manual', 'http://127.0.0.1:7890')).resolves.toEqual(status);
+    await tauriBridge.proxySet('auto', '');
+
+    expect(invoke.mock.calls).toEqual([
+      ['proxy_set', { mode: 'manual', url: 'http://127.0.0.1:7890' }],
+      ['proxy_set', { mode: 'auto', url: '' }],
+    ]);
+  });
+
+  it('replaces the hosts that skip it', async () => {
+    invoke.mockResolvedValue({ ...status, bypass: ['.corp.com'] });
+
+    await expect(tauriBridge.proxyBypass(['.corp.com'])).resolves.toMatchObject({ bypass: ['.corp.com'] });
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('proxy_bypass', { hosts: ['.corp.com'] });
+  });
+
+  it('passes on the sentence the core gave when it refuses an address', async () => {
+    const refusal = '代理端口必须是 1 到 65535 之间的数字';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.proxySet('manual', '127.0.0.1:0')).rejects.toThrow(refusal);
+  });
+});
+
 describe('what sessions show', () => {
   it('reads both switches at once', async () => {
     invoke.mockResolvedValue({ hud: true, title: false });

@@ -2,6 +2,7 @@
  * [INPUT]
  * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
  * - domain/migration::MigrationPlan, MigrationUndone (POS: 从 agy-bar 迁移)
+ * - domain/proxy::ProxyMode, ProxyStatus (POS: 网络代理规则)
  * - domain/terminal::DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
@@ -15,6 +16,7 @@ import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { MigrationPlan, MigrationUndone } from '../domain/migration';
+import type { ProxyMode, ProxyStatus } from '../domain/proxy';
 import type { DisplayItem, DisplaySettings, TerminalStatus } from '../domain/terminal';
 import type {
   AccountsSnapshot,
@@ -64,7 +66,9 @@ interface Commands {
   migration_apply: { args: { accountsOnly: boolean }; result: MigrationPlan };
   migration_rollback: { args: undefined; result: MigrationUndone };
   default_directory: { args: undefined; result: string };
-  set_default_proxy: { args: { proxy: string }; result: string };
+  proxy_status: { args: undefined; result: ProxyStatus };
+  proxy_set: { args: { mode: ProxyMode; url: string }; result: ProxyStatus };
+  proxy_bypass: { args: { hosts: string[] }; result: ProxyStatus };
   start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
   start_add_account: { args: undefined; result: undefined };
   submit_auth_code: { args: { code: string }; result: undefined };
@@ -168,7 +172,9 @@ export const tauriBridge: Bridge = {
     return typeof chosen === 'string' ? chosen : null;
   },
   openUrl: (url) => openUrl(url),
-  setDefaultProxy: (proxy) => call('set_default_proxy', { proxy }),
+  proxyStatus: () => call('proxy_status'),
+  proxySet: (mode, url) => call('proxy_set', { mode, url }),
+  proxyBypass: (hosts) => call('proxy_bypass', { hosts }),
 
   startRefresh: (force, email) => call('start_refresh', { force, email: email ?? null }),
   startAddAccount: () => call('start_add_account'),

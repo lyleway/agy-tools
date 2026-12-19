@@ -12,7 +12,7 @@
  * - platform/env::isMacOS (POS: 前端平台工具)
  * - state/commands::handleMenu, requestQuit (POS: 用户命令)
  * - state/migration::useMigration (POS: 从 agy-bar 迁移)
- * - state/prefs::loadDefaultProxy (POS: 本地偏好)
+ * - state/proxy::useProxy (POS: 网络代理设置)
  * - state/sessions::useSessions (POS: 会话状态)
  * - state/terminal::useTerminal (POS: 终端设置)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
@@ -20,7 +20,7 @@
  * - connect / boot / checkForUpdate / checkForUpdateNow / startQuotaTimer / startUpdateTimer /
  *   repairHook: 订阅、启动、定时器、修复钩子
  * [POS] 后端接线。连接应用与后端：订阅事件（会话报告额度用尽时立即重读账号额度）、让桌面应用自动换号的任务
- *       跟随所选分组、启动检查与默认代理同步、额度定时刷新、更新检查与钩子修复；macOS 上启动后还会
+ *       跟随所选分组、启动检查与旧版默认代理交给核心、额度定时刷新、更新检查与钩子修复；macOS 上启动后还会
  *       接上失效的终端命令，并看一眼 agy-bar 有没有留下可以迁移的内容。
  */
 
@@ -39,7 +39,7 @@ import { isWindowActive, useAccounts } from './accounts';
 import { useAppAuto } from './appAuto';
 import { handleMenu, requestQuit } from './commands';
 import { useMigration } from './migration';
-import { loadDefaultProxy } from './prefs';
+import { useProxy } from './proxy';
 import { useSessions } from './sessions';
 import { useTerminal } from './terminal';
 import { errorMessage, useUi } from './ui';
@@ -96,9 +96,7 @@ export async function boot(bridge: Bridge): Promise<void> {
     }
     ui.setHookProblem(await hookProblemAfterRepair(bridge, health.hook_problem !== null));
     ui.setHome(await bridge.defaultDirectory());
-    const savedProxy = loadDefaultProxy();
-    const appliedProxy = await bridge.setDefaultProxy(savedProxy).catch(() => savedProxy);
-    ui.setDefaultProxy(appliedProxy);
+    await useProxy.getState().adoptLegacy();
     await useAccounts.getState().load();
     useSessions.getState().restoreSaved();
     await useSessions.getState().refreshModels((id) => bridge.conversationModel(id));

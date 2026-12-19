@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, sampleSnapshot } from '../../bridge/mock-data';
 import { autoTarget } from '../../domain/rotation';
 import { useAccounts } from '../../state/accounts';
-import { saveDefaultProxy, saveLaunch } from '../../state/prefs';
+import { loadLaunch, rememberRecentProxy, saveLaunch } from '../../state/prefs';
 import { useSessions } from '../../state/sessions';
 import { useUi } from '../../state/ui';
 import { resetApp } from '../../test/harness';
@@ -160,16 +160,16 @@ describe('NewSessionDialog', () => {
     expect(start()).toBeDisabled();
   });
 
-  it('asks for an account first when there are none, and prefills the newly saved default proxy after adding one', async () => {
+  it('asks for an account first when there are none, and lets the network proxy be set up before adding one', async () => {
     const { bridge, user } = await openDialog(undefined, { snapshot: { ...sampleSnapshot(), accounts: [] } });
-    const setDefault = vi.spyOn(bridge, 'setDefaultProxy');
 
     expect(start()).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: '设置代理' }));
-    await user.type(screen.getByRole('textbox', { name: '默认代理' }), '127.0.0.1:7897');
+    await user.click(await screen.findByRole('button', { name: '设置代理' }));
+    await user.click(screen.getByRole('radio', { name: /手动指定/ }));
+    await user.type(screen.getByRole('textbox', { name: '代理地址' }), '127.0.0.1:7897');
     await user.click(screen.getByRole('button', { name: '应用' }));
     await waitFor(() => {
-      expect(setDefault).toHaveBeenCalledWith('http://127.0.0.1:7897');
+      expect(bridge.controls.proxy()).toMatchObject({ mode: 'manual', url: 'http://127.0.0.1:7897' });
     });
 
     await user.click(screen.getByRole('button', { name: '添加账号' }));
@@ -180,44 +180,72 @@ describe('NewSessionDialog', () => {
       useAccounts.setState({ snapshot: sampleSnapshot() });
     });
 
-    const proxyInput = await screen.findByRole('textbox', { name: '代理（可选）' });
-    expect(proxyInput).toHaveValue('http://127.0.0.1:7897');
-    expect(screen.getByRole('checkbox', { name: /同时设为默认代理/ })).not.toBeChecked();
+    // The network proxy already applies to the session, so its own proxy starts empty.
+    const proxyInput = await screen.findByRole('textbox', { name: '这个会话的代理（可选）' });
+    expect(proxyInput).toHaveValue('');
+    expect(screen.queryByRole('checkbox', { name: /同时设为网络代理/ })).toBeNull();
   });
 
-  it('normalizes proxy input, syncs default proxy when checked, and remembers recent proxies', async () => {
+  it('normalizes a session’s proxy, makes it the network proxy while there is none, and remembers it', async () => {
     const { bridge, user, create } = await openDialog();
-    const setDefault = vi.spyOn(bridge, 'setDefaultProxy');
 
-    const proxyInput = screen.getByRole('textbox', { name: '代理（可选）' });
+    const proxyInput = screen.getByRole('textbox', { name: '这个会话的代理（可选）' });
     await user.type(proxyInput, '127.0.0.1:7890');
-    expect(screen.getByRole('checkbox', { name: /同时设为默认代理/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /同时设为网络代理/ })).toBeChecked();
 
     await user.click(start());
 
     await waitFor(() => {
-      expect(setDefault).toHaveBeenCalledWith('http://127.0.0.1:7890');
       expect(create).toHaveBeenCalledWith(
         expect.objectContaining({ proxy: 'http://127.0.0.1:7890' }),
         expect.any(Function),
       );
     });
-    expect(bridge.controls.getDefaultProxy()).toBe('http://127.0.0.1:7890');
+    expect(bridge.controls.proxy()).toMatchObject({ mode: 'manual', url: 'http://127.0.0.1:7890' });
+    expect(loadLaunch().recentProxies).toEqual(['http://127.0.0.1:7890']);
   });
 
-  it('blocks launch when proxy format is invalid and supports recent proxy chips and clearing', async () => {
-    saveDefaultProxy('socks5://127.0.0.1:1080');
+  it('keeps a session’s own proxy to the session when a network proxy is already set', async () => {
+    const { bridge, user, create } = await openDialog(undefined, { proxy: { mode: 'auto' } });
+
+    await user.type(screen.getByRole('textbox', { name: '这个会话的代理（可选）' }), '127.0.0.1:7890');
+    expect(screen.getByRole('checkbox', { name: /同时设为网络代理/ })).not.toBeChecked();
+    await user.click(start());
+
+    await waitFor(() => {
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ proxy: 'http://127.0.0.1:7890' }),
+        expect.any(Function),
+      );
+    });
+    expect(bridge.controls.proxy().mode).toBe('auto');
+  });
+
+  it('does not start a session on the proxy an earlier session used, only offers it again', async () => {
     saveLaunch({ cwd: '/Users/me', account: autoTarget('Pro'), model: '', proxy: 'http://127.0.0.1:7890' });
     const { user, create } = await openDialog();
 
-    const proxyInput = screen.getByRole('textbox', { name: '代理（可选）' });
-    expect(proxyInput).toHaveValue('http://127.0.0.1:7890');
-
-    await user.click(screen.getByRole('button', { name: '清空' }));
+    const proxyInput = screen.getByRole('textbox', { name: '这个会话的代理（可选）' });
     expect(proxyInput).toHaveValue('');
+    await user.click(start());
 
+    await waitFor(() => {
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ proxy: '' }), expect.any(Function));
+    });
+  });
+
+  it('offers the recent proxies as choices, can clear the field, and blocks an address nobody supports', async () => {
+    saveLaunch({ cwd: '/Users/me', account: autoTarget('Pro'), model: '', proxy: 'http://127.0.0.1:7890' });
+    rememberRecentProxy('socks5://127.0.0.1:1080');
+    const { user, create } = await openDialog();
+
+    const proxyInput = screen.getByRole('textbox', { name: '这个会话的代理（可选）' });
     await user.click(screen.getByRole('button', { name: 'socks5://127.0.0.1:1080' }));
     expect(proxyInput).toHaveValue('socks5://127.0.0.1:1080');
+    await user.click(screen.getByRole('button', { name: '清空' }));
+    expect(proxyInput).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: '127.0.0.1:7890' }));
+    expect(proxyInput).toHaveValue('http://127.0.0.1:7890');
 
     await user.clear(proxyInput);
     await user.type(proxyInput, 'ftp://127.0.0.1:21');
@@ -297,7 +325,7 @@ describe('NewSessionDialog', () => {
         resume: { conversationId: 'conv-9', replaces: replaced },
       });
 
-      const proxyInput = screen.getByRole('textbox', { name: '代理（可选）' });
+      const proxyInput = screen.getByRole('textbox', { name: '这个会话的代理（可选）' });
       expect(proxyInput).toHaveValue('');
 
       await user.click(screen.getByRole('button', { name: '继续对话' }));

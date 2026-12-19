@@ -5,6 +5,7 @@
  * [INPUT]
  * - bridge/mock-data::account, quotaOf, sampleConversations, sampleSnapshot (POS: 模拟桥样例数据)
  * - bridge/mock-listeners::Listeners (POS: 模拟桥的事件订阅)
+ * - bridge/mock-proxy::createMockProxy (POS: 模拟桥的代理部分)
  * - bridge/mock-setup::createMockSetup (POS: 模拟桥的终端部分)
  * - bridge/mock-types::MockApp, MockBridge, MockControls, MockOptions (POS: 模拟桥类型)
  * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, MenuAction, RefreshEvent
@@ -17,8 +18,8 @@
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
- *       默认代理、桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局），
- *       终端命令与迁移交给 mock-setup。
+ *       桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局），
+ *       终端命令与迁移交给 mock-setup，网络代理交给 mock-proxy。
  */
 
 import { parseProxyInput } from '../domain/proxy';
@@ -28,6 +29,7 @@ import { autoPick, familyOf } from '../domain/quota';
 import { GROUP_NAME_MAX, autoGroup, groupNames, withAppAutoGroup } from '../domain/rotation';
 import { account, quotaOf, sampleConversations, sampleSnapshot } from './mock-data';
 import { Listeners } from './mock-listeners';
+import { createMockProxy } from './mock-proxy';
 import { createMockSetup } from './mock-setup';
 import type { MockApp, MockBridge, MockControls, MockOptions } from './mock-types';
 import type {
@@ -94,7 +96,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
         });
 
   const setup = createMockSetup(options, answer);
-  let defaultProxy = '';
+  const proxy = createMockProxy(options, answer);
   let appAutoRunning = false;
   const controls: MockControls = {
     emitMenu: (action) => {
@@ -109,12 +111,12 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       timers.forEach(clearTimeout);
       timers.clear();
     },
-    getDefaultProxy: () => defaultProxy,
     emitAppAuto: (event) => {
       appAuto.emit(event);
     },
     appAutoRunning: () => appAutoRunning,
     ...setup.controls,
+    ...proxy.controls,
   };
   let refreshing = false;
   let addingAccount = false;
@@ -178,6 +180,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   return {
     controls,
     ...setup.bridge,
+    ...proxy.bridge,
     health: () =>
       answer(options.health ?? { agy_installed: true, agy_path: `${home}/.local/bin/agy`, hook_problem: null }),
     agyVersion: () => answer(options.agyVersion ?? SAMPLE_AGY_VERSION),
@@ -250,12 +253,6 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     defaultDirectory: () => answer(home),
     pickDirectory: () => answer(`${home}/projects/picked-folder`),
     openUrl: () => answer(undefined),
-    setDefaultProxy: (proxy) => {
-      const parsed = parseProxyInput(proxy);
-      if (!parsed.ok) return Promise.reject(new Error(parsed.error));
-      defaultProxy = parsed.value;
-      return answer(parsed.value);
-    },
 
     startRefresh: (_force, email) => {
       if (refreshing) return answer(undefined);

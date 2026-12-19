@@ -212,7 +212,7 @@ describe('sessions', () => {
     const [open] = await screen.findAllByRole('button', { name: /新建会话/ });
     await user.click(open as HTMLElement);
     const dialog = await screen.findByRole('dialog', { name: '新建会话' });
-    await user.type(within(dialog).getByRole('textbox', { name: '代理（可选）' }), 'socks5://u:p@127.0.0.1:1080');
+    await user.type(within(dialog).getByRole('textbox', { name: '这个会话的代理（可选）' }), 'socks5://u:p@127.0.0.1:1080');
     await user.click(within(dialog).getByRole('button', { name: '开始会话' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -225,7 +225,7 @@ describe('sessions', () => {
     const create = vi.spyOn(bridge, 'createSession');
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: /自动轮换/ }));
     const switchDialog = await screen.findByRole('dialog', { name: '换个账号继续' });
-    expect(within(switchDialog).getByRole('textbox', { name: '代理（可选）' })).toHaveValue(
+    expect(within(switchDialog).getByRole('textbox', { name: '这个会话的代理（可选）' })).toHaveValue(
       'socks5://u:p@127.0.0.1:1080',
     );
     await user.click(within(switchDialog).getByRole('button', { name: '继续对话' }));

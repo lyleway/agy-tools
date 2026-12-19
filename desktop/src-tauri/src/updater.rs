@@ -3,19 +3,18 @@
 // [INPUT]
 // - platform::curl_command (POS: 跨平台原生原语层)
 // - proc::run (POS: 带期限的子进程)
-// - proxy::env_with_proxy (POS: 网络代理支持)
 // - release::parse_release, UpdateInfo (POS: 发布元数据解析)
-// - shell_env::get (POS: 登录 shell 环境)
+// - shell_env::EnvMap (POS: 登录 shell 环境)
 // - updater_ops (POS: 应用内更新平台后端)
 // [OUTPUT]
 // - UpdateInfo / Updater: 更新检查、下载校验与重启安装器
 // [POS] 应用内更新器。检查 GitHub Releases 新版本、下载并校验安装包，在用户确认重启后应用更新。
 
 pub use crate::release::UpdateInfo;
-use crate::{platform, proc, proxy, release, shell_env, updater_ops};
+use crate::shell_env::EnvMap;
+use crate::{platform, proc, release, updater_ops};
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -74,13 +73,8 @@ fn ensure_writable_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn curl_command(proxy_url: &str) -> Result<Command, String> {
-    let env = proxy::env_with_proxy(shell_env::get(), proxy_url)?;
-    Ok(platform::curl_command(&env))
-}
-
-fn download_to(proxy_url: &str, url: &str, dest: &Path) -> Result<(), String> {
-    let mut dl = curl_command(proxy_url)?;
+fn download_to(env: &EnvMap, url: &str, dest: &Path) -> Result<(), String> {
+    let mut dl = platform::curl_command(env);
     dl.args([
         "-fSL",
         "--retry",
@@ -101,8 +95,9 @@ fn download_to(proxy_url: &str, url: &str, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn check(proxy_url: &str) -> Result<Option<UpdateInfo>, String> {
-    let mut cmd = curl_command(proxy_url)?;
+/// Looks for a newer release, going online with `env`.
+pub fn check(env: &EnvMap) -> Result<Option<UpdateInfo>, String> {
+    let mut cmd = platform::curl_command(env);
     cmd.args([
         "-fsSL",
         "--max-time",
@@ -136,7 +131,7 @@ impl Updater {
         Ok(BusyGuard { flag: &self.busy })
     }
 
-    pub fn prepare(&self, info: UpdateInfo, proxy_url: &str) -> Result<String, String> {
+    pub fn prepare(&self, info: UpdateInfo, env: &EnvMap) -> Result<String, String> {
         let _busy = self.acquire_busy()?;
         if let Some(existing) = self
             .staged
@@ -163,15 +158,15 @@ impl Updater {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis())
             .unwrap_or(0);
-        let stage_dir = std::env::temp_dir()
-            .join(format!("agy-manager-update-{}-{stamp}", std::process::id()));
+        let stage_dir =
+            std::env::temp_dir().join(format!("agy-manager-update-{}-{stamp}", std::process::id()));
         fs::create_dir_all(&stage_dir)
             .map_err(|_| "无法创建临时更新目录，请检查磁盘空间".to_string())?;
         let mut guard = StageDirGuard(Some(stage_dir.clone()));
 
         let payload_path =
             updater_ops::finalize_download(&stage_dir, info.sha256.as_deref(), |dest| {
-                download_to(proxy_url, &download_url, dest)
+                download_to(env, &download_url, dest)
             })?;
         let staged = StagedUpdate {
             version: info.version.clone(),
@@ -248,8 +243,10 @@ mod tests {
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_nanos())
                 .unwrap_or(0);
-            let path = std::env::temp_dir()
-                .join(format!("agy-updater-test-{tag}-{}-{stamp}", std::process::id()));
+            let path = std::env::temp_dir().join(format!(
+                "agy-updater-test-{tag}-{}-{stamp}",
+                std::process::id()
+            ));
             fs::create_dir_all(&path).unwrap();
             Self(path)
         }

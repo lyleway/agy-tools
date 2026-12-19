@@ -4,7 +4,7 @@
 
 ## Overview
 
-Pure functions and types for quota & health semantics, per-account model catalogs, rotation groups, New Session candidates & model options, proxy URL validation & credential masking, session phase states, Gemini 4 Neon/Carbon capability detection, display formatting, release-notes reading, and the data behind the update prompt.
+Pure functions and types for quota & health semantics, per-account model catalogs, rotation groups, New Session candidates & model options, network proxy rules (address validation, credential masking, how the setting reads on screen), session phase states, Gemini 4 Neon/Carbon capability detection, display formatting, release-notes reading, and the data behind the update prompt.
 Zero dependency on React or the backend, enabling isolated unit testing.
 
 ## File Inventory
@@ -23,8 +23,8 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `modelChoices.ts` | Core | Computes eligible candidate accounts (one account, or the usable members of a rotation group), where a group starts (`groupStart`: on the chosen model, else on the default one unless the model is fixed), whether a choice can start (`canStartChoice`), and per-family model choices with supporting account counts. | ✅ |
 | `palette.test.ts` | Test | Account color assignment and persistence parsing tests. | — |
 | `palette.ts` | Helper | Deterministic per-account color palette assignments consistent across sessions and quota bars. | ✅ |
-| `proxy.test.ts` | Test | Proxy URL validation, scheme normalization, and credential masking tests. | — |
-| `proxy.ts` | Core | Pure proxy address validation/normalization (`http`/`https`/`socks5`/`socks5h`) and credential-safe UI label formatting. | ✅ |
+| `proxy.test.ts` | Test | Proxy URL validation, scheme normalization, credential masking, how the setting reads on screen (off, manual, found, nothing found, the terminal environment going first, an address that does not answer), and the hosts that skip the proxy as typed and as read. | — |
+| `proxy.ts` | Core | Pure proxy address validation/normalization (`http`/`https`/`socks5`/`socks5h`), credential-safe UI label formatting, the types of the core's network proxy setting, and the one sentence that says which proxy sessions will use. | ✅ |
 | `quota.test.ts` | Test | Quota calculation, health classification, quota-first ordering, refresh gating, and stale-reason tests. | — |
 | `quota.ts` | Core | Health/stale semantics (timeout, query error, and login failures read differently), refresh cooldown/due checks including accounts flagged `recheck`, auto-rotation account picking within a rotation group matching the core's rules (`autoPick` needs two accounts in the group, `bestAccount` ranks a pool), and `orderByQuota`, the display order that lists accounts with quota left first (stable, clock-aware, never fed back into picking); `verifyUrlOf` is the one place that decides when Google's verification link is offered; `unlistedWindowNote` is the one place that decides when a window without a figure is explained as left out of the report; `isSpent` is the one place that decides when an account counts as having used up every family (certain answers only). | ✅ |
 | `quota.autoPick.test.ts` | Test | Picking within a rotation group: the member with the most left in the family, list order on ties, never another group's account, two accounts needed, only accounts that can run the model once it is known, unknown quota and partly listed windows, refused accounts never picked, and the best usable account of a pool. | — |

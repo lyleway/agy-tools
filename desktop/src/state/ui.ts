@@ -6,7 +6,7 @@
  * - useUi: 界面状态仓库
  * - errorMessage: 异常转成用户可读的句子
  * - Dialog / Toast / Boot / SessionPreset: 界面状态类型
- * [POS] 界面状态。对话框栈、提示条、默认代理、启动状态与舞台尺寸。
+ * [POS] 界面状态。对话框栈、提示条、启动状态与舞台尺寸。
  */
 
 import { create } from 'zustand';
@@ -68,7 +68,6 @@ interface UiState {
   updateState: UpdateState | null;
   dismissedUpdateVersion: string | null;
   home: string;
-  defaultProxy: string;
   setBoot: (boot: Boot) => void;
   open: (dialog: Dialog) => void;
   /** Closes the top dialog. */
@@ -80,7 +79,6 @@ interface UiState {
   setUpdateState: (updateState: UpdateState | null) => void;
   dismissUpdate: () => void;
   setHome: (home: string) => void;
-  setDefaultProxy: (proxy: string) => void;
 }
 
 export const useUi = create<UiState>()((set) => ({
@@ -92,7 +90,6 @@ export const useUi = create<UiState>()((set) => ({
   updateState: null,
   dismissedUpdateVersion: null,
   home: '',
-  defaultProxy: '',
   setBoot: (boot) => {
     set({ boot });
   },
@@ -129,9 +126,6 @@ export const useUi = create<UiState>()((set) => ({
   },
   setHome: (home) => {
     set({ home });
-  },
-  setDefaultProxy: (defaultProxy) => {
-    set({ defaultProxy });
   },
 }));
 
