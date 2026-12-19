@@ -3,7 +3,7 @@
 [INPUT] 无项目内依赖
 [OUTPUT]
 - SessionStatus: 状态变化时原子写文件
-- SessionState / SessionActivity: 会话所处的阶段与忙闲
+- SessionState / SessionActivity: 会话所处的阶段与此刻在做什么
 [POS] 会话状态文件。把一个会话的实时状态写成小 JSON 文件，供桌面应用监视。
 """
 
@@ -18,7 +18,11 @@ from typing import Literal
 
 SessionState = Literal["starting", "running", "switching", "exhausted", "failed"]
 SessionMode = Literal["pinned", "auto"]
-SessionActivity = Literal["idle", "busy"]
+# What a running session is doing, as the user would put it: working, or waiting for an approval
+# (`confirm`), an answer (`input`) or a review (`review`), `subagent` when only a subagent runs.
+SessionActivity = Literal[
+    "starting", "idle", "working", "subagent", "confirm", "input", "review", "error"
+]
 ConnectionProblem = Literal["auth", "network"]
 
 
@@ -41,6 +45,7 @@ class SessionStatus:
     conversation_id: str = ""
     title: str = ""
     activity: SessionActivity = "idle"
+    subagents: int = 0  # how many run, whatever the session is doing
     message: str = ""
     connection_problem: ConnectionProblem | None = None
     connection_problem_at: float = 0.0
@@ -68,6 +73,7 @@ class SessionStatus:
         elif state != "running":
             self.activity = "idle"
         if state != "running":
+            self.subagents = 0
             self.connection_problem = None
             self.connection_problem_at = 0.0
         self._write()
@@ -78,6 +84,7 @@ class SessionStatus:
         conversation_id: str | None = None,
         title: str | None = None,
         activity: SessionActivity | None = None,
+        subagents: int | None = None,
         model: str | None = None,
         connection_problem: ConnectionProblem | _UnsetType | None = _UNSET,
         connection_problem_at: float | None = None,
@@ -95,6 +102,9 @@ class SessionStatus:
             changed = True
         if activity is not None and activity != self.activity:
             self.activity = activity
+            changed = True
+        if subagents is not None and subagents != self.subagents:
+            self.subagents = subagents
             changed = True
         if not isinstance(connection_problem, _UnsetType):
             next_at = (
@@ -121,6 +131,7 @@ class SessionStatus:
             "conversation_id": self.conversation_id,
             "title": self.title,
             "activity": self.activity,
+            "subagents": self.subagents,
             "message": self.message,
             "updated_at": time.time(),
         }

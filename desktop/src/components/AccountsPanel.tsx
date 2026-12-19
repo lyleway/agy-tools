@@ -5,7 +5,7 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::ageLabel, refreshingLabel (POS: 文案格式化)
  * - domain/quota::WINDOW_LABELS, healthOf, orderByQuota, remaining, toneOf (POS: 额度读取与自动选号)
- * - domain/session::currentAccount (POS: 会话状态语义)
+ * - domain/session::currentAccount, displayStateOf, isWorking (POS: 会话状态语义)
  * - domain/types::Account (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::openAccounts (POS: 用户命令)
@@ -24,7 +24,7 @@
 import { useState } from 'react';
 import { ageLabel, refreshingLabel } from '../domain/format';
 import { WINDOW_LABELS, healthOf, orderByQuota, remaining, toneOf } from '../domain/quota';
-import { currentAccount } from '../domain/session';
+import { currentAccount, displayStateOf, isWorking } from '../domain/session';
 import type { Account } from '../domain/types';
 import { useAccounts } from '../state/accounts';
 import { openAccounts } from '../state/commands';
@@ -91,7 +91,7 @@ export function AccountsPanel() {
   const activeAccount = activeSession ? currentAccount(activeSession) : '';
   const busyAccounts = new Set(
     sessions
-      .filter((session) => session.exitCode === undefined && session.status?.activity === 'busy')
+      .filter((session) => isWorking(displayStateOf(session)))
       .map((session) => currentAccount(session))
       .filter((email) => email !== ''),
   );

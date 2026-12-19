@@ -8,7 +8,7 @@
 - agylib.paths::ACCOUNT_WEIGHTS_FILE, ACCOUNTS_FILE, AGY_BIN, APP_AUTO_FILE, APP_AUTO_LOCK,
   APP_DAEMON_DIR, BUILD_RECORD_FILE, CLI_DATA_DIR, CLI_SKILLS_DIR, EVENTS_DIR, HOOK_BIN,
   HOOKS_FILE, HUD_BIN, HUD_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MODELS_CACHE,
-  PROBE_HOMES_DIR, PROXY_FILE, QUOTA_CACHE, ROTATION_GROUPS_FILE, STATUSLINE_BIN,
+  PROBE_HOMES_DIR, PROXY_FILE, QUOTA_CACHE, ROTATION_GROUPS_FILE, STATUSLINE_BIN, TITLE_FILE,
   UPDATE_NOTICE_FILE
   (POS: 文件路径常量)
 - agylib.proxy::Detector (POS: 代理设置与注入)
@@ -57,6 +57,7 @@ from agylib.paths import (
     QUOTA_CACHE,
     ROTATION_GROUPS_FILE,
     STATUSLINE_BIN,
+    TITLE_FILE,
     UPDATE_NOTICE_FILE,
 )
 from agylib.proxy import Detector
@@ -101,6 +102,8 @@ class Environment:
     # The HUD program sessions show below agy's status line, and whether the user switched it off.
     hud_bin: Path = HUD_BIN
     hud_file: Path = HUD_FILE
+    # Whether sessions set the terminal title, which the same program words.
+    title_file: Path = TITLE_FILE
     # The proxy setting, and the search for the proxies this machine runs.
     proxy_file: Path = PROXY_FILE
     find_proxies: Detector = detect_proxies

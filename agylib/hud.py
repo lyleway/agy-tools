@@ -6,6 +6,9 @@ in use and where it works. The status-line helper runs it as the command whose o
 so it takes no part in keeping the payload for the supervisor: whatever goes wrong here leaves the
 status line empty and costs nothing else.
 
+With `--title` it words the terminal title instead: agy runs its title command with the same
+payload, and puts the first line it prints into the title of the terminal tab.
+
 agy runs it on every status update, about three times a second while the agent works, so it is one
 file of the standard library alone, copied to a place of its own (`statusline.install_hud`) and
 started by `python -I -S`. It stays clear of the imports that would nearly double its start-up
@@ -14,8 +17,9 @@ time (`typing`, `dataclasses`, `subprocess`), and `tests/test_hud.py` keeps it s
 [INPUT] 无项目内依赖
 [OUTPUT]
 - Activity / Status / parse: 载荷里的会话活动，及渲染所需的字段
-- render / run / main: 渲染两行 HUD；一次状态更新的完整输出；独立运行的入口
-[POS] 会话 HUD。把 agy 状态栏载荷渲染成账号、活动、上下文与额度的两行提示，与载荷留存互不依赖。
+- render / tab_title / current_branch / run / main: 两行 HUD；终端标题；当前分支；整次输出；入口
+[POS] 会话 HUD。把 agy 状态栏载荷渲染成账号、活动、上下文与额度的两行提示，或一行终端标题，
+      与载荷留存互不依赖。
 """
 
 from __future__ import annotations
@@ -45,6 +49,9 @@ _LIMIT_LABELS = ("5小时", "每周")
 _NATIVE_CONTEXT = "context"
 _NATIVE_QUOTA = frozenset({"quota", "reset"})
 _GIT_SEARCH_DEPTH = 24
+TAB_FLAG = "--title"
+# A tab keeps few cells of its title, and the mark in front of it must stay.
+_TAB_CELLS = 26
 
 
 class Activity(enum.Enum):
@@ -73,6 +80,16 @@ _LOOKS = {
 }
 # The activities that wait for the user, or went wrong: shown bold.
 _STANDS_OUT = frozenset({Activity.CONFIRM, Activity.INPUT, Activity.REVIEW, Activity.ERROR})
+# The mark in front of the terminal title of each activity (a subagent running has its own).
+_TAB_MARKS = {
+    Activity.STARTING: "…",
+    Activity.IDLE: "✓",
+    Activity.WORKING: "●",
+    Activity.CONFIRM: "?",
+    Activity.INPUT: "?",
+    Activity.REVIEW: "?",
+    Activity.ERROR: "✗",
+}
 
 
 def _mapping(value: object) -> Mapping[str, object]:
@@ -278,7 +295,7 @@ def _git_dir(folder: Path) -> Path | None:
     return None
 
 
-def _branch(directory: str) -> str:
+def current_branch(directory: str) -> str:
     """The branch checked out in the repository holding `directory`; "" outside one.
 
     Reads `.git/HEAD` itself: asking `git` would start a process on every status update.
@@ -309,16 +326,37 @@ def _fit(segments: Sequence[str], title: str, width: int, color: bool) -> str:
     return line
 
 
-def render(status: Status, *, branch: str, native: frozenset[str], color: bool) -> list[str]:
-    """The HUD lines. What agy itself shows (`native`: its `usageIndicators`) is not repeated."""
-    width = max(status.width - 1, 0)  # a line as wide as the terminal may wrap
+def _where(status: Status, branch: str) -> str:
+    folder = Path(status.cwd).name or status.cwd
+    return f"{folder} ({branch})" if folder and branch else folder
+
+
+def tab_title(status: Status, branch: str) -> str:
+    """The terminal title: a mark for what the session does, then the conversation or the folder.
+
+    Empty when the payload does not say what the session does.
+    """
+    body = _clip(status.title or _where(status, branch), _TAB_CELLS)
+    if status.activity is None or not body:
+        return ""
+    if status.activity is Activity.SUBAGENT:
+        return f"● [{status.subagents}] {body}"
+    return f"{_TAB_MARKS[status.activity]} {body}"
+
+
+def render(
+    status: Status, *, branch: str, native: frozenset[str], color: bool, width: int | None = None
+) -> list[str]:
+    """The HUD lines. What agy itself shows (`native`: its `usageIndicators`) is not repeated.
+
+    They fit the terminal `width` cells wide that shows them, by default the one the payload names.
+    """
+    width = max((width or status.width) - 1, 0)  # a line as wide as the terminal may wrap
     # A narrow terminal loses segments from the end, and the quota matters more than the context.
     usage = [] if native & _NATIVE_QUOTA else [_limit(w, v, color) for w, v in status.windows]
     if _NATIVE_CONTEXT not in native:
         usage.append(_context(status.context_used, color))
-    where = Path(status.cwd).name or status.cwd
-    if where and branch:
-        where = f"{where} ({branch})"
+    where = _where(status, branch)
     account = f"{status.email} ({status.plan})" if status.email and status.plan else status.email
     identity = [_paint(part, "dim", color=color) for part in (account, where) if part]
     first = [part for part in (_badge(status, color), *usage) if part]
@@ -331,14 +369,19 @@ def render(status: Status, *, branch: str, native: frozenset[str], color: bool) 
 def run(argv: Sequence[str], payload: bytes, environ: Mapping[str, str]) -> str:
     """The text for one status update; empty when there is nothing to show.
 
-    `argv[1]`, when given, lists the `usageIndicators` the user switched on in agy, comma-separated.
+    `argv[1]` is `--title` to word the terminal title; otherwise, when given, it lists the
+    `usageIndicators` the user switched on in agy, comma-separated.
     """
     status = parse(payload)
     if status is None:
         return ""
+    if len(argv) > 1 and argv[1] == TAB_FLAG:
+        # The branch is read only when the folder names the tab, which is when no conversation does.
+        title = tab_title(status, "" if status.title else current_branch(status.cwd))
+        return f"{title}\n" if title else ""
     native = frozenset(argv[1].split(",")) if len(argv) > 1 else frozenset()
     color = not environ.get("NO_COLOR")
-    lines = render(status, branch=_branch(status.cwd), native=native, color=color)
+    lines = render(status, branch=current_branch(status.cwd), native=native, color=color)
     return "".join(f"{line}\n" for line in lines)
 
 

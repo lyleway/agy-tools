@@ -11,7 +11,8 @@ shows that; this lists the difference.
 - agylib.rotation_groups::RotationGroups, load_rotation_groups (POS: 轮换分组)
 [OUTPUT]
 - run / render: 输出自动轮换分组、钩子状态与各 agy 会话是否受监管
-- find_sessions / parse_processes: 从进程表找出用户面前的 agy 会话及其上层的监管者
+- find_sessions / parse_processes / is_supervisor: 从进程表找出用户面前的 agy 会话及其上层的监管者；
+  一个进程是不是监管者
 - Process / Session: 进程表里的一个进程；一个 agy 会话及其监管者
 [POS] 监管状态查看。agy-auto --status：列出自动轮换分组与钩子状态，并区分进程表里受监管与未受监管的
       agy 会话。
@@ -77,7 +78,7 @@ def _named(token: str, name: str) -> bool:
     return stem in (name, f"{name}.exe")
 
 
-def _is_supervisor(argv: tuple[str, ...]) -> bool:
+def is_supervisor(argv: tuple[str, ...]) -> bool:
     tokens = argv[:_SUPERVISOR_ARGV_WINDOW]
     if any(_named(token, "agy-auto") for token in tokens):
         return True
@@ -99,7 +100,7 @@ def find_sessions(processes: Mapping[int, Process]) -> list[Session]:
         ):
             continue
         parent = processes.get(process.parent)
-        supervised = parent is not None and _is_supervisor(parent.argv)
+        supervised = parent is not None and is_supervisor(parent.argv)
         sessions.append(
             Session(process.pid, process.tty, parent.pid if parent and supervised else None)
         )

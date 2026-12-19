@@ -1,16 +1,16 @@
-"""The switch that keeps the HUD out of a session when the user does not want it."""
+"""The switches that keep the HUD or the terminal title out of a session when not wanted."""
 
 from __future__ import annotations
 
 import unittest
 
+from agylib.display_switch import is_enabled, set_enabled
 from agylib.errors import UserFacingError
-from agylib.hud_setting import is_enabled, set_enabled
 from tests.tmpdir import TempDirTestCase
 
 
-class HudSettingTest(TempDirTestCase):
-    def test_the_hud_is_on_until_the_user_switches_it_off(self) -> None:
+class DisplaySwitchTest(TempDirTestCase):
+    def test_a_display_is_on_until_the_user_switches_it_off(self) -> None:
         path = self.tmp / "hud.json"
         self.assertTrue(is_enabled(path))
         set_enabled(path, False)
@@ -18,7 +18,7 @@ class HudSettingTest(TempDirTestCase):
         set_enabled(path, True)
         self.assertTrue(is_enabled(path))
 
-    def test_only_a_plain_false_switches_it_off(self) -> None:
+    def test_only_a_plain_false_switches_a_display_off(self) -> None:
         path = self.tmp / "hud.json"
         for content in ("", "{not json", "[]", "{}", '{"enabled": 0}', '{"enabled": "no"}'):
             path.write_text(content, encoding="utf-8")

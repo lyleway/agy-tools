@@ -5,20 +5,25 @@ quota). The helper keeps the newest payload in a file and then runs one more com
 input, whose output agy shows: the user's own status line command if there is one, so what the
 user set up is never replaced, and otherwise the HUD (`hud.py`), below agy's built-in line.
 
+The same program words the terminal title, which agy takes from a command of its own (`title`);
+a title command of the user's is never replaced either.
+
 [INPUT]
 - agylib.argv::has_flag (POS: 命令行参数判定)
-- agylib.hud (POS: 会话 HUD) 只取它的源文件落盘
-- agylib.hud_setting::is_enabled (POS: HUD 开关)
-- agylib.paths::HUD_BIN, HUD_FILE (POS: 文件路径常量)
+- agylib.hud (POS: 会话 HUD) 只取它的源文件落盘与标题参数
+- agylib.display_switch::is_enabled (POS: 会话显示开关)
+- agylib.paths::HUD_BIN, HUD_FILE, TITLE_FILE (POS: 文件路径常量)
 - agylib.settings_flag::lists_settings_flag (POS: agy 能力探测)
 - agylib.state_file::read_object (POS: 共享状态文件)
 [OUTPUT]
 - HELPER_SCRIPT / install_helper: 助手脚本及其落盘
 - install_hud: HUD 程序的落盘
 - status_line_settings: 监管会话一次 agy 运行的 `--settings` 里状态栏的那一项
-- hud_args: 无人监管的交互会话带上 HUD 的启动参数
+- title_settings: 同一次运行的 `--settings` 里终端标题的那一项
+- display_args: 无人监管的交互会话带上 HUD 与终端标题的启动参数
 [POS] 状态栏接管。让 agy 的状态栏命令先经由助手留存载荷，再把载荷交给用户自己的状态栏命令；
-      用户没有自己的状态栏时，由 HUD 补在 agy 自带状态栏下方。
+      用户没有自己的状态栏时，由 HUD 补在 agy 自带状态栏下方；用户没有自己的标题命令时，由同一个
+      程序给终端标签页写上会话在做什么。
 """
 
 from __future__ import annotations
@@ -33,8 +38,8 @@ from pathlib import Path
 
 from agylib import hud
 from agylib.argv import has_flag
-from agylib.hud_setting import is_enabled
-from agylib.paths import HUD_BIN, HUD_FILE
+from agylib.display_switch import is_enabled
+from agylib.paths import HUD_BIN, HUD_FILE, TITLE_FILE
 from agylib.settings_flag import lists_settings_flag
 from agylib.state_file import read_object
 
@@ -96,6 +101,7 @@ class _UserSettings:
     line: dict[str, object] | None  # their status line, when it is a command that is switched on
     switched_off: bool  # they switched the status line off on purpose
     indicators: tuple[str, ...]  # the usage indicators agy shows by itself
+    own_title: bool  # they have a title command setting, switched on or not
 
 
 def _read_user_settings(settings_file: Path | None) -> _UserSettings:
@@ -115,18 +121,23 @@ def _read_user_settings(settings_file: Path | None) -> _UserSettings:
     )
     listed = settings.get("usageIndicators")
     shown = listed if isinstance(listed, list) else []
-    return _UserSettings(usable, switched_off, tuple(i for i in _INDICATORS if i in shown))
+    own_title = isinstance(settings.get("title"), dict)
+    return _UserSettings(
+        usable, switched_off, tuple(i for i in _INDICATORS if i in shown), own_title
+    )
 
 
-def _hud_command(script: Path, indicators: Sequence[str]) -> str:
-    """The command that runs the HUD, told which indicators agy shows itself.
+def _program_command(script: Path, *args: str) -> str:
+    """The command that runs the HUD program with `args`.
 
     `exec` leaves no shell behind it: the command runs on every status update.
     """
-    argv = ["exec", sys.executable or "python3", "-I", "-S", str(script)]
-    if indicators:
-        argv.append(",".join(indicators))
-    return shlex.join(argv)
+    return shlex.join(["exec", sys.executable or "python3", "-I", "-S", str(script), *args])
+
+
+def _hud_command(script: Path, indicators: Sequence[str]) -> str:
+    """The command that runs the HUD, told which indicators agy shows itself."""
+    return _program_command(script, *([",".join(indicators)] if indicators else []))
 
 
 def status_line_settings(
@@ -150,35 +161,53 @@ def status_line_settings(
     return {"statusLine": line}
 
 
-def hud_args(
+def _title_entry(script: Path) -> dict[str, object]:
+    command = _program_command(script, hud.TAB_FLAG)
+    return {"title": {"type": "command", "command": command, "enabled": True}}
+
+
+def title_settings(user_settings: Path | None, script: Path | None) -> dict[str, object]:
+    """The `--settings` entry that makes the terminal title say what the session does.
+
+    Empty without a program (`script`) to word it, and when the user has a title command of their
+    own, even a switched-off one: that setting stays in charge.
+    """
+    if script is None or _read_user_settings(user_settings).own_title:
+        return {}
+    return _title_entry(script)
+
+
+def display_args(
     agy_bin: Path,
     args: Sequence[str],
     user_settings: Path | None,
     *,
     hud_bin: Path = HUD_BIN,
     hud_file: Path = HUD_FILE,
+    title_file: Path = TITLE_FILE,
 ) -> list[str]:
-    """`args` for a session nobody supervises, with the HUD as its status line.
+    """`args` for a session nobody supervises, with the HUD as its status line and a title command.
 
-    No helper is involved: nothing here keeps payloads. The arguments stay as they are when the
-    user switched the HUD off in `hud_file`, chose `--settings` or has a status line of their own
-    (or switched it off), when this agy offers no `--settings`, when the HUD cannot be put in
-    place, and on Windows, where agy runs status lines through `cmd`: the session is plain agy then.
+    No helper is involved: nothing here keeps payloads. Each part is left out when the user
+    switched it off in `hud_file` or `title_file`, or has a setting of their own that it would
+    replace: a status line (or switched it off), a title command. The arguments stay as they are
+    when the user chose `--settings`, when this agy offers no `--settings`, when the program
+    cannot be put in place, and on Windows, where agy runs status lines through `cmd`: the
+    session is plain agy then.
     """
+    if sys.platform == "win32" or has_flag(args, "settings"):
+        return list(args)
     user = _read_user_settings(user_settings)
-    if (
-        sys.platform == "win32"
-        or has_flag(args, "settings")
-        or user.line is not None
-        or user.switched_off
-        or not is_enabled(hud_file)
-        or not lists_settings_flag(agy_bin)
-    ):
+    settings: dict[str, object] = {}
+    if user.line is None and not user.switched_off and is_enabled(hud_file):
+        command = _hud_command(hud_bin, user.indicators)
+        settings["statusLine"] = {"type": "command", "stack_with_default": True, "command": command}
+    if not user.own_title and is_enabled(title_file):
+        settings.update(_title_entry(hud_bin))
+    if not settings or not lists_settings_flag(agy_bin):
         return list(args)
     try:
         install_hud(hud_bin)
     except OSError:
         return list(args)
-    command = _hud_command(hud_bin, user.indicators)
-    line = {"type": "command", "stack_with_default": True, "command": command}
-    return ["--settings", json.dumps({"statusLine": line}), *args]
+    return ["--settings", json.dumps(settings), *args]

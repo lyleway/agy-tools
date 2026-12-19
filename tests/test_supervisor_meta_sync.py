@@ -160,7 +160,7 @@ class SupervisorMetaSyncTest(unittest.TestCase):
                 code = supervisor.run([])
 
             self.assertEqual(code, 0)
-            self.assertIn(("running", "busy"), seen)
+            self.assertIn(("running", "working"), seen)
             payload = json.loads(status_file.read_text(encoding="utf-8"))
             self.assertEqual(payload["activity"], "idle")
 

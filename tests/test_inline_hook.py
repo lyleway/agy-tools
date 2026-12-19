@@ -23,7 +23,7 @@ from tests.test_inline_view import plain
 from tests.test_user_copy import CJK, JARGON
 
 BIN_DIR = Path(__file__).resolve().parent.parent / "bin"
-HEALTHY = Health(hook_problem=None, hud_on=True, proxy="")
+HEALTHY = Health(hook_problem=None, hud_on=True, title_on=True, proxy="")
 MODEL = "gemini-3.8-flash-high"
 
 

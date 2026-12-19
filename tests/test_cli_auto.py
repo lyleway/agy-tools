@@ -57,13 +57,13 @@ def refused_supervisor() -> mock.Mock:
     return mock.Mock(side_effect=AssertionError("this launch must not be supervised"))
 
 
-def plain_hud() -> mock.Mock:
-    """A `hud_args` that leaves the arguments alone: the real one asks the real agy and settings."""
+def plain_display() -> mock.Mock:
+    """A `display_args` that leaves the arguments alone: the real one asks the real agy."""
     return mock.Mock(side_effect=lambda _agy, args, _settings: list(args))
 
 
-def settings_hud() -> mock.Mock:
-    """A `hud_args` that gives the session a `--settings` argument, as the real one does."""
+def settings_display() -> mock.Mock:
+    """A `display_args` that gives the session a `--settings` argument, as the real one does."""
     return mock.Mock(side_effect=lambda _agy, args, _settings: ["--settings", "{}", *args])
 
 
@@ -104,7 +104,7 @@ def session(
     execve: Execve,
     supervisor: mock.Mock | None = None,
     watch: mock.Mock | None = None,
-    hud: mock.Mock | None = None,
+    display: mock.Mock | None = None,
 ) -> Iterator[tuple[Terminal, Terminal]]:
     out, err = Terminal(stdout_tty), Terminal(stdout_tty)
 
@@ -112,7 +112,7 @@ def session(
         mock.patch("agylib.cli_auto.load_rotation_groups", side_effect=lambda: groups),
         mock.patch("agylib.cli_auto.Supervisor", supervisor or refused_supervisor()),
         mock.patch("agylib.cli_auto.watch_agy", watch or refused_watch()),
-        mock.patch("agylib.cli_auto.hud_args", hud or plain_hud()),
+        mock.patch("agylib.cli_auto.display_args", display or plain_display()),
         mock.patch("agylib.cli_auto._platform.exec_or_run", execve),
         mock.patch("sys.stdin", Terminal(stdin_tty)),
         contextlib.redirect_stdout(out),
@@ -129,9 +129,9 @@ def run_main(
     execve: Execve = fake_execve,
     supervisor: mock.Mock | None = None,
     watch: mock.Mock | None = None,
-    hud: mock.Mock | None = None,
+    display: mock.Mock | None = None,
 ) -> Outcome:
-    with session(stdin_tty, stdout_tty, groups, execve, supervisor, watch, hud) as (out, err):
+    with session(stdin_tty, stdout_tty, groups, execve, supervisor, watch, display) as (out, err):
         try:
             code: int | None = cli_auto.main(argv)
         except SystemExit as request:
@@ -203,36 +203,36 @@ class PassThroughTest(unittest.TestCase):
             with self.subTest(argv=argv):
                 self.assert_becomes_agy(argv)
 
-    def test_an_interactive_session_left_alone_still_gets_the_hud(self) -> None:
-        hud = settings_hud()
+    def test_an_interactive_session_left_alone_still_gets_the_display(self) -> None:
+        display = settings_display()
         with self.assertRaises(ExecError) as caught:
-            run_main(["--model", "m"], groups=RotationGroups({}), hud=hud)
+            run_main(["--model", "m"], groups=RotationGroups({}), display=display)
         self.assertEqual(caught.exception.argv, [str(AGY_BIN), "--settings", "{}", "--model", "m"])
-        hud.assert_called_once_with(AGY_BIN, ["--model", "m"], CLI_DATA_DIR / "settings.json")
+        display.assert_called_once_with(AGY_BIN, ["--model", "m"], CLI_DATA_DIR / "settings.json")
 
-    def test_a_session_on_an_account_alone_in_its_group_gets_the_hud_too(self) -> None:
-        hud = settings_hud()
+    def test_a_session_on_an_account_alone_in_its_group_gets_the_display_too(self) -> None:
+        display = settings_display()
         groups = RotationGroups({"G": ("a@x.com", "b@x.com"), "Solo": ("c@x.com",)})
         with (
-            session(True, True, groups, fake_execve, supervisor_on("c@x.com"), hud=hud),
+            session(True, True, groups, fake_execve, supervisor_on("c@x.com"), display=display),
             self.assertRaises(ExecError) as caught,
         ):
             cli_auto.main(["--model", "m"])
         self.assertEqual(caught.exception.argv, [str(AGY_BIN), "--settings", "{}", "--model", "m"])
 
-    def test_print_mode_subcommands_and_pipes_get_no_hud(self) -> None:
+    def test_print_mode_subcommands_and_pipes_get_no_display(self) -> None:
         for argv, stdin_tty, stdout_tty in (
             (["-p", "hello"], True, True),
             (["mcp", "list"], True, True),
             ([], False, True),
             ([], True, False),
         ):
-            hud = settings_hud()
+            display = settings_display()
             with self.subTest(argv=argv, stdin_tty=stdin_tty, stdout_tty=stdout_tty):
                 with self.assertRaises(ExecError) as caught:
-                    run_main(argv, stdin_tty, stdout_tty, RotationGroups({}), hud=hud)
+                    run_main(argv, stdin_tty, stdout_tty, RotationGroups({}), display=display)
                 self.assertEqual(caught.exception.argv, [str(AGY_BIN), *argv])
-                hud.assert_not_called()
+                display.assert_not_called()
 
     def test_an_unlaunchable_agy_exits_127_with_the_reason(self) -> None:
         broken = mock.Mock(side_effect=OSError("no such file"))
@@ -352,6 +352,11 @@ class HookCommandsTest(unittest.TestCase):
     def test_status_report_status_is_the_exit_status(self) -> None:
         with mock.patch("agylib.cli_auto.status.run", return_value=2):
             self.assertEqual(run_main(["--status"]).code, 2)
+
+    def test_monitor_gets_its_arguments_and_its_status_is_the_exit_status(self) -> None:
+        with mock.patch("agylib.cli_auto.monitor.run", return_value=2) as run:
+            self.assertEqual(run_main(["--monitor", "--once"]).code, 2)
+        run.assert_called_once_with(["--once"])
 
 
 if __name__ == "__main__":

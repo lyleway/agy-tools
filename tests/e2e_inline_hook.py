@@ -52,6 +52,7 @@ def main() -> int:
         lambda: collect_health(
             os.environ,
             scratch / "hud.json",
+            scratch / "title.json",
             gemini / "config" / "hooks.json",
             HOOK_BIN,
             skills_dir(scratch),

@@ -96,7 +96,19 @@ export interface Health {
 }
 
 export type SessionState = 'starting' | 'running' | 'switching' | 'exhausted' | 'failed';
-export type SessionActivity = 'idle' | 'busy';
+/**
+ * What a running session is doing: working, or waiting for an approval (`confirm`), an answer
+ * (`input`) or a review (`review`); `subagent` when only a subagent runs.
+ */
+export type SessionActivity =
+  | 'starting'
+  | 'idle'
+  | 'working'
+  | 'subagent'
+  | 'confirm'
+  | 'input'
+  | 'review'
+  | 'error';
 export type ConnectionProblem = 'auth' | 'network';
 
 export interface SessionStatus {
@@ -107,6 +119,8 @@ export interface SessionStatus {
   conversation_id: string;
   title?: string;
   activity?: SessionActivity;
+  /** How many subagents run in the session, whatever it is doing. */
+  subagents?: number;
   message: string;
   updated_at: number;
   connection_problem?: ConnectionProblem;

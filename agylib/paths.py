@@ -34,6 +34,8 @@ ROTATION_GROUPS_FILE = SPARKLE_DIR / "agy-rotation-groups.json"
 APP_AUTO_FILE = SPARKLE_DIR / "agy-app-auto.json"
 # Whether sessions show the HUD below agy's status line (`{"enabled": false}` when switched off).
 HUD_FILE = SPARKLE_DIR / "agy-hud.json"
+# Whether sessions set the terminal title to what they are doing (`{"enabled": false}` when off).
+TITLE_FILE = SPARKLE_DIR / "agy-title.json"
 # The proxy agy goes through (`{"mode": "auto" | "manual" | "off", "url": ..., "bypass": [...]}`).
 PROXY_FILE = SPARKLE_DIR / "agy-proxy.json"
 # How strongly each account is preferred by automatic switching (`{e-mail: weight}`); an account
@@ -73,7 +75,8 @@ GUARD_DIR = STATE_DIR / "guard"
 # Each supervised session leaves the newest status payload agy gave it here.
 LIVE_DIR = STATE_DIR / "live"
 STATUSLINE_BIN = STATE_DIR / "bin" / "agy-auto-statusline"
-# The HUD program agy runs as the status line command of a session without one of the user's own.
+# The program agy runs as the status line command of a session without one of the user's own
+# (the HUD), and as its title command (`--title`).
 HUD_BIN = STATE_DIR / "bin" / "agy-hud.py"
 JOURNAL_FILE = STATE_DIR / "events.log"
 # Which agy build the hook self-test judged last, and what it found.

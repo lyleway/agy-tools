@@ -16,7 +16,7 @@ from unittest import mock
 from agylib import build_verifier, cli_sessions, quota
 from agylib.build_record import Build, BuildRecord
 from agylib.build_verifier import BuildVerifier
-from agylib.hud_setting import set_enabled
+from agylib.display_switch import set_enabled
 from agylib.quota import AccountQuota, reset_epoch
 from agylib.selftest import Check, Report
 from agylib.supervisor import Supervisor
@@ -138,6 +138,11 @@ class LaunchCommandTest(CoreCommandTest):
         set_enabled(self.env.hud_file, False)
         self.assertEqual(len(self._status_line_words()), 2)
         self.assertFalse(self.env.hud_bin.exists())
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
+    def test_a_session_of_the_app_sets_no_terminal_title(self) -> None:
+        # The app draws the tabs itself, and the terminal inside it has no title to show.
+        self.assertNotIn("title", self._settings_of_agy())
 
     def test_an_unknown_account_never_starts_agy(self) -> None:
         code, out, err = self.run_launch("--cwd", str(self.workdir), account="nobody@x.com")

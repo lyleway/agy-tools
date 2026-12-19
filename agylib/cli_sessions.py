@@ -119,6 +119,8 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
             helper=env.statusline_bin,
             hud_bin=env.hud_bin,
             hud_file=env.hud_file,
+            # The app draws its tabs itself: a terminal title would go nowhere.
+            title_file=None,
             # The app's terminal hands the mouse to agy, which uses it in full screen mode only.
             full_screen=True,
         ),

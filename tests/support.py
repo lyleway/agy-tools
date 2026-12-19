@@ -28,6 +28,7 @@ from agylib.supervisor_settings import Settings
 from agylib.token_slot import FileTokenSlot, email_of
 
 FIXTURES = Path(__file__).parent / "fixtures"
+STATUS_FIXTURES = FIXTURES / "status"
 FAKE_AGY = Path(__file__).parent / "fake_agy.py"
 FAKE_USAGE_AGY = Path(__file__).parent / "fake_usage_agy.py"
 FAKE_VERSION_AGY = Path(__file__).parent / "fake_version_agy.py"
@@ -44,6 +45,15 @@ TEST_SETTINGS = Settings(
     barrier_timeout_seconds=5.0,
     give_up_cooldown_seconds=30.0,
 )
+
+
+def recorded_status(name: str = "idle", /, **changes: object) -> dict[str, object]:
+    """A real status payload of agy 1.6.0 (`tests/fixtures/status`), with `changes` made to it."""
+    payload: dict[str, object] = json.loads(
+        (STATUS_FIXTURES / f"{name}.json").read_text(encoding="utf-8")
+    )
+    payload.update(changes)
+    return payload
 
 
 def make_token(

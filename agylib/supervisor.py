@@ -243,7 +243,7 @@ class Supervisor:
     def _drain_updates(self, launch: Launch) -> SessionEvent | None:
         # Poll log before Stop events so a normal Stop turn clears an earlier transient error.
         self._tracker.poll_log()
-        self._observe_live_model()
+        self._observe_live()
         events = launch.tail.poll()
         for index, event in enumerate(events):
             if isinstance(event, SwapRequest):
@@ -289,12 +289,13 @@ class Supervisor:
     def _exhausted(self) -> bool:
         return self._status is not None and self._status.state == "exhausted"
 
-    def _observe_live_model(self) -> None:
+    def _observe_live(self) -> None:
         if self._live is None:
             return
         self._live.sync()
         if label := self._live.model_label():
             self._tracker.observe_model_label(label)
+        self._tracker.observe_live(self._live.status())
 
     def _model_id_for_label(self, label: str) -> str | None:
         if not self._switcher.account:

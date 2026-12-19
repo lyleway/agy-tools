@@ -2,11 +2,11 @@
 
 [INPUT]
 - agylib.hooks::problem (POS: agy 钩子配置)
-- agylib.hud_setting::is_enabled (POS: HUD 开关)
+- agylib.display_switch::is_enabled (POS: 会话显示开关)
 - agylib.inline_actions::Session (POS: 会话内账号命令的执行)
 - agylib.inline_accounts::Roster (POS: 会话内看到的账号)
 - agylib.inline_view::paint and the colours (POS: 会话内命令的文案与排版)
-- agylib.paths::CLI_SKILLS_DIR, HOOK_BIN, HOOKS_FILE, HUD_FILE (POS: 文件路径常量)
+- agylib.paths::CLI_SKILLS_DIR, HOOK_BIN, HOOKS_FILE, HUD_FILE, TITLE_FILE (POS: 文件路径常量)
 - agylib.proxy::environment_proxy (POS: 代理设置)
 - agylib.proxy_address::mask (POS: 代理地址)
 [OUTPUT]
@@ -21,11 +21,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from agylib import hooks, hud_setting
+from agylib import display_switch, hooks
 from agylib.inline_accounts import Roster
 from agylib.inline_actions import Session
 from agylib.inline_view import BOLD, DIM, GREEN, RED, YELLOW, paint, resume_hint
-from agylib.paths import CLI_SKILLS_DIR, HOOK_BIN, HOOKS_FILE, HUD_FILE
+from agylib.paths import CLI_SKILLS_DIR, HOOK_BIN, HOOKS_FILE, HUD_FILE, TITLE_FILE
 from agylib.proxy import environment_proxy
 from agylib.proxy_address import mask
 
@@ -43,6 +43,7 @@ class Health:
     # is wrong.
     hook_problem: str | None
     hud_on: bool
+    title_on: bool
     # The proxy the session goes through, with the password hidden; empty without one.
     proxy: str
 
@@ -50,6 +51,7 @@ class Health:
 def collect_health(
     environ: Mapping[str, str],
     hud_file: Path = HUD_FILE,
+    title_file: Path = TITLE_FILE,
     hooks_file: Path = HOOKS_FILE,
     hook_bin: Path = HOOK_BIN,
     skills_dir: Path | None = CLI_SKILLS_DIR,
@@ -57,7 +59,8 @@ def collect_health(
     in_use = environment_proxy(environ)
     return Health(
         hooks.problem(hooks_file, hook_bin, skills_dir),
-        hud_setting.is_enabled(hud_file),
+        display_switch.is_enabled(hud_file),
+        display_switch.is_enabled(title_file),
         mask(in_use) if in_use else "",
     )
 
@@ -93,6 +96,10 @@ def _rotation(roster: Roster) -> str:
     return f"{_WARN} 没有哪个分组里有两个以上账号，自动换号没有可换的目标"
 
 
+def _switch(on: bool) -> str:
+    return "已开启" if on else "已关闭"
+
+
 def report(session: Session, roster: Roster, health: Health) -> str:
     """One line for each thing worth checking."""
     hook = health.hook_problem
@@ -103,6 +110,6 @@ def report(session: Session, roster: Roster, health: Health) -> str:
         _accounts(roster),
         _rotation(roster),
         f"{_NOTE} 这个会话走代理 {health.proxy}" if health.proxy else f"{_NOTE} 这个会话没有走代理",
-        f"{_NOTE} 状态栏 HUD {'已开启' if health.hud_on else '已关闭'}",
+        f"{_NOTE} 状态栏 HUD {_switch(health.hud_on)}，标签页标题 {_switch(health.title_on)}",
     ]
     return "\n".join(lines)

@@ -53,6 +53,7 @@ class CoreCommandTest(TempDirTestCase):
             hook_bin=self.tmp / "hook-bin",
             hud_bin=self.tmp / "hud-bin",
             hud_file=self.tmp / "hud.json",
+            title_file=self.tmp / "title.json",
             proxy_file=self.tmp / "proxy.json",
             find_proxies=no_proxies,
             cli_data_dir=None,

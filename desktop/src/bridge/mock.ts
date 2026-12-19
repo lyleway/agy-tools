@@ -176,7 +176,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       if (command !== '' && session.title === '') session.title = command;
       status.emit(id, {
         ...runningStatus(request, email, session.title),
-        activity: 'busy',
+        activity: 'working',
       });
       later(250, () => {
         if (!live.has(id)) return;

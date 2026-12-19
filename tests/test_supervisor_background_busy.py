@@ -68,7 +68,7 @@ class SupervisorBackgroundBusyTest(unittest.TestCase):
                     super()._write()
                     entry = (self.state, self.activity)
                     seen.append(entry)
-                    if entry == ("running", "busy") and not timers:
+                    if entry == ("running", "working") and not timers:
                         timer = threading.Timer(0.25, finish_background)
                         timers.append(timer)
                         timer.start()
@@ -126,13 +126,13 @@ class SupervisorBackgroundBusyTest(unittest.TestCase):
                     timer.cancel()
 
             self.assertEqual(code, 0)
-            self.assertEqual(activity_before_finish, ["busy"])
+            self.assertEqual(activity_before_finish, ["working"])
             self.assertEqual(
                 seen,
                 [
                     ("starting", "idle"),
                     ("running", "idle"),
-                    ("running", "busy"),
+                    ("running", "working"),
                     ("running", "idle"),
                 ],
             )
@@ -185,7 +185,7 @@ class SupervisorBackgroundBusyTest(unittest.TestCase):
                     super()._write()
                     entry = (self.state, self.activity)
                     seen.append(entry)
-                    if entry == ("running", "busy") and not timers:
+                    if entry == ("running", "working") and not timers:
                         t1 = threading.Timer(0.35, clear_db_early)
                         t2 = threading.Timer(0.55, sample_mid_script)
                         timers.extend([t1, t2])
@@ -247,14 +247,14 @@ class SupervisorBackgroundBusyTest(unittest.TestCase):
 
             self.assertEqual(code, 0)
             # Even though DB cleared not_fully_idle=0 at +0.35s, the detached script is still
-            # alive at +0.55s (~1.00s), so activity stays busy until it exits at ~1.85s.
-            self.assertEqual(busy_after_db_reset, ["busy"])
+            # alive at +0.55s (~1.00s), so activity stays working until it exits at ~1.85s.
+            self.assertEqual(busy_after_db_reset, ["working"])
             self.assertEqual(
                 seen,
                 [
                     ("starting", "idle"),
                     ("running", "idle"),
-                    ("running", "busy"),
+                    ("running", "working"),
                     ("running", "idle"),
                 ],
             )

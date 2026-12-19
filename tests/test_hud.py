@@ -13,23 +13,15 @@ import unittest
 from pathlib import Path
 
 from agylib import hud
-from tests.support import FIXTURES
+from tests.support import STATUS_FIXTURES, recorded_status
 from tests.tmpdir import TempDirTestCase
 
-STATUS = FIXTURES / "status"
 _SGR = re.compile(r"\x1b\[[0-9;]*m")
 IDLE = [
     "○ 空闲 · 5小时 ███░░░░░ 剩38% ↻3时05分 · 每周 ██████░░ 剩80% ↻5天6时 · 上下文 ░░░░░░░░ 已用3%",
     "a@x.com (Google AI Pro) · work · Fix Login Bug",
 ]
 LIMIT = "gemini-5h"
-
-
-def _payload(name: str = "idle", /, **changes: object) -> dict[str, object]:
-    """A real payload of agy 1.6.0 (`tests/fixtures/status`), with `changes` made to it."""
-    payload: dict[str, object] = json.loads((STATUS / f"{name}.json").read_text(encoding="utf-8"))
-    payload.update(changes)
-    return payload
 
 
 def _show(payload: object, native: str = "", color: bool = False) -> list[str]:
@@ -98,19 +90,19 @@ class ActivityTest(unittest.TestCase):
             "subagent_idle": hud.Activity.SUBAGENT,
         }
         for name, activity in expected.items():
-            self.assertEqual(self._activity(_payload(name)), activity, name)
+            self.assertEqual(self._activity(recorded_status(name)), activity, name)
 
     def test_an_error_stands_before_everything_else(self) -> None:
         for extra in ({}, {"tool_confirmation_pending": True}):
-            payload = _payload("confirm", agent_state="error", **extra)
+            payload = recorded_status("confirm", agent_state="error", **extra)
             self.assertEqual(self._activity(payload), hud.Activity.ERROR)
 
     def test_only_subagents_that_run_count(self) -> None:
         finished = [{"name": "a", "status": "done"}, "x", 3]
-        self.assertEqual(self._activity(_payload(subagents=finished)), hud.Activity.IDLE)
+        self.assertEqual(self._activity(recorded_status(subagents=finished)), hud.Activity.IDLE)
 
     def test_a_payload_that_does_not_say_claims_no_activity(self) -> None:
-        payload = _payload()
+        payload = recorded_status()
         del payload["agent_state"]
         self.assertIsNone(self._activity(payload))
         self.assertTrue(_show(payload)[0].startswith("5小时"))
@@ -118,7 +110,7 @@ class ActivityTest(unittest.TestCase):
 
 class RenderTest(unittest.TestCase):
     def test_an_idle_session(self) -> None:
-        self.assertEqual(_show(_payload()), IDLE)
+        self.assertEqual(_show(recorded_status()), IDLE)
 
     def test_each_state_names_itself_first(self) -> None:
         badges = {
@@ -131,22 +123,24 @@ class RenderTest(unittest.TestCase):
             "subagent_idle": "● 子代理×1 运行中",
         }
         for name, badge in badges.items():
-            self.assertEqual(_show(_payload(name))[0].split(" · ")[0], badge, name)
+            self.assertEqual(_show(recorded_status(name))[0].split(" · ")[0], badge, name)
 
     def test_the_context_is_left_out_while_the_payload_has_none(self) -> None:
-        payload = _payload()
+        payload = recorded_status()
         del payload["context_window"]
         self.assertNotIn("上下文", _show(payload)[0])
 
     def test_colour_only_adds_escape_sequences(self) -> None:
-        coloured = _show(_payload("confirm"), color=True)
-        self.assertEqual([_SGR.sub("", line) for line in coloured], _show(_payload("confirm")))
+        coloured = _show(recorded_status("confirm"), color=True)
+        self.assertEqual(
+            [_SGR.sub("", line) for line in coloured], _show(recorded_status("confirm"))
+        )
         # What waits for the user stands out.
         self.assertIn("\x1b[33;1m⚑ 待确认\x1b[0m", coloured[0])
 
     def test_a_limit_nearly_used_up_is_red_and_a_full_one_green(self) -> None:
         quota = _limits(gemini_5h=(0.1, 60), gemini_weekly=0.9)
-        first = _show(_payload(quota=quota), color=True)[0]
+        first = _show(recorded_status(quota=quota), color=True)[0]
         self.assertIn("\x1b[31m█\x1b[0m", first)
         self.assertIn("\x1b[32m███████\x1b[0m", first)
 
@@ -157,12 +151,12 @@ class RenderTest(unittest.TestCase):
             (7380, "↻2时03分"),
             (90000, "↻1天1时"),
         ):
-            first = _show(_payload(quota=_limits(gemini_5h=(0.5, seconds))))[0]
+            first = _show(recorded_status(quota=_limits(gemini_5h=(0.5, seconds))))[0]
             self.assertIn(shown, first)
-        self.assertNotIn("↻", _show(_payload(quota=_limits(gemini_5h=0.5)))[0])
+        self.assertNotIn("↻", _show(recorded_status(quota=_limits(gemini_5h=0.5)))[0])
 
     def test_shares_outside_zero_to_one_are_held_to_it(self) -> None:
-        payload = _payload(
+        payload = recorded_status(
             quota=_limits(gemini_5h=1.7, gemini_weekly=-0.2),
             context_window={"used_percentage": 250},
         )
@@ -174,7 +168,7 @@ class RenderTest(unittest.TestCase):
 class QuotaFamilyTest(unittest.TestCase):
     def _first(self, **changes: object) -> str:
         quota = _limits(gemini_5h=0.2, gemini_weekly=0.3, **{"3p_5h": 0.7, "3p_weekly": 0.9})
-        return _show(_payload(quota=quota, **changes))[0]
+        return _show(recorded_status(quota=quota, **changes))[0]
 
     def test_a_gemini_model_shows_the_gemini_limits(self) -> None:
         first = self._first()
@@ -189,10 +183,10 @@ class QuotaFamilyTest(unittest.TestCase):
 
     def test_the_other_family_is_shown_when_only_it_is_listed(self) -> None:
         quota = _limits(**{"3p_5h": 0.7})
-        self.assertIn("5小时 ██████░░ 剩70%", _show(_payload(quota=quota))[0])
+        self.assertIn("5小时 ██████░░ 剩70%", _show(recorded_status(quota=quota))[0])
 
     def test_a_window_the_payload_lacks_is_skipped(self) -> None:
-        first = _show(_payload(quota=_limits(gemini_weekly=0.3)))[0]
+        first = _show(recorded_status(quota=_limits(gemini_weekly=0.3)))[0]
         self.assertIn("每周", first)
         self.assertNotIn("5小时", first)
 
@@ -200,30 +194,30 @@ class QuotaFamilyTest(unittest.TestCase):
 class FitTest(unittest.TestCase):
     def test_a_narrow_terminal_loses_segments_from_the_end(self) -> None:
         for width in (120, 100, 80, 60, 40, 20, 5, 1):
-            for line in _show(_payload(terminal_width=width)):
+            for line in _show(recorded_status(terminal_width=width)):
                 self.assertLessEqual(_cells(line), max(width - 1, 0), (width, line))
-        eighty = _show(_payload(terminal_width=80))[0]
+        eighty = _show(recorded_status(terminal_width=80))[0]
         self.assertIn("每周", eighty)  # the quota stays when the context goes
         self.assertNotIn("上下文", eighty)
-        self.assertNotIn("每周", _show(_payload(terminal_width=60))[0])
+        self.assertNotIn("每周", _show(recorded_status(terminal_width=60))[0])
 
     def test_a_width_the_payload_does_not_give_is_taken_as_100(self) -> None:
-        payload = _payload()
+        payload = recorded_status()
         del payload["terminal_width"]
         self.assertEqual(_show(payload), IDLE)
 
     def test_a_long_title_is_cut_to_what_is_left(self) -> None:
-        second = _show(_payload(conversation_title="长" * 80))[1]
+        second = _show(recorded_status(conversation_title="长" * 80))[1]
         self.assertTrue(second.endswith("…"))
         self.assertLessEqual(_cells(second), 119)
 
     def test_no_room_for_a_readable_title_means_none(self) -> None:
         self.assertEqual(
-            _show(_payload(terminal_width=36)), ["○ 空闲", "a@x.com (Google AI Pro) · work"]
+            _show(recorded_status(terminal_width=36)), ["○ 空闲", "a@x.com (Google AI Pro) · work"]
         )
 
     def test_with_nothing_else_to_say_the_two_lines_become_one(self) -> None:
-        payload = _payload(quota={}, context_window={})
+        payload = recorded_status(quota={}, context_window={})
         self.assertEqual(
             _show(payload), ["○ 空闲 · a@x.com (Google AI Pro) · work · Fix Login Bug"]
         )
@@ -232,24 +226,26 @@ class FitTest(unittest.TestCase):
 class NativeIndicatorTest(unittest.TestCase):
     def test_what_agy_shows_itself_is_not_repeated(self) -> None:
         self.assertEqual(
-            _show(_payload(), native="context,quota"),
+            _show(recorded_status(), native="context,quota"),
             ["○ 空闲 · a@x.com (Google AI Pro) · work · Fix Login Bug"],
         )
 
     def test_the_context_alone_can_be_agys(self) -> None:
         self.assertEqual(
-            _show(_payload(), native="context")[0],
+            _show(recorded_status(), native="context")[0],
             IDLE[0].removesuffix(" · 上下文 ░░░░░░░░ 已用3%"),
         )
 
     def test_the_reset_indicator_covers_the_quota_too(self) -> None:
-        self.assertEqual(_show(_payload(), native="reset")[0], "○ 空闲 · 上下文 ░░░░░░░░ 已用3%")
+        self.assertEqual(
+            _show(recorded_status(), native="reset")[0], "○ 空闲 · 上下文 ░░░░░░░░ 已用3%"
+        )
 
 
 class UntrustedTextTest(unittest.TestCase):
     def test_control_characters_from_the_payload_never_reach_the_terminal(self) -> None:
         hostile = "a\x1b[2J\x1b]0;pwn\x07b\u202ec\u200bd\r\n\x00"
-        payload = _payload(
+        payload = recorded_status(
             conversation_title=hostile, email=hostile, cwd=f"/x/{hostile}", plan_tier=hostile
         )
         for color in (False, True):
@@ -267,7 +263,7 @@ class BranchTest(TempDirTestCase):
         return git.parent
 
     def _where(self, folder: Path) -> str:
-        return _show(_payload(cwd=str(folder), terminal_width=400))[1]
+        return _show(recorded_status(cwd=str(folder), terminal_width=400))[1]
 
     def test_the_branch_is_read_from_head(self) -> None:
         folder = self._repo("ref: refs/heads/feat/x\n") / "pkg" / "src"
@@ -308,7 +304,7 @@ class ProgramTest(unittest.TestCase):
         )
 
     def test_it_prints_the_lines_as_utf8(self) -> None:
-        done = self._run((STATUS / "idle.json").read_bytes())
+        done = self._run((STATUS_FIXTURES / "idle.json").read_bytes())
         self.assertEqual((done.returncode, done.stderr), (0, b""))
         self.assertEqual(done.stdout.decode("utf-8").splitlines(), IDLE)
 
@@ -318,7 +314,7 @@ class ProgramTest(unittest.TestCase):
             self.assertEqual((done.returncode, done.stdout, done.stderr), (0, b"", b""), raw)
 
     def test_the_indicators_of_agy_come_as_the_first_argument(self) -> None:
-        done = self._run((STATUS / "idle.json").read_bytes(), "context,quota")
+        done = self._run((STATUS_FIXTURES / "idle.json").read_bytes(), "context,quota")
         self.assertEqual(
             done.stdout.decode("utf-8").splitlines(),
             ["○ 空闲 · a@x.com (Google AI Pro) · work · Fix Login Bug"],
