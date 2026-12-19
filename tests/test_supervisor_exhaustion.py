@@ -177,7 +177,7 @@ class ThirdPartyLimitTest(unittest.TestCase):
         launch = mock.Mock()
         launch.child.poll.return_value = 0  # agy has already exited
         launch.tail.poll.return_value = [event]
-        s.supervisor._account = B
+        s.supervisor._switcher.account = B
         s.supervisor._tracker = mock.Mock()
         s.supervisor._drain_updates(launch)
         s.supervisor._drain_updates(launch)
