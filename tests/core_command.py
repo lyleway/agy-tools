@@ -41,6 +41,7 @@ class CoreCommandTest(TempDirTestCase):
             app_auto_lock=self.tmp / "app-auto.lock",
             accounts_file=self.tmp / "accounts.txt",
             rotation_groups_file=self.tmp / "rotation-groups.json",
+            account_weights_file=self.tmp / "weights.json",
             cache_path=self.tmp / "quota.json",
             models_cache=self.tmp / "models.json",
             probe_homes=self.tmp / "homes",

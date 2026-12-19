@@ -4,11 +4,12 @@ The list is a plain text file, one e-mail per line, replaced atomically so a rea
 a half-written list.
 
 [INPUT]
+- agylib.account_weights::forget (POS: 账号权重)
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.paths::ACCOUNTS_FILE, ROTATION_GROUPS_FILE (POS: 文件路径常量)
 - agylib.rotation_groups::forget (POS: 轮换分组)
 [OUTPUT]
-- add_account / remove_account: 增删账号（删除时一并移出所在分组）
+- add_account / remove_account: 增删账号（删除时一并移出所在分组、清掉权重）
 [POS] 账号名单编辑。编辑账号列表，文件整体原子替换。
 """
 
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agylib import rotation_groups
+from agylib import account_weights, rotation_groups
 from agylib.accounts import load_accounts
 from agylib.paths import ACCOUNTS_FILE, ROTATION_GROUPS_FILE
 
@@ -41,9 +42,11 @@ def remove_account(
     email: str,
     accounts_file: Path = ACCOUNTS_FILE,
     groups_file: Path = ROTATION_GROUPS_FILE,
+    weights_file: Path | None = None,
 ) -> None:
-    """Drop `email` from the list and from its rotation group."""
+    """Drop `email` from the list, from its rotation group and from the weighted accounts."""
     accounts = load_accounts(accounts_file)
     if email in accounts:
         _write(accounts_file, [other for other in accounts if other != email])
     rotation_groups.forget(email, accounts_file, groups_file)
+    account_weights.forget(email, weights_file)

@@ -4,6 +4,7 @@ It prints nothing in that terminal and reports the session's state through the s
 instead.
 
 [INPUT]
+- agylib.account_weights::load_weights (POS: 账号权重)
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
@@ -31,6 +32,7 @@ import time
 from functools import partial
 from pathlib import Path
 
+from agylib.account_weights import load_weights
 from agylib.accounts import load_accounts
 from agylib.agy_watch import watch_agy
 from agylib.catalog import ModelCatalog
@@ -82,6 +84,7 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
             load_groups(),
             UsageCache.load(env.cache_path).last_known(),
             ModelCatalog.load(env.models_cache),
+            load_weights(env.account_weights_file),
         )
         try:
             os.chdir(args.cwd)

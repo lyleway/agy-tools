@@ -23,6 +23,8 @@ TEXT_AT = {
     "HookConfigError": 0,
     "LaunchError": 0,
     "UnjudgedAccountsError": 0,
+    "UserFacingError": 0,
+    "WeightError": 0,
     "_give_up": 0,
     "_report": 1,
     "_stuck": 0,

@@ -1,0 +1,83 @@
+"""How strongly an account is preferred when automatic switching has several to choose from.
+
+An account with a higher weight is tried first; accounts of one weight are ordered by their quota.
+Every account weighs the same until the user says otherwise, so nothing changes unless a weight is
+set. Whether an account takes part in automatic switching at all is decided by the rotation
+groups alone: an account in no group is used only when chosen by hand.
+
+[INPUT]
+- agylib.errors::UserFacingError (POS: 面向用户的错误)
+- agylib.paths::ACCOUNT_WEIGHTS_FILE (POS: 文件路径常量)
+- agylib.state_file::read_object, replace_object, wait_exclusive (POS: 共享状态文件)
+[OUTPUT]
+- DEFAULT_WEIGHT / MIN_WEIGHT / MAX_WEIGHT: 权重的默认值与范围
+- load_weights: 读取各账号设置过的权重（没设置过的不在其中）
+- set_weight / forget: 设置一个账号的权重、账号移除时一并清掉
+- WeightError: 权重不合要求或没能保存
+[POS] 账号权重。自动换号在多个候选账号里的先后偏好：权重高的先试，权重相同的按额度排序。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from agylib.errors import UserFacingError
+from agylib.paths import ACCOUNT_WEIGHTS_FILE
+from agylib.state_file import read_object, replace_object, wait_exclusive
+
+DEFAULT_WEIGHT = 50
+MIN_WEIGHT = 1
+MAX_WEIGHT = 100
+# An edit is one read and one write of a small file, so another one waits only a moment.
+_EDIT_WAIT_SECONDS = 5.0
+_NOT_SAVED = "没能保存账号权重，请确认磁盘可以写入后再试"
+_BUSY = "账号权重正在被另一处修改，请稍后再试"
+
+
+class WeightError(UserFacingError):
+    """A weight is not usable, or the weights could not be saved."""
+
+
+def load_weights(path: Path | None = None) -> dict[str, int]:
+    """The weight of every account that has one set; an entry that is no valid weight is ignored."""
+    stored = read_object(path or ACCOUNT_WEIGHTS_FILE) or {}
+    return {
+        email: weight
+        for email, weight in stored.items()
+        if isinstance(weight, int)
+        and not isinstance(weight, bool)
+        and MIN_WEIGHT <= weight <= MAX_WEIGHT
+    }
+
+
+def set_weight(email: str, weight: int, path: Path | None = None) -> int:
+    """Give `email` this weight; the default weight is kept as no entry at all."""
+    if not MIN_WEIGHT <= weight <= MAX_WEIGHT:
+        raise WeightError(
+            f"权重要在 {MIN_WEIGHT} 到 {MAX_WEIGHT} 之间；不想让账号参与自动换号，"
+            "请把它移出轮换分组"
+        )
+    _edit(path or ACCOUNT_WEIGHTS_FILE, email, None if weight == DEFAULT_WEIGHT else weight)
+    return weight
+
+
+def forget(email: str, path: Path | None = None) -> None:
+    """Drop the weight of `email`, as when the account is removed."""
+    path = path or ACCOUNT_WEIGHTS_FILE
+    if email in load_weights(path):
+        _edit(path, email, None)
+
+
+def _edit(path: Path, email: str, weight: int | None) -> None:
+    """Replace the weight of `email` (None: remove it); edits take turns so none is lost."""
+    try:
+        with wait_exclusive(path.with_suffix(".lock"), _EDIT_WAIT_SECONDS) as held:
+            if not held:
+                raise WeightError(_BUSY)
+            kept = load_weights(path)
+            changed = {other: value for other, value in kept.items() if other != email}
+            if weight is not None:
+                changed[email] = weight
+            replace_object(path, changed)
+    except OSError as exc:
+        raise WeightError(_NOT_SAVED, str(exc)) from exc
