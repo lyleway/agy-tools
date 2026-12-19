@@ -21,8 +21,8 @@ _PREFIXES = ("agy-auto", "agy-bar")
 _AUTOMATIC = "auto"
 _WEIGHT_WORD = "weight"
 
-SWAP_USAGE = "/swap [序号 | 邮箱片段 | auto]"
-WEIGHT_USAGE = "/weight <序号或邮箱片段> <1-100>"
+SWAP_USAGE = "/swap [序号 | 别名 | 邮箱片段 | auto]"
+WEIGHT_USAGE = "/weight <序号、别名或邮箱片段> <1-100>"
 _ACCOUNTS_USAGE = "/accounts"
 _DOCTOR_USAGE = "/doctor"
 
@@ -36,8 +36,8 @@ class ListAccounts:
 class Swap:
     """Move the session to another account and reopen its conversation there."""
 
-    # The account as typed (a number from the list, or part of an e-mail); empty leaves the
-    # choice to the user's weights and the quota.
+    # The account as typed (a number from the list, an alias, or part of an e-mail); empty
+    # leaves the choice to the user's weights and the quota.
     target: str = ""
 
 

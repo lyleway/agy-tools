@@ -6,6 +6,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
+from agylib.account_aliases import set_alias
 from agylib.account_weights import DEFAULT_WEIGHT, load_weights
 from agylib.accounts import BACKUP_SERVICE
 from agylib.catalog import Model
@@ -47,6 +48,11 @@ class SwapTest(InlineTestCase):
 
     def test_an_account_named_by_part_of_its_email_is_asked_for(self) -> None:
         self.swap("c@")
+        self.assertEqual(self.requests()[0].target, C)
+
+    def test_an_account_named_by_its_alias_is_asked_for(self) -> None:
+        set_alias(C, "work", self.aliases_file)
+        self.swap("Work")
         self.assertEqual(self.requests()[0].target, C)
 
     def test_no_name_leaves_the_choice_to_the_supervisor(self) -> None:
@@ -164,6 +170,11 @@ class WeightTest(InlineTestCase):
         self.assertIn(B, reply)
         self.assertIn("80", reply)
         self.assertEqual(load_weights(self.weights_file), {B: 80})
+
+    def test_the_account_can_be_named_by_its_alias(self) -> None:
+        set_alias(C, "work", self.aliases_file)
+        self.set("work", "90")
+        self.assertEqual(load_weights(self.weights_file), {C: 90})
 
     def test_the_default_weight_clears_the_choice_and_says_so(self) -> None:
         self.set("2", "80")

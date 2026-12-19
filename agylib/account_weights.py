@@ -8,7 +8,7 @@ groups alone: an account in no group is used only when chosen by hand.
 [INPUT]
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.paths::ACCOUNT_WEIGHTS_FILE (POS: 文件路径常量)
-- agylib.state_file::read_object, replace_object, wait_exclusive (POS: 共享状态文件)
+- agylib.state_file::read_object, update_object (POS: 共享状态文件)
 [OUTPUT]
 - DEFAULT_WEIGHT / MIN_WEIGHT / MAX_WEIGHT: 权重的默认值与范围
 - load_weights: 读取各账号设置过的权重（没设置过的不在其中）
@@ -19,11 +19,12 @@ groups alone: an account in no group is used only when chosen by hand.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from agylib.errors import UserFacingError
 from agylib.paths import ACCOUNT_WEIGHTS_FILE
-from agylib.state_file import read_object, replace_object, wait_exclusive
+from agylib.state_file import read_object, update_object
 
 DEFAULT_WEIGHT = 50
 MIN_WEIGHT = 1
@@ -38,9 +39,7 @@ class WeightError(UserFacingError):
     """A weight is not usable, or the weights could not be saved."""
 
 
-def load_weights(path: Path | None = None) -> dict[str, int]:
-    """The weight of every account that has one set; an entry that is no valid weight is ignored."""
-    stored = read_object(path or ACCOUNT_WEIGHTS_FILE) or {}
+def _valid(stored: Mapping[str, object]) -> dict[str, int]:
     return {
         email: weight
         for email, weight in stored.items()
@@ -48,6 +47,11 @@ def load_weights(path: Path | None = None) -> dict[str, int]:
         and not isinstance(weight, bool)
         and MIN_WEIGHT <= weight <= MAX_WEIGHT
     }
+
+
+def load_weights(path: Path | None = None) -> dict[str, int]:
+    """The weight of every account that has one set; an entry that is no valid weight is ignored."""
+    return _valid(read_object(path or ACCOUNT_WEIGHTS_FILE) or {})
 
 
 def set_weight(email: str, weight: int, path: Path | None = None) -> int:
@@ -70,14 +74,14 @@ def forget(email: str, path: Path | None = None) -> None:
 
 def _edit(path: Path, email: str, weight: int | None) -> None:
     """Replace the weight of `email` (None: remove it); edits take turns so none is lost."""
+
+    def change(stored: dict[str, object]) -> dict[str, int]:
+        kept = {other: value for other, value in _valid(stored).items() if other != email}
+        return kept if weight is None else {**kept, email: weight}
+
     try:
-        with wait_exclusive(path.with_suffix(".lock"), _EDIT_WAIT_SECONDS) as held:
-            if not held:
-                raise WeightError(_BUSY)
-            kept = load_weights(path)
-            changed = {other: value for other, value in kept.items() if other != email}
-            if weight is not None:
-                changed[email] = weight
-            replace_object(path, changed)
+        saved = update_object(path, change, _EDIT_WAIT_SECONDS)
     except OSError as exc:
         raise WeightError(_NOT_SAVED, str(exc)) from exc
+    if not saved:
+        raise WeightError(_BUSY)

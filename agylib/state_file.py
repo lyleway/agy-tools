@@ -6,7 +6,7 @@ and a job all of them would repeat (a check, a notice) is done by one of them at
 [INPUT]
 - agylib._platform::DefaultFileLock (POS: 平台分发入口)
 [OUTPUT]
-- read_object / replace_object: 读取、整体替换一个 JSON 状态文件
+- read_object / replace_object / update_object: 读取、整体替换、依次修改一个 JSON 状态文件
 - try_exclusive / wait_exclusive: 同一时刻只让一个进程做某件事，抢不到时放弃或限时等待
 [POS] 共享状态文件。多个会话读写同一份小状态时，不会读到写了一半的文件，也不会重复做同一件事。
 """
@@ -17,7 +17,7 @@ import contextlib
 import json
 import os
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 from agylib._platform import DefaultFileLock
@@ -46,6 +46,22 @@ def replace_object(path: Path, payload: Mapping[str, object]) -> None:
         with contextlib.suppress(OSError):
             staged.unlink(missing_ok=True)
         raise
+
+
+def update_object(
+    path: Path,
+    change: Callable[[dict[str, object]], Mapping[str, object]],
+    wait_seconds: float,
+) -> bool:
+    """Make `path` hold what `change` makes of its current object (an empty one when it has none).
+
+    Editors take turns, so none of them loses another's edit. False, with nothing written, when
+    another editor still held the file after `wait_seconds`. Raises OSError when it cannot write.
+    """
+    with wait_exclusive(path.with_suffix(".lock"), wait_seconds) as held:
+        if held:
+            replace_object(path, change(read_object(path) or {}))
+        return held
 
 
 @contextlib.contextmanager

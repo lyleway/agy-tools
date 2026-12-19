@@ -8,7 +8,7 @@ The reply is shown in the agy session as one message, so it is a few short lines
 - agylib.render::display_width, pad_to, render_bar (POS: 终端渲染)
 - agylib.selection::Family (POS: 换号选择)
 [OUTPUT]
-- accounts: 账号一览（额度、权重、分组）
+- accounts: 账号一览（额度、权重、分组、别名）
 - swap_started / weight_set / refusal / ambiguous / unsupervised / resume_hint: 各种命令的
   答复，以及怎样用监管重开一个会话
 - help_text / not_provided / misused: 命令清单、没有对应功能的命令、写法不对的命令
@@ -40,9 +40,9 @@ _BAR_WIDTH = 4
 _FRESH_SECONDS = 90
 _COMMANDS = (
     ("/swap", "列出账号和各自剩余的额度"),
-    ("/swap <序号或邮箱片段>", "换到那个账号，接着这个对话"),
+    ("/swap <序号、别名或邮箱片段>", "换到那个账号，接着这个对话"),
     ("/swap auto", "自动换到额度最合适的账号"),
-    ("/weight <序号或邮箱片段> <1-100>", "调整自动换号时对这个账号的偏好"),
+    ("/weight <序号、别名或邮箱片段> <1-100>", "调整自动换号时对这个账号的偏好"),
     ("/doctor", "检查 agy管家 在这个会话里是否正常"),
 )
 
@@ -84,10 +84,11 @@ def _quota_cells(row: AccountRow, family: Family) -> str:
 def _row_line(position: int, row: AccountRow, current: str, family: Family) -> str:
     marker = paint("●", GREEN) if row.email == current else " "
     group = row.group if row.group is not None else "未分组"
+    alias = f"  {_dim('别名')} {row.alias}" if row.alias else ""
     return (
         f"{position:>3}  {marker} {pad_to(row.email, _EMAIL_WIDTH)} "
         f"{pad_to(_quota_cells(row, family), _QUOTA_WIDTH)} "
-        f"{_dim('权重')} {row.weight:<3} {_dim(group)}"
+        f"{_dim('权重')} {row.weight:<3} {_dim(group)}{alias}"
     )
 
 

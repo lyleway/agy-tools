@@ -32,6 +32,7 @@ class InlineTestCase(TempDirTestCase):
         self.cache_path = self.tmp / "quota.json"
         self.catalog_path = self.tmp / "models.json"
         self.weights_file = self.tmp / "weights.json"
+        self.aliases_file = self.tmp / "aliases.json"
         self.put_groups(dict.fromkeys(ACCOUNTS, "Pro"))
 
     def put_groups(self, groups: Mapping[str, str]) -> None:
@@ -56,4 +57,5 @@ class InlineTestCase(TempDirTestCase):
             self.cache_path,
             self.catalog_path,
             self.weights_file,
+            self.aliases_file,
         )

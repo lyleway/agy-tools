@@ -6,6 +6,7 @@ import re
 import unittest
 
 from agylib import inline_view as view
+from agylib.account_aliases import set_alias
 from agylib.accounts import BACKUP_SERVICE
 from agylib.inline_accounts import Ambiguous
 from agylib.quota import AccountQuota, Bucket
@@ -57,6 +58,12 @@ class AccountListTest(InlineTestCase):
         self.assertTrue(all("权重 50" in row for row in rows))
         self.assertTrue(rows[0].endswith("Pro"))
         self.assertTrue(rows[2].endswith("未分组"))
+
+    def test_an_alias_is_shown_at_the_end_of_its_accounts_line_only(self) -> None:
+        set_alias(B, "work", self.aliases_file)
+        first, second, third = [plain(line) for line in self.rows()]
+        self.assertTrue(second.endswith("别名 work"))
+        self.assertNotIn("别名", first + third)
 
     def test_the_columns_line_up_whatever_the_width_of_the_text_in_them(self) -> None:
         self.put_quota(A, ok(gw=5, g5=100))

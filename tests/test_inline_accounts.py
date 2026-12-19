@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import unittest
 
+from agylib.account_aliases import set_alias
 from agylib.account_weights import DEFAULT_WEIGHT, set_weight
 from agylib.accounts import BACKUP_SERVICE
 from agylib.catalog import Model
-from agylib.inline_accounts import Ambiguous, resolve
+from agylib.inline_accounts import AccountRow, Ambiguous, resolve
 from agylib.quota import AccountQuota, Bucket
 from tests.inline_env import A, B, C, InlineTestCase
 from tests.quota_figures import ok
@@ -27,6 +28,10 @@ class RosterTest(InlineTestCase):
     def test_a_chosen_weight_is_shown(self) -> None:
         set_weight(B, 80, self.weights_file)
         self.assertEqual([row.weight for row in self.roster().rows], [DEFAULT_WEIGHT, 80, 50])
+
+    def test_an_alias_is_carried_by_its_account_and_the_others_have_none(self) -> None:
+        set_alias(B, "work", self.aliases_file)
+        self.assertEqual([row.alias for row in self.roster().rows], ["", "work", ""])
 
     def test_an_account_without_a_stored_login_is_flagged(self) -> None:
         self.keychain.delete(BACKUP_SERVICE, C)
@@ -93,6 +98,32 @@ class ResolveTest(InlineTestCase):
         for text in ("nobody", "", "   "):
             with self.subTest(text=text):
                 self.assertIsNone(resolve(self.rows, text))
+
+    def named(self) -> tuple[AccountRow, ...]:
+        set_alias(A, "Work", self.aliases_file)
+        set_alias(C, "home", self.aliases_file)
+        return self.roster().rows
+
+    def test_an_alias_names_its_account_whatever_the_case(self) -> None:
+        rows = self.named()
+        self.assertEqual(resolve(rows, "work"), rows[0])
+        self.assertEqual(resolve(rows, " HOME "), rows[2])
+
+    def test_only_the_whole_alias_names_an_account(self) -> None:
+        rows = self.named()
+        self.assertIsNone(resolve(rows, "wor"))
+        self.assertIsNone(resolve(rows, "work2"))
+
+    def test_an_alias_wins_over_a_part_of_another_accounts_email(self) -> None:
+        set_alias(C, "a", self.aliases_file)
+        rows = self.roster().rows
+        # "a" is in every address of the list, and still means the account called "a".
+        self.assertEqual(resolve(rows, "a"), rows[2])
+
+    def test_a_number_is_a_position_even_when_it_is_part_of_an_alias(self) -> None:
+        set_alias(C, "work1", self.aliases_file)
+        rows = self.roster().rows
+        self.assertEqual(resolve(rows, "1"), rows[0])
 
     def test_a_full_email_wins_over_longer_ones_that_contain_it(self) -> None:
         self.accounts_file.write_text(f"{A}\nxa@x.com\n", encoding="utf-8")

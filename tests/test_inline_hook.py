@@ -142,7 +142,9 @@ class RespondTest(InlineTestCase):
         self.assertIn("没有 /stats", self.say("/stats"))
 
     def test_a_command_written_the_wrong_way_is_told_the_right_way(self) -> None:
-        self.assertIn("写法不对，应该是：/swap [序号 | 邮箱片段 | auto]", self.say("/swap 1 2"))
+        self.assertIn(
+            "写法不对，应该是：/swap [序号 | 别名 | 邮箱片段 | auto]", self.say("/swap 1 2")
+        )
 
     def test_a_failure_the_user_can_act_on_is_told_in_words(self) -> None:
         def refuse() -> Roster:

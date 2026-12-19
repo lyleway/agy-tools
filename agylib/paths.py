@@ -3,9 +3,10 @@
 [INPUT]
 - agylib._platform::app_paths (POS: 平台分发入口)
 [OUTPUT]
-- SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / ACCOUNT_WEIGHTS_FILE / APP_AUTO_FILE /
-  HUD_FILE / PROXY_FILE / PROBE_HOMES_DIR: 账号名册、轮换分组、账号权重、桌面应用的自动换号分组、
-  会话 HUD 的开关、代理设置与各账号私有探测目录的位置
+- SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / ACCOUNT_WEIGHTS_FILE /
+  ACCOUNT_ALIASES_FILE / APP_AUTO_FILE / HUD_FILE / PROXY_FILE / PROBE_HOMES_DIR: 账号名册、
+  轮换分组、账号权重、账号别名、桌面应用的自动换号分组、会话 HUD 的开关、代理设置与各账号
+  私有探测目录的位置
 - AGY_BIN / AGY_AUTO_BIN / HOOK_BIN / GUARD_BIN / REAL_GEMINI_DIR / CLI_DATA_DIR /
   CLI_SKILLS_DIR / CLI_OAUTH_TOKEN_FILE / INSTALLATION_ID_FILE / KEYRING_UNAVAILABLE_MARKER /
   HOOKS_FILE / APP_DAEMON_DIR: agy 本体、agy-auto 启动脚本、钩子与守卫程序、agy 自身数据与
@@ -41,6 +42,8 @@ PROXY_FILE = SPARKLE_DIR / "agy-proxy.json"
 # How strongly each account is preferred by automatic switching (`{e-mail: weight}`); an account
 # without an entry has the default weight.
 ACCOUNT_WEIGHTS_FILE = SPARKLE_DIR / "agy-account-weights.json"
+# The name the user gave an account, to type in place of its e-mail (`{e-mail: alias}`).
+ACCOUNT_ALIASES_FILE = SPARKLE_DIR / "agy-account-aliases.json"
 # One private gemini dir per account: `agy usage` runs there so no session slot is touched.
 PROBE_HOMES_DIR = SPARKLE_DIR / "agy-probe"
 

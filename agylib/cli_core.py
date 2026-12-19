@@ -5,11 +5,11 @@ failure). Long tasks (`refresh`, `add-account`, `app-auto`) print one `{"event":
 per line. `launch` is different: it becomes the terminal session itself.
 
 [INPUT]
-- agylib.account_weights (POS: 账号权重)
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError (POS:
   添加账号流程)
 - agylib.agy_release::auto_update_enabled, installed_version, latest_version (POS: agy 的版本信息)
+- agylib.cli_accounts::add_account_commands, listed (POS: agy-core 的账号属性命令)
 - agylib.cli_app::app_auto_group, app_email, set_app_auto_group, switch_app, watch_app
   (POS: agy-core 的桌面应用命令)
 - agylib.cli_env::Environment, Handler, emit, log_error (POS: agy-core 命令的共用底座)
@@ -40,7 +40,7 @@ import time
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 
-from agylib import account_weights, guard, hooks, inventory, roster, rotation_groups
+from agylib import guard, hooks, inventory, roster, rotation_groups
 from agylib.accounts import load_accounts
 from agylib.add_account import (
     AccountAdder,
@@ -48,6 +48,7 @@ from agylib.add_account import (
     AddAccountError,
 )
 from agylib.agy_release import Version, auto_update_enabled, installed_version, latest_version
+from agylib.cli_accounts import add_account_commands, listed
 from agylib.cli_app import (
     app_auto_group,
     app_email,
@@ -146,6 +147,7 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             app_email(env),
             app_auto_group(env),
             env.account_weights_file,
+            env.account_aliases_file,
         )
     )
     return 0
@@ -163,25 +165,13 @@ def _conversation_model(args: argparse.Namespace, env: Environment) -> int:
 
 
 def _group(args: argparse.Namespace, env: Environment) -> int:
-    if args.email not in load_accounts(env.accounts_file):
-        emit({"error": f"账号 {args.email} 不在账号列表中"})
+    if not listed(args.email, env):
         return 1
     # The name comes back as stored: it may be spelled as an existing group is.
     group = rotation_groups.assign(
         args.email, args.name, env.accounts_file, env.rotation_groups_file
     )
     emit({"group": group})
-    return 0
-
-
-def _weight(args: argparse.Namespace, env: Environment) -> int:
-    if args.email not in load_accounts(env.accounts_file):
-        emit({"error": f"账号 {args.email} 不在账号列表中"})
-        return 1
-    if args.weight is not None:
-        account_weights.set_weight(args.email, args.weight, env.account_weights_file)
-    weights = account_weights.load_weights(env.account_weights_file)
-    emit({"weight": weights.get(args.email, account_weights.DEFAULT_WEIGHT)})
     return 0
 
 
@@ -192,7 +182,11 @@ def _remove(args: argparse.Namespace, env: Environment) -> int:
     # The private agy dir keeps a copy of the login: it goes with the account.
     ProbeHome(args.email, env.probe_homes).discard()
     roster.remove_account(
-        args.email, env.accounts_file, env.rotation_groups_file, env.account_weights_file
+        args.email,
+        env.accounts_file,
+        env.rotation_groups_file,
+        env.account_weights_file,
+        env.account_aliases_file,
     )
     emit({"ok": True})
     return 0
@@ -292,18 +286,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     group.set_defaults(run=_group)
 
-    weight = commands.add_parser(
-        "weight", help="show or set how strongly automatic switching prefers an account"
-    )
-    weight.add_argument("email")
-    weight.add_argument(
-        "weight",
-        nargs="?",
-        type=int,
-        help=f"{account_weights.MIN_WEIGHT} to {account_weights.MAX_WEIGHT}, "
-        f"{account_weights.DEFAULT_WEIGHT} by default; omitted: only report",
-    )
-    weight.set_defaults(run=_weight)
+    add_account_commands(commands)
 
     remove = commands.add_parser("remove")
     remove.add_argument("email")

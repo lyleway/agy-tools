@@ -42,6 +42,7 @@ class CoreCommandTest(TempDirTestCase):
             accounts_file=self.tmp / "accounts.txt",
             rotation_groups_file=self.tmp / "rotation-groups.json",
             account_weights_file=self.tmp / "weights.json",
+            account_aliases_file=self.tmp / "aliases.json",
             cache_path=self.tmp / "quota.json",
             models_cache=self.tmp / "models.json",
             probe_homes=self.tmp / "homes",
