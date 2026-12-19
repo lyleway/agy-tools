@@ -173,7 +173,46 @@ class ProxyCommandTest(CoreCommandTest):
         self.env.proxy_file.write_text(json.dumps({"mode": "manual"}), encoding="utf-8")
         self.assertIn("还没有填写代理地址", str(self.result("proxy")["warning"]))
 
+    def test_a_program_that_goes_online_is_given_the_variables_to_add(self) -> None:
+        self.result("proxy", "manual", "http://127.0.0.1:7890")
+        self.result("proxy", "bypass", ".corp.com")
+        os.environ["NO_PROXY"] = "internal.lan"
+
+        added = self.result("proxy", "env")["env"]
+
+        assert isinstance(added, dict)
+        for key in _ENVIRONMENT_KEYS:
+            self.assertEqual(added[key], "http://127.0.0.1:7890")
+        self.assertEqual(added["NO_PROXY"], "internal.lan,127.0.0.1,localhost,::1,.corp.com")
+        self.assertEqual(added["no_proxy"], added["NO_PROXY"])
+
+    def test_nothing_is_added_while_off_or_when_the_environment_names_a_proxy(self) -> None:
+        self.result("proxy", "manual", "http://127.0.0.1:7890")
+        self.result("proxy", "off")
+        self.assertEqual(self.result("proxy", "env"), {"env": {}})
+
+        self.result("proxy", "manual")
+        os.environ["HTTPS_PROXY"] = "http://proxy.corp:3128"
+        self.assertEqual(self.result("proxy", "env"), {"env": {}})
+
+    def test_the_proxy_found_is_what_a_program_is_given_in_auto_mode(self) -> None:
+        self.found(Candidate("http://127.0.0.1:7897", "local"))
+        self.result("proxy", "auto")
+
+        added = self.result("proxy", "env")["env"]
+
+        assert isinstance(added, dict)
+        self.assertEqual(added["HTTPS_PROXY"], "http://127.0.0.1:7897")
+
+    def test_giving_the_variables_changes_nothing_saved(self) -> None:
+        self.result("proxy", "manual", "http://127.0.0.1:7890")
+        before = self.env.proxy_file.read_bytes()
+
+        self.result("proxy", "env")
+
+        self.assertEqual(self.env.proxy_file.read_bytes(), before)
+
     def test_an_action_that_takes_no_content_refuses_it(self) -> None:
-        for action in ("status", "detect", "auto", "off"):
+        for action in ("status", "detect", "env", "auto", "off"):
             with self.subTest(action=action):
                 self.assertIn("不需要附带内容", self.failure("proxy", action, "x"))

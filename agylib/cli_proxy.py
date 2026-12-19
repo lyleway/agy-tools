@@ -8,9 +8,10 @@
 - agylib.proxy_detect::is_reachable (POS: 代理探测)
 [OUTPUT]
 - ACTIONS: `proxy` 命令的子动作
-- run_proxy: `proxy [status|detect|auto|manual [URL]|off|bypass [HOSTS...]]` 命令
+- run_proxy: `proxy [status|detect|env|auto|manual [URL]|off|bypass [HOSTS...]]` 命令
 [POS] agy-core 的代理命令。查看现状、探测本机的代理、切换自动 / 手动 / 关闭，并维护直连名单；
-      每个动作都回报修改后的现状，其中 `warning` 是需要告诉用户的提醒。
+      每个动作都回报修改后的现状，其中 `warning` 是需要告诉用户的提醒。`env` 把此刻该加进环境的
+      代理变量交给其他程序（桌面应用自己联网时用），变量的取舍仍只由这里决定。
 """
 
 from __future__ import annotations
@@ -29,11 +30,12 @@ from agylib.proxy import (
     normalize_bypass,
     resolve,
     save,
+    with_proxy,
 )
 from agylib.proxy_address import mask, normalize
 from agylib.proxy_detect import is_reachable
 
-ACTIONS = ("status", "detect", "auto", "manual", "off", "bypass")
+ACTIONS = ("status", "detect", "env", "auto", "manual", "off", "bypass")
 
 
 def run_proxy(args: argparse.Namespace, env: Environment) -> int:
@@ -49,12 +51,24 @@ def run_proxy(args: argparse.Namespace, env: Environment) -> int:
             }
         )
         return 0
+    if action == "env":
+        _expect_no_values(values)
+        emit({"env": _additions(env)})
+        return 0
     current = load(env.proxy_file)
     setting = _changed(action, values, current)
     if setting != current:
         save(env.proxy_file, setting)
     emit(_status(setting, env))
     return 0
+
+
+def _additions(env: Environment) -> dict[str, str]:
+    """The variables a program that goes online must add to its own environment; none when the
+    environment already names a proxy or the setting is off."""
+    base = dict(os.environ)
+    prepared = with_proxy(base, path=env.proxy_file, detect=env.find_proxies)
+    return {key: value for key, value in prepared.items() if base.get(key) != value}
 
 
 def _changed(action: str, values: list[str], setting: ProxySetting) -> ProxySetting:
@@ -112,7 +126,7 @@ def _status(setting: ProxySetting, env: Environment) -> dict[str, object]:
 def _warning(setting: ProxySetting, resolution: Resolution, *, reachable: bool) -> str:
     if setting.mode != "off" and resolution.source == "environment":
         return (
-            f"当前终端的环境变量已指定代理 {mask(environment_proxy(os.environ))}，"
+            f"环境变量已指定代理 {mask(environment_proxy(os.environ))}，"
             "它会优先于这里的设置"
         )
     if setting.mode == "manual" and not setting.url:
