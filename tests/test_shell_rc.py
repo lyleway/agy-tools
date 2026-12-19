@@ -24,6 +24,7 @@ from agylib.shell_rc import (
 from tests.tmpdir import TempDirTestCase
 
 MARKERS = Markers("# >>> tool >>>", "# <<< tool <<<")
+POSIX_ONLY = unittest.skipIf(os.name == "nt", "Windows rewrites line ends and has no file modes")
 BLOCK = "# >>> tool >>>\nagy() { echo hi; }\n# <<< tool <<<"
 
 
@@ -177,12 +178,14 @@ class ReadWriteTest(TempDirTestCase):
         self.assertEqual(read_rc(rc), "a\nb\n")
         self.assertEqual([entry.name for entry in rc.parent.iterdir()], [".zshrc"])
 
+    @POSIX_ONLY
     def test_bytes_that_are_no_utf8_come_back_as_they_were(self) -> None:
         rc = self.tmp / ".zshrc"
         rc.write_bytes(b"# caf\xe9\nalias x=1\n")
         write_rc(rc, read_rc(rc) + "more\n")
         self.assertEqual(rc.read_bytes(), b"# caf\xe9\nalias x=1\nmore\n")
 
+    @POSIX_ONLY
     def test_the_permissions_of_the_file_are_kept(self) -> None:
         rc = self.tmp / ".zshrc"
         rc.write_text("a\n", encoding="utf-8")

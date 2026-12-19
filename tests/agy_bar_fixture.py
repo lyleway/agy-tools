@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import unittest
 from pathlib import Path
 
 FIXTURES = Path(
     os.environ.get("AGY_BAR_FIXTURES") or Path(__file__).parent / "fixtures" / "agy_bar" / "v1.5.7"
 )
+# agy-bar is a macOS tool: its files are rebuilt with the paths a Mac has.
+MACOS_ONLY = unittest.skipIf(sys.platform == "win32", "agy-bar is a macOS tool")
 # Beside the files of a scenario: the keychain items agy-bar made, `{service: {account: secret}}`.
 KEYCHAIN_FILE = "_keychain.json"
 

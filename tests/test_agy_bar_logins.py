@@ -8,7 +8,7 @@ from collections.abc import Mapping
 
 from agylib.agy_bar_files import KEYCHAIN_SERVICE, Layout, Slot, read_slots
 from agylib.agy_bar_logins import Logins, Reading, credential_of
-from tests.agy_bar_fixture import unpack
+from tests.agy_bar_fixture import MACOS_ONLY, unpack
 from tests.migration import RefusingKeychain
 from tests.support import FileKeychain
 from tests.tmpdir import TempDirTestCase
@@ -95,6 +95,7 @@ class CredentialTest(TempDirTestCase):
                 self.assertIn("损坏", reading.problem)
 
 
+@MACOS_ONLY
 class LoginsTest(TempDirTestCase):
     def setUp(self) -> None:
         super().setUp()

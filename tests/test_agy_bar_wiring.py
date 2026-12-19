@@ -13,13 +13,14 @@ from agylib.agy_bar_wiring import (
     settings_without_bar,
     shell_files,
 )
-from tests.agy_bar_fixture import unpack
+from tests.agy_bar_fixture import MACOS_ONLY, unpack
 from tests.tmpdir import TempDirTestCase
 
 ZSH = {"SHELL": "/bin/zsh", "PATH": "/usr/bin"}
 BASH = {"SHELL": "/bin/bash", "PATH": "/usr/bin"}
 
 
+@MACOS_ONLY
 class WiringTestCase(TempDirTestCase):
     def setUp(self) -> None:
         super().setUp()

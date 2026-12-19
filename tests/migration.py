@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import sys
-import unittest
 from dataclasses import replace
 from pathlib import Path
 
 from agylib.token_slot import AccountError
-from tests.agy_bar_fixture import unpack
+from tests.agy_bar_fixture import MACOS_ONLY, unpack
 from tests.core_command import CoreCommandTest
 from tests.support import FileKeychain
 
@@ -42,7 +40,7 @@ class RefusingKeychain:
         raise AssertionError("agy-bar's keychain is never changed")
 
 
-@unittest.skipIf(sys.platform == "win32", "migrating from agy-bar is for macOS")
+@MACOS_ONLY
 class MigrationTest(CoreCommandTest):
     """`self.env` points everything agy管家 and agy-bar keep into one scratch home folder."""
 

@@ -15,10 +15,11 @@ from agylib.agy_bar_files import (
     read_object_file,
     read_slots,
 )
-from tests.agy_bar_fixture import unpack
+from tests.agy_bar_fixture import MACOS_ONLY, unpack
 from tests.tmpdir import TempDirTestCase
 
 
+@MACOS_ONLY
 class LayoutTestCase(TempDirTestCase):
     def setUp(self) -> None:
         super().setUp()
