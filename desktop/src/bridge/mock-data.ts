@@ -2,6 +2,7 @@
  * Sample data for the simulated bridge: shaped like the core's answers.
  *
  * [INPUT]
+ * - domain/accountTraits::WEIGHT_DEFAULT (POS: 账号的权重与别名)
  * - domain/types::Account, AccountsSnapshot, Model, ModelGroups, Quota, QuotaKey, RecentConversation (POS: 领域类型)
  * [OUTPUT]
  * - account / quotaOf / sampleSnapshot / sampleConversations: 构造样例账号、额度、快照与最近会话
@@ -9,6 +10,7 @@
  * [POS] 模拟桥样例数据。模拟桥使用的账号、额度与模型清单样例，形状与核心的回答一致。
  */
 
+import { WEIGHT_DEFAULT } from '../domain/accountTraits';
 import type {
   Account,
   AccountsSnapshot,
@@ -104,6 +106,8 @@ export function account(email: string, overrides: Partial<Account> = {}): Accoun
     auth_method: 'consumer',
     has_login: true,
     rotation_group: 'Pro',
+    weight: WEIGHT_DEFAULT,
+    alias: '',
     quota,
     ...(quota.state === 'ok' ? { available_models: STANDARD_LIST } : {}),
     ...overrides,

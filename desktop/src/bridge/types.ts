@@ -93,6 +93,10 @@ export interface Bridge {
    * joins that group).
    */
   setRotationGroup: (email: string, group: string) => Promise<string | null>;
+  /** Weighs the account from 1 to 100; resolves with the weight the core keeps. */
+  setWeight: (email: string, weight: number) => Promise<number>;
+  /** Gives the account a short name; an empty one takes it away. Resolves with the alias the core keeps. */
+  setAlias: (email: string, alias: string) => Promise<string>;
   removeAccount: (email: string) => Promise<void>;
   /** A running app is quit and reopened only when `quitRunning` says the user agreed to it. */
   switchApp: (email: string, quitRunning: boolean) => Promise<AppSwitchStatus>;

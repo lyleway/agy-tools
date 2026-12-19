@@ -51,6 +51,8 @@ interface Commands {
     args: { email: string; group: string };
     result: { group: string | null };
   };
+  set_weight: { args: { email: string; weight: number }; result: { weight: number } };
+  set_alias: { args: { email: string; alias: string }; result: { alias: string } };
   remove_account: { args: { email: string }; result: undefined };
   switch_app: {
     args: { email: string; quitRunning: boolean };
@@ -152,6 +154,8 @@ export const tauriBridge: Bridge = {
   conversationModel: async (id) => (await call('conversation_model', { id })).model,
   setRotationGroup: async (email, group) =>
     (await call('set_rotation_group', { email, group })).group,
+  setWeight: async (email, weight) => (await call('set_weight', { email, weight })).weight,
+  setAlias: async (email, alias) => (await call('set_alias', { email, alias })).alias,
   removeAccount: (email) => call('remove_account', { email }),
   switchApp: async (email, quitRunning) =>
     (await call('switch_app', { email, quitRunning })).status,

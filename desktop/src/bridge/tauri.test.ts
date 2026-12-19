@@ -71,6 +71,48 @@ describe('setRotationGroup', () => {
   });
 });
 
+describe('setWeight', () => {
+  it('sends the account and the number, and gives back the weight the core keeps', async () => {
+    invoke.mockResolvedValue({ weight: 70 });
+
+    await expect(tauriBridge.setWeight('a@gmail.com', 70)).resolves.toBe(70);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_weight', { email: 'a@gmail.com', weight: 70 });
+  });
+
+  it('passes on the sentence the core gave when it refuses the number', async () => {
+    const refusal = '权重要在 1 到 100 之间；不想让账号参与自动换号，请把它移出轮换分组';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.setWeight('a@gmail.com', 101)).rejects.toThrow(refusal);
+  });
+});
+
+describe('setAlias', () => {
+  it('sends the alias as typed, and gives back the one the core keeps', async () => {
+    invoke.mockResolvedValue({ alias: 'work' });
+
+    await expect(tauriBridge.setAlias('a@gmail.com', 'work')).resolves.toBe('work');
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_alias', { email: 'a@gmail.com', alias: 'work' });
+  });
+
+  it('takes the alias away with an empty one', async () => {
+    invoke.mockResolvedValue({ alias: '' });
+
+    await expect(tauriBridge.setAlias('a@gmail.com', '')).resolves.toBe('');
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_alias', { email: 'a@gmail.com', alias: '' });
+  });
+
+  it('passes on the sentence the core gave when the name is taken', async () => {
+    const refusal = '别名「work」已经是 b@gmail.com 的了，请换一个';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.setAlias('a@gmail.com', 'work')).rejects.toThrow(refusal);
+  });
+});
+
 describe('the Antigravity app switching by itself', () => {
   it('sends the group as typed and gives back the one the core chose', async () => {
     invoke.mockResolvedValue({ group: 'Pro' });

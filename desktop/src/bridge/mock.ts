@@ -3,6 +3,7 @@
  * tests. In a simulated session, typing `/exhaust`, `/fail` or `/exit` plays those endings.
  *
  * [INPUT]
+ * - bridge/mock-account-edits::createMockAccountEdits (POS: 模拟桥的账号编辑部分)
  * - bridge/mock-data::account, quotaOf, sampleConversations, sampleSnapshot (POS: 模拟桥样例数据)
  * - bridge/mock-listeners::Listeners (POS: 模拟桥的事件订阅)
  * - bridge/mock-proxy::createMockProxy (POS: 模拟桥的代理部分)
@@ -12,21 +13,22 @@
  *   (POS: 后端桥接口)
  * - domain/proxy::parseProxyInput (POS: 网络代理规则)
  * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
- * - domain/rotation::autoGroup, groupNames, withAppAutoGroup, GROUP_NAME_MAX (POS: 轮换分组)
+ * - domain/rotation::autoGroup, groupNames, withAppAutoGroup (POS: 轮换分组)
  * - domain/types::SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion (POS: 更新检查的数据与节奏)
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
  *       桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局），
- *       终端命令与迁移交给 mock-setup，网络代理交给 mock-proxy。
+ *       账号的分组、权重与别名交给 mock-account-edits，终端命令与迁移交给 mock-setup，网络代理交给 mock-proxy。
  */
 
 import { parseProxyInput } from '../domain/proxy';
 import type { SessionRequest, SessionStatus } from '../domain/types';
 import type { AgyCliVersion } from '../domain/updateCheck';
 import { autoPick, familyOf } from '../domain/quota';
-import { GROUP_NAME_MAX, autoGroup, groupNames, withAppAutoGroup } from '../domain/rotation';
+import { autoGroup, groupNames, withAppAutoGroup } from '../domain/rotation';
+import { createMockAccountEdits } from './mock-account-edits';
 import { account, quotaOf, sampleConversations, sampleSnapshot } from './mock-data';
 import { Listeners } from './mock-listeners';
 import { createMockProxy } from './mock-proxy';
@@ -181,6 +183,13 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     controls,
     ...setup.bridge,
     ...proxy.bridge,
+    ...createMockAccountEdits(
+      () => snapshot,
+      (next) => {
+        snapshot = next;
+      },
+      answer,
+    ),
     health: () =>
       answer(options.health ?? { agy_installed: true, agy_path: `${home}/.local/bin/agy`, hook_problem: null }),
     agyVersion: () => answer(options.agyVersion ?? SAMPLE_AGY_VERSION),
@@ -195,24 +204,6 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     },
     conversations: () => answer(options.conversations ?? sampleConversations(home)),
     conversationModel: (id) => answer(options.conversationModels?.[id] ?? ''),
-    setRotationGroup: (email, group) => {
-      // Like the core: spaces collapse, and a name spelled like an existing group joins it.
-      const name = group.split(/\s+/).filter(Boolean).join(' ');
-      if (name.length > GROUP_NAME_MAX) {
-        return Promise.reject(new Error(`分组名最多 ${String(GROUP_NAME_MAX)} 个字，且不能含有特殊字符`));
-      }
-      const joined = snapshot.accounts.find(
-        (item) => item.rotation_group?.toLowerCase() === name.toLowerCase(),
-      )?.rotation_group;
-      const stored = name === '' ? null : (joined ?? name);
-      snapshot = {
-        ...snapshot,
-        accounts: snapshot.accounts.map((item) =>
-          item.email === email ? { ...item, rotation_group: stored } : item,
-        ),
-      };
-      return answer(stored);
-    },
     removeAccount: (email) => {
       snapshot = { ...snapshot, accounts: snapshot.accounts.filter((item) => item.email !== email) };
       return answer(undefined);

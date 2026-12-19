@@ -4,13 +4,15 @@
 
 ## Overview
 
-Pure functions and types for quota & health semantics, per-account model catalogs, rotation groups, New Session candidates & model options, network proxy rules (address validation, credential masking, how the setting reads on screen), session phase states, Gemini 4 Neon/Carbon capability detection, display formatting, release-notes reading, and the data behind the update prompt.
+Pure functions and types for quota & health semantics, per-account model catalogs, rotation groups, account weight and alias rules (reading a typed weight), New Session candidates & model options, network proxy rules (address validation, credential masking, how the setting reads on screen), session phase states, Gemini 4 Neon/Carbon capability detection, display formatting, release-notes reading, and the data behind the update prompt.
 Zero dependency on React or the backend, enabling isolated unit testing.
 
 ## File Inventory
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
+| `accountTraits.test.ts` | Test | Reading a typed weight: whole numbers with or without surrounding spaces, and nothing else (signs, decimals, text, empty, numbers too long to mean anything); a number out of range is still a number, left to the core to refuse. | — |
+| `accountTraits.ts` | Core | The limits an account's weight and alias keep (weight 1 to 100, 50 until set; alias up to 32 characters) and `parseWeight`, which reads what was typed; whether a weight or an alias is acceptable stays with the core. | ✅ |
 | `catalog.test.ts` | Test | Per-account model catalog compatibility rule tests. | — |
 | `catalog.ts` | Core | Checks whether an account can run a given model ID; avoids false negatives when catalog is unknown; `capable` keeps the accounts of a pool that offer a model, deciding whether the model is held over the whole roster like the core does. | ✅ |
 | `format.test.ts` | Test | Tests for reset countdowns, compact durations, freshness ages, path formatting, and the label naming the account being refreshed. | — |
@@ -44,7 +46,7 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `tier.ts` | Core | Normalizes the plan name `agy` reports for an account into display badges and labels (`Ultra`, `Pro`, `Plus`, `Free`; a plan it does not know keeps its own name). | ✅ |
 | `tray.test.ts` | Test | Native tray summary tests covering slot label, quota-first account lines, unavailable reasons, and the update label. | — |
 | `tray.ts` | Core | Formats the active slot and each account (accounts with quota left first) into menu bar tray lines with tier, quotas, or the reason an account cannot be used. | ✅ |
-| `types.ts` | Core | Canonical domain interfaces (`Account` with its rotation group, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`, and the snapshot with the account the Antigravity app uses, present only where it can be switched, and the group it switches within by itself, present only while one is chosen and has an account) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
+| `types.ts` | Core | Canonical domain interfaces (`Account` with its rotation group, weight and alias, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`, and the snapshot with the account the Antigravity app uses, present only where it can be switched, and the group it switches within by itself, present only while one is chosen and has an account) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
 | `updateCheck.ts` | Core | The release the backend found (`ReleaseUpdate`, including its notes), the official agy CLI version report (`AgyCliVersion`; a null version is unknown), the running app version, and the background/focus update-check intervals (a failed check retrying on the next focus after a short interval instead of the full cooldown). | ✅ |
 
 ## Module Dependencies

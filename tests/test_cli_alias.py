@@ -33,6 +33,15 @@ class AliasCommandTest(CoreCommandTest):
         self.assertEqual(self.result("alias", A, ""), {"alias": ""})
         self.assertEqual(self.stored(), {})
 
+    def test_a_name_after_the_separator_is_the_value_whatever_it_looks_like(self) -> None:
+        # The app sends the alias after `--`, so a name with a leading dash is not an option.
+        self.assertEqual(self.result("alias", A, "--", "work"), {"alias": "work"})
+        code, out, _ = self.run_command("alias", A, "--", "-work")
+        self.assertEqual(code, 1)
+        self.assertIn("别名只能用", str(self.lines(out)[0]["error"]))
+        self.assertEqual(self.result("alias", A, "--", ""), {"alias": ""})
+        self.assertEqual(self.stored(), {})
+
     def test_the_accounts_the_app_lists_carry_their_aliases(self) -> None:
         self.result("alias", B, "home")
         self.result("alias", C, "Lab-2")

@@ -11,7 +11,15 @@ import {
 import type { Account, AccountsSnapshot } from './types';
 
 function account(email: string, rotation_group: string | null): Account {
-  return { email, auth_method: 'consumer', has_login: true, rotation_group, quota: { state: 'unknown' } };
+  return {
+    email,
+    auth_method: 'consumer',
+    has_login: true,
+    rotation_group,
+    weight: 50,
+    alias: '',
+    quota: { state: 'unknown' },
+  };
 }
 
 describe('autoTarget and autoGroup', () => {

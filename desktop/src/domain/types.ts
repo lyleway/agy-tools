@@ -62,6 +62,10 @@ export interface Account {
   has_login: boolean;
   /** The rotation group the account is in; null when it is in none and so never rotates. */
   rotation_group: string | null;
+  /** How strongly automatic switching prefers the account within its group, 1 to 100. */
+  weight: number;
+  /** The short name that stands for the account in commands; empty when it has none. */
+  alias: string;
   quota: Quota;
   tier?: TierInfo;
   /** The models agy lets this account select; absent until agy has listed them for it. */

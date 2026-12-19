@@ -13,6 +13,8 @@ function read(pcts: Partial<Record<QuotaKey, number>>, reset = LATER): Account {
     auth_method: 'consumer',
     has_login: true,
     rotation_group: null,
+    weight: 50,
+    alias: '',
     quota: { state: 'ok', buckets },
   };
 }

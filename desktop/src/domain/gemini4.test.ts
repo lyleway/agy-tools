@@ -8,6 +8,8 @@ function account(options: { models?: ModelGroups; available?: Model[] } = {}): A
     auth_method: 'consumer',
     has_login: true,
     rotation_group: null,
+    weight: 50,
+    alias: '',
     quota: options.models === undefined ? { state: 'unknown' } : { state: 'ok', models: options.models },
     ...(options.available === undefined ? {} : { available_models: options.available }),
   };

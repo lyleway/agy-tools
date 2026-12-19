@@ -13,7 +13,7 @@
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
 // - health / install_hook / accounts / conversations / conversation_model / set_rotation_group /
-//   remove_account: 转交核心的短命令
+//   set_weight / set_alias / remove_account: 转交核心的短命令
 // - switch_app: 让 Antigravity 桌面应用改用某个账号（原地切换，必要时退出重开，都由核心完成）
 // - set_app_auto_group: 选定 Antigravity 桌面应用自动换号用的轮换分组（空则关闭）
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
@@ -77,6 +77,12 @@ pub async fn conversation_model(id: String) -> Result<Value, String> {
     blocking(move || core::run_json(&["conversation-model", &id])).await
 }
 
+/// Runs a core command whose arguments were put together here.
+fn run_core(args: &[String]) -> Result<Value, String> {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    core::run_json(&refs)
+}
+
 /// `--name=value` keeps a group name that starts with a dash from being read as an option; an
 /// empty name takes the account out of its group.
 fn group_args(email: &str, group: &str) -> Vec<String> {
@@ -89,12 +95,32 @@ fn group_args(email: &str, group: &str) -> Vec<String> {
 
 #[tauri::command]
 pub async fn set_rotation_group(email: String, group: String) -> Result<Value, String> {
-    blocking(move || {
-        let args = group_args(&email, &group);
-        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        core::run_json(&arg_refs)
-    })
-    .await
+    blocking(move || run_core(&group_args(&email, &group))).await
+}
+
+fn weight_args(email: &str, weight: i64) -> Vec<String> {
+    vec!["weight".to_string(), email.to_string(), weight.to_string()]
+}
+
+/// After `--`, so that a name that starts with a dash is still taken as the name (the core then
+/// says whether it accepts it); an empty one takes the alias away.
+fn alias_args(email: &str, alias: &str) -> Vec<String> {
+    vec![
+        "alias".to_string(),
+        email.to_string(),
+        "--".to_string(),
+        alias.to_string(),
+    ]
+}
+
+#[tauri::command]
+pub async fn set_weight(email: String, weight: i64) -> Result<Value, String> {
+    blocking(move || run_core(&weight_args(&email, weight))).await
+}
+
+#[tauri::command]
+pub async fn set_alias(email: String, alias: String) -> Result<Value, String> {
+    blocking(move || run_core(&alias_args(&email, &alias))).await
 }
 
 #[tauri::command]
@@ -124,12 +150,7 @@ fn app_auto_group_args(group: &str) -> Vec<String> {
 
 #[tauri::command]
 pub async fn set_app_auto_group(group: String) -> Result<Value, String> {
-    blocking(move || {
-        let args = app_auto_group_args(&group);
-        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        core::run_json(&arg_refs)
-    })
-    .await
+    blocking(move || run_core(&app_auto_group_args(&group))).await
 }
 
 #[tauri::command]
@@ -308,5 +329,24 @@ mod tests {
             ["group", "a@x.com", "--name=-x"]
         );
         assert_eq!(group_args("a@x.com", ""), ["group", "a@x.com", "--name="]);
+    }
+
+    #[test]
+    fn a_weight_goes_to_the_core_as_the_number_it_is() {
+        assert_eq!(weight_args("a@x.com", 70), ["weight", "a@x.com", "70"]);
+        assert_eq!(weight_args("a@x.com", -3), ["weight", "a@x.com", "-3"]);
+    }
+
+    #[test]
+    fn an_alias_is_the_value_after_the_separator_whatever_it_starts_with() {
+        assert_eq!(
+            alias_args("a@x.com", "work"),
+            ["alias", "a@x.com", "--", "work"]
+        );
+        assert_eq!(
+            alias_args("a@x.com", "-x"),
+            ["alias", "a@x.com", "--", "-x"]
+        );
+        assert_eq!(alias_args("a@x.com", ""), ["alias", "a@x.com", "--", ""]);
     }
 }
