@@ -16,6 +16,7 @@ per line. `launch` is different: it becomes the terminal session itself.
 - agylib.cli_display::set_hud, set_title (POS: agy-core 的显示命令)
 - agylib.cli_proxy::ACTIONS, run_proxy (POS: agy-core 的代理命令)
 - agylib.cli_sessions::launch (POS: agy-core 的会话命令)
+- agylib.cli_terminal::ACTIONS, run_terminal (POS: agy-core 的终端命令)
 - agylib.conversation_meta::SummaryReader, latest_conversation_model (POS: 对话元数据)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.guard (POS: 未监管会话提示)
@@ -61,6 +62,8 @@ from agylib.cli_env import Environment, Handler, emit, log_error
 from agylib.cli_proxy import ACTIONS as PROXY_ACTIONS
 from agylib.cli_proxy import run_proxy
 from agylib.cli_sessions import launch
+from agylib.cli_terminal import ACTIONS as TERMINAL_ACTIONS
+from agylib.cli_terminal import run_terminal
 from agylib.conversation_meta import SummaryReader, latest_conversation_model
 from agylib.errors import UserFacingError
 from agylib.probe_home import ProbeHome
@@ -330,6 +333,13 @@ def _parser() -> argparse.ArgumentParser:
         help="manual: the proxy address; bypass: the hosts that skip the proxy ('' for none)",
     )
     proxy_parser.set_defaults(run=run_proxy)
+
+    terminal = commands.add_parser(
+        "terminal",
+        help="put agy-auto and agy-core on the command line and run agy through agy-auto",
+    )
+    terminal.add_argument("action", nargs="?", choices=TERMINAL_ACTIONS, default="status")
+    terminal.set_defaults(run=run_terminal)
 
     launch_parser = commands.add_parser("launch")
     launch_parser.add_argument(

@@ -13,6 +13,7 @@
   (POS: 文件路径常量)
 - agylib.proxy::Detector (POS: 代理设置与注入)
 - agylib.proxy_detect::detect (POS: 代理探测)
+- agylib.terminal_setup::TerminalEnv (POS: 终端命令)
 [OUTPUT]
 - Environment: 各命令使用的文件与依赖，测试时可替换
 - Handler: 命令处理函数的类型
@@ -63,6 +64,7 @@ from agylib.paths import (
 )
 from agylib.proxy import Detector
 from agylib.proxy_detect import detect as detect_proxies
+from agylib.terminal_setup import TerminalEnv
 
 
 @dataclass(frozen=True)
@@ -110,6 +112,8 @@ class Environment:
     # The proxy setting, and the search for the proxies this machine runs.
     proxy_file: Path = PROXY_FILE
     find_proxies: Detector = detect_proxies
+    # The folder the terminal commands go to and the shell file `agy` is wrapped in.
+    terminal: TerminalEnv = field(default_factory=TerminalEnv)
     # Where the verdict on the installed agy build is kept; None switches the background check off.
     build_record_file: Path | None = BUILD_RECORD_FILE
     # Where the newest agy version the user heard of is kept; None switches the notice off.

@@ -8,7 +8,8 @@
   轮换分组、账号权重、账号别名、桌面应用的自动换号分组、会话 HUD 的开关、代理设置与各账号
   私有探测目录的位置
 - AGY_BIN / AGY_AUTO_BIN / HOOK_BIN / GUARD_BIN / REAL_GEMINI_DIR / CLI_DATA_DIR /
-  CLI_SKILLS_DIR / CLI_OAUTH_TOKEN_FILE / INSTALLATION_ID_FILE / KEYRING_UNAVAILABLE_MARKER /
+  COMMAND_DIR / CLI_SKILLS_DIR / CLI_OAUTH_TOKEN_FILE / INSTALLATION_ID_FILE /
+  KEYRING_UNAVAILABLE_MARKER /
   HOOKS_FILE / APP_DAEMON_DIR: agy 本体、agy-auto 启动脚本、钩子与守卫程序、agy 自身数据与
   全局技能、桌面应用语言服务登记目录的位置
 - STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
@@ -52,6 +53,9 @@ AGY_BIN = _PATHS.agy_bin
 # scripts are copies in ~/.local/bin, where no agy-auto need sit beside them.
 AGY_AUTO_BIN = Path(__file__).resolve().parent.parent / "bin" / "agy-auto"
 HOOK_BIN = _PATHS.hook_bin
+# Where the terminal commands are linked: beside the hook scripts, so a session started by hand
+# finds the agy-auto they look for next to themselves.
+COMMAND_DIR = HOOK_BIN.parent
 GUARD_BIN = _PATHS.guard_bin
 REAL_GEMINI_DIR = _PATHS.real_gemini_dir
 CLI_DATA_DIR = REAL_GEMINI_DIR / "antigravity-cli"
