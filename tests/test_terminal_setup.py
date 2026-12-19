@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 from collections.abc import Mapping
 from pathlib import Path
@@ -32,6 +33,10 @@ ZSH_FUNCTION = """agy() {
     command agy "$@"
   fi
 }"""
+
+
+# Windows has no such setup, and a link needs a privilege there.
+POSIX_ONLY = unittest.skipIf(sys.platform == "win32", "the commands are linked")
 
 
 class TerminalTestCase(TempDirTestCase):
@@ -98,6 +103,7 @@ class StatusTest(TerminalTestCase):
         )
 
 
+@POSIX_ONLY
 class InstallTest(TerminalTestCase):
     def test_the_commands_are_linked_and_agy_runs_agy_auto(self) -> None:
         found = install(self.env())
@@ -196,13 +202,8 @@ class InstallTest(TerminalTestCase):
             install(self.env())
         self.assertIn("没能写入", str(caught.exception))
 
-    def test_a_system_without_terminals_of_this_kind_is_told_so(self) -> None:
-        for action in (install, uninstall):
-            with self.subTest(action.__name__), self.assertRaises(TerminalError) as caught:
-                action(self.env(supported=False))
-            self.assertIn("Windows", str(caught.exception))
 
-
+@POSIX_ONLY
 class UninstallTest(TerminalTestCase):
     def test_setting_up_and_taking_away_leaves_the_file_as_it_was(self) -> None:
         original = "export A=1\n\nalias ll='ls -l'\n"
@@ -241,6 +242,14 @@ class UninstallTest(TerminalTestCase):
         self.assertEqual(list(self.home.iterdir()), [])
 
 
+class UnsupportedTest(TerminalTestCase):
+    def test_a_system_without_terminals_of_this_kind_is_told_so(self) -> None:
+        for action in (install, uninstall):
+            with self.subTest(action.__name__), self.assertRaises(TerminalError) as caught:
+                action(self.env(supported=False))
+            self.assertIn("Windows", str(caught.exception))
+
+
 class WrapperTextTest(TerminalTestCase):
     def test_the_users_own_agy_gets_no_function(self) -> None:
         shell = status(self.env()).shell
@@ -252,6 +261,7 @@ OTHER_BLOCK = f"{OTHER.start}\nagy() {{ :; }}\n{OTHER.end}\n"
 OUR_BLOCK = f"{MARKERS.start}\n{ZSH_FUNCTION}\n{MARKERS.end}\n"
 
 
+@POSIX_ONLY
 class ReplacingTest(TerminalTestCase):
     """Another tool's block can be taken over in the same step as the setup."""
 

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import dataclasses
+import sys
 import unittest
 
 from agylib.shell_rc import read_rc
 from agylib.terminal_setup import COMMANDS
 from tests.core_command import CoreCommandTest
+
+# Windows has no such setup, and a link needs a privilege there.
+POSIX_ONLY = unittest.skipIf(sys.platform == "win32", "the commands are linked")
 
 
 class TerminalCommandTest(CoreCommandTest):
@@ -19,6 +23,7 @@ class TerminalCommandTest(CoreCommandTest):
         self.assertEqual(self.result("terminal", "status"), found)
         self.assertFalse(self.env.terminal.command_dir.exists())
 
+    @POSIX_ONLY
     def test_installing_reports_what_it_did_and_uninstalling_takes_it_back(self) -> None:
         installed = self.result("terminal", "install")
         self.assertEqual(installed["commands"], dict.fromkeys(COMMANDS, "linked"))

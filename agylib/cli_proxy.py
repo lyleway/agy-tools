@@ -125,10 +125,7 @@ def _status(setting: ProxySetting, env: Environment) -> dict[str, object]:
 
 def _warning(setting: ProxySetting, resolution: Resolution, *, reachable: bool) -> str:
     if setting.mode != "off" and resolution.source == "environment":
-        return (
-            f"环境变量已指定代理 {mask(environment_proxy(os.environ))}，"
-            "它会优先于这里的设置"
-        )
+        return f"环境变量已指定代理 {mask(environment_proxy(os.environ))}，它会优先于这里的设置"
     if setting.mode == "manual" and not setting.url:
         return "还没有填写代理地址"
     if setting.mode == "auto" and not resolution.url:
