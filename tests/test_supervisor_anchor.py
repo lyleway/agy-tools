@@ -139,6 +139,13 @@ class PinnedSessionTest(unittest.TestCase):
         s.run()
         self.assertEqual(s.status()["state"], "running")
 
+    def test_a_command_a_hook_answered_does_not_clear_the_exhausted_state(self) -> None:
+        # Typing `/doctor` ends a "turn" without any model call: nothing has recovered.
+        events = [quota_event(0.1), {"after": 0.4, "reason": "TERMINAL_CUSTOM_HOOK"}]
+        s = Scenario(self, [{"events": events, "exit_after": 1.4}], anchor=B, pinned=True)
+        s.run()
+        self.assertEqual(s.status()["state"], "exhausted")
+
     def test_repeated_errors_inside_the_cooldown_keep_the_state_without_new_alerts(self) -> None:
         s = Scenario(
             self,

@@ -75,7 +75,7 @@ def _health(_args: argparse.Namespace, env: Environment) -> int:
             "agy_installed": env.agy_bin.is_file(),
             # The app names this path when agy is missing, so a wrong home reads at a glance.
             "agy_path": str(env.agy_bin),
-            "hook_problem": hooks.problem(env.hooks_file, env.hook_bin),
+            "hook_problem": hooks.problem(env.hooks_file, env.hook_bin, env.skills_dir),
         }
     )
     return 0
@@ -123,7 +123,9 @@ def _install_hook(_args: argparse.Namespace, env: Environment) -> int:
         if env.cli_data_dir is not None
         else None
     )
-    changed = hooks.install(env.hooks_file, hook_bin=env.hook_bin, marker_path=marker_path)
+    changed = hooks.install(
+        env.hooks_file, hook_bin=env.hook_bin, marker_path=marker_path, skills_dir=env.skills_dir
+    )
     emit({"changed": changed})
     return 0
 

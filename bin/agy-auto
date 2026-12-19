@@ -4,10 +4,11 @@
 [INPUT]
 - agylib.cli_auto::main (POS: agy-auto 入口)
 - agylib.guard::run (POS: 未监管会话提示)
+- agylib.inline_hook::run (POS: 会话内命令的钩子入口)
 [OUTPUT]
 - 命令 agy-auto: 监管 agy 会话
-[POS] agy-auto 启动脚本。用户在终端运行的入口：转交 agylib.cli_auto；带 --guard 时只走 guard，
-      避免为每次模型调用导入监管器。
+[POS] agy-auto 启动脚本。用户在终端运行的入口：转交 agylib.cli_auto；带 --guard 或 --inline 时只走
+      对应的钩子入口，避免为钩子的每次调用导入监管器。
 """
 
 import sys
@@ -22,6 +23,11 @@ if __name__ == "__main__":
         from agylib.guard import run
 
         sys.exit(run())
+    if sys.argv[1:] == ["--inline"]:
+        # Answers a command typed in a session; the supervisor is no part of that either.
+        from agylib.inline_hook import run as run_inline
+
+        sys.exit(run_inline())
     from agylib.cli_auto import main
 
     sys.exit(main(sys.argv[1:]))

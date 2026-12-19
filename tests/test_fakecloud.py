@@ -56,6 +56,17 @@ class ServerTest(unittest.TestCase):
             request(server, "POST", "/v1/models/x:GenerateContent", b"{}")
             self.assertEqual((server.model_calls, len(server.requests)), (2, 3))
 
+    def test_agys_own_housekeeping_calls_are_not_the_conversations(self) -> None:
+        path = "/v1internal:streamGenerateContent?alt=sse"
+        with fakecloud.serve() as server:
+            request(server, "POST", path, b'{"requestType":"checkpoint","request":{}}')
+            self.assertEqual((server.model_calls, server.conversation_calls), (1, 0))
+            request(server, "POST", path, b'{"requestType":"agent","request":{}}')
+            request(server, "POST", path, [b'{"request"', b":{}}"])
+            request(server, "POST", path, b"not json")
+            request(server, "POST", "/v1internal:loadCodeAssist", b'{"requestType":"agent"}')
+            self.assertEqual((server.model_calls, server.conversation_calls), (4, 3))
+
     def test_the_account_agy_needs_to_reach_the_model_call_is_canned(self) -> None:
         with fakecloud.serve() as server:
             _, _, tier = request(server, "POST", "/v1internal:loadCodeAssist", b'{"a":1}')
@@ -65,7 +76,7 @@ class ServerTest(unittest.TestCase):
         assert isinstance(listed, dict)
         self.assertEqual(list(listed), [models["defaultAgentModelId"]])
 
-    def test_the_features_hooks_depend_on_are_switched_on(self) -> None:
+    def test_the_features_hooks_and_skill_commands_depend_on_are_switched_on(self) -> None:
         with fakecloud.serve() as server:
             _, _, experiments = request(server, "POST", "/v1internal:listExperiments", b"{}")
         flags = experiments["flags"]
@@ -76,6 +87,7 @@ class ServerTest(unittest.TestCase):
                 "enable-customization-kind-hooks": True,
                 "enable-hook-status": True,
                 "json-hooks-enabled": True,
+                "enable-customization-kind-skill": True,
             },
         )
 

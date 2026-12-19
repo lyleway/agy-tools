@@ -6,9 +6,10 @@
 - SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / ACCOUNT_WEIGHTS_FILE / APP_AUTO_FILE /
   HUD_FILE / PROXY_FILE / PROBE_HOMES_DIR: 账号名册、轮换分组、账号权重、桌面应用的自动换号分组、
   会话 HUD 的开关、代理设置与各账号私有探测目录的位置
-- AGY_BIN / HOOK_BIN / GUARD_BIN / REAL_GEMINI_DIR / CLI_DATA_DIR / CLI_OAUTH_TOKEN_FILE /
-  INSTALLATION_ID_FILE / KEYRING_UNAVAILABLE_MARKER / HOOKS_FILE / APP_DAEMON_DIR: agy 本体、
-  钩子与守卫程序、agy 自身数据与桌面应用语言服务登记目录的位置
+- AGY_BIN / AGY_AUTO_BIN / HOOK_BIN / GUARD_BIN / REAL_GEMINI_DIR / CLI_DATA_DIR /
+  CLI_SKILLS_DIR / CLI_OAUTH_TOKEN_FILE / INSTALLATION_ID_FILE / KEYRING_UNAVAILABLE_MARKER /
+  HOOKS_FILE / APP_DAEMON_DIR: agy 本体、agy-auto 启动脚本、钩子与守卫程序、agy 自身数据与
+  全局技能、桌面应用语言服务登记目录的位置
 - STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
   EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN / HUD_BIN /
   JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE: 运行状态、缓存与日志的位置
@@ -16,6 +17,8 @@
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 from agylib._platform import app_paths
 
@@ -40,10 +43,15 @@ ACCOUNT_WEIGHTS_FILE = SPARKLE_DIR / "agy-account-weights.json"
 PROBE_HOMES_DIR = SPARKLE_DIR / "agy-probe"
 
 AGY_BIN = _PATHS.agy_bin
+# The agy-auto of the installation this code belongs to (the repo, or `core/` in the app). The hook
+# scripts are copies in ~/.local/bin, where no agy-auto need sit beside them.
+AGY_AUTO_BIN = Path(__file__).resolve().parent.parent / "bin" / "agy-auto"
 HOOK_BIN = _PATHS.hook_bin
 GUARD_BIN = _PATHS.guard_bin
 REAL_GEMINI_DIR = _PATHS.real_gemini_dir
 CLI_DATA_DIR = REAL_GEMINI_DIR / "antigravity-cli"
+# The skills agy offers in every workspace (and as slash commands).
+CLI_SKILLS_DIR = CLI_DATA_DIR / "skills"
 CLI_OAUTH_TOKEN_FILE = CLI_DATA_DIR / "antigravity-oauth-token"
 INSTALLATION_ID_FILE = CLI_DATA_DIR / "installation_id"
 KEYRING_UNAVAILABLE_MARKER = CLI_DATA_DIR / "cache" / "antigravity-keyring-unavailable"

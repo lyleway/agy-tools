@@ -56,6 +56,7 @@ class CoreCommandTest(TempDirTestCase):
             proxy_file=self.tmp / "proxy.json",
             find_proxies=no_proxies,
             cli_data_dir=None,
+            skills_dir=None,
             live_dir=None,
             build_record_file=None,
             update_notice_file=None,

@@ -13,6 +13,9 @@ from unittest import mock
 from agylib import hooks
 from agylib._platform import darwin
 from agylib.hooks import HookConfigError
+from agylib.skills import SKILLS
+from tests.support import hook_answering_commands
+from tests.tmpdir import TempDirTestCase
 
 BIN_DIR = Path(__file__).resolve().parent.parent / "bin"
 HOOK_SCRIPT = BIN_DIR / "agy-auto-hook"
@@ -116,6 +119,75 @@ class HookConfigTest(unittest.TestCase):
                     command = json.dumps(entry[event])
                     self.assertIn(f"[ -x ~/.local/bin/{script} ]", command)
                     self.assertIn("|| echo '{}'", command)
+
+
+class HookSkillsTest(TempDirTestCase):
+    """The skills of the session commands are installed, removed and checked with the hook."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.path = self.tmp / "config" / "hooks.json"
+        self.script = self.tmp / "agy-auto-hook"
+        self.script.write_text("#!/bin/sh\n", encoding="utf-8")
+        self.skills_dir = self.tmp / "skills"
+
+    def install(self) -> bool:
+        return hooks.install(self.path, self.script, skills_dir=self.skills_dir)
+
+    def skill_installed(self) -> bool:
+        return (self.skills_dir / SKILLS[0].folder / "SKILL.md").is_file()
+
+    def test_the_skills_arrive_with_the_hook_and_are_counted_as_a_change_on_their_own(self) -> None:
+        with hook_answering_commands(True):
+            self.assertTrue(self.install())
+            self.assertTrue(self.skill_installed())
+            self.assertFalse(self.install())
+            shutil.rmtree(self.skills_dir)
+            self.assertTrue(self.install())
+            self.assertTrue(self.skill_installed())
+
+    def test_without_a_skills_dir_the_skills_are_left_alone(self) -> None:
+        with hook_answering_commands(True):
+            hooks.install(self.path, self.script)
+            self.assertFalse(self.skills_dir.exists())
+            self.assertIsNone(hooks.problem(self.path, self.script))
+
+    def test_where_the_hook_does_not_answer_commands_there_are_no_skills_to_want(self) -> None:
+        with hook_answering_commands(False):
+            self.install()
+            self.assertFalse(self.skills_dir.exists())
+            self.assertIsNone(hooks.problem(self.path, self.script, self.skills_dir))
+
+    def test_an_unreadable_config_stops_before_any_skill_is_written(self) -> None:
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("{oops", encoding="utf-8")
+        with hook_answering_commands(True), self.assertRaises(HookConfigError):
+            self.install()
+        self.assertFalse(self.skills_dir.exists())
+
+    def test_uninstall_takes_the_skills_too_and_counts_them_as_a_change(self) -> None:
+        with hook_answering_commands(True):
+            self.install()
+            self.assertTrue(hooks.uninstall(self.path, skills_dir=self.skills_dir))
+            self.assertFalse(self.path.exists())
+            self.assertFalse(self.skills_dir.exists())
+            self.install()
+            self.path.unlink()
+            self.assertTrue(hooks.uninstall(self.path, skills_dir=self.skills_dir))
+            self.assertFalse(hooks.uninstall(self.path, skills_dir=self.skills_dir))
+
+    def test_a_missing_skill_is_a_problem_the_hook_install_fixes(self) -> None:
+        with hook_answering_commands(True):
+            hooks.install(self.path, self.script)
+            self.assertIn(
+                "--install-hook", hooks.problem(self.path, self.script, self.skills_dir) or ""
+            )
+            self.install()
+            self.assertIsNone(hooks.problem(self.path, self.script, self.skills_dir))
+
+    def test_a_hook_problem_is_reported_before_a_skill_problem(self) -> None:
+        with hook_answering_commands(True):
+            self.assertIn("未安装", hooks.problem(self.path, self.script, self.skills_dir) or "")
 
 
 @unittest.skipIf(sys.platform == "win32", "POSIX shell hook scripts")

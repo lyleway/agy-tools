@@ -140,6 +140,8 @@ class TurnTracker:
 
     def observe_ignored_stop(self, event: StopEvent) -> bool:
         """Record any connection problem on an ignored Stop event; true if turn succeeded."""
+        if event.ended_by_hook:
+            return False  # no model call was made: it says nothing about the account or the link
         if problem := connection_problem_of(event):
             self._connection_problem = problem
             self._connection_problem_at = time.time()

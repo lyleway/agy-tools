@@ -7,6 +7,7 @@ shows that; this lists the difference.
 [INPUT]
 - agylib._platform (POS: 平台分发入口)
 - agylib.hooks (POS: agy 钩子配置)
+- agylib.paths::CLI_SKILLS_DIR (POS: 文件路径常量)
 - agylib.rotation_groups::RotationGroups, load_rotation_groups (POS: 轮换分组)
 [OUTPUT]
 - run / render: 输出自动轮换分组、钩子状态与各 agy 会话是否受监管
@@ -25,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agylib import _platform, hooks
+from agylib.paths import CLI_SKILLS_DIR
 from agylib.rotation_groups import RotationGroups, load_rotation_groups
 
 _PS_COMMAND = ["ps", "-axo", "pid=,ppid=,tty=,command="]
@@ -158,5 +160,5 @@ def run() -> int:
         print(f"agy-auto: 无法列出进程: {exc}", file=sys.stderr)
         return 1
     sessions = find_sessions(processes)
-    print(render(sessions, load_rotation_groups(), hooks.problem()))
+    print(render(sessions, load_rotation_groups(), hooks.problem(skills_dir=CLI_SKILLS_DIR)))
     return 0

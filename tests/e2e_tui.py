@@ -23,11 +23,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-
-if sys.platform != "win32":
-    pass
 
 from agylib import fakecloud, selftest
 from agylib.paths import AGY_BIN
@@ -94,9 +92,22 @@ class Observations:
 
 
 class Session:
-    """The supervisor, and the real agy under it, on a pseudo-terminal."""
+    """The supervisor, and the real agy under it, on a pseudo-terminal.
 
-    def __init__(self, scratch: Path, sandbox: Sandbox, cloud: fakecloud.Server) -> None:
+    agy starts with `agy_args` (by default a first message of its own) in an environment that
+    has `env` added.
+    """
+
+    proc: subprocess.Popen[bytes]
+
+    def __init__(
+        self,
+        scratch: Path,
+        sandbox: Sandbox,
+        cloud: fakecloud.Server,
+        agy_args: Sequence[str] = ("-i", "ping"),
+        env: Mapping[str, str] | None = None,
+    ) -> None:
         self.master = -1
         self.transcript = ""
         if sys.platform == "win32":
@@ -116,14 +127,13 @@ class Session:
             str(sandbox.gemini_dir),
             "--log-file",
             str(sandbox.log_file),
-            "-i",
-            "ping",
+            *agy_args,
         ]
-        env = {**os.environ, "CLOUD_CODE_URL": cloud.url, "PYTHONPATH": str(REPO)}
+        base = {**os.environ, "CLOUD_CODE_URL": cloud.url, "PYTHONPATH": str(REPO)}
         self.proc = subprocess.Popen(
             command,
             cwd=sandbox.work_dir,
-            env={**env, "TERM": "xterm-256color"},
+            env={**base, **(env or {}), "TERM": "xterm-256color"},
             stdin=slave,
             stdout=slave,
             stderr=slave,
@@ -137,6 +147,14 @@ class Session:
         ready, _, _ = select.select([self.master], [], [], seconds)
         if ready:
             self.transcript += ANSI.sub("", os.read(self.master, 65536).decode("utf-8", "replace"))
+
+    def type_line(self, text: str, *, key_seconds: float = 0.12) -> None:
+        """Type `text` and press Enter, key by key: agy's command menu reads them one at a time."""
+        for key in text:
+            os.write(self.master, key.encode())
+            self.pump(key_seconds)
+        self.pump(1.0)
+        os.write(self.master, b"\r")
 
     def stop(self) -> tuple[float, int | None]:
         """SIGTERM the supervisor (as a closing terminal would); seconds taken and exit code."""

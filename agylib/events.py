@@ -56,6 +56,10 @@ class Verdict(enum.Enum):
     SUSPECT = "suspect"
 
 
+# How agy words the end of a turn that a PreInvocation hook cut short with its own reply.
+_HOOK_REPLY = "TERMINAL_CUSTOM_HOOK"
+
+
 @dataclass(frozen=True)
 class StopEvent:
     conversation_id: str
@@ -65,6 +69,11 @@ class StopEvent:
     last_user_input: str = ""
     transcript_path: str = ""
     fully_idle: bool = True
+
+    @property
+    def ended_by_hook(self) -> bool:
+        """A command typed in the session was answered by a hook: no model call was made."""
+        return self.termination_reason == _HOOK_REPLY
 
 
 @dataclass(frozen=True)

@@ -6,9 +6,10 @@
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::ACCOUNT_WEIGHTS_FILE, ACCOUNTS_FILE, AGY_BIN, APP_AUTO_FILE, APP_AUTO_LOCK,
-  APP_DAEMON_DIR, BUILD_RECORD_FILE, CLI_DATA_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, HUD_BIN,
-  HUD_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MODELS_CACHE, PROBE_HOMES_DIR, PROXY_FILE,
-  QUOTA_CACHE, ROTATION_GROUPS_FILE, STATUSLINE_BIN, UPDATE_NOTICE_FILE
+  APP_DAEMON_DIR, BUILD_RECORD_FILE, CLI_DATA_DIR, CLI_SKILLS_DIR, EVENTS_DIR, HOOK_BIN,
+  HOOKS_FILE, HUD_BIN, HUD_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MODELS_CACHE,
+  PROBE_HOMES_DIR, PROXY_FILE, QUOTA_CACHE, ROTATION_GROUPS_FILE, STATUSLINE_BIN,
+  UPDATE_NOTICE_FILE
   (POS: 文件路径常量)
 - agylib.proxy::Detector (POS: 代理设置与注入)
 - agylib.proxy_detect::detect (POS: 代理探测)
@@ -41,6 +42,7 @@ from agylib.paths import (
     APP_DAEMON_DIR,
     BUILD_RECORD_FILE,
     CLI_DATA_DIR,
+    CLI_SKILLS_DIR,
     EVENTS_DIR,
     HOOK_BIN,
     HOOKS_FILE,
@@ -90,6 +92,9 @@ class Environment:
     hooks_file: Path = HOOKS_FILE
     hook_bin: Path = HOOK_BIN
     cli_data_dir: Path | None = CLI_DATA_DIR
+    # The skills agy offers in every workspace, where the session commands are registered; None
+    # leaves them alone.
+    skills_dir: Path | None = CLI_SKILLS_DIR
     # Where sessions leave the status payloads that feed the quota cache; None switches it off.
     live_dir: Path | None = LIVE_DIR
     statusline_bin: Path = STATUSLINE_BIN

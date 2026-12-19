@@ -11,8 +11,8 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent.parent / "agylib"
 # Calls whose argument at the given position the app shows as it is: the message of an
 # error class, the reason a session gives up, the text of the session banner, the desktop
-# notification of an alert. What went wrong technically belongs in `detail`, which only the
-# journal receives.
+# notification of an alert, the refusal a command typed in a session is answered with. What went
+# wrong technically belongs in `detail`, which only the journal receives.
 TEXT_AT = {
     "AccountError": 0,
     "AddAccountCancelledError": 0,
@@ -22,6 +22,7 @@ TEXT_AT = {
     "GroupError": 0,
     "HookConfigError": 0,
     "LaunchError": 0,
+    "SkillsError": 0,
     "UnjudgedAccountsError": 0,
     "UserFacingError": 0,
     "WeightError": 0,
@@ -30,6 +31,7 @@ TEXT_AT = {
     "_stuck": 0,
     "_tell_stuck": 0,
     "alert": 0,
+    "refusal": 0,
 }
 JARGON = re.compile(
     r"槽位|校验|OAuth|JSON|token|stderr|traceback|errno|pid|keychain|slot|agy-auto|agy-core",

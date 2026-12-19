@@ -8,7 +8,9 @@ import os
 import tempfile
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
+from unittest import mock
 
 from agylib import _platform
 from agylib.accounts import BACKUP_SERVICE, AccountStore
@@ -269,6 +271,16 @@ def make_supervisor(
         ledger=ledger,
     )
     return supervisor, store, keychain
+
+
+def hook_answering_commands(answers: bool) -> AbstractContextManager[object]:
+    """Run as a platform whose guard hook does (or does not) answer the commands of a session."""
+    commands = _platform.hook_commands()
+    return mock.patch.object(
+        _platform,
+        "hook_commands",
+        return_value=_platform.HookCommands(commands.stop, commands.guard, answers),
+    )
 
 
 def process_exists(pid: int) -> bool:

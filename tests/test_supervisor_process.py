@@ -21,6 +21,7 @@ from unittest import mock
 
 from agylib import _platform, proctree
 from agylib.accounts import AccountError, AccountStore
+from agylib.paths import AGY_AUTO_BIN
 from agylib.selection import Choice
 from agylib.switcher import Switcher
 from tests.scenario import CONVERSATION, Scenario, quota_event
@@ -180,6 +181,15 @@ class ProcessTest(unittest.TestCase):
         self.assertEqual(list((s.tmp / "events").iterdir()), [])
         if sys.platform != "win32":
             self.assertEqual((s.tmp / "events").stat().st_mode & 0o777, 0o700)
+
+    def test_each_launch_is_told_where_agy_auto_is_for_the_hook_scripts_to_find(self) -> None:
+        s = Scenario(
+            self, [{"events": [quota_event()]}, {"exit_after": 0.2}], [Choice("b@x.com", 90)]
+        )
+        s.run()
+        self.assertEqual(
+            [launch["auto_bin_env"] for launch in s.launches()], [str(AGY_AUTO_BIN)] * 2
+        )
 
     @unittest.skipIf(
         sys.platform == "win32", "Windows TerminateProcess cannot be ignored via SIGTERM"

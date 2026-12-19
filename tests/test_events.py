@@ -178,6 +178,11 @@ class ClassifyTest(unittest.TestCase):
         ):
             self.assertEqual(classify(_event(error=error)), verdict, error)
 
+    def test_a_turn_cut_short_by_a_hook_is_told_apart(self) -> None:
+        self.assertTrue(_event("TERMINAL_CUSTOM_HOOK").ended_by_hook)
+        for reason in ("ERROR", "NO_TOOL_CALL", "USER_CANCELED", ""):
+            self.assertFalse(_event(reason).ended_by_hook, reason)
+
     def test_only_errors_count(self) -> None:
         for reason in ("NO_TOOL_CALL", "USER_CANCELED", "MAX_INVOCATIONS", ""):
             for error in (self.QUOTA, self.THIRD_PARTY):

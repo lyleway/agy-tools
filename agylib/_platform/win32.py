@@ -135,6 +135,7 @@ def hook_commands() -> HookCommands:
     return HookCommands(
         stop=f'if exist "{hook}" ("{hook}" stop) else (echo {{}})',
         guard=f'if exist "{hook}" ("{hook}" guard) else (echo {{}})',
+        answers_commands=False,
     )
 
 

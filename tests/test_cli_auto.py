@@ -13,8 +13,8 @@ from unittest import mock
 
 from agylib import cli_auto
 from agylib.exhaustion import QuotaLedger
-from agylib.hooks import PASSTHROUGH_ENV, HookConfigError
-from agylib.paths import AGY_BIN, CLI_DATA_DIR, EVENTS_DIR
+from agylib.hooks import AUTO_BIN_ENV, PASSTHROUGH_ENV, HookConfigError
+from agylib.paths import AGY_AUTO_BIN, AGY_BIN, CLI_DATA_DIR, EVENTS_DIR
 from agylib.rotation_groups import RotationGroups
 
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
@@ -153,6 +153,8 @@ class PassThroughTest(unittest.TestCase):
         self.assertEqual(caught.exception.argv, [str(AGY_BIN), *argv])
         # Left alone on purpose: the guard hook must know not to warn about this session.
         self.assertEqual(caught.exception.env.get(PASSTHROUGH_ENV), "1")
+        # Commands typed into it are answered by the agy-auto that left it alone.
+        self.assertEqual(caught.exception.env.get(AUTO_BIN_ENV), str(AGY_AUTO_BIN))
 
     def test_a_single_account_gains_nothing_from_supervision(self) -> None:
         self.assert_becomes_agy([], groups=RotationGroups({"G": ("a@x.com",)}))

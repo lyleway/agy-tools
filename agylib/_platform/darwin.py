@@ -103,6 +103,7 @@ def hook_commands() -> HookCommands:
     return HookCommands(
         stop="[ -x ~/.local/bin/agy-auto-hook ] && ~/.local/bin/agy-auto-hook || echo '{}'",
         guard="[ -x ~/.local/bin/agy-auto-guard ] && ~/.local/bin/agy-auto-guard || echo '{}'",
+        answers_commands=True,
     )
 
 
