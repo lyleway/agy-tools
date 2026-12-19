@@ -1,15 +1,17 @@
-"""Parsing and classification of the Stop events agy's hook delivers.
+"""What agy's hooks tell the supervisor: Stop events, and the user's requests to move the session.
 
 [INPUT] 无项目内依赖
 [OUTPUT]
-- parse_event / classify: 解析并分类事件
+- parse_event / classify: 解析并分类 Stop 事件
 - StopEvent / Verdict: 事件与判定结果
+- SwapRequest / swap_request_line: 用户在会话里要求换号（/swap），及钩子写进事件文件的那一行
+- SessionEvent / parse_session_event: 事件文件里的一行：Stop 事件或换号请求
 - ConnectionProblem / connection_problem_of: 事件携带的连接故障（认证失败、资格检查的网络故障）
   及其判定
 - EventTail: 增量读取事件文件
 - reset_hint / reset_seconds: 从错误信息里取出「Resets in …」的剩余时间文字及其秒数
-[POS] Stop 事件解析。解析 agy 钩子送来的 Stop 事件并判定是否额度耗尽（个人额度，或 Claude / GPT
-      共用的第三方额度）或遇到连接故障，按行增量读取事件文件。
+[POS] 钩子事件解析。解析 agy 钩子送来的 Stop 事件并判定是否额度耗尽（个人额度，或 Claude / GPT
+      共用的第三方额度）或遇到连接故障，解析用户在会话里发出的换号请求，按行增量读取事件文件。
 """
 
 from __future__ import annotations
@@ -65,28 +67,75 @@ class StopEvent:
     fully_idle: bool = True
 
 
-def parse_event(line: str) -> StopEvent | None:
-    """A Stop event from one payload line; None for anything else."""
+@dataclass(frozen=True)
+class SwapRequest:
+    """The user asked from inside the session (`/swap`) to move it to another account."""
+
+    conversation_id: str
+    model_name: str
+    # The account asked for; empty leaves the choice to the user's weights and the quota.
+    target: str = ""
+
+
+SessionEvent = StopEvent | SwapRequest
+
+_SWAP_REQUEST = "SwapRequest"
+
+
+def _payload(line: str) -> dict[str, object] | None:
     try:
         payload: object = json.loads(line)
     except ValueError:
         return None
-    if not isinstance(payload, dict) or payload.get("hookEventName") != "Stop":
+    return payload if isinstance(payload, dict) else None
+
+
+def _text(payload: dict[str, object], key: str) -> str:
+    value = payload.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def parse_event(line: str) -> StopEvent | None:
+    """A Stop event from one payload line; None for anything else."""
+    payload = _payload(line)
+    if payload is None or payload.get("hookEventName") != "Stop":
         return None
-
-    def text(key: str) -> str:
-        value = payload.get(key)
-        return value if isinstance(value, str) else ""
-
     raw_fully_idle = payload.get("fullyIdle")
     return StopEvent(
-        conversation_id=text("conversationId"),
-        model_name=text("modelName"),
-        termination_reason=text("terminationReason"),
-        error=text("error"),
-        last_user_input=text("lastUserInput"),
-        transcript_path=text("transcriptPath"),
+        conversation_id=_text(payload, "conversationId"),
+        model_name=_text(payload, "modelName"),
+        termination_reason=_text(payload, "terminationReason"),
+        error=_text(payload, "error"),
+        last_user_input=_text(payload, "lastUserInput"),
+        transcript_path=_text(payload, "transcriptPath"),
         fully_idle=raw_fully_idle if isinstance(raw_fully_idle, bool) else True,
+    )
+
+
+def swap_request_line(request: SwapRequest) -> str:
+    """The line the PreInvocation hook appends to the events file for `request`."""
+    return json.dumps(
+        {
+            "hookEventName": _SWAP_REQUEST,
+            "conversationId": request.conversation_id,
+            "modelName": request.model_name,
+            "target": request.target,
+        },
+        ensure_ascii=False,
+    )
+
+
+def parse_session_event(line: str) -> SessionEvent | None:
+    """A Stop event or a swap request from one line of the events file; None for anything else."""
+    if (stop := parse_event(line)) is not None:
+        return stop
+    payload = _payload(line)
+    if payload is None or payload.get("hookEventName") != _SWAP_REQUEST:
+        return None
+    return SwapRequest(
+        conversation_id=_text(payload, "conversationId"),
+        model_name=_text(payload, "modelName"),
+        target=_text(payload, "target"),
     )
 
 
@@ -148,14 +197,14 @@ class EventTail:
     def __init__(self, path: Path) -> None:
         self._path = path
         self._offset = 0
-        self._pending: list[StopEvent] = []
+        self._pending: list[SessionEvent] = []
 
-    def requeue(self, events: Sequence[StopEvent]) -> None:
+    def requeue(self, events: Sequence[SessionEvent]) -> None:
         """Preserve unconsumed events ahead of future reads after an early handler exit."""
         if events:
             self._pending = [*events, *self._pending]
 
-    def poll(self) -> list[StopEvent]:
+    def poll(self) -> list[SessionEvent]:
         buffered = self._pending
         self._pending = []
         try:
@@ -168,6 +217,7 @@ class EventTail:
         complete = chunk.rfind(b"\n") + 1
         self._offset += complete
         parsed = (
-            parse_event(line) for line in chunk[:complete].decode("utf-8", "replace").splitlines()
+            parse_session_event(line)
+            for line in chunk[:complete].decode("utf-8", "replace").splitlines()
         )
         return [*buffered, *(event for event in parsed if event is not None)]

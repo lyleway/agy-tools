@@ -4,9 +4,9 @@
 FAKE_AGY_PLAN names a JSON file:
   {"record": <file>, "keychain": <file>, "launches": [Step, ...]}
 Launch N follows Step N (see the TypedDicts below). Every launch appends
-{"argv", "cwd", "slot", "events_env", "events_mode", "cloud_url", "auto_update", "pid",
-"helper_pids", "t"} to the record file (`events_mode` is null when the events file does not
-exist yet: the supervisor creates it, the self-test leaves that to the hook).
+{"argv", "cwd", "slot", "events_env", "events_mode", "account_env", "cloud_url", "auto_update",
+"pid", "helper_pids", "t"} to the record file (`events_mode` is null when the events file does
+not exist yet: the supervisor creates it, the self-test leaves that to the hook).
 A step with `status_payload` also runs the status line command of `--settings` on it and
 appends {"stdout", "returncode"} to `<record>.status`, as agy does for its status line; its
 `status_refreshes` do so again, each with its own payload, at their times.
@@ -32,7 +32,11 @@ DEFAULT_CONVERSATION = "conv-0001-aaaa"
 
 
 class Event(TypedDict, total=False):
-    """A Stop payload delivered the way the real hook does: one JSON line in $AGY_AUTO_EVENTS."""
+    """A hook payload delivered the way the real hook does: one JSON line in $AGY_AUTO_EVENTS.
+
+    A Stop payload by default; with `swap_to` it is the swap request of a `/swap` typed in the
+    session instead.
+    """
 
     after: float  # seconds after launch
     reason: str  # terminationReason, default "ERROR"
@@ -40,6 +44,7 @@ class Event(TypedDict, total=False):
     conversation_id: str
     model_name: str  # default: a Gemini 3.8 Flash id
     fully_idle: bool
+    swap_to: str  # the account asked for; empty leaves the choice to the supervisor
 
 
 class LogLine(TypedDict):
@@ -205,6 +210,13 @@ def deliver(event: Event) -> None:
     }
     if "fully_idle" in event:
         payload["fullyIdle"] = event["fully_idle"]
+    if "swap_to" in event:
+        payload = {
+            "hookEventName": "SwapRequest",
+            "conversationId": payload["conversationId"],
+            "modelName": payload["modelName"],
+            "target": event["swap_to"],
+        }
     with Path(os.environ["AGY_AUTO_EVENTS"]).open("a", encoding="utf-8") as sink:
         sink.write(json.dumps(payload) + "\n")
 
@@ -257,6 +269,7 @@ def main() -> None:
         "slot": slot_email(slot_file),
         "events_env": events_env,
         "events_mode": events_mode(events_env),
+        "account_env": os.environ.get("AGY_AUTO_ACCOUNT"),
         "cloud_url": os.environ.get("CLOUD_CODE_URL"),
         "auto_update": os.environ.get("AGY_CLI_DISABLE_AUTO_UPDATE"),
         "pid": os.getpid(),

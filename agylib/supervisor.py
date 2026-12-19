@@ -4,7 +4,8 @@ agy reads its login once at startup, so a running session cannot change account.
 supervisor is agy's parent: when the Stop hook reports a quota limit (the account's own, or
 the one its Claude and GPT models share) it picks an account with quota left for that limit,
 stops agy, and starts a fresh agy that reopens the same conversation (`--conversation=<id>`)
-and sends a first message.
+and sends a first message. The same move is made when the user asks for it from inside the
+session (`/swap`).
 
 A session may instead be anchored to one account (see `launch`), and pinned to it: then
 an exhausted quota is reported, never worked around. So is a session that finds no account
@@ -15,7 +16,7 @@ to take over: it stays where it is, and its status says what ran out and when it
 - agylib.accounts::AccountError, AccountStore (POS: 账号与槽位仓库)
 - agylib.agy_process::AgyProcess, Launch (POS: agy 子进程)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
-- agylib.events::classify, StopEvent, Verdict (POS: Stop 事件解析)
+- agylib.events::classify, SessionEvent, SwapRequest, Verdict (POS: 钩子事件解析)
 - agylib.exhaustion::QuotaIncidents, QuotaLedger (POS: 额度报错处置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
@@ -28,8 +29,8 @@ to take over: it stays where it is, and its status says what ran out and when it
 - agylib.turn_tracker::TurnTracker (POS: 会话活动追踪器)
 [OUTPUT]
 - Supervisor: 监管一个 agy 会话直到它结束
-[POS] 会话监管器。在监管下运行 agy，盯着它的事件，额度用完时交给 Switcher 换账号续接；确认起始
-      账号，止损并为交互场景让出槽位。
+[POS] 会话监管器。在监管下运行 agy，盯着它的事件，额度用完或用户要求换号时交给 Switcher 换账号
+      续接；确认起始账号，止损并为交互场景让出槽位。
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ from agylib import _platform
 from agylib.accounts import AccountError, AccountStore
 from agylib.agy_process import AgyProcess, Launch
 from agylib.catalog import ModelCatalog
-from agylib.events import StopEvent, Verdict, classify
+from agylib.events import SessionEvent, SwapRequest, Verdict, classify
 from agylib.exhaustion import QuotaIncidents, QuotaLedger
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
@@ -189,7 +190,7 @@ class Supervisor:
     def _run(self, args: list[str]) -> int:
         if self._anchor is None:
             self._switcher.account = self.settled_account()
-            self._agy.spawn(args)
+            self._agy.spawn(args, self._switcher.account)
             if self._status is not None:
                 self._tracker.snapshot_startup_detached(self._agy.current())
         else:
@@ -198,7 +199,10 @@ class Supervisor:
             incident = self._watch()
             if incident is None:
                 return self._agy.exit_code()
-            self._switcher.handle_quota(incident, args)
+            if isinstance(incident, SwapRequest):
+                self._switcher.handle_swap(incident, args)
+            else:
+                self._switcher.handle_quota(incident, args)
 
     def _start_anchored(self, args: Sequence[str], anchor: Anchor) -> None:
         """Start agy on the anchor's account and give the slot back once agy has signed in."""
@@ -208,7 +212,7 @@ class Supervisor:
             try:
                 self._store.activate(anchor.email)
                 anchor.discard_stale_log()
-                self._agy.spawn([*args, "--log-file", str(anchor.log_file)])
+                self._agy.spawn([*args, "--log-file", str(anchor.log_file)], anchor.email)
                 wait_authenticated(
                     self._agy.current().child,
                     anchor,
@@ -236,12 +240,19 @@ class Supervisor:
 
     # -- watching ---------------------------------------------------------------------
 
-    def _drain_updates(self, launch: Launch) -> StopEvent | None:
+    def _drain_updates(self, launch: Launch) -> SessionEvent | None:
         # Poll log before Stop events so a normal Stop turn clears an earlier transient error.
         self._tracker.poll_log()
         self._observe_live_model()
         events = launch.tail.poll()
         for index, event in enumerate(events):
+            if isinstance(event, SwapRequest):
+                # A request that finds agy gone has no session left to move.
+                if launch.child.poll() is None:
+                    launch.tail.requeue(events[index + 1 :])
+                    self._tracker.sync(self._status, write=False, poll_log=False)
+                    return event
+                continue
             self._tracker.observe_stop(event, launch)
             verdict = classify(event)
             self._incidents.handle(event, verdict, self._switcher.account, time.time())
@@ -262,8 +273,8 @@ class Supervisor:
         self._tracker.sync(self._status, write=True, poll_log=False)
         return None
 
-    def _watch(self) -> StopEvent | None:
-        """Block until agy exits (None) or reports an exhausted quota (the event)."""
+    def _watch(self) -> SessionEvent | None:
+        """Block until agy exits (None), reports an exhausted quota or is asked to swap."""
         launch = self._agy.current()
         while not self._stopping:
             try:

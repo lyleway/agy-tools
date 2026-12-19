@@ -3,8 +3,10 @@
 When the Stop hook reports a quota limit the session moves on to an account of its group that
 has quota left: the candidate is chosen, the login is put into the slot, agy is stopped, and a
 fresh agy reopens the same conversation (`--conversation=<id>`) and sends a first message. A
-session pinned to its account is never moved, and a session that finds nobody to take over stays
-where it is: its status says what ran out and when it comes back.
+session pinned to its account is never moved for want of quota, and a session that finds nobody
+to take over stays where it is: its status says what ran out and when it comes back. The user may
+also ask for another account from inside the session (`/swap`): the same move, with nothing to
+continue, so the conversation is reopened and waits for the next message.
 
 [INPUT]
 - agylib.accounts::AccountError, AccountStore (POS: 账号与槽位仓库)
@@ -12,21 +14,21 @@ where it is: its status says what ran out and when it comes back.
 - agylib.argv::resume_args (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.errors::ProbeCancelledError, with_detail (POS: 面向用户的错误)
-- agylib.events::StopEvent, classify (POS: Stop 事件解析)
+- agylib.events::StopEvent, SwapRequest, classify (POS: 钩子事件解析)
 - agylib.exhaustion::QuotaIncidents, limit_family (POS: 额度报错处置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.rotation_groups::RotationGroups (POS: 轮换分组)
 - agylib.selection::Picker, Shortfall, need_of (POS: 换号选择)
 - agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
-- agylib.supervisor_messages::pinned_exhausted, short, stuck_words, switched, switching
+- agylib.supervisor_messages::pinned_exhausted, short, stuck_words, swapped, switched, switching
   (POS: 监管提示文案)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
 - agylib.turn_tracker::TurnTracker (POS: 会话活动追踪器)
 [OUTPUT]
 - Switcher: 会话当前所在的账号，以及额度用尽时把会话换到另一个账号
 - Report: 向会话状态汇报的函数类型
-[POS] 会话换号。记着监管中的会话在哪个账号上，额度用尽时选出下一个账号并把会话续接过去，
-      固定账号的会话与找不到接手账号的会话则留在原处并说明原因。
+[POS] 会话换号。记着监管中的会话在哪个账号上，额度用尽或用户要求时选出下一个账号并把会话续接
+      过去，固定账号的会话与找不到接手账号的会话则留在原处并说明原因。
 """
 
 from __future__ import annotations
@@ -41,17 +43,26 @@ from agylib.agy_process import AgyProcess
 from agylib.argv import resume_args
 from agylib.catalog import ModelCatalog
 from agylib.errors import ProbeCancelledError, with_detail
-from agylib.events import StopEvent, classify
+from agylib.events import StopEvent, SwapRequest, classify
 from agylib.exhaustion import QuotaIncidents, limit_family
 from agylib.journal import Journal
 from agylib.rotation_groups import RotationGroups
 from agylib.selection import Picker, Shortfall, need_of
 from agylib.session_status import SessionState, SessionStatus
-from agylib.supervisor_messages import pinned_exhausted, short, stuck_words, switched, switching
+from agylib.supervisor_messages import (
+    pinned_exhausted,
+    short,
+    stuck_words,
+    swapped,
+    switched,
+    switching,
+)
 from agylib.supervisor_settings import Settings
 from agylib.turn_tracker import TurnTracker
 
 _NO_CONVERSATION = "没能找到当前对话的记录，无法自动接着继续"
+_NO_CONVERSATION_TO_MOVE = "没能找到当前对话的记录，无法换号"
+_SWAPPING = "正在换号…"
 
 
 class Report(Protocol):
@@ -128,6 +139,27 @@ class Switcher:
         except AccountError as exc:
             self._give_up(f"切换失败: {exc}", exc.detail, event=event)
 
+    def handle_swap(self, request: SwapRequest, args: Sequence[str]) -> None:
+        """Move the session because the user asked for it (`/swap`), not for want of quota.
+
+        The session goes to the account asked for, or else the best other account of its group,
+        and its conversation is reopened there without a first message. A session pinned to its
+        account may still be moved by the user. When it cannot be moved it stays where it is,
+        in the state it was in, and the user is told.
+        """
+        self._tracker.set_conversation(request.conversation_id)
+        before = (self._status.state, self._status.message) if self._status is not None else None
+        self._report("switching", _SWAPPING)
+        try:
+            moved = self._swap(request, args)
+        except ProbeCancelledError:
+            return  # told to stop while choosing: nothing was decided, nothing to report
+        except AccountError as exc:
+            self._journal.alert(f"换号失败: {exc}", exc.detail)
+            moved = False
+        if not moved and before is not None and not self._stopping:
+            self._report(*before)
+
     def tell_stuck(self, reason: str, detail: str = "", *, event: StopEvent) -> str:
         """Tell why the session stays on its account; returns the words its status shows."""
         words, why = stuck_words(event, reason, detail)
@@ -169,29 +201,87 @@ class Switcher:
         with self._store.locked(self._settings.lock_timeout_seconds):
             if isinstance(choice, Shortfall):
                 self._give_up(need.shortage(candidates, peers), choice.detail, event=event)
-            elif self._session_alive():
-                # From here the slot deliberately belongs to the new account: even if the
-                # relaunch fails, the hand-run `agy --conversation=…` the user is pointed
-                # to needs an account that still has quota.
-                self._store.activate(choice.email)
-                self._agy.stop()
-                if self._stopping:
-                    return
-                self._announce(switched(exhausted, choice, event))
-                self.account = choice.email
-                self._tracker.reset_for_switch(event.conversation_id)
-                self._report("running", account=choice.email)
-                resumed = resume_args(
+            else:
+                self._move(
+                    choice.email,
                     args,
-                    event.conversation_id,
-                    self._settings.continue_prompt,
+                    conversation_id=event.conversation_id,
                     model=need.model_id,
+                    prompt=self._settings.continue_prompt,
+                    notice=switched(exhausted, choice, event),
                 )
-                self._agy.spawn(resumed)
-                self._relaunched_at = time.monotonic()
-                if self._status is not None:
-                    self._tracker.snapshot_startup_detached(self._agy.current())
-                time.sleep(self._settings.credential_grace_seconds)
+
+    def _move(
+        self,
+        email: str,
+        args: Sequence[str],
+        *,
+        conversation_id: str,
+        model: str | None,
+        prompt: str | None,
+        notice: str,
+    ) -> bool:
+        """Stop agy and start it again on `email`'s account, reopening the conversation.
+
+        The caller holds the slot lock. `prompt` is the first message of the reopened
+        conversation (none: just reopen it); `notice` tells the user what was done. False when
+        the session ended or was told to stop first, so nothing was moved.
+        """
+        if not self._session_alive():
+            return False
+        # From here the slot deliberately belongs to the new account: even if the relaunch
+        # fails, the hand-run `agy --conversation=…` the user is pointed to needs an account
+        # that still has quota.
+        self._store.activate(email)
+        self._agy.stop()
+        if self._stopping:
+            return False
+        self._announce(notice)
+        self.account = email
+        self._tracker.reset_for_switch(conversation_id)
+        self._report("running", account=email)
+        self._agy.spawn(resume_args(args, conversation_id, prompt, model=model), email)
+        self._relaunched_at = time.monotonic()
+        if self._status is not None:
+            self._tracker.snapshot_startup_detached(self._agy.current())
+        time.sleep(self._settings.credential_grace_seconds)
+        return True
+
+    def _swap(self, request: SwapRequest, args: Sequence[str]) -> bool:
+        """Carry out `request`; False when the session stays where it is."""
+        current = self.account
+        if not request.conversation_id:
+            self._journal.alert(_NO_CONVERSATION_TO_MOVE)
+            return False
+        catalog = self._catalog()
+        need = need_of(request.model_name, catalog, [current])
+        target = request.target
+        if not target:
+            peers = self._groups().peers(current)
+            candidates = need.capable(peers.others, catalog)
+            choice = (
+                self._pick(self._store, candidates, current, need.family, self._stop)
+                if candidates
+                else Shortfall()
+            )
+            if isinstance(choice, Shortfall):
+                self._journal.alert(need.shortage(candidates, peers), choice.detail)
+                return False
+            target = choice.email
+        if target == current:
+            return False
+        if not need.capable([target], catalog):
+            self._journal.alert(f"{short(target)} 用不了当前会话的模型，没有换号")
+            return False
+        with self._store.locked(self._settings.lock_timeout_seconds):
+            return self._move(
+                target,
+                args,
+                conversation_id=request.conversation_id,
+                model=need.model_id,
+                prompt=None,
+                notice=swapped(current, target, request.conversation_id),
+            )
 
     def _announce(self, message: str) -> None:
         self._journal.record(message)

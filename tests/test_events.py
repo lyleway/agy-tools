@@ -8,12 +8,15 @@ from pathlib import Path
 from agylib.events import (
     EventTail,
     StopEvent,
+    SwapRequest,
     Verdict,
     classify,
     connection_problem_of,
     parse_event,
+    parse_session_event,
     reset_hint,
     reset_seconds,
+    swap_request_line,
 )
 from tests.support import FIXTURES
 
@@ -74,6 +77,31 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(event.last_user_input, "检查左侧栏")
         self.assertIn("/brain/c1/", event.transcript_path)
         self.assertFalse(event.fully_idle)
+
+
+class SwapRequestTest(unittest.TestCase):
+    def test_the_line_the_hook_writes_is_read_back(self) -> None:
+        request = SwapRequest("conv-1", "gemini-3.8-flash-high", "小李@x.com")
+        self.assertEqual(parse_session_event(swap_request_line(request)), request)
+
+    def test_a_request_for_any_account_has_no_target(self) -> None:
+        request = SwapRequest("conv-1", "gemini-3.8-flash-high")
+        self.assertEqual(request.target, "")
+        self.assertEqual(parse_session_event(swap_request_line(request)), request)
+
+    def test_mistyped_fields_become_empty_strings(self) -> None:
+        line = json.dumps({"hookEventName": "SwapRequest", "conversationId": 7, "target": None})
+        self.assertEqual(parse_session_event(line), SwapRequest("", "", ""))
+
+    def test_a_request_is_not_a_stop_event(self) -> None:
+        self.assertIsNone(parse_event(swap_request_line(SwapRequest("conv-1", "m"))))
+
+    def test_a_stop_event_is_still_one(self) -> None:
+        self.assertEqual(parse_session_event(REAL_LINE), parse_event(REAL_LINE))
+
+    def test_anything_else_is_dropped(self) -> None:
+        for line in ("", "garbage", "[]", '{"hookEventName": "PreInvocation"}'):
+            self.assertIsNone(parse_session_event(line), line)
 
 
 class ClassifyTest(unittest.TestCase):
@@ -230,6 +258,13 @@ class EventTailTest(unittest.TestCase):
         self.assertEqual(
             [e.conversation_id for e in events], ["2bc9bf0f-8f91-4eaa-8e8c-88801bcb8158"]
         )
+
+    def test_requests_and_stop_events_arrive_in_the_order_they_were_written(self) -> None:
+        tail = EventTail(self.path)
+        request = SwapRequest("conv-1", "m", "b@x.com")
+        self._append(REAL_LINE + "\n" + swap_request_line(request) + "\n" + REAL_LINE + "\n")
+        kinds = [type(event) for event in tail.poll()]
+        self.assertEqual(kinds, [StopEvent, SwapRequest, StopEvent])
 
     def test_garbage_between_events_is_skipped(self) -> None:
         tail = EventTail(self.path)

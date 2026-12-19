@@ -11,7 +11,7 @@
 - problem: 钩子目前无法生效时给出原因，已就位则返回 None
 - hook_entry / HookConfigError: 钩子在 hooks.json 里的内容；设置文件读不了或不符合要求时的
   面向用户错误
-- HOOK_NAME / EVENTS_ENV / PASSTHROUGH_ENV: 钩子名与环境变量约定
+- HOOK_NAME / EVENTS_ENV / ACCOUNT_ENV / PASSTHROUGH_ENV: 钩子名与环境变量约定
 [POS] agy 钩子配置。安装、移除并检查 agy-auto 使用的 Stop 钩子与 guard 钩子。
 """
 
@@ -28,6 +28,8 @@ from agylib.token_slot import ensure_keyring_bypass_marker, remove_keyring_bypas
 HOOK_NAME = "agy-auto"
 # Set by a supervising agy-auto: its agy reports quota errors through this file.
 EVENTS_ENV = "AGY_AUTO_EVENTS"
+# The account the supervised agy signed in as, so a command typed in the session knows it.
+ACCOUNT_ENV = "AGY_AUTO_ACCOUNT"
 # Set by agy-auto for an agy it deliberately leaves alone (print mode, an account with nobody
 # to switch to, too few accounts to rotate): that session needs no warning.
 PASSTHROUGH_ENV = "AGY_AUTO_PASSTHROUGH"

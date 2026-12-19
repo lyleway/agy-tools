@@ -4,7 +4,7 @@
 [OUTPUT]
 - should_supervise: 本次调用是否由监管器接管
 - has_flag: 命令行是否设置了某个选项
-- resume_args: 续接会话的参数，可显式指定模型
+- resume_args: 续接会话的参数，可显式指定模型，也可不带第一条消息
 [POS] 命令行参数判定。判断哪些 agy 调用可由监管器接管，并生成续接会话所需的参数。
 """
 
@@ -69,12 +69,13 @@ def should_supervise(args: Sequence[str], interactive: bool) -> bool:
 
 
 def resume_args(
-    args: Sequence[str], conversation_id: str, prompt: str, *, model: str | None = None
+    args: Sequence[str], conversation_id: str, prompt: str | None, *, model: str | None = None
 ) -> list[str]:
-    """Arguments that reopen `conversation_id` and send `prompt`, keeping other options.
+    """Arguments that reopen `conversation_id` and send `prompt` (none: just reopen it).
 
-    A given `model` replaces the one in `args`: the account the session moves to may default to
-    another model, so the session's own is passed explicitly rather than left to agy.
+    Other options are kept. A given `model` replaces the one in `args`: the account the session
+    moves to may default to another model, so the session's own is passed explicitly rather than
+    left to agy.
     """
     dropped, valued = _SESSION_FLAGS, _SESSION_FLAGS_WITH_VALUE
     pinned: list[str] = []
@@ -92,4 +93,5 @@ def resume_args(
             skip_value = name in valued and "=" not in token
             continue
         kept.append(token)
-    return [*kept, *pinned, f"--conversation={conversation_id}", "-i", prompt]
+    first_message = ["-i", prompt] if prompt is not None else []
+    return [*kept, *pinned, f"--conversation={conversation_id}", *first_message]
