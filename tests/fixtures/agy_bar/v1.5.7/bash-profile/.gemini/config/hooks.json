@@ -1,0 +1,11 @@
+{
+  "agy-bar-tui": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "'/usr/local/bin/node' '{HOME}/.gemini/config/agy-bar/app/src/tui-hook.mjs'",
+        "timeout": 25
+      }
+    ]
+  }
+}

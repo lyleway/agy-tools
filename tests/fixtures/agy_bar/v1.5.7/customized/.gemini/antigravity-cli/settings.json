@@ -1,0 +1,14 @@
+{
+  "model": "gemini-3-pro",
+  "statusLine": {
+    "type": "command",
+    "command": "'/usr/local/bin/node' '{HOME}/.gemini/config/agy-bar/app/src/statusline.mjs'",
+    "enabled": true,
+    "stack_with_default": false
+  },
+  "title": {
+    "type": "command",
+    "command": "~/bin/my-title",
+    "enabled": true
+  }
+}

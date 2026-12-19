@@ -1,0 +1,8 @@
+{
+  "hadStatusLine": false,
+  "statusLine": null,
+  "installedCommand": "'/usr/local/bin/node' '{HOME}/.gemini/config/agy-bar/app/src/statusline.mjs'",
+  "hadTitle": false,
+  "title": null,
+  "installedTitleCommand": "'/usr/local/bin/node' '{HOME}/.gemini/config/agy-bar/app/src/title.mjs'"
+}

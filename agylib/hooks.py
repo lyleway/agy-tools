@@ -9,6 +9,7 @@
   (POS: 独立 CLI 文件槽位存储)
 [OUTPUT]
 - install / uninstall: 写入和移除钩子配置，以及会话命令的技能
+- editable: 钩子文件能安全修改（不存在，或是 JSON 对象）时什么也不做，否则抛出 HookConfigError
 - problem: 钩子或会话命令目前无法生效时给出原因，已就位则返回 None
 - hook_entry / HookConfigError: 钩子在 hooks.json 里的内容；设置文件读不了或不符合要求时的
   面向用户错误
@@ -67,6 +68,11 @@ def _read(path: Path) -> dict[str, object]:
             f"{path} does not hold a JSON object",
         )
     return content
+
+
+def editable(path: Path) -> None:
+    """Raise HookConfigError unless `path` can be edited safely: it is absent or a JSON object."""
+    _read(path)
 
 
 def _write(path: Path, data: dict[str, object]) -> None:

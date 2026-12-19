@@ -22,7 +22,9 @@ TEXT_AT = {
     "GroupError": 0,
     "HookConfigError": 0,
     "LaunchError": 0,
+    "MigrationError": 0,
     "SkillsError": 0,
+    "TerminalError": 0,
     "UnjudgedAccountsError": 0,
     "UserFacingError": 0,
     "WeightError": 0,
@@ -38,6 +40,17 @@ JARGON = re.compile(
     re.IGNORECASE,
 )
 CJK = re.compile(r"[\u4e00-\u9fff]")
+# What a migration from another tool says, apart from the command line's own hints: the words of
+# these modules are shown by the app as they are.
+MIGRATION_WORDING = (
+    "agy_bar_files",
+    "agy_bar_logins",
+    "migrate_apply",
+    "migrate_journal",
+    "migrate_plan",
+)
+# The terminal report names the commands the user types.
+COMMANDS_NAMED = re.compile(r"agy-auto|agy-core")
 
 
 def _wording(node: ast.expr, constants: dict[str, str]) -> str:
@@ -80,6 +93,26 @@ def _user_texts(path: Path) -> Iterator[tuple[int, str]]:
             yield node.lineno, _wording(node.args[position], constants)
 
 
+def _phrases(path: Path) -> Iterator[tuple[int, str]]:
+    """Every Chinese string of a module that is not a docstring."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef)
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+    }
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docstrings
+            and CJK.search(node.value)
+        ):
+            yield node.lineno, node.value
+
+
 class UserCopyTest(unittest.TestCase):
     def setUp(self) -> None:
         self.texts = [
@@ -96,6 +129,30 @@ class UserCopyTest(unittest.TestCase):
     def test_no_technical_vocabulary_reaches_the_user(self) -> None:
         leaks = [f"{where} {text}" for where, text in self.texts if JARGON.search(text)]
         self.assertEqual(leaks, [])
+
+    def test_the_words_of_a_migration_are_plain(self) -> None:
+        leaks = [
+            f"{name}.py:{line} {text}"
+            for name in MIGRATION_WORDING
+            for line, text in _phrases(PACKAGE / f"{name}.py")
+            if JARGON.search(text)
+        ]
+        self.assertEqual(leaks, [])
+
+    def test_the_terminal_report_of_a_migration_is_plain_but_for_the_commands_it_names(
+        self,
+    ) -> None:
+        leaks = [
+            f"{name}.py:{line} {text}"
+            for name in ("migrate_report", "cli_migrate")
+            for line, text in _phrases(PACKAGE / f"{name}.py")
+            if JARGON.search(COMMANDS_NAMED.sub("", text))
+        ]
+        self.assertEqual(leaks, [])
+
+    def test_the_migration_wording_scan_keeps_finding_the_wording(self) -> None:
+        found = [text for name in MIGRATION_WORDING for _, text in _phrases(PACKAGE / f"{name}.py")]
+        self.assertGreater(len(found), 20)
 
     def test_everything_the_user_reads_is_in_chinese(self) -> None:
         other = [f"{where} {text}" for where, text in self.texts if not CJK.search(text)]

@@ -15,8 +15,10 @@ alias or function is never replaced.
 - COMMANDS / MARKERS: 链接的命令、启动文件里本工具的块标记
 - TerminalEnv: 家目录、环境变量、命令的来源与目标文件夹（测试时可替换）
 - LinkState / AgyState / TerminalStatus: 命令链接与 agy 函数的状态
-- status / install / uninstall: 查看、装上、移除
-- with_wrapper: 在启动文件文本里放上 agy 函数（用户自己写过 agy 时不放）
+- status / install / uninstall: 查看、装上（可顺带取代别的工具留下的块）、移除
+- ensure_ready: 装不了（系统不支持、命令文件不在）时抛出 TerminalError，什么也不写
+- with_wrapper / plan_rc / RcPlan: 在启动文件文本里放上 agy 函数（用户自己写过 agy 时不放）；
+  算出装上之后各启动文件的内容，写入之前就能看到
 - TerminalError: 命令装不上、启动文件写不进去等面向用户的错误
 [POS] 终端命令。让终端里的 agy 与桌面应用一样经过 agy-auto，并把 agy-auto、agy-core 放到命令行里。
 """
@@ -45,6 +47,7 @@ from agylib.shell_rc import (
     write_rc,
 )
 
+_UNSUPPORTED = "Windows 上暂不支持这个功能"
 COMMANDS = ("agy-auto", "agy-core")
 MARKERS = Markers("# >>> agy-tools >>>", "# <<< agy-tools <<<")
 # What cannot sit inside the double quotes the function puts the path in.
@@ -138,18 +141,50 @@ def _function(shell: Shell, agy_auto: str) -> tuple[str, ...]:
     )
 
 
-def with_wrapper(
-    text: str, shell: Shell, env: TerminalEnv, ignoring: Iterable[Markers] = ()
-) -> str | None:
-    """`text` with the `agy` function in it; None when the user's own `agy` is defined there.
-
-    The blocks of `ignoring` are about to go and are not the user's own.
-    """
-    if defines_agy(text, shell.name, ignoring=[MARKERS, *ignoring]):
+def with_wrapper(text: str, shell: Shell, env: TerminalEnv) -> str | None:
+    """`text` with the `agy` function in it; None when the user's own `agy` is defined there."""
+    if defines_agy(text, shell.name, ignoring=[MARKERS]):
         return None
     where = _spelled(env.command_dir / "agy-auto", env.home)
     block = "\n".join((MARKERS.start, *_function(shell, where), MARKERS.end))
     return put_block(text, MARKERS, block)
+
+
+@dataclass(frozen=True)
+class RcPlan:
+    """What installing makes of the shell files."""
+
+    # The files that change, each with the text it is to hold.
+    texts: Mapping[Path, str]
+    # The user's own `agy` is in the current shell's file, so no function goes in.
+    custom: bool
+
+
+def plan_rc(env: TerminalEnv, replacing: Iterable[Markers] = ()) -> RcPlan:
+    """The shell files as installing would leave them, worked out without writing any.
+
+    The blocks of `replacing` (another tool's, about to be taken over) come out of every shell
+    file they may be in; the function goes into the current shell's file alone.
+    """
+    blocks = tuple(replacing)
+    shell = current_shell(env.home, env.environ, darwin=env.darwin)
+    files = [shell.rc]
+    if blocks:
+        files += [other.rc for other in all_shells(env.home, env.environ, darwin=env.darwin)]
+    texts: dict[Path, str] = {}
+    custom = False
+    for rc in dict.fromkeys(files):
+        text = wanted = read_rc(rc)
+        # What is left once the other tool's blocks are gone is what the user wrote.
+        for markers in blocks:
+            wanted = strip_block(wanted, markers)
+        if rc == shell.rc:
+            wrapped = with_wrapper(wanted, shell, env)
+            custom = wrapped is None
+            wanted = wanted if wrapped is None else wrapped
+        if wanted != text:
+            texts[rc] = wanted
+    return RcPlan(texts, custom)
 
 
 def _link_state(source: Path, link: Path) -> LinkState:
@@ -191,24 +226,30 @@ def _link(source: Path, link: Path) -> None:
         staged.unlink(missing_ok=True)
 
 
-def install(env: TerminalEnv | None = None) -> TerminalStatus:
-    """Link the commands and make `agy` run agy-auto. Raises TerminalError when it cannot."""
-    env = env or TerminalEnv()
+def ensure_ready(env: TerminalEnv) -> None:
+    """Raise TerminalError when the setup cannot be done here; nothing is written either way."""
     if not env.supported:
-        raise TerminalError("Windows 上暂不支持这个功能")
+        raise TerminalError(_UNSUPPORTED)
     if not all((env.source_dir / name).is_file() for name in COMMANDS):
         raise TerminalError("找不到 agy管家 的命令文件，请重新安装 agy管家 后再试")
-    shell = current_shell(env.home, env.environ, darwin=env.darwin)
-    text = read_rc(shell.rc)
+
+
+def install(env: TerminalEnv | None = None, replacing: Iterable[Markers] = ()) -> TerminalStatus:
+    """Link the commands and make `agy` run agy-auto. Raises TerminalError when it cannot.
+
+    The blocks of `replacing` are taken out of the shell files in the same step.
+    """
+    env = env or TerminalEnv()
+    ensure_ready(env)
     # Worked out before anything is written: a path that cannot be spelled stops the whole setup.
-    wrapped = with_wrapper(text, shell, env)
+    rc = plan_rc(env, replacing)
     try:
         env.command_dir.mkdir(parents=True, exist_ok=True)
         for name, state in _link_states(env).items():
             if state in (LinkState.MISSING, LinkState.STALE):
                 _link(env.source_dir / name, env.command_dir / name)
-        if wrapped is not None and wrapped != text:
-            write_rc(shell.rc, wrapped)
+        for path, text in rc.texts.items():
+            write_rc(path, text)
     except OSError as exc:
         raise TerminalError("没能写入终端命令，请确认磁盘与目录可以写入后再试", str(exc)) from exc
     return status(env)
@@ -218,7 +259,7 @@ def uninstall(env: TerminalEnv | None = None) -> TerminalStatus:
     """Take the function out of every shell file and remove the links that are ours."""
     env = env or TerminalEnv()
     if not env.supported:
-        raise TerminalError("Windows 上暂不支持这个功能")
+        raise TerminalError(_UNSUPPORTED)
     try:
         for shell in all_shells(env.home, env.environ, darwin=env.darwin):
             text = read_rc(shell.rc)

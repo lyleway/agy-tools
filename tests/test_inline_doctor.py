@@ -38,6 +38,12 @@ class ReportTest(InlineTestCase):
         self.assertEqual(proxy, "· 这个会话没有走代理")
         self.assertEqual(displays, "· 状态栏 HUD 已开启，标签页标题 已开启")
 
+    def test_agy_bar_still_wired_in_is_a_warning_that_says_what_to_do(self) -> None:
+        lines = self.lines(health=replace(HEALTHY, agy_bar=True))
+        self.assertEqual(len(lines), 8)
+        self.assertTrue(lines[3].startswith("! agy-bar 还接在 agy 里"))
+        self.assertIn("agy-core migrate", lines[3])
+
     def test_a_session_nobody_supervises_is_the_one_thing_marked_wrong(self) -> None:
         lines = self.lines(replace(self.supervised, events_file=None))
         self.assertTrue(lines[1].startswith("✗ 这个会话没有受 agy管家 监管"))
@@ -129,6 +135,20 @@ class CollectHealthTest(InlineTestCase):
     def test_a_hook_without_its_script_is_a_problem(self) -> None:
         self.hooks_file.write_text(json.dumps({hooks.HOOK_NAME: hooks.hook_entry()}))
         self.assertIn("不存在", self.collect().hook_problem or "")
+
+    def test_agy_bar_still_in_the_hooks_file_is_noticed(self) -> None:
+        self.assertFalse(self.collect().agy_bar)
+        self.hooks_file.write_text(
+            json.dumps({"agy-bar-tui": {"PreInvocation": [{"command": "node /x/tui-hook.mjs"}]}}),
+            encoding="utf-8",
+        )
+        self.assertTrue(self.collect().agy_bar)
+
+    def test_a_hook_of_the_users_that_is_not_agy_bars_is_not_mistaken_for_it(self) -> None:
+        self.hooks_file.write_text(json.dumps({"mine": {"Stop": []}}), encoding="utf-8")
+        self.assertFalse(self.collect().agy_bar)
+        self.hooks_file.write_text("{broken", encoding="utf-8")
+        self.assertFalse(self.collect().agy_bar)
 
     def test_the_displays_are_on_unless_the_user_switched_them_off(self) -> None:
         health = self.collect()

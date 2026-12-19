@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "secrets": {
+    "acct-96632b277da0": "{\"auth_method\":\"consumer\",\"id_token_email\":\"alice@gmail.com\",\"token\":{\"access_token\":\"ya29.fake-access-1\",\"refresh_token\":\"1//fake-refresh-1\",\"token_type\":\"Bearer\",\"expiry\":\"2099-01-01T00:00:00Z\",\"id_token\":\"eyJhbGciOiJub25lIn0.eyJlbWFpbCI6ImFsaWNlQGdtYWlsLmNvbSIsInN1YiI6InN1Yi0xIn0.fake-signature\"}}",
+    "acct-3a21bf920962": "{\"auth_method\":\"consumer\",\"id_token_email\":\"carol@example.com\",\"token\":{\"access_token\":\"ya29.fake-access-3\",\"refresh_token\":\"1//fake-refresh-3\",\"token_type\":\"Bearer\",\"expiry\":\"2099-01-01T00:00:00Z\",\"id_token\":\"eyJhbGciOiJub25lIn0.eyJlbWFpbCI6ImNhcm9sQGV4YW1wbGUuY29tIiwic3ViIjoic3ViLTMifQ.fake-signature\"}}",
+    "acct-9e00323cf379": "{\"auth_method\":\"consumer\",\"token\":{\"access_token\":\"ya29.fake-access-5\",\"refresh_token\":\"1//fake-refresh-5\",\"token_type\":\"Bearer\",\"expiry\":\"2099-01-01T00:00:00Z\"}}",
+    "acct-3037175cd6e1": "go-keyring-base64:eyJhdXRoX21ldGhvZCI6ImNvbnN1bWVyIiwiaWRfdG9rZW5fZW1haWwiOiJlcmluQGV4YW1wbGUuY29tIiwidG9rZW4iOnsiYWNjZXNzX3Rva2VuIjoieWEyOS5mYWtlLWFjY2Vzcy02IiwicmVmcmVzaF90b2tlbiI6IjEvL2Zha2UtcmVmcmVzaC02IiwidG9rZW5fdHlwZSI6IkJlYXJlciIsImV4cGlyeSI6IjIwOTktMDEtMDFUMDA6MDA6MDBaIiwiaWRfdG9rZW4iOiJleUpoYkdjaU9pSnViMjVsSW4wLmV5SmxiV0ZwYkNJNkltVnlhVzVBWlhoaGJYQnNaUzVqYjIwaUxDSnpkV0lpT2lKemRXSXROaUo5LmZha2Utc2lnbmF0dXJlIn19"
+  }
+}

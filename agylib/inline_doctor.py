@@ -6,6 +6,7 @@
 - agylib.inline_actions::Session (POS: 会话内账号命令的执行)
 - agylib.inline_accounts::Roster (POS: 会话内看到的账号)
 - agylib.inline_view::paint and the colours (POS: 会话内命令的文案与排版)
+- agylib.agy_bar_wiring::hooks_without_bar (POS: agy-bar 接入 agy 的位置；只在 /doctor 时才加载)
 - agylib.paths::CLI_SKILLS_DIR, HOOK_BIN, HOOKS_FILE, HUD_FILE, TITLE_FILE (POS: 文件路径常量)
 - agylib.proxy::environment_proxy (POS: 代理设置)
 - agylib.proxy_address::mask (POS: 代理地址)
@@ -37,6 +38,12 @@ _OK, _NOTE, _WARN, _BAD = (
 )
 
 
+_AGY_BAR = (
+    f"{_WARN} agy-bar 还接在 agy 里：它和 agy管家 会同时响应 /swap，状态栏也会重复。"
+    "运行 agy-core migrate 可以迁移过来"
+)
+
+
 @dataclass(frozen=True)
 class Health:
     # Why automatic switching or the session commands cannot work right now; None when nothing
@@ -46,6 +53,20 @@ class Health:
     title_on: bool
     # The proxy the session goes through, with the password hidden; empty without one.
     proxy: str
+    # agy-bar's hook is still in agy's hooks file: it answers `/swap` too.
+    agy_bar: bool = False
+
+
+def _agy_bar_hook(hooks_file: Path) -> bool:
+    # Loaded here: only `/doctor` needs it, and every module a command typed in a session loads
+    # costs time (about 3 ms for this one, measured).
+    from agylib.agy_bar_wiring import hooks_without_bar
+
+    try:
+        text = hooks_file.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return hooks_without_bar(text) != text
 
 
 def collect_health(
@@ -62,6 +83,7 @@ def collect_health(
         display_switch.is_enabled(hud_file),
         display_switch.is_enabled(title_file),
         mask(in_use) if in_use else "",
+        _agy_bar_hook(hooks_file),
     )
 
 
@@ -107,6 +129,7 @@ def report(session: Session, roster: Roster, health: Health) -> str:
         paint("agy管家 · 检查", BOLD),
         _supervision(session, roster),
         f"{_BAD} {hook}" if hook else f"{_OK} agy 钩子和会话命令都已装好",
+        *([_AGY_BAR] if health.agy_bar else []),
         _accounts(roster),
         _rotation(roster),
         f"{_NOTE} 这个会话走代理 {health.proxy}" if health.proxy else f"{_NOTE} 这个会话没有走代理",

@@ -1,0 +1,9 @@
+{
+  "hadStatusLine": true,
+  "statusLine": {
+    "type": "command",
+    "command": "~/bin/my-status",
+    "enabled": true
+  },
+  "installedCommand": "'/usr/local/bin/node' '{HOME}/.gemini/config/agy-bar/app/src/statusline.mjs'"
+}

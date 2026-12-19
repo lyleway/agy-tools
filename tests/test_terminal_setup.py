@@ -18,6 +18,7 @@ from agylib.terminal_setup import (
     TerminalEnv,
     TerminalError,
     install,
+    plan_rc,
     status,
     uninstall,
     with_wrapper,
@@ -214,7 +215,7 @@ class UninstallTest(TerminalTestCase):
 
     def test_the_function_goes_from_every_shell_file_it_is_in(self) -> None:
         bashrc = self.home / ".bashrc"
-        block = f"{MARKERS.start}\nagy() { ':; }'}\n{MARKERS.end}\n"
+        block = f"{MARKERS.start}\nagy() {':; }'}\n{MARKERS.end}\n"
         bashrc.write_text(f"a\n\n{block}", encoding="utf-8")
         self.rc.write_text(block, encoding="utf-8")
         uninstall(self.env())
@@ -245,13 +246,59 @@ class WrapperTextTest(TerminalTestCase):
         shell = status(self.env()).shell
         self.assertIsNone(with_wrapper("agy() { :; }\n", shell, self.env()))
 
-    def test_a_block_that_is_about_to_go_is_not_the_users_own(self) -> None:
-        other = Markers("# >>> other >>>", "# <<< other <<<")
-        text = f"{other.start}\nagy() {{ :; }}\n{other.end}\n"
-        shell = status(self.env()).shell
-        self.assertIsNone(with_wrapper(text, shell, self.env()))
-        wrapped = with_wrapper(text, shell, self.env(), ignoring=[other])
-        self.assertIsNotNone(wrapped)
+
+OTHER = Markers("# >>> other >>>", "# <<< other <<<")
+OTHER_BLOCK = f"{OTHER.start}\nagy() {{ :; }}\n{OTHER.end}\n"
+OUR_BLOCK = f"{MARKERS.start}\n{ZSH_FUNCTION}\n{MARKERS.end}\n"
+
+
+class ReplacingTest(TerminalTestCase):
+    """Another tool's block can be taken over in the same step as the setup."""
+
+    def test_an_agy_inside_the_block_being_replaced_is_not_the_users_own(self) -> None:
+        self.rc.write_text(OTHER_BLOCK, encoding="utf-8")
+        found = install(self.env(), replacing=[OTHER])
+        self.assertEqual(found.agy, AgyState.WRAPPED)
+        self.assertEqual(read_rc(self.rc), OUR_BLOCK)
+
+    def test_the_same_block_not_replaced_is_taken_for_the_users_own(self) -> None:
+        self.rc.write_text(OTHER_BLOCK, encoding="utf-8")
+        found = install(self.env())
+        self.assertEqual(found.agy, AgyState.CUSTOM)
+        self.assertEqual(read_rc(self.rc), OTHER_BLOCK)
+
+    def test_what_surrounds_the_replaced_block_stays(self) -> None:
+        self.rc.write_text(f"export A=1\n\n{OTHER_BLOCK}\nexport B=2\n", encoding="utf-8")
+        install(self.env(), replacing=[OTHER])
+        self.assertEqual(read_rc(self.rc), f"export A=1\n\nexport B=2\n\n{OUR_BLOCK}")
+
+    def test_the_block_goes_from_every_shell_file_but_the_function_only_into_the_current_one(
+        self,
+    ) -> None:
+        bashrc = self.home / ".bashrc"
+        bashrc.write_text(f"a\n\n{OTHER_BLOCK}", encoding="utf-8")
+        self.rc.write_text(OTHER_BLOCK, encoding="utf-8")
+        install(self.env(), replacing=[OTHER])
+        self.assertEqual(read_rc(bashrc), "a\n")
+        self.assertEqual(read_rc(self.rc), OUR_BLOCK)
+
+    def test_planning_works_out_the_files_and_writes_none(self) -> None:
+        self.rc.write_text(OTHER_BLOCK, encoding="utf-8")
+        planned = plan_rc(self.env(), [OTHER])
+        self.assertEqual(planned.texts, {self.rc: OUR_BLOCK})
+        self.assertFalse(planned.custom)
+        self.assertEqual(read_rc(self.rc), OTHER_BLOCK)
+        self.assertFalse(self.command_dir.exists())
+
+    def test_the_users_own_agy_is_reported_and_the_block_still_goes(self) -> None:
+        self.rc.write_text(f"alias agy='agy --yolo'\n\n{OTHER_BLOCK}", encoding="utf-8")
+        planned = plan_rc(self.env(), [OTHER])
+        self.assertTrue(planned.custom)
+        self.assertEqual(planned.texts, {self.rc: "alias agy='agy --yolo'\n"})
+
+    def test_nothing_to_replace_and_nothing_to_change_plans_nothing(self) -> None:
+        install(self.env())
+        self.assertEqual(plan_rc(self.env()).texts, {})
 
 
 @unittest.skipUnless(shutil.which("bash") and Path("/bin/zsh").exists(), "needs bash and zsh")

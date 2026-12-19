@@ -12,8 +12,9 @@ per line. `launch` is different: it becomes the terminal session itself.
 - agylib.cli_accounts::add_account_commands, listed (POS: agy-core 的账号属性命令)
 - agylib.cli_app::app_auto_group, app_email, set_app_auto_group, switch_app, watch_app
   (POS: agy-core 的桌面应用命令)
-- agylib.cli_env::Environment, Handler, emit, log_error (POS: agy-core 命令的共用底座)
+- agylib.cli_env::Environment, Handler, emit, install_hook, log_error (POS: agy-core 命令的共用底座)
 - agylib.cli_display::set_hud, set_title (POS: agy-core 的显示命令)
+- agylib.cli_migrate::add_migrate_command (POS: agy-core 的迁移命令)
 - agylib.cli_proxy::ACTIONS, run_proxy (POS: agy-core 的代理命令)
 - agylib.cli_sessions::launch (POS: agy-core 的会话命令)
 - agylib.cli_terminal::ACTIONS, run_terminal (POS: agy-core 的终端命令)
@@ -58,7 +59,8 @@ from agylib.cli_app import (
     watch_app,
 )
 from agylib.cli_display import set_hud, set_title
-from agylib.cli_env import Environment, Handler, emit, log_error
+from agylib.cli_env import Environment, Handler, emit, install_hook, log_error
+from agylib.cli_migrate import add_migrate_command
 from agylib.cli_proxy import ACTIONS as PROXY_ACTIONS
 from agylib.cli_proxy import run_proxy
 from agylib.cli_sessions import launch
@@ -122,15 +124,7 @@ def _agy_version(_args: argparse.Namespace, env: Environment) -> int:
 
 
 def _install_hook(_args: argparse.Namespace, env: Environment) -> int:
-    marker_path = (
-        env.cli_data_dir / "cache" / "antigravity-keyring-unavailable"
-        if env.cli_data_dir is not None
-        else None
-    )
-    changed = hooks.install(
-        env.hooks_file, hook_bin=env.hook_bin, marker_path=marker_path, skills_dir=env.skills_dir
-    )
-    emit({"changed": changed})
+    emit({"changed": install_hook(env)})
     return 0
 
 
@@ -340,6 +334,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     terminal.add_argument("action", nargs="?", choices=TERMINAL_ACTIONS, default="status")
     terminal.set_defaults(run=run_terminal)
+
+    add_migrate_command(commands)
 
     launch_parser = commands.add_parser("launch")
     launch_parser.add_argument(

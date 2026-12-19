@@ -57,9 +57,7 @@ class ShellFileTest(TempDirTestCase):
     def test_bash_on_macos_reads_its_profile_when_it_has_no_rc_file(self) -> None:
         (self.home / ".bash_profile").write_text("", encoding="utf-8")
         self.assertEqual(shell_named("bash", self.home, {}).rc, self.home / ".bash_profile")
-        self.assertEqual(
-            shell_named("bash", self.home, {}, darwin=False).rc, self.home / ".bashrc"
-        )
+        self.assertEqual(shell_named("bash", self.home, {}, darwin=False).rc, self.home / ".bashrc")
         (self.home / ".bashrc").write_text("", encoding="utf-8")
         self.assertEqual(shell_named("bash", self.home, {}).rc, self.home / ".bashrc")
 

@@ -14,7 +14,8 @@
   全局技能、桌面应用语言服务登记目录的位置
 - STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
   EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN / HUD_BIN /
-  JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE: 运行状态、缓存与日志的位置
+  JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE / MIGRATIONS_DIR: 运行状态、缓存、日志与
+  迁移记录的位置
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
 
@@ -90,3 +91,5 @@ JOURNAL_FILE = STATE_DIR / "events.log"
 BUILD_RECORD_FILE = STATE_DIR / "build-record.json"
 # The newest agy version the user was told about, so each version is announced once.
 UPDATE_NOTICE_FILE = STATE_DIR / "update-notice.json"
+# One folder per migration from another tool: what it changed, kept so it can be undone.
+MIGRATIONS_DIR = STATE_DIR / "migrations"
