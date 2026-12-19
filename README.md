@@ -45,10 +45,29 @@ There is no prebuilt installer yet, so build it from source (needs `pnpm`, `carg
 - **Quota at a glance**: 5-hour and weekly limits for Gemini and Claude/GPT, with reset countdowns.
 - **Switch the Antigravity app's account** (macOS): the account the app uses is tagged in account management, and any other account has a "让 Antigravity 使用此账号" action. A running app switches in place, with no restart; only when it cannot is it quit and reopened, and only after you confirm.
 - **Antigravity app auto-switch** (macOS): choose a rotation group for the app under "Antigravity 自动换号" in account management, and when the account the app uses runs out of quota it moves to another account of that group by itself, with no restart. It works while Agy 管家 is running. With no group chosen the app is never switched on its own, and the rotation of `agy` sessions never touches the app.
+- **Weights and aliases**: an account in a rotation group has a weight from 1 to 100 (50 until you change it): when a session has to switch, the heavier account is tried first, and quota only orders accounts of equal weight. An alias is a short name to type in place of the e-mail. Both are set on the account card.
+- **Commands inside a session** (macOS): type `/swap` to list the accounts, `/swap 2`, `/swap work` or `/swap auto` to move the session to another account and carry on with the same conversation, `/weight work 80` to change a weight, `/doctor` to check the setup, `/agy-auto` for the list. Agy 管家 answers them itself instead of passing them to the model.
+- **Status display** (macOS): two lines under `agy`'s own status line show what the session is doing (working, waiting for you, done), the quota left in the 5-hour and weekly windows, the context used, the account, the folder and the conversation title; the terminal title carries a mark for the same state. Your own status line or title command always wins, and each can be switched off in the terminal settings.
+- **Session monitor** (macOS): `agy-auto --monitor` lists every session Agy 管家 runs, the ones that want you first.
+- **Network proxy without TUN**: one setting for the app and the terminal. Find the proxy automatically (the macOS system proxy, then the usual local ports), type an address, or use none; a proxy already set in the environment always goes first.
+- **Terminal commands** (macOS): "终端设置" links `agy-auto` and `agy-core` into `~/.local/bin` and, if you agree, makes `agy` itself run through Agy 管家, so a session you start by hand gets the same switching, status display and commands. Your own `agy` alias or function is never replaced.
 - **Fix an account in place**: refresh it, re-login, or open Google's verification link.
-- **Proxy**: per session, or a default one.
+- **Proxy for one session**: type one in New Session to override the setting.
 - **Menu bar tray** (macOS): the active account, each account's quota, and refresh.
 - **Workspace**: multiple session tabs, terminal search, dark/light theme.
+
+## Moving from agy-bar (macOS)
+
+Agy 管家 has agy-bar's everyday features (the status display, `/swap`, the proxy that needs no TUN, the session state in the title) and can take over its accounts, so you can move over and run only this one; what it lacks is listed at the end. When Agy 管家 starts and finds agy-bar, a banner offers the move; the same is under "终端设置" (the sidebar button and the menu).
+
+1. Open "查看并迁移". It shows what would happen and changes nothing. If macOS asks to let Agy 管家 read agy-bar's keychain items, choose Allow: that is where agy-bar keeps the logins.
+2. Press "开始迁移". Your accounts come over with their logins, rotation groups, weights (a weight of 0 in agy-bar becomes "chosen by hand", in no group) and aliases that are valid and free, and the proxy and title settings you have not set here yet. Nothing that already exists in Agy 管家 is overwritten.
+3. Agy 管家 then takes over what agy-bar was wired into: the hook, the commands in `~/.local/bin`, and `agy` running through `agy-auto`. agy-bar's own status line and title entries, hook, skills (`/swap`, `/stats`), command, shell lines and runtime folder are taken out. Its vault, settings and history are never deleted.
+4. Open a new terminal and type `agy`.
+
+"只带走账号" brings the accounts only and leaves agy-bar as it is, to run both for a while (both install a `/swap`, so do not leave them side by side for long). "撤销迁移" in the same dialog, or `agy-core migrate --rollback`, puts back everything the migration changed; a file you edited since is left as you have it. From a terminal, `agy-core migrate` previews, `--apply` migrates and `--accounts-only` limits it to the accounts.
+
+What agy-bar has that this does not: `/stats`, the usage statistics and cost views. Migrate with "只带走账号" if you still use them. The migration is built and tested against what agy-bar 1.5.7 installs.
 
 ## Community Support
 
