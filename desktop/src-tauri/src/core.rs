@@ -247,8 +247,10 @@ mod tests {
         #[cfg(not(target_os = "macos"))]
         let expected = Some(Path::new(BUNDLED_CORE));
         assert_eq!(expected, Some(Path::new(target)));
-        // The hook scripts ship beside the core so the app can install them itself.
-        for script in ["agy-auto-hook", "agy-auto-guard"] {
+        // The hook scripts ship beside the core so the app can install them itself, and so does
+        // `agy-auto`, which a hook asks to answer a command typed into a session and which the
+        // terminal commands link to.
+        for script in ["agy-auto", "agy-auto-hook", "agy-auto-guard"] {
             assert_eq!(
                 config["bundle"]["resources"][format!("../../bin/{script}")].as_str(),
                 Some(format!("core/bin/{script}").as_str())
