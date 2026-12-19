@@ -1,11 +1,19 @@
-"""A home folder as agy-bar 1.5.7 leaves it, rebuilt from the fixtures its own installer made."""
+"""A home folder as agy-bar 1.5.7 leaves it, rebuilt from the fixtures its own installer made.
+
+To try the migration against another release, make its fixtures with
+`scripts/make_agy_bar_fixtures.py PACKAGE_DIR OUT_DIR` and run the tests with `AGY_BAR_FIXTURES`
+set to `OUT_DIR`.
+"""
 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
-FIXTURES = Path(__file__).parent / "fixtures" / "agy_bar" / "v1.5.7"
+FIXTURES = Path(
+    os.environ.get("AGY_BAR_FIXTURES") or Path(__file__).parent / "fixtures" / "agy_bar" / "v1.5.7"
+)
 # Beside the files of a scenario: the keychain items agy-bar made, `{service: {account: secret}}`.
 KEYCHAIN_FILE = "_keychain.json"
 

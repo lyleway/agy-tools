@@ -67,7 +67,7 @@ Agy 管家 has agy-bar's everyday features (the status display, `/swap`, the pro
 
 "只带走账号" brings the accounts only and leaves agy-bar as it is, to run both for a while (both install a `/swap`, so do not leave them side by side for long). "撤销迁移" in the same dialog, or `agy-core migrate --rollback`, puts back everything the migration changed; a file you edited since is left as you have it. From a terminal, `agy-core migrate` previews, `--apply` migrates and `--accounts-only` limits it to the accounts.
 
-What agy-bar has that this does not: `/stats`, the usage statistics and cost views. Migrate with "只带走账号" if you still use them. The migration is built and tested against what agy-bar 1.5.7 installs.
+What agy-bar has that this does not: `/stats`, the usage statistics and cost views. Migrate with "只带走账号" if you still use them. The migration is built and tested against the files agy-bar's own installer writes, for 1.5.7 and 1.5.8; if you run another release and something looks different in the preview, stop there and open an issue.
 
 ## Community Support
 
