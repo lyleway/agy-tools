@@ -12,9 +12,11 @@ from tests.core_command import CoreCommandTest
 
 # Windows has no such setup, and a link needs a privilege there.
 POSIX_ONLY = unittest.skipIf(sys.platform == "win32", "the commands are linked")
+WINDOWS_ONLY = unittest.skipUnless(sys.platform == "win32", "only Windows has no such setup")
 
 
 class TerminalCommandTest(CoreCommandTest):
+    @POSIX_ONLY
     def test_the_status_is_the_default_and_changes_nothing(self) -> None:
         found = self.result("terminal")
         self.assertEqual(found["supported"], True)
@@ -34,6 +36,7 @@ class TerminalCommandTest(CoreCommandTest):
         self.assertEqual(removed["commands"], dict.fromkeys(COMMANDS, "missing"))
         self.assertEqual(removed["agy"], "plain")
 
+    @POSIX_ONLY
     def test_a_setup_that_cannot_be_done_is_an_error_in_plain_words(self) -> None:
         (self.env.terminal.source_dir / "agy-auto").unlink()
         code, out, _ = self.run_command("terminal", "install")
@@ -44,6 +47,13 @@ class TerminalCommandTest(CoreCommandTest):
     def test_where_there_is_no_such_thing_only_that_is_said(self) -> None:
         unsupported = dataclasses.replace(self.env.terminal, supported=False)
         self.env = dataclasses.replace(self.env, terminal=unsupported)
+        self.assertEqual(self.result("terminal"), {"supported": False})
+        code, out, _ = self.run_command("terminal", "install")
+        self.assertEqual(code, 1)
+        self.assertIn("Windows", str(self.lines(out)[0]["error"]))
+
+    @WINDOWS_ONLY
+    def test_on_windows_the_default_is_that_there_is_no_such_thing(self) -> None:
         self.assertEqual(self.result("terminal"), {"supported": False})
         code, out, _ = self.run_command("terminal", "install")
         self.assertEqual(code, 1)
