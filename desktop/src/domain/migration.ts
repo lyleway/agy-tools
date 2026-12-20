@@ -131,7 +131,7 @@ export function takeoverLines(plan: MigrationPlan): string[] {
   if (!plan.switch_over) return [];
   return [
     '终端里的 agy 命令，改为经过 agy管家（新打开的终端里生效）',
-    '会话里的 /swap、/doctor 命令，以及状态栏信息和终端标题，由 agy管家 提供',
+    '会话里的 /swap、/doctor、/stats 命令，以及状态栏信息和终端标题，由 agy管家 提供',
   ];
 }
 

@@ -109,7 +109,7 @@ def _takeover_lines(plan: Plan) -> list[str]:
     files = "、".join(_tilde(path, home) for path in plan.shell_files)
     return [
         "终端里的 agy 命令改为经过 agy管家" + (f"（改动 {files}）" if files else ""),
-        "会话里的 /swap、/doctor 命令，以及状态栏、终端标题，由 agy管家 提供",
+        "会话里的 /swap、/doctor、/stats 命令，以及状态栏、终端标题，由 agy管家 提供",
     ]
 
 

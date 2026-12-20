@@ -245,8 +245,11 @@ def _notes(plan: Plan) -> tuple[str, ...]:
     if plan.switch_over:
         if plan.footprint.hook or plan.footprint.skills:
             notes.append(
-                "agy管家 暂时没有 /stats 用量统计命令，换过来之后这个命令就没有了"
-                "（要继续用它，可以只迁移账号，agy-bar 不动）"
+                "agy管家 也有 /stats 用量统计，直接读 agy 还保存着的对话记录，过去的用量也算得出来"
+            )
+            notes.append(
+                "和 agy-bar 的 /stats 不同的地方：数字会更大（agy 已清理的请求也算上了），"
+                "不按对话计数，费用按内置价目估算、不联网更新"
             )
         if plan.custom_agy:
             notes.append("你自己设置了 agy 命令，没有改动它，所以终端里的 agy 暂时还不经过 agy管家")

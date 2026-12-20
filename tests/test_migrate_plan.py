@@ -236,10 +236,12 @@ class TakeOverTest(PlanTest):
         self.assertFalse(only.switch_over)
         self.assertFalse(any("/stats" in note for note in only.notes))
 
-    def test_the_notes_tell_what_is_lost_and_what_to_do(self) -> None:
+    def test_the_notes_tell_what_changes_and_what_to_do(self) -> None:
         self.install_agy_bar("plain")
         notes = "\n".join(self.plan().notes)
-        self.assertIn("/stats", notes)
+        self.assertIn("agy管家 也有 /stats", notes)
+        self.assertIn("数字会更大（agy 已清理的请求也算上了），不按对话计数", notes)
+        self.assertNotIn("暂时没有", notes)
         self.assertIn("重开", notes)
         self.assertIn("原样保留", notes)
 
