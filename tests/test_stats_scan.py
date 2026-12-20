@@ -12,12 +12,13 @@ from pathlib import Path
 from agylib.stats_records import ModelName
 from agylib.stats_scan import BUCKET_MS, DatabaseUsage, Unreadable, scan_database, version_stamp
 from tests.stats_fixture import (
+    CHECKPOINT,
     CLEARED,
     DONE,
+    GENERIC,
     HOUR_MS,
     MODEL_REQUEST,
     NOON_MS,
-    SUBAGENT_RUN,
     call,
     database_of_calls,
     field,
@@ -48,11 +49,22 @@ class ScanTest(TempDirTestCase):
         (row,) = self.scan(path).rows
         self.assertEqual(row[2:7], (3, 111, 222, 333, 0))
 
+    def test_the_summary_agy_makes_of_a_long_conversation_is_a_request_too(self) -> None:
+        path = make_database(
+            self.tmp / "a.db",
+            [
+                (MODEL_REQUEST, DONE, step_metadata(call(input=1, output=2, cache_read=3))),
+                (CHECKPOINT, CLEARED, step_metadata(call(input=1000, output=2000, cache_read=0))),
+            ],
+        )
+        (row,) = self.scan(path).rows
+        self.assertEqual(row[2:7], (2, 1001, 2002, 3, 0))
+
     def test_steps_that_are_no_requests_do_not_count(self) -> None:
         path = make_database(
             self.tmp / "a.db",
             [
-                (SUBAGENT_RUN, DONE, step_metadata(call(input=999))),
+                (GENERIC, DONE, step_metadata(call(input=999))),
                 (MODEL_REQUEST, DONE, None),
                 (MODEL_REQUEST, DONE, field(1, 5)),
                 (MODEL_REQUEST, DONE, step_metadata(call(input=0, output=0))),

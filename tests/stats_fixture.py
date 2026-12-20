@@ -10,11 +10,13 @@ from pathlib import Path
 
 from agylib.stats_records import Call
 
-# The step type of a model request, and the statuses agy gives a step (DONE, CLEARED).
+# The step types that call a model (its reply, and the summary of a long conversation), and the
+# statuses agy gives a step (DONE, CLEARED).
 MODEL_REQUEST = 15
+CHECKPOINT = 23
 DONE, CLEARED = 3, 5
-# A step type that records usage of its own (a sub-agent's total), which is no request.
-SUBAGENT_RUN = 23
+# A step type that is no call of a model, whatever its metadata holds.
+GENERIC = 132
 
 # Noon of a Friday, UTC: the tests' own days are counted from here.
 NOON_MS = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1000)

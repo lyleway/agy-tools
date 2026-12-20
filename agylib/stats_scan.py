@@ -1,10 +1,12 @@
 """Read the model requests out of one of agy's conversation databases, without ever writing to it.
 
-Every model request is a step of its own kind, whatever state the step is in: agy marks the steps
-it has cleared out of a conversation (status "cleared") and keeps their usage, so counting only
-the finished ones would leave most of a long conversation's usage out. Requests are summed into
-quarter-hour buckets per model: the offset of every time zone is a whole number of quarters, so
-the sums are exact for the days of any zone and a long conversation stays a few dozen rows.
+A model request is a step of one of two kinds, whatever state the step is in: the model's reply,
+or the summary agy has the model make of a long conversation (a checkpoint, which takes tokens
+as a reply does). agy marks the steps it has cleared out of a conversation (status "cleared") and
+keeps their usage, so counting only the finished ones would leave most of a long conversation's
+usage out. Requests are summed into quarter-hour buckets per model: the offset of every time zone
+is a whole number of quarters, so the sums are exact for the days of any zone and a long
+conversation stays a few dozen rows.
 
 [INPUT]
 - agylib.stats_records::ModelName, read_call, read_model_name (POS: 用量记录的含义)
@@ -36,7 +38,13 @@ BUCKET_MS = 900_000
 #  output tokens of the requests whose stream time is known, their stream time in ms)
 Row = tuple[int, int, int, int, int, int, int, int, int, int, int]
 
-_MODEL_REQUEST = 15
+# The kinds of step that call a model, as agy's own step type enum numbers them: the model's reply
+# (PLANNER_RESPONSE) and the summary of a long conversation (CHECKPOINT). No other kind of step
+# records usage.
+_MODEL_REQUEST_STEPS = (15, 23)
+_SELECT_REQUESTS = (
+    f"SELECT metadata FROM steps WHERE step_type IN ({', '.join('?' * len(_MODEL_REQUEST_STEPS))})"
+)
 _BUSY_SECONDS = 0.5
 # The clock is looked at this often while reading, so a deadline is kept to within a moment.
 _CLOCK_EVERY = 256
@@ -134,7 +142,7 @@ def _read(
         return Unreadable(transient=False)
     sums: dict[tuple[int, int], _Sum] = {}
     damaged = 0
-    steps = conn.execute("SELECT metadata FROM steps WHERE step_type = ?", (_MODEL_REQUEST,))
+    steps = conn.execute(_SELECT_REQUESTS, _MODEL_REQUEST_STEPS)
     for count, (metadata,) in enumerate(steps):
         if deadline is not None and count % _CLOCK_EVERY == 0 and time.monotonic() > deadline:
             return Unreadable(transient=True)

@@ -27,7 +27,7 @@ from agylib.stats_records import ModelName
 from agylib.stats_scan import Row
 
 # Bumped whenever the way databases are summed changes, so older sums are read again.
-LEDGER_VERSION = 2
+LEDGER_VERSION = 3
 _ROW_WIDTH = 11
 
 
