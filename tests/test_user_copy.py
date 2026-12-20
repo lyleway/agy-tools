@@ -35,8 +35,10 @@ TEXT_AT = {
     "alert": 0,
     "refusal": 0,
 }
+# A login's `token` is technical; `tokens` is the unit a usage report counts, which is what its
+# reader came to see.
 JARGON = re.compile(
-    r"槽位|校验|OAuth|JSON|token|stderr|traceback|errno|pid|keychain|slot|agy-auto|agy-core",
+    r"槽位|校验|OAuth|JSON|token(?!s\b)|stderr|traceback|errno|pid|keychain|slot|agy-auto|agy-core",
     re.IGNORECASE,
 )
 CJK = re.compile(r"[\u4e00-\u9fff]")
@@ -49,6 +51,8 @@ MIGRATION_WORDING = (
     "migrate_journal",
     "migrate_plan",
 )
+# What the usage report says, in the terminal and in a session.
+REPORT_WORDING = ("stats_view",)
 # The terminal report names the commands the user types.
 COMMANDS_NAMED = re.compile(r"agy-auto|agy-core")
 
@@ -128,6 +132,16 @@ class UserCopyTest(unittest.TestCase):
 
     def test_no_technical_vocabulary_reaches_the_user(self) -> None:
         leaks = [f"{where} {text}" for where, text in self.texts if JARGON.search(text)]
+        self.assertEqual(leaks, [])
+
+    def test_the_words_of_the_usage_report_are_plain(self) -> None:
+        phrases = [
+            (name, line, text)
+            for name in REPORT_WORDING
+            for line, text in _phrases(PACKAGE / f"{name}.py")
+        ]
+        self.assertGreater(len(phrases), 10)
+        leaks = [f"{name}.py:{line} {text}" for name, line, text in phrases if JARGON.search(text)]
         self.assertEqual(leaks, [])
 
     def test_the_words_of_a_migration_are_plain(self) -> None:
