@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agylib.stats_ledger import Entry, Ledger
 from agylib.stats_query import Period, Query, Source
@@ -26,6 +27,19 @@ from tests.stats_report_fixture import (
 )
 
 
+def _new_york() -> tzinfo | None:
+    """New York's clocks, which change twice a year; None where the machine has no tz database."""
+    try:
+        return ZoneInfo("America/New_York")
+    except ZoneInfoNotFoundError:
+        return None
+
+
+def _quarter(month: int, day: int, hour: int, minute: int) -> int:
+    """The quarter of an hour (as the ledger numbers them) that holds a moment of 2026 in UTC."""
+    return int(datetime(2026, month, day, hour, minute, tzinfo=UTC).timestamp() * 1000) // BUCKET_MS
+
+
 class DaysTest(unittest.TestCase):
     def test_a_request_belongs_to_the_day_it_was_made_on_in_the_readers_zone(self) -> None:
         late = bucket_at(date(2026, 12, 17), 23, 45, UTC)  # 07:45 on the 18th in the east
@@ -41,6 +55,41 @@ class DaysTest(unittest.TestCase):
         result = report(ledger_of(row(before), row(after)), zone=INDIA)
         self.assertEqual(
             sorted(result.overview.daily_tokens), [date(2026, 12, 17), date(2026, 12, 18)]
+        )
+
+    def test_a_day_the_clocks_change_on_is_still_one_day(self) -> None:
+        zone = _new_york()
+        if zone is None:
+            self.skipTest("this machine has no time zone database")
+        # 8 March: the clocks jump from 02:00 to 03:00. 1 November: 01:00 to 02:00 comes twice.
+        spring = [
+            _quarter(3, 8, 5, 0),  # 00:00 EST, the first quarter of the 8th
+            _quarter(3, 8, 6, 45),  # 01:45 EST, the last one before the jump
+            _quarter(3, 8, 7, 0),  # 03:00 EDT, the first one after it
+            _quarter(3, 9, 3, 45),  # 23:45 EDT, the last quarter of the 8th
+        ]
+        fall = [
+            _quarter(11, 1, 4, 0),  # 00:00 EDT, the first quarter of the 1st
+            _quarter(11, 1, 5, 30),  # 01:30 EDT
+            _quarter(11, 1, 6, 30),  # 01:30 EST, the same hour on the clock again
+            _quarter(11, 2, 4, 45),  # 23:45 EST, the last quarter of the 1st
+        ]
+        neighbours = {
+            date(2026, 3, 7): _quarter(3, 8, 4, 45),  # 23:45 EST
+            date(2026, 3, 9): _quarter(3, 9, 4, 0),  # 00:00 EDT
+            date(2026, 10, 31): _quarter(11, 1, 3, 45),  # 23:45 EDT
+            date(2026, 11, 2): _quarter(11, 2, 5, 0),  # 00:00 EST
+        }
+        rows = [row(bucket) for bucket in (*spring, *fall, *neighbours.values())]
+        daily = report(ledger_of(*rows), zone=zone).overview.daily_tokens
+        one_request = Usage(requests=1, input=10, output=20, cache_read=30).tokens
+        self.assertEqual(
+            daily,
+            {
+                date(2026, 3, 8): 4 * one_request,
+                date(2026, 11, 1): 4 * one_request,
+                **dict.fromkeys(neighbours, one_request),
+            },
         )
 
     def test_no_zone_means_the_machines_own(self) -> None:
