@@ -13,9 +13,11 @@ tool steps) carry the same user message again.
 - agylib.inline_actions::Session, swap, weight (POS: 会话内账号命令的执行)
 - agylib.inline_commands (POS: 会话内命令解析)
 - agylib.inline_doctor::Health, collect_health, report (POS: 会话内的自检)
+- agylib.inline_stats::answer (POS: 会话内的用量统计)
 - agylib.inline_view (POS: 会话内命令的文案与排版)
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.selection::family_of (POS: 换号选择)
+- agylib.stats_query::Query (POS: 用量报告的选项)
 [OUTPUT]
 - respond: 对一次 PreInvocation 事件的回答；不是 agy-auto 的命令则返回 None
 - run: `agy-auto --inline` 的入口
@@ -44,14 +46,19 @@ from agylib.inline_commands import (
     Help,
     ListAccounts,
     Misused,
-    NotProvided,
     SetWeight,
+    ShowStats,
     Swap,
     parse,
 )
 from agylib.inline_doctor import Health, collect_health, report
+from agylib.inline_stats import answer
 from agylib.journal import Journal
 from agylib.selection import family_of
+from agylib.stats_query import Query
+
+# The report a `/stats` asks for, as the text to show.
+StatsReader = Callable[[Query], str]
 
 _HOOK_EVENT = "PreInvocation"
 _FIRST_INVOCATION = 0
@@ -79,6 +86,7 @@ def _answer(
     session: Session,
     roster: Callable[[], Roster],
     health: Callable[[], Health],
+    stats: StatsReader,
     weights_file: Path | None,
 ) -> str:
     match command:
@@ -90,8 +98,8 @@ def _answer(
             return weight(roster(), target, typed, weights_file)
         case Doctor():
             return report(session, roster(), health())
-        case NotProvided(name):
-            return view.not_provided(name)
+        case ShowStats(query):
+            return stats(query)
         case Misused(usage):
             return view.misused(usage)
         case Help():
@@ -109,6 +117,7 @@ def respond(
     roster: Callable[[], Roster],
     health: Callable[[], Health],
     journal: Journal,
+    stats: StatsReader,
     weights_file: Path | None = None,
 ) -> str | None:
     """The hook's stdout for one event; None when it is not a command of ours."""
@@ -127,7 +136,7 @@ def respond(
         return None
     session = _session_of(payload, environ)
     try:
-        return _reply(_answer(command, session, roster, health, weights_file))
+        return _reply(_answer(command, session, roster, health, stats, weights_file))
     except UserFacingError as exc:
         journal.record(exc.for_journal())
         return _reply(view.refusal(str(exc)))
@@ -149,6 +158,7 @@ def run() -> int:
         lambda: load_roster(AccountStore(), time.time()),
         lambda: collect_health(os.environ),
         Journal(),
+        answer,
     )
     if reply is None:
         return 1

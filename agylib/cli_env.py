@@ -14,6 +14,7 @@
   (POS: 文件路径常量)
 - agylib.proxy::Detector (POS: 代理设置与注入)
 - agylib.proxy_detect::detect (POS: 代理探测)
+- agylib.stats_refresh::StatsSettings (POS: 用量账本的刷新)
 - agylib.terminal_setup::TerminalEnv (POS: 终端命令)
 [OUTPUT]
 - Environment: 各命令使用的文件与依赖，测试时可替换
@@ -69,6 +70,7 @@ from agylib.paths import (
 )
 from agylib.proxy import Detector
 from agylib.proxy_detect import detect as detect_proxies
+from agylib.stats_refresh import StatsSettings
 from agylib.terminal_setup import TerminalEnv
 
 
@@ -123,6 +125,8 @@ class Environment:
     terminal: TerminalEnv = field(default_factory=TerminalEnv)
     # One folder per migration from another tool, so that each can be undone.
     migrations_dir: Path = MIGRATIONS_DIR
+    # Where agy keeps its conversations, and the usage statistics kept from reading them.
+    stats: StatsSettings = field(default_factory=StatsSettings)
     # Where the verdict on the installed agy build is kept; None switches the background check off.
     build_record_file: Path | None = BUILD_RECORD_FILE
     # Where the newest agy version the user heard of is kept; None switches the notice off.

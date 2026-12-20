@@ -7,7 +7,8 @@
 - agylib._platform.win32 (POS: Windows 平台后端)
 [OUTPUT]
 - DefaultKeychain / DefaultFileLock: 当前系统的钥匙串与文件锁
-- spawn_pty / wait_fd_readable / exec_or_run / probe_popen_kwargs / has_tty: 伪终端与子进程的启动
+- spawn_pty / wait_fd_readable / exec_or_run / probe_popen_kwargs / has_tty / spawn_detached:
+  伪终端与子进程的启动（含在调用者退出后继续运行的后台进程）
 - descendants / detached_children / live_pids / reap / kill_process_tree / ps_status_rows /
   ps_ancestor_row: 进程树的查询、回收与结束
 - termination_signals / supervisor_signals / terminal_sane / desktop_notification:
@@ -62,6 +63,7 @@ if sys.platform == "win32":
         ps_ancestor_row,
         ps_status_rows,
         reap,
+        spawn_detached,
         spawn_pty,
         supervisor_signals,
         terminal_sane,
@@ -96,6 +98,7 @@ else:
         ps_ancestor_row,
         ps_status_rows,
         reap,
+        spawn_detached,
         spawn_pty,
         supervisor_signals,
         terminal_sane,
@@ -133,6 +136,7 @@ __all__ = [
     "ps_ancestor_row",
     "ps_status_rows",
     "reap",
+    "spawn_detached",
     "spawn_pty",
     "supervisor_signals",
     "terminal_sane",

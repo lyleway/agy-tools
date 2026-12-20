@@ -151,13 +151,8 @@ class RepliesTest(unittest.TestCase):
 
     def test_the_help_lists_every_command(self) -> None:
         text = plain(view.help_text())
-        for command in ("/swap", "/swap auto", "/weight", "/doctor"):
+        for command in ("/swap", "/swap auto", "/weight", "/doctor", "/stats"):
             self.assertIn(command, text)
-
-    def test_what_agy_bar_had_and_we_do_not_points_to_what_to_use_instead(self) -> None:
-        reply = plain(view.not_provided("stats"))
-        self.assertIn("/stats", reply)
-        self.assertIn("/usage", reply)
 
     def test_every_refusal_is_marked_as_one(self) -> None:
         for reply in (view.refusal("x"), view.misused("/doctor")):

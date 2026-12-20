@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 from agylib.inline_commands import (
+    STATS_USAGE,
     SWAP_USAGE,
     WEIGHT_USAGE,
     Command,
@@ -12,11 +13,12 @@ from agylib.inline_commands import (
     Help,
     ListAccounts,
     Misused,
-    NotProvided,
     SetWeight,
+    ShowStats,
     Swap,
     parse,
 )
+from agylib.stats_query import Period, Query, Source
 
 
 class OurCommandsTest(unittest.TestCase):
@@ -30,8 +32,13 @@ class OurCommandsTest(unittest.TestCase):
             "/swap weight b 30": SetWeight("b", "30"),
             "/weight b 30": SetWeight("b", "30"),
             "/doctor": Doctor(),
-            "/stats": NotProvided("stats"),
-            "/stats 7d": NotProvided("stats"),
+            "/stats": ShowStats(Query()),
+            "/stats 7d": ShowStats(Query()),
+            "/stats today": ShowStats(Query(period=Period.TODAY)),
+            "/stats 30d --model neon": ShowStats(Query(period=Period.MONTH, model="neon")),
+            "/stats --source=desktop all --52w": ShowStats(
+                Query(period=Period.ALL, source=Source.DESKTOP, full_year=True)
+            ),
         }
         for text, expected in cases.items():
             with self.subTest(text=text):
@@ -53,6 +60,10 @@ class OurCommandsTest(unittest.TestCase):
             "/swap weight b": WEIGHT_USAGE,
             "/doctor now": "/doctor",
             "/accounts all": "/accounts",
+            "/stats yesterday": STATS_USAGE,
+            "/stats --model": STATS_USAGE,
+            "/stats --source web": STATS_USAGE,
+            "/stats 7d 30d --palette": STATS_USAGE,
         }
         for text, usage in cases.items():
             with self.subTest(text=text):
@@ -67,7 +78,10 @@ class PrefixedCommandsTest(unittest.TestCase):
                 self.assertEqual(parse(f"{prefix} accounts"), ListAccounts())
                 self.assertEqual(parse(f"{prefix} weight b 30"), SetWeight("b", "30"))
                 self.assertEqual(parse(f"{prefix} doctor"), Doctor())
-                self.assertEqual(parse(f"{prefix} stats"), NotProvided("stats"))
+                self.assertEqual(parse(f"{prefix} stats"), ShowStats(Query()))
+                self.assertEqual(
+                    parse(f"{prefix} stats today"), ShowStats(Query(period=Period.TODAY))
+                )
 
     def test_behind_our_prefix_nothing_is_left_to_agy(self) -> None:
         for text in ("/agy-bar", "/agy-auto", "/agy-bar refresh", "/agy-bar nonsense now"):

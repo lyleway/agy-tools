@@ -17,6 +17,7 @@ from agylib.inline_accounts import Roster
 from agylib.inline_doctor import Health
 from agylib.inline_hook import respond
 from agylib.journal import Journal
+from agylib.stats_query import Period, Query
 from tests.inline_env import A, B, InlineTestCase
 from tests.quota_figures import ok
 from tests.test_inline_view import plain
@@ -57,12 +58,19 @@ class RespondTest(InlineTestCase):
         self.environ = {hooks.EVENTS_ENV: str(self.events_file), hooks.ACCOUNT_ENV: A}
         self.journal = Journal(self.tmp / "journal.log", lambda _message: None)
         self.health = HEALTHY
+        self.reports: list[Query] = []
+
+    def stats(self, query: Query) -> str:
+        """Stands in for the usage report: it only notes what was asked."""
+        self.reports.append(query)
+        return f"用量报告：{query.period.value}"
 
     def respond(
         self,
         raw: str,
         environ: Mapping[str, str] | None = None,
         roster: Callable[[], Roster] | None = None,
+        stats: Callable[[Query], str] | None = None,
     ) -> str | None:
         return respond(
             raw,
@@ -70,6 +78,7 @@ class RespondTest(InlineTestCase):
             roster or self.roster,
             lambda: self.health,
             self.journal,
+            stats or self.stats,
             self.weights_file,
         )
 
@@ -138,8 +147,29 @@ class RespondTest(InlineTestCase):
         self.assertEqual(self.say("/swap weight 2 80"), self.say("/weight b@x.com 80"))
         self.assertEqual(json.loads(self.weights_file.read_text(encoding="utf-8")), {B: 80})
 
-    def test_a_command_agy_bar_had_and_we_do_not_is_answered_not_passed_to_the_model(self) -> None:
-        self.assertIn("没有 /stats", self.say("/stats"))
+    def test_the_usage_report_asked_for_is_the_one_shown(self) -> None:
+        self.assertEqual(self.say("/stats"), "用量报告：7d")
+        self.assertEqual(self.say("/stats today --model neon"), "用量报告：today")
+        self.assertEqual(self.say("/agy-bar stats 30d"), "用量报告：30d")
+        self.assertEqual(
+            self.reports,
+            [Query(), Query(period=Period.TODAY, model="neon"), Query(period=Period.MONTH)],
+        )
+
+    def test_a_usage_report_asked_for_the_wrong_way_is_told_the_right_way_and_not_made(
+        self,
+    ) -> None:
+        self.assertIn("写法不对，应该是：/stats [today|7d|30d|all]", self.say("/stats yesterday"))
+        self.assertEqual(self.reports, [])
+
+    def test_a_usage_report_that_cannot_be_made_is_said_so_and_never_falls_through(self) -> None:
+        def broken(_query: Query) -> str:
+            raise RuntimeError("database is locked")
+
+        answered = self.respond(event("/stats"), stats=broken)
+        assert answered is not None
+        self.assertIn("没能处理这个命令", shown(answered))
+        self.assertIn("database is locked", self.journal_text())
 
     def test_a_command_written_the_wrong_way_is_told_the_right_way(self) -> None:
         self.assertIn(
@@ -175,7 +205,7 @@ class RespondTest(InlineTestCase):
             "/weight 2 80",
             "/weight 2 many",
             "/doctor",
-            "/stats",
+            "/stats yesterday",
             "/agy-bar",
         ):
             with self.subTest(text=text):
@@ -205,6 +235,9 @@ class InlineEntryTest(InlineTestCase):
         answered = run("/swap")
         self.assertEqual((answered.returncode, answered.stderr), (0, ""))
         self.assertIn("还没有添加账号", shown(answered.stdout))
+        stats = run("/stats")
+        self.assertEqual((stats.returncode, stats.stderr), (0, ""))
+        self.assertIn("还没有找到 agy 的用量记录", shown(stats.stdout))
         ignored = run("/model")
         self.assertEqual((ignored.returncode, ignored.stdout, ignored.stderr), (1, "", ""))
 

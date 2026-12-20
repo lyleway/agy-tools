@@ -10,14 +10,18 @@ from __future__ import annotations
 import os
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 from agylib.accounts import AccountStore
 from agylib.inline_accounts import load_roster
 from agylib.inline_doctor import collect_health
 from agylib.inline_hook import respond
+from agylib.inline_stats import stats_reply
 from agylib.journal import Journal
 from agylib.paths import HOOK_BIN
+from agylib.stats_query import Query
+from agylib.stats_refresh import Root, StatsSettings
 from tests.support import FileKeychain
 
 SCRATCH_ENV = "AGY_E2E_SCRATCH"
@@ -37,6 +41,16 @@ def main() -> int:
     gemini = scratch / "gemini"
     store = AccountStore(FileKeychain(scratch / "keychain.json"), scratch / "slot.lock")
     weights = scratch / "weights.json"
+    usage = StatsSettings(
+        roots=(Root("cli", gemini / "antigravity-cli" / "conversations"),),
+        ledger_file=scratch / "usage-stats.json",
+        lock_file=scratch / "usage-stats.lock",
+        rates_file=scratch / "usage-rates.json",
+    )
+
+    def stats(query: Query) -> str:
+        return stats_reply(query, usage, today=date.today(), start_reader=lambda: None)
+
     reply = respond(
         sys.stdin.read(),
         os.environ,
@@ -58,6 +72,7 @@ def main() -> int:
             skills_dir(scratch),
         ),
         Journal(scratch / "journal.log"),
+        stats,
         weights,
     )
     if reply is None:

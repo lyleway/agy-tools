@@ -11,7 +11,7 @@ The reply is shown in the agy session as one message, so it is a few short lines
 - accounts: 账号一览（额度、权重、分组、别名）
 - swap_started / weight_set / refusal / ambiguous / unsupervised / resume_hint: 各种命令的
   答复，以及怎样用监管重开一个会话
-- help_text / not_provided / misused: 命令清单、没有对应功能的命令、写法不对的命令
+- help_text / misused: 命令清单、写法不对的命令
 - paint: 给文字上色
 [POS] 会话内命令的文案与排版。
 """
@@ -44,6 +44,7 @@ _COMMANDS = (
     ("/swap auto", "自动换到额度最合适的账号"),
     ("/weight <序号、别名或邮箱片段> <1-100>", "调整自动换号时对这个账号的偏好"),
     ("/doctor", "检查 agy管家 在这个会话里是否正常"),
+    ("/stats [today|7d|30d|all] [--model 名称]", "看用量：热力图、各模型的用量与估算费用"),
 )
 
 
@@ -152,12 +153,6 @@ def help_text() -> str:
     width = max(display_width(name) for name, _ in _COMMANDS)
     lines = [f"  {pad_to(name, width)}  {_dim(text)}" for name, text in _COMMANDS]
     return "\n".join([paint("agy管家 · 会话内命令", BOLD), *lines])
-
-
-def not_provided(name: str) -> str:
-    return refusal(
-        f"agy管家 没有 /{name}。各账号的额度用 /swap 看，当前账号的用量用 agy 自带的 /usage"
-    )
 
 
 def misused(usage: str) -> str:

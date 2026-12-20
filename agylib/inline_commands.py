@@ -4,10 +4,11 @@ A message starting with `/` that names one of these never reaches the model: the
 hook answers it and ends the turn. Anything else, including every other `/name` (agy's own
 commands, the user's skills), is left to agy.
 
-[INPUT] 无项目内依赖
+[INPUT]
+- agylib.stats_query::Query, parse_options (POS: 用量报告的选项)
 [OUTPUT]
 - parse: 把用户输入的一行解析成命令；不是 agy-auto 的命令则返回 None
-- ListAccounts / Swap / SetWeight / Doctor / Help / NotProvided / Misused: 各种命令
+- ListAccounts / Swap / SetWeight / Doctor / ShowStats / Help / Misused: 各种命令
 [POS] 会话内命令解析。只做文字到命令的转换，不碰账号、文件与进程。
 """
 
@@ -16,6 +17,8 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from agylib.stats_query import Query, parse_options
+
 # `/agy-bar swap` reads as `/swap`, so whoever comes from agy-bar keeps typing what they typed.
 _PREFIXES = ("agy-auto", "agy-bar")
 _AUTOMATIC = "auto"
@@ -23,6 +26,7 @@ _WEIGHT_WORD = "weight"
 
 SWAP_USAGE = "/swap [序号 | 别名 | 邮箱片段 | auto]"
 WEIGHT_USAGE = "/weight <序号、别名或邮箱片段> <1-100>"
+STATS_USAGE = "/stats [today|7d|30d|all] [--model 名称] [--source cli|desktop] [--52w]"
 _ACCOUNTS_USAGE = "/accounts"
 _DOCTOR_USAGE = "/doctor"
 
@@ -55,15 +59,15 @@ class Doctor:
 
 
 @dataclass(frozen=True)
-class Help:
-    """List the commands."""
+class ShowStats:
+    """Report how much agy has been used."""
+
+    query: Query
 
 
 @dataclass(frozen=True)
-class NotProvided:
-    """A command of agy-bar's that agy-auto has no counterpart of."""
-
-    name: str
+class Help:
+    """List the commands."""
 
 
 @dataclass(frozen=True)
@@ -73,7 +77,7 @@ class Misused:
     usage: str
 
 
-Command = ListAccounts | Swap | SetWeight | Doctor | Help | NotProvided | Misused
+Command = ListAccounts | Swap | SetWeight | Doctor | ShowStats | Help | Misused
 
 
 def _swap(args: Sequence[str]) -> Command:
@@ -90,6 +94,11 @@ def _weight(args: Sequence[str]) -> Command:
     return SetWeight(args[0], args[1]) if len(args) == 2 else Misused(WEIGHT_USAGE)
 
 
+def _stats(args: Sequence[str]) -> Command:
+    query = parse_options(args)
+    return Misused(STATS_USAGE) if query is None else ShowStats(query)
+
+
 def _only(command: Command, usage: str) -> Callable[[Sequence[str]], Command]:
     """A command that takes no arguments."""
     return lambda args: command if not args else Misused(usage)
@@ -100,7 +109,7 @@ _COMMANDS: dict[str, Callable[[Sequence[str]], Command]] = {
     "accounts": _only(ListAccounts(), _ACCOUNTS_USAGE),
     "weight": _weight,
     "doctor": _only(Doctor(), _DOCTOR_USAGE),
-    "stats": lambda _args: NotProvided("stats"),
+    "stats": _stats,
 }
 
 

@@ -8,8 +8,8 @@
 - agylib.errors::AccountError (POS: 面向用户的错误)
 [OUTPUT]
 - MacKeychain / PosixFileLock: 用 security 命令与 flock 实现的钥匙串与文件锁
-- PosixPtySession / spawn_pty / wait_fd_readable / has_tty / exec_or_run / probe_popen_kwargs:
-  伪终端、终端判定与子进程的启动
+- PosixPtySession / spawn_pty / wait_fd_readable / has_tty / exec_or_run / probe_popen_kwargs /
+  spawn_detached: 伪终端、终端判定与子进程的启动（含在调用者退出后继续运行的后台进程）
 - descendants / detached_children / live_pids / reap / kill_process_tree / ps_status_rows /
   ps_ancestor_row: 进程树的查询、回收与结束
 - termination_signals / supervisor_signals / terminal_sane / desktop_notification:
@@ -67,6 +67,7 @@ __all__ = [
     "ps_ancestor_row",
     "ps_status_rows",
     "reap",
+    "spawn_detached",
     "spawn_pty",
     "supervisor_signals",
     "terminal_sane",
@@ -343,3 +344,14 @@ def kill_process_tree(proc: subprocess.Popen[bytes]) -> None:
 
 def probe_popen_kwargs() -> dict[str, object]:
     return {"start_new_session": True}
+
+
+def spawn_detached(argv: Sequence[str]) -> None:
+    """Start `argv` with no input or output, in a session of its own so it outlives the caller."""
+    subprocess.Popen(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )

@@ -52,6 +52,7 @@ class Skill:
 SKILLS = (
     Skill("swap", "agy-auto-swap", "agy管家：查看账号额度，换号续聊"),
     Skill("doctor", "agy-auto-doctor", "agy管家：检查换号是否正常"),
+    Skill("stats", "agy-auto-stats", "agy管家：用量统计"),
     Skill("agy-auto", "agy-auto", "agy管家：命令一览"),
 )
 

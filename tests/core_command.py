@@ -14,6 +14,7 @@ from agylib import cli_core
 from agylib.accounts import AccountStore
 from agylib.cli_env import Environment
 from agylib.proxy_detect import Candidate
+from agylib.stats_refresh import Root, StatsSettings
 from agylib.terminal_setup import COMMANDS, TerminalEnv
 from tests.support import ACCOUNTS, FAKE_AGY, FakeAntigravityApp, FileKeychain
 from tests.tmpdir import TempDirTestCase
@@ -59,6 +60,15 @@ class CoreCommandTest(TempDirTestCase):
             proxy_file=self.tmp / "proxy.json",
             find_proxies=no_proxies,
             terminal=self.terminal_env(),
+            stats=StatsSettings(
+                roots=(
+                    Root("cli", self.tmp / "cli-conversations"),
+                    Root("desktop", self.tmp / "app-conversations"),
+                ),
+                ledger_file=self.tmp / "usage-stats.json",
+                lock_file=self.tmp / "usage-stats.lock",
+                rates_file=self.tmp / "usage-rates.json",
+            ),
             cli_data_dir=None,
             skills_dir=None,
             live_dir=None,

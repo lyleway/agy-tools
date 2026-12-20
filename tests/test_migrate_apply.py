@@ -166,7 +166,7 @@ class TakeOverTest(ApplyTest):
         assert self.env.skills_dir is not None
         self.assertEqual(
             sorted(p.parent.name for p in self.env.skills_dir.rglob("SKILL.md")),
-            ["agy-auto", "agy-auto-doctor", "agy-auto-swap"],
+            ["agy-auto", "agy-auto-doctor", "agy-auto-stats", "agy-auto-swap"],
         )
         self.assertEqual(list((self.home / ".gemini" / "skills").glob("*/SKILL.md")), [])
 
