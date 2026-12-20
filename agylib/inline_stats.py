@@ -1,9 +1,9 @@
 """What `/stats` answers in a session, within the few seconds a hook may take.
 
-A hook has ten seconds, and a first reading of a long history can take longer. So the answer is
-made of what is saved plus what a few seconds of reading add (the newest conversations first). If
-that is not everything, a reader goes on in the background, the answer says it is not complete,
-and the next `/stats` is.
+The hook is given ten seconds (`hooks.HOOK_TIMEOUT_SECONDS`), and a first reading of a long
+history can take longer. So the answer is made of what is saved plus what a few seconds of
+reading add (the newest conversations first). If that is not everything, a reader goes on in the
+background, the answer says it is not complete, and the next `/stats` is.
 
 [INPUT]
 - agylib._platform::spawn_detached (POS: 平台分发入口)
