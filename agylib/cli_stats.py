@@ -5,16 +5,17 @@
 - agylib.state_file::try_exclusive, wait_exclusive (POS: 共享状态文件)
 - agylib.stats_json::report_json (POS: 用量报告的机器可读形式)
 - agylib.stats_ledger::Ledger, load_ledger (POS: 用量账本)
-- agylib.stats_query::Palette, Period, Query, Source (POS: 用量报告的选项)
+- agylib.stats_query::Palette, Period, Query, Source, parse_columns (POS: 用量报告的选项)
 - agylib.stats_rates::load_prices (POS: 模型价目)
-- agylib.stats_refresh::outstanding, refresh (POS: 用量账本的刷新)
-- agylib.stats_style::Look, detect_color (POS: 用量报告的配色)
+- agylib.stats_refresh::forget_saved, outstanding, refresh (POS: 用量账本的刷新)
+- agylib.stats_style::Color, Look, detect_color (POS: 用量报告的配色)
 - agylib.stats_totals::build_report (POS: 用量统计的聚合)
 - agylib.stats_view::render_report (POS: 用量报告的排版与文案)
 [OUTPUT]
 - add_stats_command: 把 stats 命令登记到命令行解析器
-- run_stats: `stats [today|7d|30d|all] [--source S] [--model TEXT] [--palette P] [--52w] [--json]`
-  与只更新、不显示的 `stats --refresh`
+- query_of: 把 stats 命令的参数读成一份报告的选项
+- run_stats: `stats [today|7d|30d|all] [--source S] [--model TEXT] [--palette P] [--width N] [--52w]
+  [--plain] [--json] [--no-cache]` 与只更新、不显示的 `stats --refresh`
 [POS] agy-core 的用量统计命令。先把变过的对话读到最新，再给人看文字，`--json` 给脚本和别的工具。
 """
 
@@ -30,10 +31,18 @@ from agylib.cli_env import Environment, emit
 from agylib.state_file import try_exclusive, wait_exclusive
 from agylib.stats_json import report_json
 from agylib.stats_ledger import Ledger, load_ledger
-from agylib.stats_query import Palette, Period, Query, Source
+from agylib.stats_query import (
+    MAX_COLUMNS,
+    MIN_COLUMNS,
+    Palette,
+    Period,
+    Query,
+    Source,
+    parse_columns,
+)
 from agylib.stats_rates import load_prices
-from agylib.stats_refresh import StatsSettings, outstanding, refresh
-from agylib.stats_style import Look, detect_color
+from agylib.stats_refresh import StatsSettings, forget_saved, outstanding, refresh
+from agylib.stats_style import Color, Look, detect_color
 from agylib.stats_totals import build_report
 from agylib.stats_view import render_report
 
@@ -58,10 +67,15 @@ class _Announcer:
             print("\r\033[K", end="", file=sys.stderr, flush=True)
 
 
-def _brought_up_to_date(settings: StatsSettings) -> tuple[Ledger, int]:
-    """The ledger read up to date, and how many databases are still behind (none if all)."""
+def _brought_up_to_date(settings: StatsSettings, *, reread: bool) -> tuple[Ledger, int]:
+    """The ledger read up to date, and how many databases are still behind (none if all).
+
+    With `reread` what was saved is thrown away first, so every database is read again.
+    """
     announcer = _Announcer()
     with wait_exclusive(settings.lock_file, _LOCK_WAIT_SECONDS) as held:
+        if held and reread:
+            forget_saved(settings)
         # Read under the lock: the reader who held it before has saved what it got through.
         ledger = load_ledger(settings.ledger_file)
         if held:
@@ -76,33 +90,53 @@ def _brought_up_to_date(settings: StatsSettings) -> tuple[Ledger, int]:
     return ledger, outstanding(settings, ledger).pending
 
 
-def _refresh_only(settings: StatsSettings) -> int:
+def _refresh_only(settings: StatsSettings, *, reread: bool) -> int:
     with try_exclusive(settings.lock_file) as held:
         if held:
+            if reread:
+                forget_saved(settings)
             refresh(settings, load_ledger(settings.ledger_file))
     return 0
 
 
-def run_stats(args: argparse.Namespace, env: Environment) -> int:
-    if args.refresh:
-        return _refresh_only(env.stats)
-    query = Query(
+def query_of(args: argparse.Namespace) -> Query:
+    """The report the command line asks for."""
+    return Query(
         period=Period(args.period),
         source=Source(args.source),
-        model=args.model,
+        model=args.model.strip(),
         palette=Palette(args.palette),
         full_year=args.full_year,
+        columns=args.width,
+        plain=args.plain,
+        as_json=args.json,
+        reread=args.no_cache,
     )
-    ledger, pending = _brought_up_to_date(env.stats)
+
+
+def run_stats(args: argparse.Namespace, env: Environment) -> int:
+    if args.refresh:
+        return _refresh_only(env.stats, reread=args.no_cache)
+    query = query_of(args)
+    ledger, pending = _brought_up_to_date(env.stats, reread=query.reread)
     prices = load_prices(env.stats.rates_file)
     report = build_report(ledger, query, prices, today=date.today())
-    if args.json:
+    if query.as_json:
         emit(report_json(report, prices, pending))
         return 0
-    look = Look(detect_color(os.environ, sys.stdout.isatty()), query.palette)
-    columns = shutil.get_terminal_size(fallback=(_UNKNOWN_COLUMNS, 24)).columns
-    print(render_report(report, look, columns, prices, pending), flush=True)
+    color = Color.NONE if query.plain else detect_color(os.environ, sys.stdout.isatty())
+    columns = query.columns or shutil.get_terminal_size(fallback=(_UNKNOWN_COLUMNS, 24)).columns
+    print(render_report(report, Look(color, query.palette), columns, prices, pending), flush=True)
     return 0
+
+
+def _width(text: str) -> int:
+    try:
+        return parse_columns(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"a whole number from {MIN_COLUMNS} to {MAX_COLUMNS}, not {text!r}"
+        ) from None
 
 
 def add_stats_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -130,13 +164,27 @@ def add_stats_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
         help="the colours of the heatmap",
     )
     stats.add_argument(
+        "--width",
+        type=_width,
+        default=0,
+        metavar="COLUMNS",
+        help=f"lay the report out for a screen this wide ({MIN_COLUMNS}-{MAX_COLUMNS}), instead "
+        "of the screen's own width",
+    )
+    stats.add_argument(
         "--52w",
         dest="full_year",
         action="store_true",
         help="draw the heatmap a full year wide whatever the width of the screen",
     )
+    stats.add_argument("--plain", action="store_true", help="print no colours")
     stats.add_argument(
         "--json", action="store_true", help="print JSON, for scripts and other tools"
+    )
+    stats.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="throw away the saved totals and read every conversation again",
     )
     stats.add_argument(
         "--refresh",

@@ -39,6 +39,9 @@ class OurCommandsTest(unittest.TestCase):
             "/stats --source=desktop all --52w": ShowStats(
                 Query(period=Period.ALL, source=Source.DESKTOP, full_year=True)
             ),
+            "/stats --plain --width 120": ShowStats(Query(plain=True, columns=120)),
+            "/stats 30d --json": ShowStats(Query(period=Period.MONTH, as_json=True)),
+            "/stats --no-cache": ShowStats(Query(reread=True)),
         }
         for text, expected in cases.items():
             with self.subTest(text=text):
@@ -63,6 +66,9 @@ class OurCommandsTest(unittest.TestCase):
             "/stats yesterday": STATS_USAGE,
             "/stats --model": STATS_USAGE,
             "/stats --source web": STATS_USAGE,
+            "/stats --source ledger": STATS_USAGE,
+            "/stats --width 20": STATS_USAGE,
+            "/stats --refresh": STATS_USAGE,
             "/stats 7d 30d --palette": STATS_USAGE,
         }
         for text, usage in cases.items():

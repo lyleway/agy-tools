@@ -9,10 +9,11 @@ and the next `/stats` is.
 - agylib._platform::spawn_detached (POS: 平台分发入口)
 - agylib.paths::AGY_CORE_BIN (POS: 文件路径常量)
 - agylib.state_file::try_exclusive (POS: 共享状态文件)
+- agylib.stats_json::report_json (POS: 用量报告的机器可读形式)
 - agylib.stats_ledger::load_ledger (POS: 用量账本)
 - agylib.stats_query::Query (POS: 用量报告的选项)
 - agylib.stats_rates::load_prices (POS: 模型价目)
-- agylib.stats_refresh::StatsSettings, outstanding, refresh (POS: 用量账本的刷新)
+- agylib.stats_refresh::StatsSettings, forget_saved, outstanding, refresh (POS: 用量账本的刷新)
 - agylib.stats_style::Color, Look (POS: 用量报告的配色)
 - agylib.stats_totals::build_report (POS: 用量统计的聚合)
 - agylib.stats_view::render_report (POS: 用量报告的排版与文案)
@@ -26,6 +27,7 @@ and the next `/stats` is.
 from __future__ import annotations
 
 import contextlib
+import json
 import sys
 import time
 from collections.abc import Callable
@@ -34,10 +36,11 @@ from datetime import date
 from agylib import _platform
 from agylib.paths import AGY_CORE_BIN
 from agylib.state_file import try_exclusive
+from agylib.stats_json import report_json
 from agylib.stats_ledger import load_ledger
 from agylib.stats_query import Query
 from agylib.stats_rates import load_prices
-from agylib.stats_refresh import StatsSettings, outstanding, refresh
+from agylib.stats_refresh import StatsSettings, forget_saved, outstanding, refresh
 from agylib.stats_style import Color, Look
 from agylib.stats_totals import build_report
 from agylib.stats_view import render_report
@@ -61,6 +64,10 @@ def stats_reply(
     `start_reader` is called when something is left unread and no one else is reading it.
     """
     with try_exclusive(settings.lock_file) as held:
+        # Reading again starts over from nothing. Where another reader holds the lock one is at work
+        # already, and what it has saved is the nearest to that there is.
+        if held and query.reread:
+            forget_saved(settings)
         # Read under the lock: the reader who held it before has saved what it got through.
         ledger = load_ledger(settings.ledger_file)
         if held:
@@ -71,8 +78,12 @@ def stats_reply(
         start_reader()
     prices = load_prices(settings.rates_file)
     report = build_report(ledger, query, prices, today=today)
+    if query.as_json:
+        # Indented, so no line is long enough for the session's screen to break it in two.
+        return json.dumps(report_json(report, prices, behind), ensure_ascii=False, indent=2)
     # Eight colours only: how many a session's screen shows is not known either.
-    return render_report(report, Look(Color.BASIC, query.palette), _SESSION_COLUMNS, prices, behind)
+    look = Look(Color.NONE if query.plain else Color.BASIC, query.palette)
+    return render_report(report, look, query.columns or _SESSION_COLUMNS, prices, behind)
 
 
 def start_background_reader() -> None:

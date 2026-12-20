@@ -15,6 +15,7 @@ write over one another.
 - Root / StatsSettings: 对话库所在的文件夹，以及账本、锁与自定价格文件的位置
 - Progress: 对话库一共有几个、几个还没读到最新
 - refresh: 重读变过的对话库，更新账本并保存
+- forget_saved: 丢掉已存的账本，让全部对话库重新读一遍
 - outstanding: 只数一数还有几个没读到最新，不读也不写
 [POS] 用量账本的刷新。找出变过的对话库、限时地重读、不把没读完的当成读完。
 """
@@ -126,6 +127,16 @@ def _stale(ledger: Ledger, found: list[_Found]) -> list[_Found]:
         for item in found
         if (entry := ledger.entries.get(str(item.path))) is None or entry.stamp != item.stamp
     ]
+
+
+def forget_saved(settings: StatsSettings) -> None:
+    """Throw away the saved totals, so the next reading starts every database over.
+
+    The caller holds the lock. What a reading then gets through is saved as it goes, so a reader
+    that follows takes up where it stopped.
+    """
+    with contextlib.suppress(OSError):
+        settings.ledger_file.unlink(missing_ok=True)
 
 
 def outstanding(settings: StatsSettings, ledger: Ledger) -> Progress:

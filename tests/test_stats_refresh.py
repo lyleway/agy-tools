@@ -12,7 +12,14 @@ from unittest import mock
 from agylib import stats_refresh
 from agylib.stats_ledger import Ledger, load_ledger
 from agylib.stats_records import ModelName
-from agylib.stats_refresh import Progress, Root, StatsSettings, outstanding, refresh
+from agylib.stats_refresh import (
+    Progress,
+    Root,
+    StatsSettings,
+    forget_saved,
+    outstanding,
+    refresh,
+)
 from agylib.stats_scan import Unreadable, scan_database, version_stamp
 from tests.stats_fixture import NOON_MS, add_call, call, database_of_calls, foreign_database
 from tests.tmpdir import TempDirTestCase
@@ -191,3 +198,18 @@ class RefreshTest(TempDirTestCase):
         scan.assert_not_called()
         self.assertEqual(self.ledger.entries, before)
         self.assertEqual(self.settings.ledger_file.read_bytes(), saved)
+
+    def test_forgetting_the_saved_totals_makes_every_database_unread_again(self) -> None:
+        self.database(self.cli, "1.db")
+        self.database(self.desktop, "2.db")
+        self.refresh()
+        self.assertTrue(self.settings.ledger_file.exists())
+        forget_saved(self.settings)
+        self.assertFalse(self.settings.ledger_file.exists())
+        self.ledger = load_ledger(self.settings.ledger_file)
+        self.assertEqual(outstanding(self.settings, self.ledger), Progress(total=2, pending=2))
+
+    def test_forgetting_what_was_never_saved_or_cannot_be_removed_is_no_error(self) -> None:
+        forget_saved(self.settings)
+        self.settings.ledger_file.mkdir(parents=True)
+        forget_saved(self.settings)

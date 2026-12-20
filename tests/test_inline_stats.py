@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 import time
@@ -17,6 +18,7 @@ from agylib.render import display_width
 from agylib.state_file import try_exclusive
 from agylib.stats_query import Palette, Period, Query
 from agylib.stats_refresh import Root, StatsSettings
+from agylib.stats_scan import scan_database
 from tests.stats_fixture import add_call, call, database_of_calls
 from tests.tmpdir import TempDirTestCase
 
@@ -154,6 +156,77 @@ class LookTest(SessionStatsTest):
         for line in plain(self.reply()).splitlines():
             with self.subTest(line=line):
                 self.assertLessEqual(display_width(line), 100)
+
+
+class OptionsTest(SessionStatsTest):
+    def test_plain_leaves_out_every_colour(self) -> None:
+        self.database("1.db")
+        self.assertIn("\033[", self.reply())
+        text = self.reply(Query(plain=True))
+        self.assertNotIn("\033", text)
+        self.assertIn("用量统计", text)
+
+    def test_a_width_chooses_how_many_weeks_the_heatmap_shows(self) -> None:
+        self.database("1.db")
+        for columns, weeks in ((60, 20), (80, 32), (120, 52)):
+            with self.subTest(columns):
+                self.assertIn(f"近 {weeks} 周活跃度", plain(self.reply(Query(columns=columns))))
+
+    def test_json_is_the_numbers_of_the_report_in_lines_a_session_does_not_break(self) -> None:
+        self.database("1.db", requests=3)
+        text = self.reply(Query(period=Period.TODAY, as_json=True))
+        data = json.loads(text)
+        self.assertEqual(data["period"], "today")
+        self.assertEqual(data["usage"]["requests"], 3)
+        self.assertEqual(data["coverage"]["pending"], 0)
+        self.assertNotIn("\033", text)
+        for line in text.splitlines():
+            with self.subTest(line=line):
+                self.assertLessEqual(display_width(line), 100)
+
+    def test_json_says_what_was_not_read_in_time_as_the_text_does(self) -> None:
+        self.database("1.db")
+        data = json.loads(self.reply(Query(as_json=True), read_seconds=0))
+        self.assertEqual(data["coverage"]["pending"], 1)
+        self.assertEqual(self.readers, 1)
+
+    def test_reading_again_reads_every_conversation_once_more(self) -> None:
+        self.database("1.db", requests=2)
+        self.reply()
+        with mock.patch("agylib.stats_refresh.scan_database", wraps=scan_database) as scan:
+            self.reply()
+            scan.assert_not_called()
+            text = plain(self.reply(Query(reread=True)))
+        scan.assert_called_once()
+        self.assertIn("请求      2 次", text)
+        self.assertNotIn("没有读完", text)
+
+    def test_reading_again_that_gets_no_further_is_left_to_a_reader_in_the_background(
+        self,
+    ) -> None:
+        self.database("1.db")
+        self.database("2.db")
+        self.reply()
+        text = plain(self.reply(Query(reread=True), read_seconds=0))
+        self.assertIn("还有 2 个对话没有读完", text)
+        self.assertEqual(self.readers, 1)
+        # What was saved is gone, so the reader finds everything to read, not everything done.
+        with mock.patch("agylib.stats_refresh.scan_database", wraps=scan_database) as scan:
+            self.assertIn("请求      2 次", plain(self.reply()))
+        self.assertEqual(scan.call_count, 2)
+
+    def test_while_another_reader_is_at_work_reading_again_leaves_what_it_saved_alone(self) -> None:
+        self.database("1.db")
+        self.reply()
+        saved = self.settings.ledger_file.read_bytes()
+        with try_exclusive(self.settings.lock_file) as held:
+            self.assertTrue(held)
+            with mock.patch("agylib.stats_refresh.scan_database") as scan:
+                text = plain(self.reply(Query(reread=True)))
+        scan.assert_not_called()
+        self.assertEqual(self.settings.ledger_file.read_bytes(), saved)
+        self.assertIn("请求      1 次", text)
+        self.assertEqual(self.readers, 0)
 
 
 class BackgroundReaderTest(unittest.TestCase):

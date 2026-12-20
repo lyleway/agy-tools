@@ -26,7 +26,10 @@ _WEIGHT_WORD = "weight"
 
 SWAP_USAGE = "/swap [序号 | 别名 | 邮箱片段 | auto]"
 WEIGHT_USAGE = "/weight <序号、别名或邮箱片段> <1-100>"
-STATS_USAGE = "/stats [today|7d|30d|all] [--model 名称] [--source cli|desktop] [--52w]"
+STATS_USAGE = (
+    "/stats [today|7d|30d|all] [--model 名称] [--source cli|desktop]"
+    " [--palette purple|green|cyan|amber] [--width 60-240] [--52w] [--plain] [--no-cache]"
+)
 _ACCOUNTS_USAGE = "/accounts"
 _DOCTOR_USAGE = "/doctor"
 
