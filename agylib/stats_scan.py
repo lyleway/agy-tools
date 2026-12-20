@@ -39,11 +39,10 @@ BUCKET_MS = 900_000
 Row = tuple[int, int, int, int, int, int, int, int, int, int, int]
 
 # The kinds of step that call a model, as agy's own step type enum numbers them: the model's reply
-# (PLANNER_RESPONSE) and the summary of a long conversation (CHECKPOINT). No other kind of step
-# records usage.
-_MODEL_REQUEST_STEPS = (15, 23)
+# and the summary of a long conversation. No other kind of step records usage.
+_PLANNER_RESPONSE, _CHECKPOINT = 15, 23
 _SELECT_REQUESTS = (
-    f"SELECT metadata FROM steps WHERE step_type IN ({', '.join('?' * len(_MODEL_REQUEST_STEPS))})"
+    f"SELECT metadata FROM steps WHERE step_type IN ({_PLANNER_RESPONSE}, {_CHECKPOINT})"
 )
 _BUSY_SECONDS = 0.5
 # The clock is looked at this often while reading, so a deadline is kept to within a moment.
@@ -142,7 +141,7 @@ def _read(
         return Unreadable(transient=False)
     sums: dict[tuple[int, int], _Sum] = {}
     damaged = 0
-    steps = conn.execute(_SELECT_REQUESTS, _MODEL_REQUEST_STEPS)
+    steps = conn.execute(_SELECT_REQUESTS)
     for count, (metadata,) in enumerate(steps):
         if deadline is not None and count % _CLOCK_EVERY == 0 and time.monotonic() > deadline:
             return Unreadable(transient=True)
