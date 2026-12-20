@@ -235,6 +235,7 @@ class TakeOverTest(PlanTest):
         only = self.plan(accounts_only=True)
         self.assertFalse(only.switch_over)
         self.assertFalse(any("/stats" in note for note in only.notes))
+        self.assertFalse(any("状态栏" in note for note in only.notes))
 
     def test_the_notes_tell_what_changes_and_what_to_do(self) -> None:
         self.install_agy_bar("plain")
@@ -243,6 +244,7 @@ class TakeOverTest(PlanTest):
         self.assertIn("数字会更大（agy 已清理的请求、为长对话做摘要的请求也算上了）", notes)
         self.assertIn("输出速度把思考用掉的 tokens 也算进去、读数更高", notes)
         self.assertIn("不按对话计数", notes)
+        self.assertIn("没有 agy-bar 的费用、缓存倒计时、首字等待与速度、Git 增删、代理端口", notes)
         self.assertNotIn("暂时没有", notes)
         self.assertIn("重开", notes)
         self.assertIn("原样保留", notes)

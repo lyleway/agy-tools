@@ -6,7 +6,6 @@ import argparse
 import contextlib
 import io
 import json
-import os
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -17,6 +16,7 @@ from agylib.state_file import try_exclusive
 from agylib.stats_query import parse_options
 from agylib.stats_rates import BUILT_IN_RATES
 from agylib.stats_scan import scan_database
+from agylib.stats_style import Color
 from tests.core_command import CoreCommandTest
 from tests.stats_fixture import add_call, call, database_of_calls, foreign_database
 
@@ -64,7 +64,7 @@ class StatsCommandTest(CoreCommandTest):
         """What `agy-core stats <argv>` prints, to a screen that shows colours: stdout, stderr."""
         out, err = Terminal(), Terminal()
         with (
-            mock.patch.dict(os.environ, {"TERM": "xterm-256color"}, clear=True),
+            mock.patch.object(cli_stats, "detect_color", return_value=Color.RICH),
             mock.patch("shutil.get_terminal_size", return_value=mock.Mock(columns=120)),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),

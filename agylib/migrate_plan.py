@@ -253,6 +253,11 @@ def _notes(plan: Plan) -> tuple[str, ...]:
                 "输出速度把思考用掉的 tokens 也算进去、读数更高，不按对话计数，"
                 "费用按内置价目估算、不联网更新"
             )
+        if plan.footprint.settings:
+            notes.append(
+                "状态栏换成 agy管家 的两行信息：有状态、额度、上下文、账号和目录，"
+                "没有 agy-bar 的费用、缓存倒计时、首字等待与速度、Git 增删、代理端口"
+            )
         if plan.custom_agy:
             notes.append("你自己设置了 agy 命令，没有改动它，所以终端里的 agy 暂时还不经过 agy管家")
         if plan.shell_files:
