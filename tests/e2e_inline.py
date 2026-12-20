@@ -8,7 +8,8 @@ answers every model call with the quota error. The run types the commands the wa
 bare ones included, and checks what appears on screen, that none of them reaches the model, and
 that `/swap 2` really moves the session: agy is restarted on the same conversation without a first
 message, and the next `/swap` marks the new account. `/stats` is asked for the usage of a
-conversation put in the throwaway dir. Accounts are simulated and no quota is spent.
+conversation put in the throwaway dir, as a report and as JSON. Accounts are simulated and no
+quota is spent.
 """
 
 from __future__ import annotations
@@ -125,6 +126,7 @@ def drive(
     checked = command(session, "/doctor", "钩子")
     help_text = command(session, "/agy-auto", "看用量")
     usage_text = command(session, "/stats", "不读对话内容")
+    numbers_text = command(session, "/stats today --json", r'"coverage"')
     asked_before_swap = cloud.conversation_calls
     session.type_line("/swap 2")
     launches = launches_until(session, scratch, 2)
@@ -159,6 +161,11 @@ def drive(
                 for word in ("用量统计", "按模型", "首字等待", "输出速度", "估算费用", "不是账单")
             )
             and f"{SEEDED_REQUESTS} 次" in usage_text,
+        ),
+        Check(
+            "/stats today --json 给出同一份数字的 JSON：期间与请求数",
+            '"period": "today"' in numbers_text
+            and f'"requests": {SEEDED_REQUESTS},' in numbers_text,
         ),
         Check("换号之前没有任何命令进入会话的模型调用", asked_before_swap == 0),
         Check(
