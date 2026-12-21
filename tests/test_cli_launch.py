@@ -130,8 +130,13 @@ class LaunchCommandTest(CoreCommandTest):
     @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
     def test_a_session_shows_the_hud(self) -> None:
         words = self._status_line_words()
-        self.assertEqual(shlex.split(words[2])[-1], str(self.env.hud_bin))
+        self.assertIn(str(self.env.hud_bin), shlex.split(words[2]))
         self.assertTrue(self.env.hud_bin.is_file())
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
+    def test_the_hud_of_a_session_leaves_the_quota_to_the_sidebar(self) -> None:
+        words = self._status_line_words()
+        self.assertEqual(shlex.split(words[2])[-2:], [str(self.env.hud_bin), "quota,reset"])
 
     @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
     def test_a_session_of_a_user_who_switched_the_hud_off_shows_none(self) -> None:

@@ -19,9 +19,9 @@ cache sees its numbers as fresh as agy does.
 - agylib.usage_cache::updating (POS: 额度缓存)
 [OUTPUT]
 - LiveQuota: 让一次监管会话的状态栏载荷汇入额度缓存（不让滞后的载荷冲掉缓存里已知用尽的窗口），
-  并备好这次运行的 `--settings`（用户没有自己的状态栏、也没关掉 HUD 时，带上 HUD；用户没有
-  自己的标题命令、也没关掉标题时，带上终端标题）
-- for_session: 为当前监管会话创建 LiveQuota，可令会话默认全屏渲染、不设终端标题；
+  并备好这次运行的 `--settings`（用户没有自己的状态栏、也没关掉 HUD 时，带上 HUD，调用方自己显示
+  额度的会话里 HUD 不再重复额度；用户没有自己的标题命令、也没关掉标题时，带上终端标题）
+- for_session: 为当前监管会话创建 LiveQuota，可令会话默认全屏渲染、不设终端标题、由调用方显示额度；
   不支持的平台返回 None
 - quota_from_status: 状态栏载荷中的账号与额度
 [POS] 会话实时额度。把 agy 在状态栏里给出的额度并入额度缓存，使正在使用的账号无需单独探测。
@@ -165,19 +165,22 @@ class LiveQuota:
         cache_path: Path,
         accounts: Callable[[], Sequence[str]],
         full_screen: bool = False,
+        quota_shown: bool = False,
         hud: Callable[[], Path | None] = _none,
         title: Callable[[], Path | None] = _none,
     ) -> None:
         """Only the `accounts` listed now are taken into the cache at `cache_path`.
 
         With `full_screen`, a run starts in full screen mode too, unless `user_settings` holds
-        a rendering mode. `hud` and `title` name, each time agy is started, the program that
+        a rendering mode. With `quota_shown`, the caller shows the quota itself, so the HUD
+        leaves it out. `hud` and `title` name, each time agy is started, the program that
         run shows below agy's status line and words its terminal title with, or None for none.
         """
         self._helper = helper
         self._live_file = live_file
         self._user_settings = user_settings
         self._full_screen = full_screen
+        self._quota_shown = quota_shown
         self._hud = hud
         self._title = title
         self._cache_path = cache_path
@@ -213,7 +216,11 @@ class LiveQuota:
         except OSError:
             return list(args)
         settings = status_line_settings(
-            self._helper, self._live_file, self._user_settings, self._installed(self._hud)
+            self._helper,
+            self._live_file,
+            self._user_settings,
+            self._installed(self._hud),
+            quota_shown=self._quota_shown,
         )
         settings.update(title_settings(self._user_settings, self._installed(self._title)))
         if self._full_screen:
@@ -314,6 +321,7 @@ def for_session(
     hud_file: Path = HUD_FILE,
     title_file: Path | None = TITLE_FILE,
     full_screen: bool = False,
+    quota_shown: bool = False,
 ) -> LiveQuota | None:
     """The live quota of this process's session.
 
@@ -322,7 +330,8 @@ def for_session(
     screen mode, unless `user_settings` holds a rendering mode. The HUD program `hud_bin` is
     shown unless the user switched it off in `hud_file`, and words the terminal title unless
     the user switched that off in `title_file`; without a `title_file` the session has no
-    terminal title (the app's terminal draws its tabs itself).
+    terminal title (the app's terminal draws its tabs itself). With `quota_shown` the caller
+    shows the quota itself, so the HUD does not repeat it.
     """
     if live_dir is None or sys.platform == "win32":
         return None
@@ -335,4 +344,5 @@ def for_session(
         cache_path=cache_path,
         accounts=accounts,
         full_screen=full_screen,
+        quota_shown=quota_shown,
     )

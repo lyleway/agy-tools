@@ -17,7 +17,9 @@ time (`typing`, `dataclasses`, `subprocess`), and `tests/test_hud.py` keeps it s
 [INPUT] 无项目内依赖
 [OUTPUT]
 - Activity / Context / Status / parse: 载荷里的会话活动与上下文用量，及渲染所需的字段
-- render / tab_title / current_branch / run / main: 三行 HUD；终端标题；当前分支；整次输出；入口
+- QUOTA_INDICATORS: 别处已显示额度时，指示器参数里的两个名字
+- render / tab_title / current_branch / run / main: 三行 HUD（别处已显示的不重复）；终端标题；
+  当前分支；整次输出；入口
 [POS] 会话 HUD。把 agy 状态栏载荷渲染成活动与额度、上下文用量、账号与所在位置的三行提示，
       或一行终端标题，与载荷留存互不依赖。
 """
@@ -53,9 +55,10 @@ _SGR = {"dim": "2", "bold": "1", "red": "31", "green": "32", "yellow": "33", "cy
 # The limits agy lists for the Gemini models and for the Claude / GPT ones, each as (5 hours, week).
 _LIMIT_FAMILIES = (("gemini-5h", "gemini-weekly"), ("3p-5h", "3p-weekly"))
 _LIMIT_LABELS = ("5小时", "每周")
-# Values of agy's `usageIndicators` setting with which agy shows context or quota by itself.
-_NATIVE_CONTEXT = "context"
-_NATIVE_QUOTA = frozenset({"quota", "reset"})
+# The usage indicators, as agy's `usageIndicators` setting names them. One that is shown elsewhere
+# is not repeated: `context` takes the context row away, `quota` and `reset` the quota.
+_CONTEXT_INDICATOR = "context"
+QUOTA_INDICATORS = frozenset({"quota", "reset"})
 _GIT_SEARCH_DEPTH = 24
 TAB_FLAG = "--title"
 # A tab keeps few cells of its title, and the mark in front of it must stay.
@@ -420,16 +423,16 @@ def tab_title(status: Status, branch: str) -> str:
 
 
 def render(
-    status: Status, *, branch: str, native: frozenset[str], color: bool, width: int | None = None
+    status: Status, *, branch: str, elsewhere: frozenset[str], color: bool, width: int | None = None
 ) -> list[str]:
-    """The HUD lines. What agy itself shows (`native`: its `usageIndicators`) is not repeated.
+    """The HUD lines, without the usage indicators shown `elsewhere`: by agy itself or the caller.
 
     They fit the terminal `width` cells wide that shows them, by default the one the payload names.
     """
     width = max((width or status.width) - 1, 0)  # a line as wide as the terminal may wrap
-    quota = [] if native & _NATIVE_QUOTA else [_limit(w, v, color) for w, v in status.windows]
+    quota = [] if elsewhere & QUOTA_INDICATORS else [_limit(w, v, color) for w, v in status.windows]
     context = ""
-    if status.context is not None and _NATIVE_CONTEXT not in native:
+    if status.context is not None and _CONTEXT_INDICATOR not in elsewhere:
         context = _context_row(status.context, width, color)
     where = _where(status, branch)
     account = f"{status.email} ({status.plan})" if status.email and status.plan else status.email
@@ -445,8 +448,9 @@ def render(
 def run(argv: Sequence[str], payload: bytes, environ: Mapping[str, str]) -> str:
     """The text for one status update; empty when there is nothing to show.
 
-    `argv[1]` is `--title` to word the terminal title; otherwise, when given, it lists the
-    `usageIndicators` the user switched on in agy, comma-separated.
+    `argv[1]` is `--title` to word the terminal title; otherwise, when given, it lists the usage
+    indicators shown elsewhere, comma-separated: those the user switched on in agy's
+    `usageIndicators`, and the quota when the program that started the session shows it.
     """
     status = parse(payload)
     if status is None:
@@ -455,9 +459,9 @@ def run(argv: Sequence[str], payload: bytes, environ: Mapping[str, str]) -> str:
         # The branch is read only when the folder names the tab, which is when no conversation does.
         title = tab_title(status, "" if status.title else current_branch(status.cwd))
         return f"{title}\n" if title else ""
-    native = frozenset(argv[1].split(",")) if len(argv) > 1 else frozenset()
+    elsewhere = frozenset(argv[1].split(",")) if len(argv) > 1 else frozenset()
     color = not environ.get("NO_COLOR")
-    lines = render(status, branch=current_branch(status.cwd), native=native, color=color)
+    lines = render(status, branch=current_branch(status.cwd), elsewhere=elsewhere, color=color)
     return "".join(f"{line}\n" for line in lines)
 
 

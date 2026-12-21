@@ -10,7 +10,7 @@ a title command of the user's is never replaced either.
 
 [INPUT]
 - agylib.argv::has_flag (POS: 命令行参数判定)
-- agylib.hud (POS: 会话 HUD) 只取它的源文件落盘与标题参数
+- agylib.hud (POS: 会话 HUD) 只取它的源文件落盘、标题参数与额度指示器名
 - agylib.display_switch::is_enabled (POS: 会话显示开关)
 - agylib.paths::HUD_BIN, HUD_FILE, TITLE_FILE (POS: 文件路径常量)
 - agylib.settings_flag::lists_settings_flag (POS: agy 能力探测)
@@ -18,7 +18,8 @@ a title command of the user's is never replaced either.
 [OUTPUT]
 - HELPER_SCRIPT / install_helper: 助手脚本及其落盘
 - install_hud: HUD 程序的落盘
-- status_line_settings: 监管会话一次 agy 运行的 `--settings` 里状态栏的那一项
+- status_line_settings: 监管会话一次 agy 运行的 `--settings` 里状态栏的那一项（调用方自己显示
+  额度时，HUD 不再重复）
 - title_settings: 同一次运行的 `--settings` 里终端标题的那一项
 - display_args: 无人监管的交互会话带上 HUD 与终端标题的启动参数
 [POS] 状态栏接管。让 agy 的状态栏命令先经由助手留存载荷，再把载荷交给用户自己的状态栏命令；
@@ -136,18 +137,33 @@ def _program_command(script: Path, *args: str) -> str:
 
 
 def _hud_command(script: Path, indicators: Sequence[str]) -> str:
-    """The command that runs the HUD, told which indicators agy shows itself."""
+    """The command that runs the HUD, told which indicators are shown elsewhere."""
     return _program_command(script, *([",".join(indicators)] if indicators else []))
 
 
+def _shown_elsewhere(user: _UserSettings, quota_shown: bool) -> tuple[str, ...]:
+    """The indicators the HUD leaves out: agy's own, and the quota when the caller shows it."""
+    return tuple(
+        name
+        for name in _INDICATORS
+        if name in user.indicators or (quota_shown and name in hud.QUOTA_INDICATORS)
+    )
+
+
 def status_line_settings(
-    helper: Path, live_file: Path, user_settings: Path | None, hud_script: Path | None = None
+    helper: Path,
+    live_file: Path,
+    user_settings: Path | None,
+    hud_script: Path | None = None,
+    *,
+    quota_shown: bool = False,
 ) -> dict[str, object]:
     """The `--settings` entry that puts `helper` in front of the user's status line.
 
     With a status line of the user's, the helper shows its output with the user's own padding and
     stacking. Without one it shows the HUD (`hud_script`, when given) below agy's built-in line,
-    or nothing; a user who switched the status line off gets nothing.
+    or nothing; a user who switched the status line off gets nothing. The HUD leaves the quota
+    out when `quota_shown`: the caller shows it itself.
     """
     command = f"{shlex.quote(str(helper))} {shlex.quote(str(live_file))}"
     line: dict[str, object] = {"type": "command", "stack_with_default": True}
@@ -156,7 +172,8 @@ def status_line_settings(
         command += f" {shlex.quote(str(user.line['command']))}"
         line = {"type": "command", **{k: user.line[k] for k in _KEPT_OPTIONS if k in user.line}}
     elif hud_script is not None and not user.switched_off:
-        command += f" {shlex.quote(_hud_command(hud_script, user.indicators))}"
+        hud_command = _hud_command(hud_script, _shown_elsewhere(user, quota_shown))
+        command += f" {shlex.quote(hud_command)}"
     line["command"] = command
     return {"statusLine": line}
 

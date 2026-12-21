@@ -25,8 +25,8 @@ IDLE = [
 LIMIT = "gemini-5h"
 
 
-def _show(payload: object, native: str = "", color: bool = False) -> list[str]:
-    argv = ["agy-hud.py", native] if native else ["agy-hud.py"]
+def _show(payload: object, elsewhere: str = "", color: bool = False) -> list[str]:
+    argv = ["agy-hud.py", elsewhere] if elsewhere else ["agy-hud.py"]
     text = hud.run(argv, json.dumps(payload).encode(), {} if color else {"NO_COLOR": "1"})
     return text.splitlines()
 
@@ -219,19 +219,20 @@ class FitTest(unittest.TestCase):
         )
 
 
-class NativeIndicatorTest(unittest.TestCase):
-    def test_what_agy_shows_itself_is_not_repeated(self) -> None:
+class ShownElsewhereTest(unittest.TestCase):
+    def test_what_is_shown_elsewhere_is_not_repeated(self) -> None:
         self.assertEqual(
-            _show(recorded_status(), native="context,quota"),
+            _show(recorded_status(), elsewhere="context,quota"),
             ["○ 空闲 · a@x.com (Google AI Pro) · work · Fix Login Bug"],
         )
 
-    def test_the_context_alone_can_be_agys(self) -> None:
-        self.assertEqual(_show(recorded_status(), native="context"), [IDLE[0], IDLE[2]])
+    def test_the_context_alone_can_be_shown_elsewhere(self) -> None:
+        self.assertEqual(_show(recorded_status(), elsewhere="context"), [IDLE[0], IDLE[2]])
 
-    def test_the_reset_indicator_covers_the_quota_too(self) -> None:
+    def test_either_quota_indicator_takes_the_whole_quota_away(self) -> None:
         merged = "○ 空闲 · a@x.com (Google AI Pro) · work · Fix Login Bug"
-        self.assertEqual(_show(recorded_status(), native="reset"), [merged, IDLE[1]])
+        for shown in ("quota", "reset", "quota,reset"):
+            self.assertEqual(_show(recorded_status(), elsewhere=shown), [merged, IDLE[1]], shown)
 
 
 class UntrustedTextTest(unittest.TestCase):
