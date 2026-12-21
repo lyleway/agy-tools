@@ -264,8 +264,9 @@ class HelperScriptTest(TempDirTestCase):
         done = self._run(payload=payload, hud_script=self.hud)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         lines = done.stdout.splitlines()
-        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(lines), 3)
         self.assertTrue(lines[0].startswith("⚑ 待确认 · 5小时"), lines[0])
+        self.assertTrue(lines[1].startswith("上下文 "), lines[1])
         self.assertEqual(json.loads(self.live.read_text(encoding="utf-8")), json.loads(payload))
 
     def test_a_hud_that_fails_costs_the_status_line_nothing_else(self) -> None:
