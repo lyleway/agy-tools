@@ -46,6 +46,7 @@ interface Commands {
     result: { group: string | null };
   };
   remove_account: { args: { email: string }; result: undefined };
+  open_antigravity: { args: undefined; result: undefined };
   switch_app: {
     args: { email: string; quitRunning: boolean };
     result: { status: AppSwitchStatus };
@@ -137,6 +138,7 @@ export const tauriBridge: Bridge = {
   setRotationGroup: async (email, group) =>
     (await call('set_rotation_group', { email, group })).group,
   removeAccount: (email) => call('remove_account', { email }),
+  openAntigravity: () => call('open_antigravity'),
   switchApp: async (email, quitRunning) =>
     (await call('switch_app', { email, quitRunning })).status,
   setAppAutoGroup: async (group) => (await call('set_app_auto_group', { group })).group,
