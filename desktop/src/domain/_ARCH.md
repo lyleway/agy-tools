@@ -4,7 +4,7 @@
 
 ## Overview
 
-Pure functions and types for quota & health semantics, per-account model catalogs, rotation groups, account weight and alias rules (reading a typed weight), New Session candidates & model options, network proxy rules (address validation, credential masking, how the setting reads on screen), session phase states, Gemini 4 Neon/Carbon capability detection, display formatting, release-notes reading, and the data behind the update prompt.
+Pure functions and types for quota & health semantics, per-account model catalogs, rotation groups, account weight and alias rules (reading a typed weight), New Session candidates & model options, network proxy rules (address validation, credential masking, how the setting reads on screen), session phase states, how full a session's context is, Gemini 4 Neon/Carbon capability detection, display formatting, release-notes reading, and the data behind the update prompt.
 Zero dependency on React or the backend, enabling isolated unit testing.
 
 ## File Inventory
@@ -15,6 +15,8 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `accountTraits.ts` | Core | The limits an account's weight and alias keep (weight 1 to 100, 50 until set; alias up to 32 characters) and `parseWeight`, which reads what was typed; whether a weight or an alias is acceptable stays with the core. | ✅ |
 | `catalog.test.ts` | Test | Per-account model catalog compatibility rule tests. | — |
 | `catalog.ts` | Core | Checks whether an account can run a given model ID; avoids false negatives when catalog is unknown; `capable` keeps the accounts of a pool that offer a model, deciding whether the model is held over the whole roster like the core does. | ✅ |
+| `context.test.ts` | Test | The reading of a running session's context: its share of the length `agy` compacts at (not held to 100), how far it is from that length or past it, yellow from six tenths and red from eighty-five hundredths as the terminal's HUD has it, a distance too short to read being at the length, the share of the model's window (left out when `agy` gives none), nothing before `agy` has said the length or once the session is not running, and a count of tokens written in tens of thousands. | — |
+| `context.ts` | Core | `contextOf` reads a running session's context as a gauge (share, whole percent, how much to fill, tone, one word for how full it is, the distance to the length `agy` compacts at or beyond it, the share of the model's window); `wan` writes a count of tokens in tens of thousands, as the HUD does. | ✅ |
 | `format.test.ts` | Test | Tests for reset countdowns, compact durations, freshness ages, path formatting, and the label naming the account being refreshed. | — |
 | `format.ts` | Helper | Presentation helpers formatting timestamps, countdown durations, filesystem paths, account display labels, and the label naming the account being refreshed. | ✅ |
 | `gemini4.test.ts` | Test | Tests for Gemini 4 Neon/Carbon capability checks and aggregate account counts. | — |
@@ -46,7 +48,7 @@ Zero dependency on React or the backend, enabling isolated unit testing.
 | `tier.ts` | Core | Normalizes the plan name `agy` reports for an account into display badges and labels (`Ultra`, `Pro`, `Plus`, `Free`; a plan it does not know keeps its own name). | ✅ |
 | `tray.test.ts` | Test | Native tray summary tests covering slot label, quota-first account lines, unavailable reasons, and the update label. | — |
 | `tray.ts` | Core | Formats the active slot and each account (accounts with quota left first) into menu bar tray lines with tier, quotas, or the reason an account cannot be used. | ✅ |
-| `types.ts` | Core | Canonical domain interfaces (`Account` with its rotation group, weight and alias, `Quota`, `Model`, `Session`, `SessionRequest`, `Health`, and the snapshot with the account the Antigravity app uses, present only where it can be switched, and the group it switches within by itself, present only while one is chosen and has an account) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
+| `types.ts` | Core | Canonical domain interfaces (`Account` with its rotation group, weight and alias, `Quota`, `Model`, `Session` with the context its status file carries, `SessionRequest`, `Health`, and the snapshot with the account the Antigravity app uses, present only where it can be switched, and the group it switches within by itself, present only while one is chosen and has an account) matching `agy-core` JSON payloads and IPC payloads. | ✅ |
 | `updateCheck.ts` | Core | The release the backend found (`ReleaseUpdate`, including its notes), the official agy CLI version report (`AgyCliVersion`; a null version is unknown), the running app version, and the background/focus update-check intervals (a failed check retrying on the next focus after a short interval instead of the full cooldown). | ✅ |
 
 ## Module Dependencies

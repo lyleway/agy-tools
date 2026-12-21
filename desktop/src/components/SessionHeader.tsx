@@ -1,9 +1,11 @@
 /**
  * [INPUT]
+ * - components/ContextChip::ContextChip (POS: 上下文芯片)
  * - components/SessionStateBadge::SessionStateBadge (POS: 会话状态徽章)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/catalog::modelName (POS: 账号模型清单判定)
+ * - domain/context::contextOf (POS: 上下文用量语义)
  * - domain/format::localPart, tildePath (POS: 文案格式化)
  * - domain/palette::colorOf (POS: 账号配色)
  * - domain/proxy::maskProxyCredentials, proxyLabel (POS: 网络代理规则)
@@ -17,10 +19,11 @@
  * - terminal/theme::TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
  * - SessionHeader: 会话标题栏
- * [POS] 会话标题栏。当前会话的标题栏：标题、目录、所用账号与模型、脱敏代理标签，以及关闭按钮。
+ * [POS] 会话标题栏。当前会话的标题栏：标题、目录、上下文用量、所用账号与模型、脱敏代理标签，以及关闭按钮。
  */
 
 import { modelName } from '../domain/catalog';
+import { contextOf } from '../domain/context';
 import { localPart, tildePath } from '../domain/format';
 import { maskProxyCredentials, proxyLabel } from '../domain/proxy';
 import {
@@ -38,6 +41,7 @@ import { useAccounts } from '../state/accounts';
 import { requestCloseSession } from '../state/commands';
 import { useUi } from '../state/ui';
 import type { TerminalAppearance } from '../terminal/theme';
+import { ContextChip } from './ContextChip';
 import { SessionStateBadge } from './SessionStateBadge';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
@@ -123,6 +127,7 @@ export function SessionHeader({
   const notify = useUi((state) => state.notify);
   const modelLabel = useAccounts((state) => modelName(state.snapshot?.accounts ?? [], session.model));
   const themeMeta = APPEARANCE_LABEL[appearance];
+  const context = contextOf(session);
   const copyPath = () => {
     void navigator.clipboard
       .writeText(session.cwd)
@@ -152,6 +157,7 @@ export function SessionHeader({
         </button>
       </div>
       <div className="session-header__chips">
+        {context && <ContextChip key={session.id} gauge={context} />}
         <AccountChip session={session} />
         <span className="chip">{session.model === '' ? '默认模型' : (modelLabel ?? session.model)}</span>
         {session.proxy && (

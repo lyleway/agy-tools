@@ -1,5 +1,6 @@
 /**
  * [INPUT]
+ * - components/ui/useDismiss::useDismiss (POS: 浮层收起)
  * - platform/env::modShortcut (POS: 前端平台工具)
  * [OUTPUT]
  * - TerminalContextMenu: 终端右键快捷菜单
@@ -7,8 +8,9 @@
  * [POS] 终端右键菜单。提供复制、粘贴、全选、查找与清屏快捷操作。
  */
 
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { modShortcut } from '../platform/env';
+import { useDismiss } from './ui/useDismiss';
 
 export type TerminalMenuAction = 'copy' | 'paste' | 'select-all' | 'find' | 'clear';
 
@@ -29,27 +31,7 @@ export function TerminalContextMenu({
 }: TerminalContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onPointerDown = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        onClose();
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('blur', onClose);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('blur', onClose);
-    };
-  }, [onClose]);
+  useDismiss(menuRef, onClose);
 
   const item = (action: TerminalMenuAction, label: string, shortcut: string, disabled = false) => (
     <button

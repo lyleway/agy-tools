@@ -1,6 +1,7 @@
 /**
  * A bridge that simulates the backend: for previewing the interface in a plain browser and for
- * tests. In a simulated session, typing `/exhaust`, `/fail` or `/exit` plays those endings.
+ * tests. In a simulated session, typing `/exhaust`, `/fail` or `/exit` plays those endings, and
+ * each message adds to the context.
  *
  * [INPUT]
  * - bridge/mock-account-edits::createMockAccountEdits (POS: 模拟桥的账号编辑部分)
@@ -19,12 +20,12 @@
  * [OUTPUT]
  * - createMockBridge: 创建模拟桥及其控制接口
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
- *       桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局），
+ *       桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局，每发一条消息上下文涨一截），
  *       账号的分组、权重与别名交给 mock-account-edits，终端命令与迁移交给 mock-setup，网络代理交给 mock-proxy。
  */
 
 import { parseProxyInput } from '../domain/proxy';
-import type { SessionRequest, SessionStatus } from '../domain/types';
+import type { SessionRequest, SessionState, SessionStatus } from '../domain/types';
 import type { AgyCliVersion } from '../domain/updateCheck';
 import { autoPick, familyOf } from '../domain/quota';
 import { autoGroup, groupNames, withAppAutoGroup } from '../domain/rotation';
@@ -52,12 +53,18 @@ interface LiveSession {
   request: SessionRequest;
   email: string;
   title: string;
+  /** Tokens the simulated conversation holds. */
+  used: number;
   onOutput: (bytes: Uint8Array) => void;
   line: string;
 }
 
 const encoder = new TextEncoder();
 const NEW_ACCOUNT = 'new.user@gmail.com';
+/** A simulated message adds about a fifth of the length agy compacts a conversation at. */
+const TOKENS_PER_MESSAGE = 96_000;
+const COMPACTS_AT = 512_000;
+const MODEL_WINDOW = 1_048_576;
 const SAMPLE_AGY_VERSION: AgyCliVersion = {
   agy_installed: true,
   installed_version: '1.5.25',
@@ -133,48 +140,41 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     exits.emit(id, code);
   };
 
-  const runningStatus = (request: SessionRequest, email: string, title = ''): SessionStatus => ({
-    mode: autoGroup(request.account) === null ? 'pinned' : 'auto',
-    model: request.model,
-    account: email,
-    state: 'running',
+  /** Like the core's: only a running session reports what its conversation holds. */
+  const statusOf = (session: LiveSession, state: SessionState = 'running', message = ''): SessionStatus => ({
+    mode: autoGroup(session.request.account) === null ? 'pinned' : 'auto',
+    model: session.request.model,
+    account: session.email,
+    state,
     conversation_id: `conv-${String(sessionCounter)}`,
-    title,
+    title: session.title,
     activity: 'idle',
-    message: '',
+    ...(state === 'running' && session.used > 0
+      ? { context: { used: session.used, compacts_at: COMPACTS_AT, window: MODEL_WINDOW } }
+      : {}),
+    message,
     updated_at: Date.now() / 1000,
   });
 
   const play = (id: string, session: LiveSession, line: string) => {
-    const { request, email } = session;
     const command = line.trim();
     if (command === '/exit') {
       write(id, '\r\n\x1b[2m再见。\x1b[0m\r\n');
       end(id, 0);
     } else if (command === '/fail') {
-      status.emit(id, {
-        ...runningStatus(request, email, session.title),
-        state: 'failed',
-        message: '登录的账号与所选账号不一致，已取消启动',
-      });
+      status.emit(id, statusOf(session, 'failed', '登录的账号与所选账号不一致，已取消启动'));
       end(id, 2);
     } else if (command === '/exhaust') {
-      status.emit(id, {
-        ...runningStatus(request, email, session.title),
-        state: 'exhausted',
-        message: `${email} 的额度已用完`,
-      });
+      status.emit(id, statusOf(session, 'exhausted', `${session.email} 的额度已用完`));
       write(id, '\r\n\x1b[33m额度已用完。\x1b[0m\r\n> ');
     } else {
       if (command !== '' && session.title === '') session.title = command;
-      status.emit(id, {
-        ...runningStatus(request, email, session.title),
-        activity: 'working',
-      });
+      if (command !== '') session.used += TOKENS_PER_MESSAGE;
+      status.emit(id, { ...statusOf(session), activity: 'working' });
       later(250, () => {
         if (!live.has(id)) return;
         write(id, `\r\n\x1b[2m（模拟回复）\x1b[0m 收到：${command}\r\n> `);
-        status.emit(id, runningStatus(request, email, session.title));
+        status.emit(id, statusOf(session));
       });
     }
   };
@@ -321,8 +321,16 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
               Date.now(),
               normalizedRequest.model,
             )?.email ?? '');
-      live.set(id, { request: normalizedRequest, email, title: '', onOutput, line: '' });
-      const base = runningStatus(normalizedRequest, '');
+      const session: LiveSession = {
+        request: normalizedRequest,
+        email,
+        title: '',
+        used: 0,
+        onOutput,
+        line: '',
+      };
+      live.set(id, session);
+      const base = statusOf({ ...session, email: '' });
       later(0, () => {
         status.emit(id, { ...base, state: 'starting' });
       });
@@ -331,7 +339,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
         write(
           id,
           `\x1b[1;36mAntigravity\x1b[0m \x1b[2m(模拟)\x1b[0m\r\n\x1b[2m${request.cwd}\x1b[0m\r\n\r\n` +
-            '输入 /exhaust、/fail 或 /exit 可以看到对应的状态。\r\n\r\n> ',
+            '输入 /exhaust、/fail 或 /exit 可以看到对应的状态；每发一条消息，上下文就涨一截。\r\n\r\n> ',
         );
       });
       return answer(id);
