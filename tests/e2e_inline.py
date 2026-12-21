@@ -122,6 +122,8 @@ def drive(
     ready = wait_for(session, re.escape(PROMPT_READY), 0, READY_SECONDS)
     settle(session)
     listing = command(session, "/swap", re.escape(ACCOUNTS[-1]))
+    listed_by_word = command(session, "/swap ls", re.escape(ACCOUNTS[-1]))
+    launches_after_listing = len(read_launches(scratch))
     weighted = command(session, "/weight 2 60", "权重设为")
     checked = command(session, "/doctor", "钩子")
     help_text = command(session, "/agy-auto", "看用量")
@@ -144,6 +146,10 @@ def drive(
         Check(
             "不带参数的 /swap 能输入出来，并列出全部账号",
             all(email in listing for email in ACCOUNTS),
+        ),
+        Check(
+            "/swap ls 和 /swap 一样列出全部账号，不换号（agy 仍只启动过一次）",
+            all(email in listed_by_word for email in ACCOUNTS) and launches_after_listing == 1,
         ),
         Check(
             "/weight 2 60 回显并写入权重文件",

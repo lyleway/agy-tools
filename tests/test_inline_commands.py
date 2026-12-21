@@ -30,6 +30,8 @@ class OurCommandsTest(unittest.TestCase):
             "/swap a@x.com": Swap("a@x.com"),
             "/swap auto": Swap(""),
             "/swap weight b 30": SetWeight("b", "30"),
+            "/swap priority b 30": SetWeight("b", "30"),
+            "/swap wt b 30": SetWeight("b", "30"),
             "/weight b 30": SetWeight("b", "30"),
             "/doctor": Doctor(),
             "/stats": ShowStats(Query()),
@@ -54,9 +56,27 @@ class OurCommandsTest(unittest.TestCase):
     def test_the_account_is_kept_as_typed(self) -> None:
         self.assertEqual(parse("/swap Ab@X.com"), Swap("Ab@X.com"))
 
+    def test_ls_and_its_kin_are_the_list_and_next_is_the_best_account(self) -> None:
+        for text in ("/swap ls", "/swap LIST", "/swap status", "/swap ?"):
+            with self.subTest(text=text):
+                self.assertEqual(parse(text), ListAccounts())
+        for text in ("/swap next", "/swap Next"):
+            with self.subTest(text=text):
+                self.assertEqual(parse(text), Swap(""))
+
+    def test_a_word_of_the_command_is_never_looked_for_in_the_e_mails(self) -> None:
+        # `ls` is part of "bills@x.com"; it must list, not move the session there.
+        self.assertEqual(parse("/swap ls"), ListAccounts())
+        self.assertEqual(parse("/swap bills"), Swap("bills"))
+
     def test_a_command_written_the_wrong_way_is_told_how_to_be_written(self) -> None:
         cases = {
             "/swap 1 2": SWAP_USAGE,
+            "/swap refresh": SWAP_USAGE,
+            "/swap cancel": SWAP_USAGE,
+            "/swap ls 2": SWAP_USAGE,
+            "/swap --now": SWAP_USAGE,
+            "/swap --refresh 2": SWAP_USAGE,
             "/weight b": WEIGHT_USAGE,
             "/weight": WEIGHT_USAGE,
             "/weight a b c": WEIGHT_USAGE,
@@ -77,10 +97,11 @@ class OurCommandsTest(unittest.TestCase):
 
 
 class PrefixedCommandsTest(unittest.TestCase):
-    def test_agy_bar_commands_work_with_either_prefix(self) -> None:
+    def test_commands_work_with_either_prefix(self) -> None:
         for prefix in ("/agy-bar", "/agy-auto"):
             with self.subTest(prefix=prefix):
                 self.assertEqual(parse(f"{prefix} swap 2"), Swap("2"))
+                self.assertEqual(parse(f"{prefix} swap ls"), ListAccounts())
                 self.assertEqual(parse(f"{prefix} accounts"), ListAccounts())
                 self.assertEqual(parse(f"{prefix} weight b 30"), SetWeight("b", "30"))
                 self.assertEqual(parse(f"{prefix} doctor"), Doctor())

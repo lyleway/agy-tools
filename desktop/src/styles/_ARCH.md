@@ -21,7 +21,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | `setting-bar.css` | Helper | The one-line setting in a dialog (what it is now and the way to change it) and its editing form, shared by the network proxy and the Antigravity auto-switch. | — |
 | `sidebar.css` | Helper | Left sidebar, the session list, the account summary panel's frame, and the footer with the about and terminal settings entries. | — |
 | `stage.css` | Helper | Main workspace stage, empty guide, banners, and terminal container styles. | — |
-| `terminal.css` | Helper | Terminal settings sections and switch rows, and the move from agy-bar: account list, bullet lists, and the accounts-only choice. | — |
+| `terminal.css` | Helper | Terminal settings sections and switch rows, and the move from the other tool: account list, bullet lists, and the accounts-only choice. | — |
 | `tokens.css` | Helper | CSS custom properties defining dark base palette and system-aware light-mode overrides. | — |
 | `tray.css` | Helper | Compact menu bar tray popover window layout, cards, badges, and action pills. | — |
 | `ui.css` | Helper | Reusable UI primitive styles for buttons, spinners, quota bars, and avatars. Also the one-word status pill. | — |
