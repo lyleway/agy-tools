@@ -74,6 +74,9 @@ from agylib.probe_home import ProbeHome
 from agylib.refresh import Progress, refresh_stale
 from agylib.termination import exit_on_termination
 
+# `--help` tells what the command is for; the index of imports after it is for developers.
+_DESCRIPTION = (__doc__ or "").split("\n\n[INPUT]")[0]
+
 _EXIT_CANCELLED = 130
 
 
@@ -254,7 +257,7 @@ def _add_account(_args: argparse.Namespace, env: Environment) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="agy-core", description=__doc__)
+    parser = argparse.ArgumentParser(prog="agy-core", description=_DESCRIPTION)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("health").set_defaults(run=_health)
     version_parser = commands.add_parser(

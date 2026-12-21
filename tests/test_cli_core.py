@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import io
 import json
 import os
 import unittest
@@ -102,6 +104,13 @@ class EditCommandTest(CoreCommandTest):
 
 
 class SetupCommandTest(CoreCommandTest):
+    def test_the_help_says_what_the_command_is_for_and_not_what_its_code_imports(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
+            cli_core.main(["--help"])
+        text = " ".join(out.getvalue().split())
+        self.assertIn("the command line the desktop app drives everything through", text)
+        self.assertNotIn("[INPUT]", text)
+
     def test_health_reports_missing_pieces(self) -> None:
         payload = self.result("health")
         self.assertTrue(payload["agy_installed"])
