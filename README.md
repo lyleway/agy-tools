@@ -66,8 +66,8 @@ There is no prebuilt installer yet, so build it from source (needs `pnpm`, `carg
 
 Agy 管家 has agy-bar's everyday features (the status display, `/swap`, `/stats`, the proxy that needs no TUN, the session state in the title) and can take over its accounts, so you can move over and run only this one; where it differs is listed at the end. When Agy 管家 starts and finds agy-bar, a banner offers the move; the same is under "终端设置" (the sidebar button and the menu).
 
-1. Open "查看并迁移". It shows what would happen and changes nothing. If macOS asks to let Agy 管家 read agy-bar's keychain items, choose Allow: that is where agy-bar keeps the logins.
-2. Press "开始迁移". Your accounts come over with their logins, rotation groups, weights (a weight of 0 in agy-bar becomes "chosen by hand", in no group) and aliases that are valid and free, and the proxy and title settings you have not set here yet. Nothing that already exists in Agy 管家 is overwritten.
+1. Open "查看并迁移". It shows what would happen and changes nothing, and it does not open agy-bar's keychain.
+2. Press "开始迁移". If macOS asks to let Agy 管家 read agy-bar's keychain items, choose Allow: that is where agy-bar keeps the logins. Your accounts come over with their logins, rotation groups, weights (a weight of 0 in agy-bar becomes "chosen by hand", in no group) and aliases that are valid and free, and the proxy and title settings you have not set here yet. Nothing that already exists in Agy 管家 is overwritten.
 3. Agy 管家 then takes over what agy-bar was wired into: the hook, the commands in `~/.local/bin`, and `agy` running through `agy-auto`. agy-bar's own status line and title entries, hook, skills (`/swap`, `/stats`), command, shell lines and runtime folder are taken out. Its vault, settings and history are never deleted.
 4. Open a new terminal and type `agy`. It runs on that terminal's `python3`, which must be 3.10 or newer; if it is older, `agy` says so instead of starting, and "停用" under "终端设置" brings the plain `agy` back.
 
