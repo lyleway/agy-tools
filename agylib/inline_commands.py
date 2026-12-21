@@ -21,8 +21,13 @@ from agylib.stats_query import Query, parse_options
 
 # `/agy-bar swap` reads as `/swap`, so whoever comes from agy-bar keeps typing what they typed.
 _PREFIXES = ("agy-auto", "agy-bar")
-_AUTOMATIC = "auto"
-_WEIGHT_WORD = "weight"
+# The words agy-bar's `/swap` takes before it looks for an account. Here `ls` lists and `next` is
+# the best account, as there; `refresh` and `cancel` have no counterpart (a switch happens at once)
+# and get the usage. All of them mean the command, never part of an e-mail address.
+_LIST_WORDS = frozenset({"ls", "list", "status", "?"})
+_AUTOMATIC_WORDS = frozenset({"auto", "next"})
+_WEIGHT_WORDS = frozenset({"weight", "priority", "wt"})
+_UNSUPPORTED_WORDS = frozenset({"refresh", "cancel", "abort", "clear"})
 
 SWAP_USAGE = "/swap [序号 | 别名 | 邮箱片段 | auto]"
 WEIGHT_USAGE = "/weight <序号、别名或邮箱片段> <1-100>"
@@ -86,11 +91,14 @@ Command = ListAccounts | Swap | SetWeight | Doctor | ShowStats | Help | Misused
 def _swap(args: Sequence[str]) -> Command:
     if not args:
         return ListAccounts()
-    if args[0].lower() == _WEIGHT_WORD:
+    word = args[0].lower()
+    if word in _WEIGHT_WORDS:
         return _weight(args[1:])
-    if len(args) > 1:
+    if len(args) > 1 or word in _UNSUPPORTED_WORDS or word.startswith("-"):
         return Misused(SWAP_USAGE)
-    return Swap("" if args[0].lower() == _AUTOMATIC else args[0])
+    if word in _LIST_WORDS:
+        return ListAccounts()
+    return Swap("" if word in _AUTOMATIC_WORDS else args[0])
 
 
 def _weight(args: Sequence[str]) -> Command:

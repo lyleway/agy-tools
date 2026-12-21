@@ -129,6 +129,18 @@ class RespondTest(InlineTestCase):
         (line,) = self.events_file.read_text(encoding="utf-8").splitlines()
         self.assertEqual(parse_session_event(line), SwapRequest("conv-1", MODEL, B))
 
+    def test_the_words_of_agy_bar_for_the_list_list_and_never_move_the_session(self) -> None:
+        listed = self.say("/swap")
+        for text in ("/swap ls", "/swap list", "/swap status", "/swap ?", "/agy-bar swap ls"):
+            with self.subTest(text=text):
+                self.assertEqual(self.say(text), listed)
+        self.assertFalse(self.events_file.exists())
+
+    def test_next_is_left_to_the_supervisor_as_the_best_account_like_auto(self) -> None:
+        self.assertEqual(self.say("/swap next"), self.say("/swap auto"))
+        for line in self.events_file.read_text(encoding="utf-8").splitlines():
+            self.assertEqual(parse_session_event(line), SwapRequest("conv-1", MODEL, ""))
+
     def test_the_prefixed_commands_of_agy_bar_are_answered_the_same(self) -> None:
         self.assertEqual(self.say("/agy-bar swap 2"), self.say("/swap 2"))
         self.assertEqual(self.say("/agy-bar doctor"), self.say("/doctor"))
@@ -200,6 +212,8 @@ class RespondTest(InlineTestCase):
             "/swap",
             "/swap 2",
             "/swap auto",
+            "/swap ls",
+            "/swap refresh",
             "/swap 9",
             "/swap 1 2",
             "/weight 2 80",
