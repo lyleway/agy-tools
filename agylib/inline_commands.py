@@ -19,11 +19,11 @@ from dataclasses import dataclass
 
 from agylib.stats_query import Query, parse_options
 
-# `/agy-bar swap` reads as `/swap`, so whoever comes from agy-bar keeps typing what they typed.
+# A command typed behind a second prefix is the same command: `/agy-bar swap` is `/swap`.
 _PREFIXES = ("agy-auto", "agy-bar")
-# The words agy-bar's `/swap` takes before it looks for an account. Here `ls` lists and `next` is
-# the best account, as there; `refresh` and `cancel` have no counterpart (a switch happens at once)
-# and get the usage. All of them mean the command, never part of an e-mail address.
+# Words that mean the command itself and are never looked for in an e-mail address: `ls` and its
+# kin list the accounts, `next` is the best account. `refresh`, `cancel` and the flags name things
+# `/swap` does not do (a switch happens at once), so they get the usage, not an account search.
 _LIST_WORDS = frozenset({"ls", "list", "status", "?"})
 _AUTOMATIC_WORDS = frozenset({"auto", "next"})
 _WEIGHT_WORDS = frozenset({"weight", "priority", "wt"})

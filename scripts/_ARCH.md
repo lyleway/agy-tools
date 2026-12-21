@@ -13,7 +13,7 @@ Helpers that the Windows build and the release workflow call; the app never runs
 | --- | --- | --- | --- |
 | `check_versions.py` | Script | Reads the version declared by `pyproject.toml`, `uv.lock`, the hook crate, `desktop/package.json`, `tauri.conf.json` and the shell crate with its lock, prints them, and exits 1 when they disagree or when a release tag given as the argument is not `v` plus that version. | ✅ |
 | `fetch-win-python.ps1` | Script | Stages a trimmed portable CPython 3.12 (python-build-standalone, SHA-256 checked, GUI, test and packaging modules removed, smoke-tested) into `desktop/src-tauri/build/win-python` for the Windows installer; does nothing when it is already staged. | — |
-| `make_agy_bar_fixtures.py` | Script | Regenerates `tests/fixtures/agy_bar/v1.5.7/<scenario>/` by running agy-bar 1.5.7's own installer (the package from npm, Node) in a private home folder for each scenario (plain, customized, custom `agy`, bash profile, vault with file and keychain logins) and keeping the files it leaves, the home folder written as `{HOME}`; run by hand when a new agy-bar version is to be supported. | ✅ |
+| `make_agy_bar_fixtures.py` | Script | Regenerates `tests/fixtures/agy_bar/v1.5.7/<scenario>/` by running the other tool's own installer (1.5.7; the package from npm, Node) in a private home folder for each scenario (plain, customized, custom `agy`, bash profile, vault with file and keychain logins) and keeping the files it leaves, the home folder written as `{HOME}`; run by hand when a new version of the other tool is to be supported. | ✅ |
 
 ## Module Dependencies
 

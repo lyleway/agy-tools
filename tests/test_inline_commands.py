@@ -56,7 +56,7 @@ class OurCommandsTest(unittest.TestCase):
     def test_the_account_is_kept_as_typed(self) -> None:
         self.assertEqual(parse("/swap Ab@X.com"), Swap("Ab@X.com"))
 
-    def test_the_words_of_agy_bar_for_the_list_and_the_best_account_are_understood(self) -> None:
+    def test_ls_and_its_kin_are_the_list_and_next_is_the_best_account(self) -> None:
         for text in ("/swap ls", "/swap LIST", "/swap status", "/swap ?"):
             with self.subTest(text=text):
                 self.assertEqual(parse(text), ListAccounts())
@@ -97,7 +97,7 @@ class OurCommandsTest(unittest.TestCase):
 
 
 class PrefixedCommandsTest(unittest.TestCase):
-    def test_agy_bar_commands_work_with_either_prefix(self) -> None:
+    def test_commands_work_with_either_prefix(self) -> None:
         for prefix in ("/agy-bar", "/agy-auto"):
             with self.subTest(prefix=prefix):
                 self.assertEqual(parse(f"{prefix} swap 2"), Swap("2"))

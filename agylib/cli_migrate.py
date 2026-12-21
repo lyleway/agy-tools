@@ -1,4 +1,4 @@
-"""agy-core's `migrate` command: moving from agy-bar to agy管家.
+"""agy-core's `migrate` command: bringing in the setup of another status-bar tool.
 
 [INPUT]
 - agylib.cli_env::Environment, emit, log_error (POS: agy-core 命令的共用底座)
@@ -83,7 +83,8 @@ def run_migrate(args: argparse.Namespace, env: Environment) -> int:
 
 def add_migrate_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     migrate = commands.add_parser(
-        "migrate", help="move from agy-bar to agy管家: a preview unless --apply is given"
+        "migrate",
+        help="bring in another status-bar tool's setup: a preview unless --apply is given",
     )
     migrate.add_argument(
         "--apply", action="store_true", help="really migrate (the default only shows)"
@@ -91,7 +92,7 @@ def add_migrate_command(commands: argparse._SubParsersAction[argparse.ArgumentPa
     migrate.add_argument(
         "--accounts-only",
         action="store_true",
-        help="bring the accounts and settings over and leave agy-bar installed",
+        help="bring the accounts and settings over and leave the other tool installed",
     )
     # `--group=<name>` keeps a name that starts with a dash from being read as an option.
     migrate.add_argument(

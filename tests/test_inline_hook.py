@@ -129,7 +129,7 @@ class RespondTest(InlineTestCase):
         (line,) = self.events_file.read_text(encoding="utf-8").splitlines()
         self.assertEqual(parse_session_event(line), SwapRequest("conv-1", MODEL, B))
 
-    def test_the_words_of_agy_bar_for_the_list_list_and_never_move_the_session(self) -> None:
+    def test_the_list_words_list_and_never_move_the_session(self) -> None:
         listed = self.say("/swap")
         for text in ("/swap ls", "/swap list", "/swap status", "/swap ?", "/agy-bar swap ls"):
             with self.subTest(text=text):
@@ -141,7 +141,7 @@ class RespondTest(InlineTestCase):
         for line in self.events_file.read_text(encoding="utf-8").splitlines():
             self.assertEqual(parse_session_event(line), SwapRequest("conv-1", MODEL, ""))
 
-    def test_the_prefixed_commands_of_agy_bar_are_answered_the_same(self) -> None:
+    def test_the_prefixed_commands_are_answered_the_same(self) -> None:
         self.assertEqual(self.say("/agy-bar swap 2"), self.say("/swap 2"))
         self.assertEqual(self.say("/agy-bar doctor"), self.say("/doctor"))
 
