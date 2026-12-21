@@ -7,9 +7,8 @@
 // [OUTPUT]
 // - locate: 定位 agy-core
 // - command: 带登录 shell 环境的核心命令
-// - command_with_env: 带指定环境变量的核心命令
 // - invocation_with_env: 核心的启动程序与参数（Windows 上经 Python 运行），供终端会话启动
-// - run_json / run_json_with_env: 运行短命令并解析其输出的 JSON
+// - run_json / run_json_within: 运行短命令并解析其输出的 JSON（后者可指定等多久）
 // [POS] Python 核心调用。找到 agy-core（应用包内，开发版回退到源码目录），以用户的登录 shell
 //       环境运行短命令并取回 JSON。
 
@@ -119,7 +118,7 @@ fn locate_windows_python(env: &shell_env::EnvMap) -> Option<PathBuf> {
 }
 
 /// A core invocation with the given environment, ready to be spawned.
-pub fn command_with_env(args: &[&str], env: &shell_env::EnvMap) -> Result<Command, String> {
+fn command_with_env(args: &[&str], env: &shell_env::EnvMap) -> Result<Command, String> {
     let (program, full_args) = invocation_with_env(args, env)?;
     let mut command = Command::new(program);
     command
@@ -138,16 +137,20 @@ pub fn command(args: &[&str]) -> Result<Command, String> {
 
 /// Runs a short command and returns the JSON object it printed.
 pub fn run_json(args: &[&str]) -> Result<Value, String> {
-    run_json_command(args, command(args)?)
+    run_json_within(args, SHORT_COMMAND_TIMEOUT)
 }
 
-/// Runs a short command with a caller-built environment (for example the app proxy).
-pub fn run_json_with_env(args: &[&str], env: &shell_env::EnvMap) -> Result<Value, String> {
-    run_json_command(args, command_with_env(args, env)?)
+/// Like `run_json`, for a command that may wait on the user (a system dialog) for a long time.
+pub fn run_json_within(args: &[&str], timeout: Duration) -> Result<Value, String> {
+    run_json_command(args, command(args)?, timeout)
 }
 
-fn run_json_command(args: &[&str], mut command: Command) -> Result<Value, String> {
-    let output = proc::run(&mut command, SHORT_COMMAND_TIMEOUT).map_err(|error| {
+fn run_json_command(
+    args: &[&str],
+    mut command: Command,
+    timeout: Duration,
+) -> Result<Value, String> {
+    let output = proc::run(&mut command, timeout).map_err(|error| {
         eprintln!("agy-core {args:?}: {error}");
         match error.kind() {
             std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => {
@@ -247,8 +250,10 @@ mod tests {
         #[cfg(not(target_os = "macos"))]
         let expected = Some(Path::new(BUNDLED_CORE));
         assert_eq!(expected, Some(Path::new(target)));
-        // The hook scripts ship beside the core so the app can install them itself.
-        for script in ["agy-auto-hook", "agy-auto-guard"] {
+        // The hook scripts ship beside the core so the app can install them itself, and so does
+        // `agy-auto`, which a hook asks to answer a command typed into a session and which the
+        // terminal commands link to.
+        for script in ["agy-auto", "agy-auto-hook", "agy-auto-guard"] {
             assert_eq!(
                 config["bundle"]["resources"][format!("../../bin/{script}")].as_str(),
                 Some(format!("core/bin/{script}").as_str())

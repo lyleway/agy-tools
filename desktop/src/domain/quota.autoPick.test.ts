@@ -19,6 +19,8 @@ function account(email: string, overrides: Partial<Account> = {}): Account {
     auth_method: 'consumer',
     has_login: true,
     rotation_group: GROUP,
+    weight: 50,
+    alias: '',
     quota: quota({ gw: 100, g5: 100, cw: 100, c5: 100 }),
     ...overrides,
   };

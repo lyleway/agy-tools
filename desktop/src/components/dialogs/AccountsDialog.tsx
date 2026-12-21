@@ -2,7 +2,7 @@
  * [INPUT]
  * - components/dialogs/AccountCard::AccountCard (POS: 账号卡片)
  * - components/dialogs/AppAutoBar::AppAutoBar (POS: 桌面应用自动换号设置条)
- * - components/dialogs/DefaultProxyBar::DefaultProxyBar (POS: 默认代理配置条)
+ * - components/dialogs/ProxyBar::ProxyBar (POS: 网络代理配置条)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
  * - components/ui/Gemini4Badge::Gemini4Badge (POS: Gemini 4 Neon, Gemini 4 Carbon 徽标)
@@ -16,7 +16,7 @@
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsDialog: 账号管理对话框
- * [POS] 账号管理对话框。默认代理配置、Antigravity 桌面应用的自动换号设置、有额度的在前的账号卡片列表
+ * [POS] 账号管理对话框。网络代理配置、Antigravity 桌面应用的自动换号设置、有额度的在前的账号卡片列表
  *       （可设置各账号的轮换分组）、立即刷新额度（只刷新某一个账号时页脚点名它，这个按钮不转圈）
  *       与添加账号入口。
  */
@@ -34,7 +34,7 @@ import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { AccountCard } from './AccountCard';
 import { AppAutoBar } from './AppAutoBar';
-import { DefaultProxyBar } from './DefaultProxyBar';
+import { ProxyBar } from './ProxyBar';
 
 export function AccountsDialog({ inert }: { inert: boolean }) {
   const close = useUi((state) => state.close);
@@ -100,7 +100,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
           添加账号
         </Button>
       </div>
-      <DefaultProxyBar />
+      <ProxyBar />
       <AppAutoBar />
       {accounts.length === 0 ? (
         <p className="notice">还没有账号。点「添加账号」，用浏览器登录一次 Google 账号即可。</p>

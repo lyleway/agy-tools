@@ -8,7 +8,9 @@ import os
 import tempfile
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
+from unittest import mock
 
 from agylib import _platform
 from agylib.accounts import BACKUP_SERVICE, AccountStore
@@ -26,6 +28,7 @@ from agylib.supervisor_settings import Settings
 from agylib.token_slot import FileTokenSlot, email_of
 
 FIXTURES = Path(__file__).parent / "fixtures"
+STATUS_FIXTURES = FIXTURES / "status"
 FAKE_AGY = Path(__file__).parent / "fake_agy.py"
 FAKE_USAGE_AGY = Path(__file__).parent / "fake_usage_agy.py"
 FAKE_VERSION_AGY = Path(__file__).parent / "fake_version_agy.py"
@@ -42,6 +45,15 @@ TEST_SETTINGS = Settings(
     barrier_timeout_seconds=5.0,
     give_up_cooldown_seconds=30.0,
 )
+
+
+def recorded_status(name: str = "idle", /, **changes: object) -> dict[str, object]:
+    """A real status payload of agy 1.6.0 (`tests/fixtures/status`), with `changes` made to it."""
+    payload: dict[str, object] = json.loads(
+        (STATUS_FIXTURES / f"{name}.json").read_text(encoding="utf-8")
+    )
+    payload.update(changes)
+    return payload
 
 
 def make_token(
@@ -269,6 +281,21 @@ def make_supervisor(
         ledger=ledger,
     )
     return supervisor, store, keychain
+
+
+def hook_answering_commands(answers: bool) -> AbstractContextManager[object]:
+    """Run as a platform whose guard hook does (or does not) answer the commands of a session."""
+    commands = _platform.hook_commands()
+    return mock.patch.object(
+        _platform,
+        "hook_commands",
+        return_value=_platform.HookCommands(commands.stop, commands.guard, answers),
+    )
+
+
+def hook_scripts_current(current: bool) -> AbstractContextManager[object]:
+    """Run with the scripts agy's hooks run reported as the bundled ones (or as outdated)."""
+    return mock.patch.object(_platform, "hook_scripts_current", return_value=current)
 
 
 def process_exists(pid: int) -> bool:

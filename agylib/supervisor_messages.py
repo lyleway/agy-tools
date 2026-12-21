@@ -1,13 +1,13 @@
-"""What the supervisor tells the user when an account runs out of quota.
+"""What the supervisor tells the user when an account runs out of quota, or the session moves.
 
 [INPUT]
 - agylib.events::Verdict, StopEvent, classify, reset_seconds (POS: Stop 事件解析)
 - agylib.selection::Choice (POS: 换号选择)
 [OUTPUT]
-- short / switching / switched / pinned_exhausted / third_party_exhausted / stuck_words:
-  提示的文案：切换提示说明剩余额度是否当场确认；Claude / GPT 额度用尽时，用它自己的说法，
-  并给出改用 Gemini 的办法；会话留在原账号时，原因写进日志
-[POS] 监管提示文案。额度用完时监管器对用户说的话。
+- short / switching / switched / swapped / pinned_exhausted / third_party_exhausted / stuck_words:
+  提示的文案：切换提示说明剩余额度是否当场确认；用户要求换号时只说换了什么；Claude / GPT 额度
+  用尽时，用它自己的说法，并给出改用 Gemini 的办法；会话留在原账号时，原因写进日志
+[POS] 监管提示文案。额度用完或用户要求换号时，监管器对用户说的话。
 """
 
 from __future__ import annotations
@@ -52,6 +52,11 @@ def switched(exhausted: str, choice: Choice, event: StopEvent) -> str:
         f"{short(exhausted)} {_limit_name(event)}已用尽{_recovery(event)}，"
         f"切换到 {short(choice.email)}（{left}），续接会话 {event.conversation_id[:8]}"
     )
+
+
+def swapped(current: str, target: str, conversation_id: str) -> str:
+    """What is told when the session moves because the user asked for it."""
+    return f"按你的要求从 {short(current)} 换到 {short(target)}，续接会话 {conversation_id[:8]}"
 
 
 def pinned_exhausted(event: StopEvent) -> str:

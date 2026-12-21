@@ -51,11 +51,11 @@ class ChooseAccountTest(unittest.TestCase):
     groups = RotationGroups({"Pro": (A, B)}, (C,))
 
     def test_a_named_account_is_used_as_is_even_outside_every_group(self) -> None:
-        self.assertEqual(choose_account(C, "", ACCOUNTS, self.groups, {}, ModelCatalog()), C)
+        self.assertEqual(choose_account(C, "", ACCOUNTS, self.groups, {}, ModelCatalog(), {}), C)
 
     def test_unknown_account_is_refused(self) -> None:
         with self.assertRaises(LaunchError):
-            choose_account("nobody@x.com", "", ACCOUNTS, self.groups, {}, ModelCatalog())
+            choose_account("nobody@x.com", "", ACCOUNTS, self.groups, {}, ModelCatalog(), {})
 
     def test_auto_takes_the_group_account_with_most_quota_for_the_model(self) -> None:
         known = {
@@ -65,23 +65,31 @@ class ChooseAccountTest(unittest.TestCase):
         }
         self.assertEqual(
             choose_account(
-                PRO, "gemini-3.8-flash-high", ACCOUNTS, self.groups, known, ModelCatalog()
+                PRO, "gemini-3.8-flash-high", ACCOUNTS, self.groups, known, ModelCatalog(), {}
             ),
             A,
         )
         self.assertEqual(
-            choose_account(PRO, "claude-sonnet-4-6", ACCOUNTS, self.groups, known, ModelCatalog()),
+            choose_account(
+                PRO, "claude-sonnet-4-6", ACCOUNTS, self.groups, known, ModelCatalog(), {}
+            ),
             B,
         )
 
+    def test_auto_prefers_the_account_weighed_more_over_the_one_with_more_quota(self) -> None:
+        known = {A: quota(gw=90, g5=90), B: quota(gw=30, g5=30)}
+        chosen = choose_account(PRO, "", ACCOUNTS, self.groups, known, ModelCatalog(), {B: 80})
+        self.assertEqual(chosen, B)
+
     def test_auto_without_any_quota_data_takes_the_first_group_account(self) -> None:
-        self.assertEqual(choose_account(PRO, "", ACCOUNTS, self.groups, {}, ModelCatalog()), A)
+        self.assertEqual(choose_account(PRO, "", ACCOUNTS, self.groups, {}, ModelCatalog(), {}), A)
 
     def test_auto_still_starts_when_every_group_account_is_known_refused(self) -> None:
         # The refusal may have lifted since: agy gets to judge the first account instead of the
         # start failing here for want of a candidate.
         known = {A: AccountQuota("ineligible"), B: AccountQuota("ineligible")}
-        self.assertEqual(choose_account(PRO, "", ACCOUNTS, self.groups, known, ModelCatalog()), A)
+        chosen = choose_account(PRO, "", ACCOUNTS, self.groups, known, ModelCatalog(), {})
+        self.assertEqual(chosen, A)
 
     def test_auto_only_looks_inside_the_group_it_was_asked_for(self) -> None:
         accounts = [*ACCOUNTS, "d@x.com"]
@@ -92,14 +100,15 @@ class ChooseAccountTest(unittest.TestCase):
             C: quota(gw=10, g5=10),
             "d@x.com": quota(gw=50, g5=50),
         }
-        chosen = choose_account("auto:Free", "gemini-x", accounts, groups, known, ModelCatalog())
+        catalog = ModelCatalog()
+        chosen = choose_account("auto:Free", "gemini-x", accounts, groups, known, catalog, {})
         self.assertEqual(chosen, "d@x.com")
 
     def test_auto_needs_two_accounts_in_the_group(self) -> None:
         alone = RotationGroups({"Pro": (A, B), "Solo": (C,)})
         for spec in ("auto:Solo", "auto:Nowhere"):
             with self.subTest(spec=spec), self.assertRaises(LaunchError) as caught:
-                choose_account(spec, "", ACCOUNTS, alone, {}, ModelCatalog())
+                choose_account(spec, "", ACCOUNTS, alone, {}, ModelCatalog(), {})
             self.assertIn(f"分组「{spec.removeprefix('auto:')}」", str(caught.exception))
 
 
@@ -120,7 +129,7 @@ class ChooseAccountForModelTest(unittest.TestCase):
     }
 
     def choose(self, spec: str, model: str, catalog: ModelCatalog) -> str:
-        return choose_account(spec, model, ACCOUNTS, self.groups, self.known, catalog)
+        return choose_account(spec, model, ACCOUNTS, self.groups, self.known, catalog, {})
 
     def test_auto_skips_group_accounts_that_do_not_list_the_model(self) -> None:
         catalog = catalog_of(a="old-model", b="new-model old-model", c="new-model")

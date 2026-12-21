@@ -62,6 +62,10 @@ export interface Account {
   has_login: boolean;
   /** The rotation group the account is in; null when it is in none and so never rotates. */
   rotation_group: string | null;
+  /** How strongly automatic switching prefers the account within its group, 1 to 100. */
+  weight: number;
+  /** The short name that stands for the account in commands; empty when it has none. */
+  alias: string;
   quota: Quota;
   tier?: TierInfo;
   /** The models agy lets this account select; absent until agy has listed them for it. */
@@ -96,7 +100,19 @@ export interface Health {
 }
 
 export type SessionState = 'starting' | 'running' | 'switching' | 'exhausted' | 'failed';
-export type SessionActivity = 'idle' | 'busy';
+/**
+ * What a running session is doing: working, or waiting for an approval (`confirm`), an answer
+ * (`input`) or a review (`review`); `subagent` when only a subagent runs.
+ */
+export type SessionActivity =
+  | 'starting'
+  | 'idle'
+  | 'working'
+  | 'subagent'
+  | 'confirm'
+  | 'input'
+  | 'review'
+  | 'error';
 export type ConnectionProblem = 'auth' | 'network';
 
 export interface SessionStatus {
@@ -107,6 +123,8 @@ export interface SessionStatus {
   conversation_id: string;
   title?: string;
   activity?: SessionActivity;
+  /** How many subagents run in the session, whatever it is doing. */
+  subagents?: number;
   message: string;
   updated_at: number;
   connection_problem?: ConnectionProblem;

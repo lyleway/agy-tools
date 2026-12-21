@@ -7,6 +7,7 @@ Google itself and prints the answer, so this tool never presents a credential to
 - agylib._platform (POS: 平台分发入口)
 - agylib.errors::ProbeCancelledError (POS: 面向用户的错误)
 - agylib.paths::AGY_BIN, PROBE_BIN_DIR (POS: 文件路径常量)
+- agylib.proxy::with_proxy (POS: 代理设置与注入)
 - agylib.quota::parse_usage (POS: 额度模型与解析)
 [OUTPUT]
 - run_agy / query_usage / query_models: 运行 agy 并取回结果
@@ -28,7 +29,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import IO, Literal, NamedTuple
 
-from agylib import _platform
+from agylib import _platform, proxy
 from agylib.errors import ProbeCancelledError
 
 # Exported: the agy the probes run is the one the hook self-test judges, and tests redirect it.
@@ -151,14 +152,16 @@ def run_agy(
     with tempfile.TemporaryDirectory(prefix="agyq-") as scratch:
         marker = Path(scratch) / "oauth-prompt"
         env = _platform.agy_spawn_env(
-            {
-                **os.environ,
-                **(extra_env or {}),
-                # TERM=dumb keeps agy away from the controlling terminal's settings.
-                "TERM": "dumb",
-                "PATH": os.pathsep.join([str(stub_dir), os.environ.get("PATH", "")]),
-                OAUTH_MARKER_ENV: str(marker),
-            }
+            proxy.with_proxy(
+                {
+                    **os.environ,
+                    **(extra_env or {}),
+                    # TERM=dumb keeps agy away from the controlling terminal's settings.
+                    "TERM": "dumb",
+                    "PATH": os.pathsep.join([str(stub_dir), os.environ.get("PATH", "")]),
+                    OAUTH_MARKER_ENV: str(marker),
+                }
+            )
         )
         popen_kwargs: dict[str, object] = {
             "stdin": subprocess.DEVNULL,

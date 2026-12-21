@@ -2,14 +2,17 @@
 
 [INPUT]
 - agylib.agy_process::Launch (POS: agy 子进程)
-- agylib.conversation_meta::ConversationLogTail, SummaryReader, app_data_dir_from_transcript,
-  normalize_title (POS: 对话元数据)
+- agylib.conversation_meta::ConversationLogTail, SummaryReader, TurnActivity,
+  app_data_dir_from_transcript, normalize_title (POS: 对话元数据)
 - agylib.events::ConnectionProblem, StopEvent, connection_problem_of (POS: Stop 事件解析)
+- agylib.hud::Status (POS: 会话 HUD)
 - agylib.proctree::detached_children, live_pids (POS: 进程树工具)
-- agylib.session_status::SessionActivity, SessionStatus (POS: 会话状态文件)
+- agylib.session_activity::activity_of (POS: 会话活动判定)
+- agylib.session_status::SessionStatus (POS: 会话状态文件)
 [OUTPUT]
-- TurnTracker: 维护当前会话 ID、标题、忙碌/空闲状态、后台脚本进程与连接异常
-[POS] 会话活动追踪器。融合 agy 日志、SQLite 摘要与独立子进程组状态，驱动 SessionStatus 同步。
+- TurnTracker: 维护当前会话 ID、标题、会话活动、后台脚本进程与连接异常
+[POS] 会话活动追踪器。融合 agy 日志、SQLite 摘要、状态栏载荷与独立子进程组状态，驱动 SessionStatus
+      同步。
 """
 
 from __future__ import annotations
@@ -23,15 +26,18 @@ from agylib.agy_process import Launch
 from agylib.conversation_meta import (
     ConversationLogTail,
     SummaryReader,
+    TurnActivity,
     app_data_dir_from_transcript,
     normalize_title,
 )
 from agylib.events import ConnectionProblem, StopEvent, connection_problem_of
-from agylib.session_status import SessionActivity, SessionStatus
+from agylib.hud import Status
+from agylib.session_activity import activity_of
+from agylib.session_status import SessionStatus
 
 
 class TurnTracker:
-    """Tracks conversation identity, model, turn busy/idle state, and connection diagnostics."""
+    """Tracks conversation identity, model, what the session does, and connection diagnostics."""
 
     def __init__(
         self,
@@ -52,7 +58,8 @@ class TurnTracker:
         self._waiting_background = False
         self._startup_detached_pids: set[int] = set()
         self._background_pids: set[int] = set()
-        self._observed_db_activity: dict[str, SessionActivity] = {}
+        self._observed_db_activity: dict[str, TurnActivity] = {}
+        self._live: Status | None = None
         self._model = ""
         self._model_label = ""
         self._model_id_for_label = model_id_for_label
@@ -75,10 +82,15 @@ class TurnTracker:
         self._startup_detached_pids.clear()
         self._background_pids.clear()
         self._observed_db_activity.clear()
+        self._live = None
 
     def snapshot_startup_detached(self, launch: Launch) -> None:
         if launch.child.poll() is None:
             self._startup_detached_pids = proctree.detached_children(launch.child.pid)
+
+    def observe_live(self, live: Status | None) -> None:
+        """Take the newest status payload of this launch's agy, None while it has given none."""
+        self._live = live
 
     def observe_model_label(self, label: str) -> None:
         """Take a model display label from agy's log or status line, keeping the last known id."""
@@ -140,6 +152,8 @@ class TurnTracker:
 
     def observe_ignored_stop(self, event: StopEvent) -> bool:
         """Record any connection problem on an ignored Stop event; true if turn succeeded."""
+        if event.ended_by_hook:
+            return False  # no model call was made: it says nothing about the account or the link
         if problem := connection_problem_of(event):
             self._connection_problem = problem
             self._connection_problem_at = time.time()
@@ -156,8 +170,11 @@ class TurnTracker:
             self.poll_log()
         meta = self._summaries.read(self.conversation_id)
         title = (meta.title if meta is not None else "") or self._fallback_title
-        activity = self._resolve_activity(
+        turn = self._resolve_activity(
             status, self.conversation_id, meta.activity if meta is not None else None
+        )
+        activity, subagents = (
+            activity_of(turn, self._live) if status.state == "running" else ("idle", 0)
         )
         model = self._model or None
         if write:
@@ -165,6 +182,7 @@ class TurnTracker:
                 conversation_id=self.conversation_id,
                 title=title,
                 activity=activity,
+                subagents=subagents,
                 model=model,
                 connection_problem=self._connection_problem,
                 connection_problem_at=self._connection_problem_at,
@@ -173,12 +191,13 @@ class TurnTracker:
             status.conversation_id = self.conversation_id
             status.title = title
             status.activity = activity
+            status.subagents = subagents
             if model is not None:
                 status.model = model
 
     def _resolve_activity(
-        self, status: SessionStatus, conversation_id: str, db_activity: SessionActivity | None
-    ) -> SessionActivity:
+        self, status: SessionStatus, conversation_id: str, db_activity: TurnActivity | None
+    ) -> TurnActivity:
         if status.state != "running":
             return "idle"
         if self._background_pids:

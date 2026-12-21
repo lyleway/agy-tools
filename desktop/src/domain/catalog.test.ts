@@ -12,6 +12,8 @@ function account(email: string, available?: Model[]): Account {
     auth_method: 'consumer',
     has_login: true,
     rotation_group: null,
+    weight: 50,
+    alias: '',
     quota: { state: 'ok' },
     ...(available === undefined ? {} : { available_models: available }),
   };

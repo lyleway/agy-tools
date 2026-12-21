@@ -2,8 +2,8 @@
 
 [INPUT]
 - agylib.events::ConnectionProblem (POS: Stop 事件解析)
-- agylib.session_status::SessionActivity (POS: 会话状态文件)
 [OUTPUT]
+- TurnActivity: 对话库说的忙闲
 - ConversationLogTail: 增量追踪 agy 日志里的当前对话 id 与数据目录
 - SummaryReader: 只读查询 agy 的对话摘要库取得标题与运行态
 - app_data_dir_from_transcript / normalize_title: 路径推导与标题规范化
@@ -19,10 +19,10 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 from urllib.parse import unquote, urlparse
 
 from agylib.events import ConnectionProblem
-from agylib.session_status import SessionActivity
 
 _ACTIVE_CONVERSATION = re.compile(r"(?:Created|Streaming) conversation ([0-9a-fA-F-]+)\b")
 _APP_DATA_DIR = re.compile(r"CLI app data directory:\s*(.+)")
@@ -53,11 +53,14 @@ _RUNNING_STATUSES = frozenset({"CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS
 _SQLITE_TIMEOUT_SECONDS = 0.05
 _SUMMARIES_DB = "conversation_summaries.db"
 
+# Whether the conversation database says the agent runs a turn.
+TurnActivity = Literal["idle", "busy"]
+
 
 @dataclass(frozen=True)
 class ConversationMeta:
     title: str
-    activity: SessionActivity
+    activity: TurnActivity
 
 
 @dataclass(frozen=True)
@@ -368,6 +371,6 @@ class SummaryReader:
             raw_title, raw_preview, raw_status, raw_not_fully_idle = row
             title = normalize_title(str(raw_title or "")) or normalize_title(str(raw_preview or ""))
             is_busy = str(raw_status or "") in _RUNNING_STATUSES or bool(raw_not_fully_idle)
-            activity: SessionActivity = "busy" if is_busy else "idle"
+            activity: TurnActivity = "busy" if is_busy else "idle"
             return (True, ConversationMeta(title=title, activity=activity))
         return (False, None)

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import type { MockBridge } from '../bridge/mock-types';
 import { useAccounts } from '../state/accounts';
+import { useProxy } from '../state/proxy';
 import { useUi } from '../state/ui';
 import type { SessionPreset } from '../state/ui';
 import { NewSessionDialog } from '../components/dialogs/NewSessionDialog';
@@ -13,6 +14,7 @@ type BridgeOptions = Parameters<typeof installBridge>[0];
 export async function prepare(options?: BridgeOptions) {
   const bridge = installBridge(options);
   await useAccounts.getState().load();
+  await useProxy.getState().load();
   useUi.getState().setHome('/Users/me');
   return bridge;
 }

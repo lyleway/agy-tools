@@ -1,0 +1,18 @@
+.proxy-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.proxy-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.proxy-toggle input {
+  margin: 0;
+  accent-color: var(--accent);
+}

@@ -1,0 +1,6 @@
+{
+  "preset": "dashboard",
+  "theme": "auto",
+  "barStyle": "segments",
+  "barWidth": 6
+}

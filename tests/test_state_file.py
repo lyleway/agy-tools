@@ -9,7 +9,13 @@ from pathlib import Path
 from unittest import mock
 
 from agylib._platform import DefaultFileLock
-from agylib.state_file import read_object, replace_object, try_exclusive, wait_exclusive
+from agylib.state_file import (
+    read_object,
+    replace_object,
+    try_exclusive,
+    update_object,
+    wait_exclusive,
+)
 from tests.tmpdir import TempDirTestCase
 
 
@@ -79,6 +85,71 @@ class ReplaceObjectTest(TempDirTestCase):
         ):
             replace_object(self.path, {"a": 1})
         self.assertFalse(self.path.exists())
+
+
+class UpdateObjectTest(TempDirTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.path = self.tmp / "state" / "state.json"
+
+    @staticmethod
+    def add_one(stored: dict[str, object]) -> dict[str, object]:
+        count = stored.get("n", 0)
+        assert isinstance(count, int)
+        return {**stored, "n": count + 1}
+
+    def test_the_change_is_made_to_what_the_file_holds_now(self) -> None:
+        replace_object(self.path, {"n": 4, "keep": "me"})
+        self.assertTrue(update_object(self.path, self.add_one, 5.0))
+        self.assertEqual(read_object(self.path), {"n": 5, "keep": "me"})
+
+    def test_a_file_that_is_not_there_yet_is_changed_from_an_empty_object(self) -> None:
+        self.assertTrue(update_object(self.path, self.add_one, 5.0))
+        self.assertEqual(read_object(self.path), {"n": 1})
+
+    def test_a_file_that_is_no_object_is_changed_from_an_empty_object(self) -> None:
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("[1, 2]", encoding="utf-8")
+        self.assertTrue(update_object(self.path, self.add_one, 5.0))
+        self.assertEqual(read_object(self.path), {"n": 1})
+
+    def test_changes_made_at_the_same_time_are_all_applied(self) -> None:
+        editors = [
+            threading.Thread(target=update_object, args=(self.path, self.add_one, 5.0))
+            for _ in range(12)
+        ]
+        for editor in editors:
+            editor.start()
+        for editor in editors:
+            editor.join()
+        self.assertEqual(read_object(self.path), {"n": 12})
+
+    def test_a_file_another_editor_holds_is_left_alone_after_the_wait(self) -> None:
+        replace_object(self.path, {"n": 1})
+        with (
+            wait_exclusive(self.path.with_suffix(".lock"), 5.0),
+            mock.patch("agylib.state_file.time.sleep"),
+        ):
+            self.assertFalse(update_object(self.path, self.add_one, 0.0))
+        self.assertEqual(read_object(self.path), {"n": 1})
+
+    def test_a_change_that_fails_leaves_the_file_and_frees_it_for_the_next_editor(self) -> None:
+        replace_object(self.path, {"n": 1})
+
+        def refuse(_stored: dict[str, object]) -> dict[str, object]:
+            raise ValueError("no")
+
+        with self.assertRaises(ValueError):
+            update_object(self.path, refuse, 5.0)
+        self.assertEqual(read_object(self.path), {"n": 1})
+        self.assertTrue(update_object(self.path, self.add_one, 5.0))
+
+    def test_a_write_that_fails_is_raised(self) -> None:
+        with (
+            mock.patch.object(Path, "write_text", side_effect=OSError("read-only")),
+            self.assertRaises(OSError),
+        ):
+            update_object(self.path, self.add_one, 5.0)
 
 
 class TryExclusiveTest(TempDirTestCase):

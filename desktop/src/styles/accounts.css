@@ -109,6 +109,10 @@
   flex: 1 0 100%;
   margin: 0;
 }
+.account-card__alias {
+  color: var(--text-2);
+  font-family: var(--mono);
+}
 .account-card__summary {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -136,6 +140,29 @@
 .account-card__stale.is-urgent {
   color: var(--warn);
   font-weight: 550;
+}
+.account-traits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-top: 12px;
+  font-size: 12px;
+}
+.trait {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.trait__input {
+  width: 132px;
+  height: 28px;
+  font-size: 12px;
+}
+.trait__input--number {
+  width: 56px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .account-card__actions {
   display: flex;

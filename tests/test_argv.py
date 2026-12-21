@@ -96,6 +96,16 @@ class ResumeArgsTest(unittest.TestCase):
             resume_args(["--model=old"], "ID", "继续", model=None), ["--model=old", *RESUME]
         )
 
+    def test_without_a_prompt_the_conversation_is_only_reopened(self) -> None:
+        args = ["--model", "m", "-c", "-i", "hello", "--effort", "high"]
+        self.assertEqual(
+            resume_args(args, "ID", None), ["--model", "m", "--effort", "high", "--conversation=ID"]
+        )
+        self.assertEqual(
+            resume_args(args, "ID", None, model="new"),
+            ["--effort", "high", "--model", "new", "--conversation=ID"],
+        )
+
     def test_dangling_model_flag_does_not_crash(self) -> None:
         self.assertEqual(
             resume_args(["--effort", "high", "--model"], "ID", "继续", model="new"),

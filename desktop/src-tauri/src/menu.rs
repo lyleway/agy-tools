@@ -46,6 +46,13 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         .about_with_text("关于 Agy 管家", Some(about))
         .separator()
         .item(&item(app, "accounts", "账号管理…", "CmdOrCtrl+,")?)
+        .item(&MenuItem::with_id(
+            app,
+            "terminal-settings",
+            "终端设置…",
+            true,
+            None::<&str>,
+        )?)
         .separator()
         .hide_with_text("隐藏 Agy 管家")
         .hide_others_with_text("隐藏其他")
@@ -105,8 +112,12 @@ fn edit_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
 }
 
 fn view_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
-    let builder = SubmenuBuilder::new(app, "显示")
-        .item(&item(app, "refresh-quota", "刷新额度", "CmdOrCtrl+R")?);
+    let builder = SubmenuBuilder::new(app, "显示").item(&item(
+        app,
+        "refresh-quota",
+        "刷新额度",
+        "CmdOrCtrl+R",
+    )?);
     #[cfg(target_os = "macos")]
     let builder = builder.separator().fullscreen_with_text("进入全屏");
     builder.build()

@@ -4,7 +4,6 @@ import type { MockBridge } from '../bridge/mock-types';
 import { installBridge, resetApp } from '../test/harness';
 import { useAccounts } from './accounts';
 import { useAppAuto } from './appAuto';
-import { applyDefaultProxy } from './commands';
 import { useUi } from './ui';
 import { connect } from './wiring';
 
@@ -261,32 +260,5 @@ describe('the task that switches the Antigravity app', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(stop).toHaveBeenCalledOnce();
-  });
-});
-
-describe('a new default proxy', () => {
-  it('starts the running task over, at once, so that it uses the proxy', async () => {
-    const bridge = await open('Pro');
-    const start = vi.spyOn(bridge, 'startAppAuto');
-    const stop = vi.spyOn(bridge, 'stopAppAuto');
-
-    await applyDefaultProxy('http://127.0.0.1:7890');
-    expect(stop).toHaveBeenCalledOnce();
-    await vi.advanceTimersByTimeAsync(10);
-
-    expect(start).toHaveBeenCalledOnce();
-    expect(appAuto().running).toBe(true);
-    // Starting over on purpose is not a failure to tell about.
-    expect(toasts()).toEqual([]);
-  });
-
-  it('leaves alone a task that is not running', async () => {
-    const bridge = await open();
-    const stop = vi.spyOn(bridge, 'stopAppAuto');
-
-    await applyDefaultProxy('http://127.0.0.1:7890');
-
-    expect(stop).not.toHaveBeenCalled();
-    expect(bridge.controls.appAutoRunning()).toBe(false);
   });
 });

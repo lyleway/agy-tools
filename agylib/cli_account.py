@@ -1,6 +1,7 @@
 """agy-who / agy-use: show and switch the live agy account.
 
 [INPUT]
+- agylib.account_aliases::email_of, load_aliases (POS: 账号别名)
 - agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.cli_quota (POS: 额度概览命令)
 [OUTPUT]
@@ -14,6 +15,7 @@ import sys
 from collections.abc import Sequence
 
 from agylib import cli_quota
+from agylib.account_aliases import email_of, load_aliases
 from agylib.accounts import AccountError, AccountStore, load_accounts
 
 _DEFAULT_DOMAIN = "gmail.com"
@@ -62,7 +64,8 @@ def use_main(argv: Sequence[str]) -> int:
         print("已取消")
         return 0
     if "@" not in target:
-        target = f"{target}@{_DEFAULT_DOMAIN}"
+        # An alias names its account; a bare name is otherwise taken for a Gmail address.
+        target = email_of(target, load_aliases()) or f"{target}@{_DEFAULT_DOMAIN}"
 
     if target == current:
         print(f"当前已经是 {target}")

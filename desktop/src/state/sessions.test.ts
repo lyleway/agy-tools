@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { created } from '../test/fakeTerminal';
 import { installBridge, resetApp } from '../test/harness';
+import { statusOn } from '../test/sessionStatus';
 import { loadSavedSessions } from './prefs';
 import { useSessions } from './sessions';
 import type { StartOptions } from './sessions';
@@ -183,16 +184,6 @@ describe('activate and cycle', () => {
 });
 
 describe('account changes of an auto-rotating session', () => {
-  const statusOn = (account: string) => ({
-    mode: 'auto' as const,
-    model: '',
-    account,
-    state: 'running' as const,
-    conversation_id: 'c1',
-    message: '',
-    updated_at: 0,
-  });
-
   it('tells the user when the session moves to another account', async () => {
     installBridge();
     const id = await useSessions.getState().start(AUTO_OPTIONS);
@@ -236,34 +227,6 @@ describe('account changes of an auto-rotating session', () => {
 
     useSessions.getState().applyStatus(id, { ...statusOn('bob.work@gmail.com'), title: '' });
     expect(sessions()[0]?.title).toBe('demo');
-  });
-
-  it('marks a background session unread when it finishes a turn or exits, and clears on focus', async () => {
-    installBridge();
-    const first = await useSessions.getState().start(AUTO_OPTIONS);
-    const second = await useSessions.getState().start(AUTO_OPTIONS);
-    expect(useSessions.getState().activeId).toBe(second);
-
-    useSessions.getState().applyStatus(first, { ...statusOn('alice@gmail.com'), activity: 'busy' });
-    expect(sessions()[0]?.unread).toBeFalsy();
-
-    useSessions.getState().applyStatus(first, { ...statusOn('alice@gmail.com'), activity: 'idle' });
-    expect(sessions()[0]?.unread).toBe(true);
-
-    // Resuming execution in background (e.g. after a sub-command) clears the stale unread dot.
-    useSessions.getState().applyStatus(first, { ...statusOn('alice@gmail.com'), activity: 'busy' });
-    expect(sessions()[0]?.unread).toBe(false);
-
-    // Truly finishing again restores the unread dot until the user focuses it.
-    useSessions.getState().applyStatus(first, { ...statusOn('alice@gmail.com'), activity: 'idle' });
-    expect(sessions()[0]?.unread).toBe(true);
-
-    useSessions.getState().activate(first);
-    expect(sessions()[0]?.unread).toBe(false);
-
-    useSessions.getState().activate(second);
-    useSessions.getState().applyExit(first, 0);
-    expect(sessions()[0]?.unread).toBe(true);
   });
 
   it('persists sessions with a conversation id and restores them on relaunch as ended', async () => {
@@ -395,7 +358,7 @@ describe('account changes of an auto-rotating session', () => {
 
     // Even after submitting prompts and going busy, arbitrary PTY output (user paste, code, tests)
     // must never trigger a false-positive connectionProblem banner.
-    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), activity: 'busy' });
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), activity: 'working' });
     emitBytes?.(enc.encode('UNAUTHENTICATED (code 401): pasted log\nEligibility check failed: EOF\n'));
     expect(sessions()[0]?.status?.connection_problem).toBeUndefined();
 

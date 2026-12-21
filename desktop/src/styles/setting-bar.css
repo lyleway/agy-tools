@@ -1,0 +1,71 @@
+/* A setting that sits in a dialog as one line: what it is now, and the way to change it. */
+.setting-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+.notice + .setting-bar {
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+.setting-bar--editing {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.setting-bar__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.setting-bar__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.setting-bar__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-2);
+}
+.setting-bar__label {
+  flex: none;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.setting-bar__value {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.setting-bar__value.is-empty {
+  color: var(--text-3);
+  font-family: var(--font);
+}
+.setting-bar__value.is-trouble {
+  color: var(--warn);
+}
+.setting-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.setting-bar__actions--end {
+  justify-content: flex-end;
+}

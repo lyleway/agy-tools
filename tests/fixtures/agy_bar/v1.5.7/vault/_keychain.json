@@ -1,0 +1,6 @@
+{
+  "agy-bar-account": {
+    "acct-e0cf813279a6": "{\"auth_method\":\"consumer\",\"id_token_email\":\"bob@example.com\",\"token\":{\"access_token\":\"ya29.fake-access-2\",\"refresh_token\":\"1//fake-refresh-2\",\"token_type\":\"Bearer\",\"expiry\":\"2099-01-01T00:00:00Z\",\"id_token\":\"eyJhbGciOiJub25lIn0.eyJlbWFpbCI6ImJvYkBleGFtcGxlLmNvbSIsInN1YiI6InN1Yi0yIn0.fake-signature\"}}",
+    "acct-8c9ff02a1b61": "{\"auth_method\":\"consumer\",\"token\":{\"access_token\":\"ya29.fake-access-4\",\"refresh_token\":\"1//fake-refresh-4\",\"token_type\":\"Bearer\",\"expiry\":\"2099-01-01T00:00:00Z\",\"id_token\":\"eyJhbGciOiJub25lIn0.eyJlbWFpbCI6ImRhdmVAZXhhbXBsZS5jb20iLCJzdWIiOiJzdWItNCJ9.fake-signature\"}}"
+  }
+}

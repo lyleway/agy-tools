@@ -82,6 +82,9 @@ class AppPaths:
 class HookCommands:
     stop: str
     guard: str
+    # Whether the guard hook answers the commands typed into a session, which is what makes
+    # their skills worth installing.
+    answers_commands: bool
 
 
 @dataclass(frozen=True)

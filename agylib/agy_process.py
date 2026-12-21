@@ -7,15 +7,17 @@ killed. Their pids are noted while agy runs, since once agy exits they cannot be
 [INPUT]
 - agylib._platform (POS: 平台分发入口)
 - agylib.events::EventTail (POS: Stop 事件解析)
-- agylib.hooks::EVENTS_ENV (POS: agy 钩子配置)
+- agylib.hooks::ACCOUNT_ENV, AUTO_BIN_ENV, EVENTS_ENV (POS: agy 钩子配置)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)
+- agylib.paths::AGY_AUTO_BIN (POS: 文件路径常量)
 - agylib.proctree (POS: 进程树工具)
+- agylib.proxy::with_proxy (POS: 代理设置与注入)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
 - agylib.terminal (POS: 终端复位)
 [OUTPUT]
 - AgyProcess: 启动、停止、转发信号与回收 agy 子进程
 - Launch: 一次运行的进程与它的事件文件
-[POS] agy 子进程。启动 agy 并为它备好事件文件，请它退出，并回收它留下的辅助进程。
+[POS] agy 子进程。启动 agy 并为它备好事件文件与代理环境，请它退出，并回收它留下的辅助进程。
 """
 
 from __future__ import annotations
@@ -27,10 +29,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from agylib import _platform, proctree, terminal
+from agylib import _platform, proctree, proxy, terminal
 from agylib.events import EventTail
-from agylib.hooks import EVENTS_ENV
+from agylib.hooks import ACCOUNT_ENV, AUTO_BIN_ENV, EVENTS_ENV
 from agylib.live_quota import LiveQuota
+from agylib.paths import AGY_AUTO_BIN
 from agylib.supervisor_settings import Settings
 
 
@@ -72,13 +75,19 @@ class AgyProcess:
     def running(self) -> bool:
         return self.current().child.poll() is None
 
-    def spawn(self, args: Sequence[str]) -> None:
+    def spawn(self, args: Sequence[str], account: str = "") -> None:
+        """Start agy on `account` (the one its login names; empty when that is not known)."""
         self.discard_events()
         self._launches += 1
         self._events_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         events_path = self._events_dir / f"{os.getpid()}-{self._launches}.jsonl"
         events_path.touch(mode=0o600)
-        env = _platform.agy_spawn_env({**os.environ, EVENTS_ENV: str(events_path)})
+        reported = {
+            EVENTS_ENV: str(events_path),
+            AUTO_BIN_ENV: str(AGY_AUTO_BIN),
+            **({ACCOUNT_ENV: account} if account else {}),
+        }
+        env = _platform.agy_spawn_env(proxy.with_proxy({**os.environ, **reported}))
         argv = self._live.wrap(self._agy_bin, args) if self._live is not None else args
         child = subprocess.Popen(_platform.command_for(self._agy_bin, argv), env=env)
         self._launch = Launch(child, EventTail(events_path), events_path)

@@ -14,7 +14,8 @@ fact that cannot contradict itself.
 - RotationGroups / Peers: 各分组及其账号；一个账号可以换到的同组账号
 - load_rotation_groups: 读取分组（分组文件不存在时，一次性接管旧的手动账号名单）
 - assign / forget: 设置或取消一个账号的分组、账号移除时一并清掉
-- GroupError / MAX_NAME_LENGTH: 分组名不合要求或没能保存
+- clean_name: 把用户给的话整理成分组名，不合要求就报错
+- GroupError / MAX_NAME_LENGTH / DEFAULT_GROUP: 分组名不合要求或没能保存；默认分组的名字
 [POS] 轮换分组。哪些账号互为自动换号的候选：每个账号至多属于一个用户命名的分组，不在任何分组里的账号
       只在用户手动选择时使用。
 """
@@ -37,8 +38,9 @@ MAX_NAME_LENGTH = 24
 # An edit is one read and one write of a small file, so another one waits only a moment.
 _EDIT_WAIT_SECONDS = 5.0
 _EDIT_POLL_SECONDS = 0.02
-# Where accounts that were not manual-only land the first time the groups are read.
-_MIGRATED_GROUP = "默认"
+# The group accounts land in when nothing says otherwise: the first time the groups are read, and
+# when accounts come from another tool that rotated them.
+DEFAULT_GROUP = "默认"
 _MANUAL_ONLY_NAME = "agy-manual-only.txt"
 _NOT_SAVED = "没能保存分组设置，请确认磁盘可以写入后再试"
 
@@ -79,7 +81,7 @@ def _seed(accounts_file: Path, groups_file: Path) -> dict[str, str]:
     """Every listed account the manual-only list, next to the groups file, did not leave out."""
     manual_only = set(load_accounts(groups_file.with_name(_MANUAL_ONLY_NAME)))
     return {
-        email: _MIGRATED_GROUP for email in load_accounts(accounts_file) if email not in manual_only
+        email: DEFAULT_GROUP for email in load_accounts(accounts_file) if email not in manual_only
     }
 
 
@@ -144,6 +146,12 @@ def _canonical(name: str, existing: Iterable[str]) -> str:
         raise GroupError(f"分组名最多 {MAX_NAME_LENGTH} 个字，且不能含有特殊字符")
     folded = name.casefold()
     return next((known for known in existing if known.casefold() == folded), name)
+
+
+def clean_name(group: str) -> str:
+    """`group` as a group name (runs of blanks squeezed); GroupError when it cannot be one."""
+    name = " ".join(group.split())
+    return _canonical(name, ()) if name else ""
 
 
 def load_rotation_groups(

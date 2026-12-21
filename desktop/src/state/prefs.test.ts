@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadLaunch, loadSavedSessions, saveLaunch, saveSavedSessions } from './prefs';
+import {
+  forgetLegacyProxy,
+  loadLaunch,
+  loadSavedSessions,
+  rememberRecentProxy,
+  saveLaunch,
+  saveSavedSessions,
+  takeLegacyProxy,
+} from './prefs';
 import type { SavedSession } from './prefs';
 
 const saved = (id: string, account: string): SavedSession => ({
@@ -83,5 +91,42 @@ describe('the sessions an older version saved as rotating in the whole pool', ()
     store('sessions', [saved('s1', 'auto'), { id: 's2' }]);
 
     expect(loadSavedSessions()).toEqual([]);
+  });
+});
+
+describe('the proxies that were used lately', () => {
+  it('are listed newest first, each once, and only a few of them', () => {
+    ['http://a:1', 'http://b:2', 'http://c:3', 'http://d:4', 'http://e:5', 'http://c:3'].forEach(
+      rememberRecentProxy,
+    );
+
+    expect(loadLaunch().recentProxies).toEqual(['http://c:3', 'http://e:5', 'http://d:4', 'http://b:2']);
+  });
+
+  it('take in the proxy a session started with, and nothing when it had none', () => {
+    const launch = { cwd: '/Users/me', model: '', account: '' };
+
+    saveLaunch({ ...launch, proxy: 'http://127.0.0.1:7890' });
+    saveLaunch(launch);
+    saveLaunch({ ...launch, proxy: '' });
+
+    expect(loadLaunch().recentProxies).toEqual(['http://127.0.0.1:7890']);
+  });
+});
+
+describe('the proxy an earlier version kept only in this app', () => {
+  it('is read as it was kept, and forgotten together with the copy the launch choice held', () => {
+    store('defaultProxy', 'http://127.0.0.1:7890');
+    store('proxy', 'http://127.0.0.1:7890');
+
+    expect(takeLegacyProxy()).toBe('http://127.0.0.1:7890');
+    forgetLegacyProxy();
+
+    expect(takeLegacyProxy()).toBe('');
+    expect(localStorage.getItem('agy.proxy')).toBeNull();
+  });
+
+  it('is nothing where none was kept', () => {
+    expect(takeLegacyProxy()).toBe('');
   });
 });

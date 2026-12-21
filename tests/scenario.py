@@ -60,6 +60,7 @@ THIRD_PARTY_USAGE_LIMIT = (
     "4h59m45s."
 )
 RESUME = [f"--conversation={CONVERSATION}", "-i", "继续"]
+REOPEN = [f"--conversation={CONVERSATION}"]  # a session moved at the user's request: no message
 WATCHDOG_SECONDS = 30.0
 _STATUS_PAYLOAD: dict[str, object] = json.loads(
     (FIXTURES / "status_payload.json").read_text(encoding="utf-8")
@@ -71,6 +72,11 @@ Pick = Choice | Shortfall | Exception
 
 def quota_event(after: float = 0.1, **extra: object) -> dict[str, object]:
     return {"after": after, "reason": "ERROR", "error": QUOTA, **extra}
+
+
+def swap_event(to: str = "", after: float = 0.1, **extra: object) -> dict[str, object]:
+    """A `/swap` typed in the session, for `to` (empty: whichever account suits best)."""
+    return {"after": after, "swap_to": to, **extra}
 
 
 def third_party_event(after: float = 0.1, **extra: object) -> dict[str, object]:

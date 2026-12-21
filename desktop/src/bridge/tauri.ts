@@ -1,6 +1,9 @@
 /**
  * [INPUT]
  * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - domain/migration::MigrationPlan, MigrationUndone (POS: 从 agy-bar 迁移)
+ * - domain/proxy::ProxyMode, ProxyStatus (POS: 网络代理规则)
+ * - domain/terminal::DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
@@ -12,6 +15,9 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import type { MigrationPlan, MigrationUndone } from '../domain/migration';
+import type { ProxyMode, ProxyStatus } from '../domain/proxy';
+import type { DisplayItem, DisplaySettings, TerminalStatus } from '../domain/terminal';
 import type {
   AccountsSnapshot,
   Health,
@@ -45,14 +51,26 @@ interface Commands {
     args: { email: string; group: string };
     result: { group: string | null };
   };
+  set_weight: { args: { email: string; weight: number }; result: { weight: number } };
+  set_alias: { args: { email: string; alias: string }; result: { alias: string } };
   remove_account: { args: { email: string }; result: undefined };
   switch_app: {
     args: { email: string; quitRunning: boolean };
     result: { status: AppSwitchStatus };
   };
   set_app_auto_group: { args: { group: string }; result: { group: string | null } };
+  terminal_status: { args: undefined; result: TerminalStatus };
+  terminal_install: { args: undefined; result: TerminalStatus };
+  terminal_uninstall: { args: undefined; result: TerminalStatus };
+  display_settings: { args: undefined; result: DisplaySettings };
+  set_display: { args: { item: DisplayItem; enabled: boolean }; result: { enabled: boolean } };
+  migration_preview: { args: { accountsOnly: boolean }; result: MigrationPlan };
+  migration_apply: { args: { accountsOnly: boolean }; result: MigrationPlan };
+  migration_rollback: { args: undefined; result: MigrationUndone };
   default_directory: { args: undefined; result: string };
-  set_default_proxy: { args: { proxy: string }; result: string };
+  proxy_status: { args: undefined; result: ProxyStatus };
+  proxy_set: { args: { mode: ProxyMode; url: string }; result: ProxyStatus };
+  proxy_bypass: { args: { hosts: string[] }; result: ProxyStatus };
   start_refresh: { args: { force: boolean; email: string | null }; result: undefined };
   start_add_account: { args: undefined; result: undefined };
   submit_auth_code: { args: { code: string }; result: undefined };
@@ -136,19 +154,31 @@ export const tauriBridge: Bridge = {
   conversationModel: async (id) => (await call('conversation_model', { id })).model,
   setRotationGroup: async (email, group) =>
     (await call('set_rotation_group', { email, group })).group,
+  setWeight: async (email, weight) => (await call('set_weight', { email, weight })).weight,
+  setAlias: async (email, alias) => (await call('set_alias', { email, alias })).alias,
   removeAccount: (email) => call('remove_account', { email }),
   switchApp: async (email, quitRunning) =>
     (await call('switch_app', { email, quitRunning })).status,
   setAppAutoGroup: async (group) => (await call('set_app_auto_group', { group })).group,
   startAppAuto: () => call('start_app_auto'),
   stopAppAuto: () => call('stop_app_auto'),
+  terminalStatus: () => call('terminal_status'),
+  terminalInstall: () => call('terminal_install'),
+  terminalUninstall: () => call('terminal_uninstall'),
+  displaySettings: () => call('display_settings'),
+  setDisplay: async (item, enabled) => (await call('set_display', { item, enabled })).enabled,
+  migrationPreview: (accountsOnly) => call('migration_preview', { accountsOnly }),
+  migrationApply: (accountsOnly) => call('migration_apply', { accountsOnly }),
+  migrationRollback: () => call('migration_rollback'),
   defaultDirectory: () => call('default_directory'),
   pickDirectory: async (start) => {
     const chosen = await open({ directory: true, multiple: false, defaultPath: start });
     return typeof chosen === 'string' ? chosen : null;
   },
   openUrl: (url) => openUrl(url),
-  setDefaultProxy: (proxy) => call('set_default_proxy', { proxy }),
+  proxyStatus: () => call('proxy_status'),
+  proxySet: (mode, url) => call('proxy_set', { mode, url }),
+  proxyBypass: (hosts) => call('proxy_bypass', { hosts }),
 
   startRefresh: (force, email) => call('start_refresh', { force, email: email ?? null }),
   startAddAccount: () => call('start_add_account'),

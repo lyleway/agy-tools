@@ -3,7 +3,8 @@
  * - bridge::getBridge (POS: 后端桥入口)
  * - domain/format::folderName, localPart (POS: 文案格式化)
  * - domain/rotation::autoGroup (POS: 轮换分组)
- * - domain/session::currentAccount, isRotating (POS: 会话状态语义)
+ * - domain/session::currentAccount, displayStateOf, isMidTurn, isRotating, isWorking, needsUser,
+ *   phaseOf, sessionTitle (POS: 会话状态语义)
  * - domain/types::Session, SessionStatus (POS: 领域类型)
  * - state/prefs::loadSavedSessions, loadTerminalAppearance, loadTerminalFontSize,
  *   saveSavedSessions (POS: 本地偏好)
@@ -26,7 +27,10 @@ import { autoGroup } from '../domain/rotation';
 import {
   currentAccount,
   displayStateOf,
+  isMidTurn,
   isRotating,
+  isWorking,
+  needsUser,
   phaseOf,
   sessionTitle,
 } from '../domain/session';
@@ -220,10 +224,11 @@ export const useSessions = create<SessionsState>()((set, get) => {
       const prevDisplay = displayStateOf(session);
       const nextDisplay = displayStateOf({ ...session, status });
       const background = id !== get().activeId;
-      const continuing = nextDisplay === 'busy' || nextDisplay === 'switching';
+      const continuing = isWorking(nextDisplay) || nextDisplay === 'switching';
       const needsAttention =
         background &&
-        ((prevDisplay === 'busy' && nextDisplay === 'idle') ||
+        ((isMidTurn(prevDisplay) && nextDisplay === 'idle') ||
+          (needsUser(nextDisplay) && nextDisplay !== prevDisplay) ||
           (prevPhase !== 'exhausted' && status.state === 'exhausted') ||
           (prevPhase !== 'failed' && status.state === 'failed'));
       const reportedModel = status.model.trim();

@@ -114,42 +114,6 @@ describe('reload', () => {
   });
 });
 
-describe('setRotationGroup', () => {
-  it('shows the group the backend settled on, and keeps it', async () => {
-    const bridge = installBridge();
-    await useAccounts.getState().load();
-
-    // A name spelled like an existing group joins it, and the account shows the group's spelling.
-    const saved = await useAccounts.getState().setRotationGroup('carol@gmail.com', '  pro ');
-
-    expect(saved).toBe(true);
-    expect(accountOf(snapshot(), 'carol@gmail.com')?.rotation_group).toBe('Pro');
-    expect(accountOf(await bridge.accounts(), 'carol@gmail.com')?.rotation_group).toBe('Pro');
-  });
-
-  it('takes the account out of its group when the name is empty', async () => {
-    const bridge = installBridge();
-    await useAccounts.getState().load();
-
-    await useAccounts.getState().setRotationGroup('alice@gmail.com', '');
-
-    expect(accountOf(snapshot(), 'alice@gmail.com')?.rotation_group).toBeNull();
-    expect(accountOf(await bridge.accounts(), 'alice@gmail.com')?.rotation_group).toBeNull();
-  });
-
-  it('says so and leaves the account as it was when the name is refused', async () => {
-    const bridge = installBridge();
-    await useAccounts.getState().load();
-    vi.spyOn(bridge, 'setRotationGroup').mockRejectedValueOnce(new Error('没能保存'));
-
-    const saved = await useAccounts.getState().setRotationGroup('alice@gmail.com', 'Team');
-
-    expect(saved).toBe(false);
-    expect(accountOf(snapshot(), 'alice@gmail.com')?.rotation_group).toBe('Pro');
-    expect(toasts()).toEqual(['没能保存']);
-  });
-});
-
 describe('remove', () => {
   it('drops the account from the list', async () => {
     installBridge();

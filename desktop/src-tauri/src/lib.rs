@@ -1,10 +1,11 @@
 // [INPUT]
 // - commands (POS: 窗口命令)
+// - commands_proxy (POS: 网络代理的窗口命令)
+// - commands_terminal (POS: 终端相关的窗口命令)
 // - core (POS: Python 核心调用)
 // - menu::build (POS: 原生菜单栏)
 // - platform (POS: 跨平台原生原语层)
 // - proc (POS: 带期限的子进程)
-// - proxy::AppProxy (POS: 网络代理支持)
 // - pty (POS: 伪终端子进程)
 // - release (POS: 发布元数据解析)
 // - sessions::Sessions (POS: 终端会话管理)
@@ -20,6 +21,8 @@
 //       退出时收尾会话与流式任务，启动时清理过期的状态文件。
 
 mod commands;
+mod commands_proxy;
+mod commands_terminal;
 mod core;
 mod menu;
 mod platform;
@@ -35,7 +38,6 @@ mod tray;
 mod updater;
 mod updater_ops;
 
-use proxy::AppProxy;
 use sessions::Sessions;
 use stream::Streams;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
@@ -50,7 +52,6 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(AppProxy::default())
         .manage(Sessions::default())
         .manage(Streams::default())
         .manage(Updater::default())
@@ -86,11 +87,12 @@ pub fn run() {
             commands::conversations,
             commands::conversation_model,
             commands::set_rotation_group,
+            commands::set_weight,
+            commands::set_alias,
             commands::remove_account,
             commands::switch_app,
             commands::set_app_auto_group,
             commands::default_directory,
-            commands::set_default_proxy,
             commands::start_refresh,
             commands::start_add_account,
             commands::submit_auth_code,
@@ -108,6 +110,17 @@ pub fn run() {
             commands::check_update,
             commands::prepare_update,
             commands::apply_update,
+            commands_terminal::terminal_status,
+            commands_terminal::terminal_install,
+            commands_terminal::terminal_uninstall,
+            commands_terminal::display_settings,
+            commands_terminal::set_display,
+            commands_terminal::migration_preview,
+            commands_terminal::migration_apply,
+            commands_terminal::migration_rollback,
+            commands_proxy::proxy_status,
+            commands_proxy::proxy_set,
+            commands_proxy::proxy_bypass,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the app")

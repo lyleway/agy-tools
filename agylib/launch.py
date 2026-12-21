@@ -13,7 +13,7 @@ sessions starting at the same time) see the slot exactly as they left it.
 - agylib.rotation_groups::RotationGroups (POS: 轮换分组)
 - agylib.selection::need_of, rank (POS: 换号选择)
 [OUTPUT]
-- choose_account: 选定起始账号，自动轮换时只在所选分组里选，且只考虑提供所选模型的账号
+- choose_account: 选定起始账号，自动轮换时只在所选分组里按权重与额度选，且只考虑提供所选模型的账号
 - auto_group: 解析 `auto:<分组>`，得到会话轮换所在的分组
 - Anchor / wait_authenticated: 起始账号与登录确认
 - put_back: 归还槽位
@@ -74,8 +74,9 @@ def choose_account(
     groups: RotationGroups,
     known: Mapping[str, AccountQuota],
     catalog: ModelCatalog,
+    weights: Mapping[str, int],
 ) -> str:
-    """The account to start on: `spec` itself, or for `auto:<group>` the group's best by quota.
+    """The account to start on: `spec` itself, or for `auto:<group>` the group's first in `rank`.
 
     An automatic start only considers accounts that offer `model`: agy refuses to start on one
     that does not.
@@ -93,7 +94,7 @@ def choose_account(
     candidates = need.capable(members, catalog)
     if not candidates:
         raise LaunchError(f"分组「{group}」里的账号都不支持 {need.label}，请换一个模型或分组")
-    return rank(candidates, "", known, need.family)[0]
+    return rank(candidates, "", known, need.family, weights)[0]
 
 
 def _signed_in_as(log_file: Path) -> str | None:

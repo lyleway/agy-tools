@@ -3,16 +3,22 @@
  * the Rust backend; a simulated one backs browser previews and tests.
  *
  * [INPUT]
+ * - domain/migration::MigrationPlan, MigrationUndone (POS: 从 agy-bar 迁移)
+ * - domain/proxy::ProxyMode, ProxyStatus (POS: 网络代理规则)
+ * - domain/terminal::DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
  * [OUTPUT]
- * - Bridge: 后端桥接口（含默认代理与会话代理控制）
+ * - Bridge: 后端桥接口（含网络代理设置与会话代理控制）
  * - RefreshEvent / AddAccountEvent / AppAutoEvent / MenuAction / Unsubscribe: 事件与订阅类型
  * - AppSwitchStatus: 让 Antigravity 桌面应用改用某个账号的结果
  * - TraySummary: 托盘菜单的内容（当前槽位标签、各账号行、可选的更新提示）
- * [POS] 后端桥接口。前端对后端的全部要求：命令、默认代理控制、流式事件与订阅；真实桥与模拟桥都实现它。
+ * [POS] 后端桥接口。前端对后端的全部要求：命令、网络代理设置、流式事件与订阅；真实桥与模拟桥都实现它。
  */
 
+import type { MigrationPlan, MigrationUndone } from '../domain/migration';
+import type { ProxyMode, ProxyStatus } from '../domain/proxy';
+import type { DisplayItem, DisplaySettings, TerminalStatus } from '../domain/terminal';
 import type {
   AccountsSnapshot,
   Health,
@@ -63,6 +69,7 @@ export type MenuAction =
   | 'previous-session'
   | 'next-session'
   | 'refresh-quota'
+  | 'terminal-settings'
   | 'open-update';
 
 export interface TraySummary {
@@ -86,6 +93,10 @@ export interface Bridge {
    * joins that group).
    */
   setRotationGroup: (email: string, group: string) => Promise<string | null>;
+  /** Weighs the account from 1 to 100; resolves with the weight the core keeps. */
+  setWeight: (email: string, weight: number) => Promise<number>;
+  /** Gives the account a short name; an empty one takes it away. Resolves with the alias the core keeps. */
+  setAlias: (email: string, alias: string) => Promise<string>;
   removeAccount: (email: string) => Promise<void>;
   /** A running app is quit and reopened only when `quitRunning` says the user agreed to it. */
   switchApp: (email: string, quitRunning: boolean) => Promise<AppSwitchStatus>;
@@ -97,10 +108,29 @@ export interface Bridge {
   /** The task that does the switching; events arrive through `onAppAuto`. Harmless to repeat. */
   startAppAuto: () => Promise<void>;
   stopAppAuto: () => Promise<void>;
+  /** The terminal commands, as they are set up now. */
+  terminalStatus: () => Promise<TerminalStatus>;
+  /** Sets them up (`agy` runs agy-auto) and resolves with what is set up now. */
+  terminalInstall: () => Promise<TerminalStatus>;
+  terminalUninstall: () => Promise<TerminalStatus>;
+  displaySettings: () => Promise<DisplaySettings>;
+  /** Resolves with whether the item is on now; running sessions follow when agy starts next. */
+  setDisplay: (item: DisplayItem, enabled: boolean) => Promise<boolean>;
+  /** What moving from agy-bar would do. Nothing is changed and no login is read. */
+  migrationPreview: (accountsOnly: boolean) => Promise<MigrationPlan>;
+  /** Moves, and resolves with the plan as it was carried out; `accountsOnly` leaves agy-bar as it is. */
+  migrationApply: (accountsOnly: boolean) => Promise<MigrationPlan>;
+  /** Puts back what the latest migration changed. */
+  migrationRollback: () => Promise<MigrationUndone>;
   defaultDirectory: () => Promise<string>;
   pickDirectory: (start: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;
-  setDefaultProxy: (proxy: string) => Promise<string>;
+  /** How the network proxy setting stands, and the proxy it leads to right now. */
+  proxyStatus: () => Promise<ProxyStatus>;
+  /** Chooses automatic, manual (with the address) or no proxy; resolves with how it stands now. */
+  proxySet: (mode: ProxyMode, url: string) => Promise<ProxyStatus>;
+  /** Replaces the hosts that skip the proxy (none clears them). */
+  proxyBypass: (hosts: string[]) => Promise<ProxyStatus>;
 
   /** Progress arrives through `onRefresh`; the promise settles once the run has started. */
   startRefresh: (force: boolean, email?: string) => Promise<void>;

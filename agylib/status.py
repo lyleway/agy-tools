@@ -7,10 +7,12 @@ shows that; this lists the difference.
 [INPUT]
 - agylib._platform (POS: 平台分发入口)
 - agylib.hooks (POS: agy 钩子配置)
+- agylib.paths::CLI_SKILLS_DIR (POS: 文件路径常量)
 - agylib.rotation_groups::RotationGroups, load_rotation_groups (POS: 轮换分组)
 [OUTPUT]
 - run / render: 输出自动轮换分组、钩子状态与各 agy 会话是否受监管
-- find_sessions / parse_processes: 从进程表找出用户面前的 agy 会话及其上层的监管者
+- find_sessions / parse_processes / is_supervisor: 从进程表找出用户面前的 agy 会话及其上层的监管者；
+  一个进程是不是监管者
 - Process / Session: 进程表里的一个进程；一个 agy 会话及其监管者
 [POS] 监管状态查看。agy-auto --status：列出自动轮换分组与钩子状态，并区分进程表里受监管与未受监管的
       agy 会话。
@@ -25,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agylib import _platform, hooks
+from agylib.paths import CLI_SKILLS_DIR
 from agylib.rotation_groups import RotationGroups, load_rotation_groups
 
 _PS_COMMAND = ["ps", "-axo", "pid=,ppid=,tty=,command="]
@@ -75,7 +78,7 @@ def _named(token: str, name: str) -> bool:
     return stem in (name, f"{name}.exe")
 
 
-def _is_supervisor(argv: tuple[str, ...]) -> bool:
+def is_supervisor(argv: tuple[str, ...]) -> bool:
     tokens = argv[:_SUPERVISOR_ARGV_WINDOW]
     if any(_named(token, "agy-auto") for token in tokens):
         return True
@@ -97,7 +100,7 @@ def find_sessions(processes: Mapping[int, Process]) -> list[Session]:
         ):
             continue
         parent = processes.get(process.parent)
-        supervised = parent is not None and _is_supervisor(parent.argv)
+        supervised = parent is not None and is_supervisor(parent.argv)
         sessions.append(
             Session(process.pid, process.tty, parent.pid if parent and supervised else None)
         )
@@ -158,5 +161,5 @@ def run() -> int:
         print(f"agy-auto: 无法列出进程: {exc}", file=sys.stderr)
         return 1
     sessions = find_sessions(processes)
-    print(render(sessions, load_rotation_groups(), hooks.problem()))
+    print(render(sessions, load_rotation_groups(), hooks.problem(skills_dir=CLI_SKILLS_DIR)))
     return 0

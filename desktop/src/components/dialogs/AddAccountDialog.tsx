@@ -4,8 +4,8 @@
  * - components/dialogs/useAddAccountFlow::AddAccountPhase, useAddAccountFlow (POS: 添加账号流程)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
+ * - components/ui/FlowState::FlowBusy, FlowOutcome (POS: 流程状态)
  * - components/ui/Icon::Icon (POS: 图标)
- * - components/ui/Spinner::Spinner (POS: 加载指示)
  * - domain/rotation::groupNames (POS: 轮换分组)
  * - state/accounts::accountOf, useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
@@ -16,28 +16,17 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import { groupNames } from '../../domain/rotation';
 import { accountOf, useAccounts } from '../../state/accounts';
 import { useNow } from '../../state/useNow';
 import { useUi } from '../../state/ui';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
+import { FlowBusy, FlowOutcome } from '../ui/FlowState';
 import { Icon } from '../ui/Icon';
-import { Spinner } from '../ui/Spinner';
 import { GroupPicker } from './GroupPicker';
 import { useAddAccountFlow } from './useAddAccountFlow';
 import type { AddAccountPhase } from './useAddAccountFlow';
-
-function Busy({ text, hint }: { text: string; hint?: string }) {
-  return (
-    <div className="flow-state">
-      <Spinner />
-      <p>{text}</p>
-      {hint && <p className="faint">{hint}</p>}
-    </div>
-  );
-}
 
 /** The sign-in link for a browser that could not be opened for the user. */
 function LinkField({ url }: { url: string }) {
@@ -137,29 +126,6 @@ function SignIn({
   );
 }
 
-function Outcome({
-  tone,
-  title,
-  detail,
-  children,
-}: {
-  tone: 'good' | 'low';
-  title: string;
-  detail: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="flow-state">
-      <span className={`flow-state__icon tone-${tone}`}>
-        <Icon name={tone === 'good' ? 'check' : 'alert'} size={22} />
-      </span>
-      <p className="flow-state__title">{title}</p>
-      <p className="muted">{detail}</p>
-      {children}
-    </div>
-  );
-}
-
 /** A new account is in no group yet; it can be put in one here, or later in the account manager. */
 function NewAccountGroup({ email }: { email: string }) {
   const snapshot = useAccounts((state) => state.snapshot);
@@ -189,9 +155,9 @@ export function AddAccountDialog({ inert }: { inert: boolean }) {
 
   return (
     <Dialog title="添加账号" inert={inert} onClose={close} width={500} footer={footer}>
-      {phase.kind === 'starting' && <Busy text="正在准备…" />}
+      {phase.kind === 'starting' && <FlowBusy text="正在准备…" />}
       {phase.kind === 'waiting' && (
-        <Busy text="正在等待其他操作完成…" hint="有会话正在启动，通常几秒钟后就会继续。" />
+        <FlowBusy text="正在等待其他操作完成…" hint="有会话正在启动，通常几秒钟后就会继续。" />
       )}
       {phase.kind === 'sign-in' && (
         <SignIn
@@ -203,7 +169,7 @@ export function AddAccountDialog({ inert }: { inert: boolean }) {
         />
       )}
       {phase.kind === 'added' && (
-        <Outcome
+        <FlowOutcome
           tone="good"
           title={`已添加 ${phase.email}`}
           detail={
@@ -213,9 +179,9 @@ export function AddAccountDialog({ inert }: { inert: boolean }) {
           }
         >
           {phase.isNew && <NewAccountGroup email={phase.email} />}
-        </Outcome>
+        </FlowOutcome>
       )}
-      {phase.kind === 'failed' && <Outcome tone="low" title="没有添加成功" detail={phase.message} />}
+      {phase.kind === 'failed' && <FlowOutcome tone="low" title="没有添加成功" detail={phase.message} />}
     </Dialog>
   );
 }

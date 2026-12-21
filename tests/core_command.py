@@ -13,10 +13,18 @@ from unittest import mock
 from agylib import cli_core
 from agylib.accounts import AccountStore
 from agylib.cli_env import Environment
+from agylib.proxy_detect import Candidate
+from agylib.stats_refresh import Root, StatsSettings
+from agylib.terminal_setup import COMMANDS, TerminalEnv
 from tests.support import ACCOUNTS, FAKE_AGY, FakeAntigravityApp, FileKeychain
 from tests.tmpdir import TempDirTestCase
 
 A, B, C = ACCOUNTS
+
+
+def no_proxies() -> list[Candidate]:
+    """A proxy search that finds nothing: the real one would ask the machine running the tests."""
+    return []
 
 
 class CoreCommandTest(TempDirTestCase):
@@ -35,6 +43,8 @@ class CoreCommandTest(TempDirTestCase):
             app_auto_lock=self.tmp / "app-auto.lock",
             accounts_file=self.tmp / "accounts.txt",
             rotation_groups_file=self.tmp / "rotation-groups.json",
+            account_weights_file=self.tmp / "weights.json",
+            account_aliases_file=self.tmp / "aliases.json",
             cache_path=self.tmp / "quota.json",
             models_cache=self.tmp / "models.json",
             probe_homes=self.tmp / "homes",
@@ -44,13 +54,44 @@ class CoreCommandTest(TempDirTestCase):
             journal_file=self.tmp / "journal.log",
             hooks_file=self.tmp / "hooks.json",
             hook_bin=self.tmp / "hook-bin",
+            hud_bin=self.tmp / "hud-bin",
+            hud_file=self.tmp / "hud.json",
+            title_file=self.tmp / "title.json",
+            proxy_file=self.tmp / "proxy.json",
+            find_proxies=no_proxies,
+            terminal=self.terminal_env(),
+            stats=StatsSettings(
+                roots=(
+                    Root("cli", self.tmp / "cli-conversations"),
+                    Root("desktop", self.tmp / "app-conversations"),
+                ),
+                ledger_file=self.tmp / "usage-stats.json",
+                lock_file=self.tmp / "usage-stats.lock",
+                rates_file=self.tmp / "usage-rates.json",
+            ),
             cli_data_dir=None,
+            skills_dir=None,
             live_dir=None,
             build_record_file=None,
             update_notice_file=None,
         )
         self.env.accounts_file.write_text(
             "".join(f"{email}\n" for email in ACCOUNTS), encoding="utf-8"
+        )
+
+    def terminal_env(self) -> TerminalEnv:
+        """A home, a shell and an installation of their own: the terminal is never the real one."""
+        source = self.tmp / "installation" / "bin"
+        source.mkdir(parents=True)
+        for name in COMMANDS:
+            (source / name).write_text("#!/bin/sh\n", encoding="utf-8")
+        home = self.tmp / "home"
+        home.mkdir()
+        return TerminalEnv(
+            home=home,
+            environ={"SHELL": "/bin/zsh", "PATH": "/usr/bin"},
+            source_dir=source,
+            command_dir=home / ".local" / "bin",
         )
 
     def run_command(self, *argv: str, stdin_fd: int | None = None) -> tuple[int, str, str]:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import shlex
 import sys
 import time
 import unittest
@@ -15,6 +16,7 @@ from unittest import mock
 from agylib import build_verifier, cli_sessions, quota
 from agylib.build_record import Build, BuildRecord
 from agylib.build_verifier import BuildVerifier
+from agylib.display_switch import set_enabled
 from agylib.quota import AccountQuota, reset_epoch
 from agylib.selftest import Check, Report
 from agylib.supervisor import Supervisor
@@ -119,6 +121,28 @@ class LaunchCommandTest(CoreCommandTest):
     @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
     def test_a_rendering_mode_the_user_chose_is_kept(self) -> None:
         self.assertNotIn("altScreenMode", self._settings_of_agy({"altScreenMode": "never"}))
+
+    def _status_line_words(self) -> list[str]:
+        line = self._settings_of_agy()["statusLine"]
+        assert isinstance(line, dict)
+        return shlex.split(str(line["command"]))
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
+    def test_a_session_shows_the_hud(self) -> None:
+        words = self._status_line_words()
+        self.assertEqual(shlex.split(words[2])[-1], str(self.env.hud_bin))
+        self.assertTrue(self.env.hud_bin.is_file())
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
+    def test_a_session_of_a_user_who_switched_the_hud_off_shows_none(self) -> None:
+        set_enabled(self.env.hud_file, False)
+        self.assertEqual(len(self._status_line_words()), 2)
+        self.assertFalse(self.env.hud_bin.exists())
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no status line helper")
+    def test_a_session_of_the_app_sets_no_terminal_title(self) -> None:
+        # The app draws the tabs itself, and the terminal inside it has no title to show.
+        self.assertNotIn("title", self._settings_of_agy())
 
     def test_an_unknown_account_never_starts_agy(self) -> None:
         code, out, err = self.run_launch("--cwd", str(self.workdir), account="nobody@x.com")

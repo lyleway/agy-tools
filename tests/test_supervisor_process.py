@@ -21,8 +21,9 @@ from unittest import mock
 
 from agylib import _platform, proctree
 from agylib.accounts import AccountError, AccountStore
+from agylib.paths import AGY_AUTO_BIN
 from agylib.selection import Choice
-from agylib.supervisor import Supervisor
+from agylib.switcher import Switcher
 from tests.scenario import CONVERSATION, Scenario, quota_event
 from tests.support import TEST_SETTINGS, kill_quietly, process_exists, survivors, write_plan
 
@@ -78,13 +79,13 @@ class RaceTest(unittest.TestCase):
 
     def test_sigterm_just_before_the_new_agy_starts_still_stops_it(self) -> None:
         s = Scenario(self, [{"events": [quota_event()]}, {}], [Choice("b@x.com", 90)])
-        real_announce = Supervisor._announce
+        real_announce = Switcher._announce
 
-        def stopped_before_relaunch(supervisor: Supervisor, message: str) -> None:
-            real_announce(supervisor, message)
+        def stopped_before_relaunch(switcher: Switcher, message: str) -> None:
+            real_announce(switcher, message)
             signal.raise_signal(signal.SIGTERM)
 
-        with mock.patch.object(Supervisor, "_announce", stopped_before_relaunch):
+        with mock.patch.object(Switcher, "_announce", stopped_before_relaunch):
             code, _ = s.run()
         # Stopped by the request (agy may not have set up its handler yet, hence 143), not
         # killed (137) after a grace period for never having been asked.
@@ -180,6 +181,15 @@ class ProcessTest(unittest.TestCase):
         self.assertEqual(list((s.tmp / "events").iterdir()), [])
         if sys.platform != "win32":
             self.assertEqual((s.tmp / "events").stat().st_mode & 0o777, 0o700)
+
+    def test_each_launch_is_told_where_agy_auto_is_for_the_hook_scripts_to_find(self) -> None:
+        s = Scenario(
+            self, [{"events": [quota_event()]}, {"exit_after": 0.2}], [Choice("b@x.com", 90)]
+        )
+        s.run()
+        self.assertEqual(
+            [launch["auto_bin_env"] for launch in s.launches()], [str(AGY_AUTO_BIN)] * 2
+        )
 
     @unittest.skipIf(
         sys.platform == "win32", "Windows TerminateProcess cannot be ignored via SIGTERM"

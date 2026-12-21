@@ -1,0 +1,18 @@
+{
+  "preset": "dashboard",
+  "theme": "auto",
+  "barStyle": "segments",
+  "barWidth": 6,
+  "tabTitle": false,
+  "autoSwitchOnLimit": true,
+  "proxy": {
+    "mode": "manual",
+    "url": "http://127.0.0.1:7890",
+    "bypass": [
+      "127.0.0.1",
+      "localhost",
+      "::1",
+      ".corp.example"
+    ]
+  }
+}

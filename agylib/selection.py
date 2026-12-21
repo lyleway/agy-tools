@@ -1,6 +1,7 @@
 """Choosing the account to move a session to when the current one is out of quota.
 
 [INPUT]
+- agylib.account_weights::DEFAULT_WEIGHT, load_weights (POS: 账号权重)
 - agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
 - agylib.quota::AccountQuota, BUCKET_KEYS, BUCKET_LABELS (POS: 额度模型与解析)
@@ -12,9 +13,10 @@
   还剩多少；选号函数的类型
 - UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 会话模型须由候选账号列出（capable），模型家族用于启动选号，没人能接手时说明原因
-- rank / score: 按额度给候选排序
+- rank / score: 按用户设置的权重、再按额度给候选排序
 - Family / family_of: 模型家族（gemini、claude）与模型名所属的家族
-[POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按额度排序，查不清时据实说明。
+[POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按权重与额度排序，查不清时据实
+      说明。
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, NamedTuple
 
+from agylib.account_weights import DEFAULT_WEIGHT, load_weights
 from agylib.accounts import AccountError, AccountStore, load_accounts
 from agylib.catalog import Model, ModelCatalog
 from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota
@@ -153,11 +156,14 @@ def rank(
     exclude: str,
     cached: Mapping[str, AccountQuota],
     family: Family | None,
+    weights: Mapping[str, int],
 ) -> list[str]:
-    """Candidates ordered by last-known quota, best first (cache order only saves queries).
+    """Candidates ordered by the user's weights, then by last-known quota, best first.
 
-    A refused account goes last rather than away: the refusal may have lifted since, and a
-    caller left with no other candidate still needs one.
+    The weights are the user's preference (an account without one has the default weight); the
+    quota only orders accounts the user weighs alike, and saves queries (cache order is a guess).
+    A refused account goes last whatever its weight, rather than away: the refusal may have
+    lifted since, and a caller left with no other candidate still needs one.
     """
 
     def cached_score(email: str) -> int:
@@ -166,7 +172,11 @@ def rank(
             return 0
         return -1 if quota.refused else max(score(quota, family), 0)
 
-    return sorted((a for a in accounts if a != exclude), key=lambda a: -cached_score(a))
+    def order(email: str) -> tuple[bool, int, int]:
+        quota_score = cached_score(email)
+        return quota_score < 0, -weights.get(email, DEFAULT_WEIGHT), -quota_score
+
+    return sorted((a for a in accounts if a != exclude), key=order)
 
 
 def _assess(email: str, entry: Entry, family: Family | None) -> Choice | None:
@@ -203,22 +213,23 @@ def pick_account(
 ) -> Choice | Shortfall:
     """First account whose quota is at least MIN_GOOD_PCT, else the best one with any quota.
 
-    A recent quota report stands as it is: nobody is using an idle account, so its quota can
-    only have grown. Anything else, a failure or a refusal however recent, is asked for again
-    through the official agy, since the network may have changed since; if that fails too, the
-    last good report stands in when it showed some quota (`Choice.confirmed` is then False).
-    Candidates are asked one at a time and best first, so the session waits for as few answers
-    as possible. When nothing is usable and some candidate could not be judged, that is raised:
-    it does not mean every account is short of quota. Only when every candidate gave a fresh
-    report showing none is a `Shortfall` returned, listing what each showed. Setting `cancel`
-    gives the choice up: the question under way is dropped and ProbeCancelledError is raised.
+    "First" is in the order of `rank`: the user's weights before quota. A recent quota report
+    stands as it is: nobody is using an idle account, so its quota can only have grown. Anything
+    else, a failure or a refusal however recent, is asked for again through the official agy,
+    since the network may have changed since; if that fails too, the last good report stands in
+    when it showed some quota (`Choice.confirmed` is then False). Candidates are asked one at a
+    time and best first, so the session waits for as few answers as possible. When nothing is
+    usable and some candidate could not be judged, that is raised: it does not mean every account
+    is short of quota. Only when every candidate gave a fresh report showing none is a
+    `Shortfall` returned, listing what each showed. Setting `cancel` gives the choice up: the
+    question under way is dropped and ProbeCancelledError is raised.
     """
     known = UsageCache.load().last_known()
     listed = load_accounts()
     best: Choice | None = None
     unjudged: list[str] = []
     empty: list[str] = []
-    for email in rank(accounts, current, known, family):
+    for email in rank(accounts, current, known, family, load_weights()):
         entry = refresh_stale(
             store,
             [email],

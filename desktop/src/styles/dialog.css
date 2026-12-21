@@ -54,6 +54,9 @@
   /* A note can name an account, and a long name must wrap rather than run out of the dialog. */
   overflow-wrap: anywhere;
 }
+.dialog__foot-start {
+  margin-right: auto;
+}
 .field {
   display: flex;
   flex-direction: column;

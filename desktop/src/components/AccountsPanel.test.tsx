@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, quotaOf, sampleSnapshot } from '../bridge/mock-data';
-import type { AccountsSnapshot, Quota } from '../domain/types';
+import type { AccountsSnapshot, Quota, SessionActivity } from '../domain/types';
 import { useAccounts } from '../state/accounts';
 import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
@@ -302,7 +302,7 @@ describe('AccountsPanel', () => {
     expect(row('dave').querySelector('.tier-badge')).toBeNull();
   });
 
-  it('highlights the active session account and shows a busy loading indicator only while busy', async () => {
+  it('highlights the active session account and shows the in-use indicator only while it works', async () => {
     await showPanel();
     const id = await useSessions
       .getState()
@@ -314,33 +314,38 @@ describe('AccountsPanel', () => {
     expect(within(row('alice')).getByRole('button')).not.toHaveClass('is-current');
     expect(screen.queryByLabelText('正在使用中')).not.toBeInTheDocument();
 
-    useSessions.getState().applyStatus(id, {
-      mode: 'pinned',
-      model: '',
-      account: 'bob.work@gmail.com',
-      state: 'running',
-      activity: 'busy',
-      conversation_id: 'c-1',
-      message: '',
-      updated_at: Date.now() / 1000,
-    });
-    await waitFor(() => {
-      expect(within(row('bob.work')).getByLabelText('正在使用中')).toBeInTheDocument();
-    });
-
-    useSessions.getState().applyStatus(id, {
-      mode: 'pinned',
-      model: '',
-      account: 'bob.work@gmail.com',
-      state: 'running',
-      activity: 'idle',
-      conversation_id: 'c-1',
-      message: '',
-      updated_at: Date.now() / 1000,
-    });
-    await waitFor(() => {
-      expect(screen.queryByLabelText('正在使用中')).not.toBeInTheDocument();
-    });
+    const report = (activity: SessionActivity) => {
+      useSessions.getState().applyStatus(id, {
+        mode: 'pinned',
+        model: '',
+        account: 'bob.work@gmail.com',
+        state: 'running',
+        activity,
+        conversation_id: 'c-1',
+        message: '',
+        updated_at: Date.now() / 1000,
+      });
+    };
+    // The agent or a subagent running uses the account; waiting for the user, a failure or
+    // nothing at all does not.
+    const using: Record<SessionActivity, boolean> = {
+      working: true,
+      subagent: true,
+      starting: false,
+      idle: false,
+      confirm: false,
+      input: false,
+      review: false,
+      error: false,
+    };
+    for (const [activity, inUse] of Object.entries(using) as [SessionActivity, boolean][]) {
+      report(activity);
+      await waitFor(() => {
+        const indicator = within(row('bob.work')).queryByLabelText('正在使用中');
+        if (inUse) expect(indicator).toBeInTheDocument();
+        else expect(indicator).not.toBeInTheDocument();
+      });
+    }
   });
 
   it('lists the accounts with quota left before the ones without', async () => {

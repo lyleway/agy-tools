@@ -3,14 +3,18 @@ import {
   connectionProblemOf,
   currentAccount,
   displayStateOf,
+  isMidTurn,
   isRotating,
+  isWorking,
   modeLabel,
+  needsUser,
   phaseOf,
   reportsQuotaLimit,
   sessionTitle,
   statePresentation,
 } from './session';
-import type { Session, SessionStatus } from './types';
+import type { DisplayState } from './session';
+import type { Session, SessionActivity, SessionStatus } from './types';
 
 function session(overrides: Partial<Session> = {}): Session {
   return { id: 's1', title: 'blog', cwd: '/w/blog', account: 'auto:Pro', model: '', status: null, ...overrides };
@@ -39,47 +43,72 @@ describe('phaseOf', () => {
 });
 
 describe('displayStateOf and statePresentation', () => {
-  it('tracks internal busy/idle states while presenting only running and stopped', () => {
+  const running = (activity: SessionActivity, extra: Partial<SessionStatus> = {}): Session =>
+    session({ status: status('running', '', { activity, ...extra }) });
+
+  it('shows a session before its first report as starting, and not as anything to look at', () => {
     expect(displayStateOf(session())).toBe('starting');
-    expect(statePresentation(session())).toMatchObject({
-      state: 'stopped',
-      label: '已停止',
-      tone: 'muted',
-      running: false,
-    });
+    expect(statePresentation(session())).toEqual({ label: '启动中', tone: 'muted', mark: 'none' });
+  });
 
-    const busy = session({ status: status('running', '', { activity: 'busy' }) });
-    expect(displayStateOf(busy)).toBe('busy');
-    expect(statePresentation(busy)).toMatchObject({
-      state: 'running',
-      label: '运行中',
+  it('shows the agent working with moving bars, and a session handing over the same', () => {
+    const working = { label: '运行中', tone: 'good', mark: 'waves' };
+    expect(displayStateOf(running('working'))).toBe('working');
+    expect(statePresentation(running('working'))).toEqual(working);
+    expect(statePresentation(session({ status: status('switching') }))).toEqual(working);
+  });
+
+  it('counts the subagents when only they run', () => {
+    expect(displayStateOf(running('subagent'))).toBe('subagent');
+    expect(statePresentation(running('subagent', { subagents: 2 }))).toEqual({
+      label: '子代理 ×2 运行中',
       tone: 'good',
-      running: true,
+      mark: 'waves',
     });
+    expect(statePresentation(running('subagent')).label).toBe('子代理运行中');
+  });
 
-    const idle = session({ status: status('running', '', { activity: 'idle' }) });
-    expect(displayStateOf(idle)).toBe('idle');
-    expect(statePresentation(idle)).toMatchObject({
-      state: 'stopped',
-      label: '已停止',
-      tone: 'muted',
-      running: false,
-    });
+  it('points at a session that waits for the user, or went wrong, with a dot', () => {
+    const waiting = { tone: 'attention', mark: 'dot' };
+    expect(statePresentation(running('confirm'))).toEqual({ label: '待确认', ...waiting });
+    expect(statePresentation(running('input'))).toEqual({ label: '待输入', ...waiting });
+    expect(statePresentation(running('review'))).toEqual({ label: '待评审', ...waiting });
+    expect(statePresentation(running('error'))).toEqual({ label: '出错', tone: 'danger', mark: 'dot' });
+  });
 
-    expect(statePresentation(session({ status: status('switching') })).running).toBe(true);
-    expect(statePresentation(session({ status: status('exhausted') })).running).toBe(false);
-    expect(statePresentation(session({ status: status('failed') }))).toMatchObject({
-      state: 'stopped',
-      label: '已停止',
-      tone: 'muted',
-      running: false,
-    });
-    expect(statePresentation(session({ status: status('running'), exitCode: 0 }))).toMatchObject({
-      state: 'stopped',
-      label: '已停止',
-      tone: 'muted',
-      running: false,
-    });
+  it('calls an idle session idle, not stopped', () => {
+    expect(displayStateOf(running('idle'))).toBe('idle');
+    expect(statePresentation(running('idle'))).toEqual({ label: '空闲', tone: 'muted', mark: 'none' });
+    expect(displayStateOf(session({ status: status('running') }))).toBe('idle');
+  });
+
+  it('shows what stopped as stopped, whatever it last did', () => {
+    const stopped = { label: '已停止', tone: 'muted', mark: 'none' };
+    expect(statePresentation(session({ status: status('exhausted') }))).toEqual(stopped);
+    expect(statePresentation(session({ status: status('failed') }))).toEqual(stopped);
+    const ended = session({ status: status('running', '', { activity: 'confirm' }), exitCode: 0 });
+    expect(displayStateOf(ended)).toBe('ended');
+    expect(statePresentation(ended)).toEqual(stopped);
+  });
+});
+
+describe('what a display state means for the user', () => {
+  const all: DisplayState[] = [
+    'starting', 'idle', 'working', 'subagent', 'confirm', 'input', 'review', 'error',
+    'switching', 'exhausted', 'failed', 'ended',
+  ];
+  const among = (test: (display: DisplayState) => boolean) => all.filter(test);
+
+  it('works while the agent or a subagent runs', () => {
+    expect(among(isWorking)).toEqual(['working', 'subagent']);
+  });
+
+  it('is mid-turn from the first token to the last, waiting for the user included', () => {
+    expect(among(isMidTurn)).toEqual(['working', 'subagent', 'confirm', 'input', 'review']);
+  });
+
+  it('needs the user when something waits for an answer or went wrong', () => {
+    expect(among(needsUser)).toEqual(['confirm', 'input', 'review', 'error']);
   });
 });
 
@@ -133,7 +162,7 @@ describe('reportsQuotaLimit', () => {
   });
 
   it('is no news when the report repeats the last one, or tells of nothing running out', () => {
-    expect(reportsQuotaLimit({ ...stuck, activity: 'busy', updated_at: 9 }, stuck)).toBe(false);
+    expect(reportsQuotaLimit({ ...stuck, activity: 'working', updated_at: 9 }, stuck)).toBe(false);
     for (const state of ['starting', 'running', 'failed'] as const) {
       expect(reportsQuotaLimit(status(state, 'a@x.com'), stuck)).toBe(false);
       expect(reportsQuotaLimit(status(state), null)).toBe(false);

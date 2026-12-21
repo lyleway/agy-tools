@@ -13,6 +13,9 @@ from unittest import mock
 from agylib import hooks
 from agylib._platform import darwin
 from agylib.hooks import HookConfigError
+from agylib.skills import SKILLS
+from tests.support import hook_answering_commands, hook_scripts_current
+from tests.tmpdir import TempDirTestCase
 
 BIN_DIR = Path(__file__).resolve().parent.parent / "bin"
 HOOK_SCRIPT = BIN_DIR / "agy-auto-hook"
@@ -86,10 +89,18 @@ class HookConfigTest(unittest.TestCase):
         self.assertIn("不存在", hooks.problem(self.path, script) or "")
         script.parent.mkdir(parents=True)
         script.write_text("#!/bin/sh\n", encoding="utf-8")
-        self.assertIsNone(hooks.problem(self.path, script))
-        self.path.write_text("{oops", encoding="utf-8")
-        self.assertIn("读取不了", hooks.problem(self.path, script) or "")
-        self.assertIn(str(self.path), hooks.problem(self.path, script) or "")
+        with hook_scripts_current(True):
+            self.assertIsNone(hooks.problem(self.path, script))
+            self.path.write_text("{oops", encoding="utf-8")
+            self.assertIn("读取不了", hooks.problem(self.path, script) or "")
+            self.assertIn(str(self.path), hooks.problem(self.path, script) or "")
+
+    def test_scripts_that_are_no_longer_the_bundled_ones_are_reported_as_outdated(self) -> None:
+        hooks.install(self.path, hook_bin=self.hook_bin)
+        with hook_scripts_current(False):
+            message = hooks.problem(self.path, self.hook_bin) or ""
+        self.assertIn("脚本已过期", message)
+        self.assertIn("--install-hook", message)
 
     def test_an_entry_from_an_older_install_is_reported_as_outdated_not_missing(self) -> None:
         script = Path(self._tmp.name) / "agy-auto-hook"
@@ -116,6 +127,75 @@ class HookConfigTest(unittest.TestCase):
                     command = json.dumps(entry[event])
                     self.assertIn(f"[ -x ~/.local/bin/{script} ]", command)
                     self.assertIn("|| echo '{}'", command)
+
+
+class HookSkillsTest(TempDirTestCase):
+    """The skills of the session commands are installed, removed and checked with the hook."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.path = self.tmp / "config" / "hooks.json"
+        self.script = self.tmp / "agy-auto-hook"
+        self.script.write_text("#!/bin/sh\n", encoding="utf-8")
+        self.skills_dir = self.tmp / "skills"
+
+    def install(self) -> bool:
+        return hooks.install(self.path, self.script, skills_dir=self.skills_dir)
+
+    def skill_installed(self) -> bool:
+        return (self.skills_dir / SKILLS[0].folder / "SKILL.md").is_file()
+
+    def test_the_skills_arrive_with_the_hook_and_are_counted_as_a_change_on_their_own(self) -> None:
+        with hook_answering_commands(True):
+            self.assertTrue(self.install())
+            self.assertTrue(self.skill_installed())
+            self.assertFalse(self.install())
+            shutil.rmtree(self.skills_dir)
+            self.assertTrue(self.install())
+            self.assertTrue(self.skill_installed())
+
+    def test_without_a_skills_dir_the_skills_are_left_alone(self) -> None:
+        with hook_answering_commands(True):
+            hooks.install(self.path, self.script)
+            self.assertFalse(self.skills_dir.exists())
+            self.assertIsNone(hooks.problem(self.path, self.script))
+
+    def test_where_the_hook_does_not_answer_commands_there_are_no_skills_to_want(self) -> None:
+        with hook_answering_commands(False):
+            self.install()
+            self.assertFalse(self.skills_dir.exists())
+            self.assertIsNone(hooks.problem(self.path, self.script, self.skills_dir))
+
+    def test_an_unreadable_config_stops_before_any_skill_is_written(self) -> None:
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("{oops", encoding="utf-8")
+        with hook_answering_commands(True), self.assertRaises(HookConfigError):
+            self.install()
+        self.assertFalse(self.skills_dir.exists())
+
+    def test_uninstall_takes_the_skills_too_and_counts_them_as_a_change(self) -> None:
+        with hook_answering_commands(True):
+            self.install()
+            self.assertTrue(hooks.uninstall(self.path, skills_dir=self.skills_dir))
+            self.assertFalse(self.path.exists())
+            self.assertFalse(self.skills_dir.exists())
+            self.install()
+            self.path.unlink()
+            self.assertTrue(hooks.uninstall(self.path, skills_dir=self.skills_dir))
+            self.assertFalse(hooks.uninstall(self.path, skills_dir=self.skills_dir))
+
+    def test_a_missing_skill_is_a_problem_the_hook_install_fixes(self) -> None:
+        with hook_answering_commands(True):
+            hooks.install(self.path, self.script)
+            self.assertIn(
+                "--install-hook", hooks.problem(self.path, self.script, self.skills_dir) or ""
+            )
+            self.install()
+            self.assertIsNone(hooks.problem(self.path, self.script, self.skills_dir))
+
+    def test_a_hook_problem_is_reported_before_a_skill_problem(self) -> None:
+        with hook_answering_commands(True):
+            self.assertIn("未安装", hooks.problem(self.path, self.script, self.skills_dir) or "")
 
 
 @unittest.skipIf(sys.platform == "win32", "POSIX shell hook scripts")
@@ -146,6 +226,29 @@ class HookEnsureTest(unittest.TestCase):
         self.hook_bin.write_bytes(HOOK_SCRIPT.read_bytes())
         darwin.ensure_hook_installed(self.hook_bin)
         self.assertEqual(self.hook_bin.read_bytes(), HOOK_SCRIPT.read_bytes())
+
+    def test_installed_scripts_are_current_until_one_differs_vanishes_or_loses_its_execute_bit(
+        self,
+    ) -> None:
+        self.assertFalse(darwin.hook_scripts_current(self.hook_bin))
+        darwin.ensure_hook_installed(self.hook_bin)
+        self.assertTrue(darwin.hook_scripts_current(self.hook_bin))
+        self.guard_bin.chmod(0o644)
+        self.assertFalse(darwin.hook_scripts_current(self.hook_bin))
+        darwin.ensure_hook_installed(self.hook_bin)
+        self.assertTrue(darwin.hook_scripts_current(self.hook_bin))
+        self.hook_bin.write_bytes(HOOK_SCRIPT.read_bytes() + b"# older\n")
+        self.hook_bin.chmod(0o755)
+        self.assertFalse(darwin.hook_scripts_current(self.hook_bin))
+        darwin.ensure_hook_installed(self.hook_bin)
+        self.guard_bin.unlink()
+        self.assertFalse(darwin.hook_scripts_current(self.hook_bin))
+
+    def test_with_nothing_bundled_there_is_no_verdict_against_the_installed_scripts(self) -> None:
+        with mock.patch.object(
+            darwin, "_hook_script_source", side_effect=lambda name: Path(self._tmp.name) / name
+        ):
+            self.assertTrue(darwin.hook_scripts_current(self.hook_bin))
 
     def test_a_missing_source_leaves_the_destination_alone(self) -> None:
         with mock.patch.object(

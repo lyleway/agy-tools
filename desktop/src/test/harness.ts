@@ -1,9 +1,13 @@
+import { onTestFinished, vi } from 'vitest';
 import { setBridge } from '../bridge';
 import { createMockBridge } from '../bridge/mock';
 import type { MockBridge, MockOptions } from '../bridge/mock-types';
 import { useAccounts } from '../state/accounts';
 import { useAppAuto } from '../state/appAuto';
+import { useMigration } from '../state/migration';
+import { useProxy } from '../state/proxy';
 import { useSessions } from '../state/sessions';
+import { useTerminal } from '../state/terminal';
 import { useUi } from '../state/ui';
 import { forgetTerminals } from './fakeTerminal';
 
@@ -27,4 +31,15 @@ export function resetApp(): void {
   useAccounts.setState(useAccounts.getInitialState(), true);
   useAppAuto.setState(useAppAuto.getInitialState(), true);
   useSessions.setState(useSessions.getInitialState(), true);
+  useTerminal.setState(useTerminal.getInitialState(), true);
+  useMigration.setState(useMigration.getInitialState(), true);
+  useProxy.setState(useProxy.getInitialState(), true);
+}
+
+/** Makes the app believe it runs on a Mac for the rest of the test. */
+export function pretendToBeOnMac(): void {
+  const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+  onTestFinished(() => {
+    platform.mockRestore();
+  });
 }

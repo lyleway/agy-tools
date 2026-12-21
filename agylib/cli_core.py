@@ -9,10 +9,16 @@ per line. `launch` is different: it becomes the terminal session itself.
 - agylib.add_account::AccountAdder, AddAccountCancelledError, AddAccountError (POS:
   添加账号流程)
 - agylib.agy_release::auto_update_enabled, installed_version, latest_version (POS: agy 的版本信息)
+- agylib.cli_accounts::add_account_commands, listed (POS: agy-core 的账号属性命令)
 - agylib.cli_app::app_auto_group, app_email, set_app_auto_group, switch_app, watch_app
   (POS: agy-core 的桌面应用命令)
-- agylib.cli_env::Environment, Handler, emit, log_error (POS: agy-core 命令的共用底座)
+- agylib.cli_env::Environment, Handler, emit, install_hook, log_error (POS: agy-core 命令的共用底座)
+- agylib.cli_display::set_hud, set_title (POS: agy-core 的显示命令)
+- agylib.cli_migrate::add_migrate_command (POS: agy-core 的迁移命令)
+- agylib.cli_proxy::ACTIONS, run_proxy (POS: agy-core 的代理命令)
 - agylib.cli_sessions::launch (POS: agy-core 的会话命令)
+- agylib.cli_stats::add_stats_command (POS: agy-core 的用量统计命令)
+- agylib.cli_terminal::ACTIONS, run_terminal (POS: agy-core 的终端命令)
 - agylib.conversation_meta::SummaryReader, latest_conversation_model (POS: 对话元数据)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.guard (POS: 未监管会话提示)
@@ -45,6 +51,7 @@ from agylib.add_account import (
     AddAccountError,
 )
 from agylib.agy_release import Version, auto_update_enabled, installed_version, latest_version
+from agylib.cli_accounts import add_account_commands, listed
 from agylib.cli_app import (
     app_auto_group,
     app_email,
@@ -52,8 +59,15 @@ from agylib.cli_app import (
     switch_app,
     watch_app,
 )
-from agylib.cli_env import Environment, Handler, emit, log_error
+from agylib.cli_display import set_hud, set_title
+from agylib.cli_env import Environment, Handler, emit, install_hook, log_error
+from agylib.cli_migrate import add_migrate_command
+from agylib.cli_proxy import ACTIONS as PROXY_ACTIONS
+from agylib.cli_proxy import run_proxy
 from agylib.cli_sessions import launch
+from agylib.cli_stats import add_stats_command
+from agylib.cli_terminal import ACTIONS as TERMINAL_ACTIONS
+from agylib.cli_terminal import run_terminal
 from agylib.conversation_meta import SummaryReader, latest_conversation_model
 from agylib.errors import UserFacingError
 from agylib.probe_home import ProbeHome
@@ -69,7 +83,7 @@ def _health(_args: argparse.Namespace, env: Environment) -> int:
             "agy_installed": env.agy_bin.is_file(),
             # The app names this path when agy is missing, so a wrong home reads at a glance.
             "agy_path": str(env.agy_bin),
-            "hook_problem": hooks.problem(env.hooks_file, env.hook_bin),
+            "hook_problem": hooks.problem(env.hooks_file, env.hook_bin, env.skills_dir),
         }
     )
     return 0
@@ -112,13 +126,7 @@ def _agy_version(_args: argparse.Namespace, env: Environment) -> int:
 
 
 def _install_hook(_args: argparse.Namespace, env: Environment) -> int:
-    marker_path = (
-        env.cli_data_dir / "cache" / "antigravity-keyring-unavailable"
-        if env.cli_data_dir is not None
-        else None
-    )
-    changed = hooks.install(env.hooks_file, hook_bin=env.hook_bin, marker_path=marker_path)
-    emit({"changed": changed})
+    emit({"changed": install_hook(env)})
     return 0
 
 
@@ -137,6 +145,8 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             env.models_cache,
             app_email(env),
             app_auto_group(env),
+            env.account_weights_file,
+            env.account_aliases_file,
         )
     )
     return 0
@@ -154,8 +164,7 @@ def _conversation_model(args: argparse.Namespace, env: Environment) -> int:
 
 
 def _group(args: argparse.Namespace, env: Environment) -> int:
-    if args.email not in load_accounts(env.accounts_file):
-        emit({"error": f"账号 {args.email} 不在账号列表中"})
+    if not listed(args.email, env):
         return 1
     # The name comes back as stored: it may be spelled as an existing group is.
     group = rotation_groups.assign(
@@ -171,7 +180,13 @@ def _remove(args: argparse.Namespace, env: Environment) -> int:
     env.store.delete_backup(args.email)
     # The private agy dir keeps a copy of the login: it goes with the account.
     ProbeHome(args.email, env.probe_homes).discard()
-    roster.remove_account(args.email, env.accounts_file, env.rotation_groups_file)
+    roster.remove_account(
+        args.email,
+        env.accounts_file,
+        env.rotation_groups_file,
+        env.account_weights_file,
+        env.account_aliases_file,
+    )
     emit({"ok": True})
     return 0
 
@@ -270,6 +285,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     group.set_defaults(run=_group)
 
+    add_account_commands(commands)
+
     remove = commands.add_parser("remove")
     remove.add_argument("email")
     remove.set_defaults(run=_remove)
@@ -293,6 +310,35 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "app-auto", help="switch the Antigravity app by itself while it runs, until stopped"
     ).set_defaults(run=watch_app)
+
+    hud = commands.add_parser("hud", help="show or change the HUD below agy's status line")
+    hud.add_argument("mode", nargs="?", choices=("on", "off"), help="omitted: only report")
+    hud.set_defaults(run=set_hud)
+
+    title = commands.add_parser("title", help="show or change the terminal title of sessions")
+    title.add_argument("mode", nargs="?", choices=("on", "off"), help="omitted: only report")
+    title.set_defaults(run=set_title)
+
+    proxy_parser = commands.add_parser(
+        "proxy", help="show or change the proxy agy goes through (no TUN mode needed)"
+    )
+    proxy_parser.add_argument("action", nargs="?", choices=PROXY_ACTIONS, default="status")
+    proxy_parser.add_argument(
+        "values",
+        nargs="*",
+        help="manual: the proxy address; bypass: the hosts that skip the proxy ('' for none)",
+    )
+    proxy_parser.set_defaults(run=run_proxy)
+
+    terminal = commands.add_parser(
+        "terminal",
+        help="put agy-auto and agy-core on the command line and run agy through agy-auto",
+    )
+    terminal.add_argument("action", nargs="?", choices=TERMINAL_ACTIONS, default="status")
+    terminal.set_defaults(run=run_terminal)
+
+    add_migrate_command(commands)
+    add_stats_command(commands)
 
     launch_parser = commands.add_parser("launch")
     launch_parser.add_argument(

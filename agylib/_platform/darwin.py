@@ -8,15 +8,16 @@
 - agylib.errors::AccountError (POS: 面向用户的错误)
 [OUTPUT]
 - MacKeychain / PosixFileLock: 用 security 命令与 flock 实现的钥匙串与文件锁
-- PosixPtySession / spawn_pty / wait_fd_readable / has_tty / exec_or_run / probe_popen_kwargs:
-  伪终端、终端判定与子进程的启动
+- PosixPtySession / spawn_pty / wait_fd_readable / has_tty / exec_or_run / probe_popen_kwargs /
+  spawn_detached: 伪终端、终端判定与子进程的启动（含在调用者退出后继续运行的后台进程）
 - descendants / detached_children / live_pids / reap / kill_process_tree / ps_status_rows /
   ps_ancestor_row: 进程树的查询、回收与结束
 - termination_signals / supervisor_signals / terminal_sane / desktop_notification:
   要处理的信号、终端复位与桌面通知
-- app_paths / hook_commands / ensure_hook_installed / agy_spawn_env / command_for / curl_binary /
-  install_browser_stub: 路径、钩子命令（ensure_hook_installed 把包内钩子脚本装到 ~/.local/bin）、
-  agy 启动环境、curl 与浏览器拦截 stub
+- app_paths / hook_commands / ensure_hook_installed / hook_scripts_current / agy_spawn_env /
+  command_for / curl_binary / install_browser_stub: 路径、钩子命令（ensure_hook_installed 把包内
+  钩子脚本装到 ~/.local/bin，hook_scripts_current 判断装好的副本是否就是包内的版本）、agy 启动
+  环境、curl 与浏览器拦截 stub
 - antigravity_app: 可控制的 Antigravity 桌面应用
 [POS] macOS 平台后端。封装 security CLI、fcntl.flock、PTY 与通知，进程树操作委托给 darwin_proc，
       桌面应用进程控制委托给 darwin_app。
@@ -58,6 +59,7 @@ __all__ = [
     "exec_or_run",
     "has_tty",
     "hook_commands",
+    "hook_scripts_current",
     "install_browser_stub",
     "kill_process_tree",
     "live_pids",
@@ -65,6 +67,7 @@ __all__ = [
     "ps_ancestor_row",
     "ps_status_rows",
     "reap",
+    "spawn_detached",
     "spawn_pty",
     "supervisor_signals",
     "terminal_sane",
@@ -103,6 +106,7 @@ def hook_commands() -> HookCommands:
     return HookCommands(
         stop="[ -x ~/.local/bin/agy-auto-hook ] && ~/.local/bin/agy-auto-hook || echo '{}'",
         guard="[ -x ~/.local/bin/agy-auto-guard ] && ~/.local/bin/agy-auto-guard || echo '{}'",
+        answers_commands=True,
     )
 
 
@@ -111,15 +115,29 @@ def _hook_script_source(name: str) -> Path:
     return Path(__file__).resolve().parents[2] / "bin" / name
 
 
+def _hook_script_pairs(hook_bin: Path) -> tuple[tuple[Path, Path], ...]:
+    """Each bundled hook script with the copy of it that agy's hooks.json runs."""
+    return (
+        (_hook_script_source("agy-auto-hook"), hook_bin),
+        (_hook_script_source("agy-auto-guard"), hook_bin.with_name("agy-auto-guard")),
+    )
+
+
+def _is_copy_of(source: Path, dest: Path) -> bool:
+    try:
+        return dest.is_file() and dest.read_bytes() == source.read_bytes()
+    except OSError:
+        return False
+
+
 def _install_hook_script(source: Path, dest: Path) -> None:
     if not source.is_file():
         return
-    try:
-        if dest.is_file() and dest.read_bytes() == source.read_bytes():
+    if _is_copy_of(source, dest):
+        # A copy that cannot be made executable is replaced below.
+        with contextlib.suppress(OSError):
             dest.chmod(0o755)
             return
-    except OSError:
-        pass
     dest.parent.mkdir(parents=True, exist_ok=True)
     staged = dest.with_name(f"{dest.name}.{os.getpid()}.tmp")
     shutil.copyfile(source, staged)
@@ -130,9 +148,15 @@ def _install_hook_script(source: Path, dest: Path) -> None:
 
 def ensure_hook_installed(hook_bin: Path) -> None:
     """Put the bundled hook scripts where agy's hooks.json expects them: ~/.local/bin."""
-    _install_hook_script(_hook_script_source("agy-auto-hook"), hook_bin)
-    _install_hook_script(
-        _hook_script_source("agy-auto-guard"), hook_bin.with_name("agy-auto-guard")
+    for source, dest in _hook_script_pairs(hook_bin):
+        _install_hook_script(source, dest)
+
+
+def hook_scripts_current(hook_bin: Path) -> bool:
+    """Whether the scripts agy runs are the bundled ones and executable (none bundled: yes)."""
+    return all(
+        not source.is_file() or (_is_copy_of(source, dest) and os.access(dest, os.X_OK))
+        for source, dest in _hook_script_pairs(hook_bin)
     )
 
 
@@ -320,3 +344,14 @@ def kill_process_tree(proc: subprocess.Popen[bytes]) -> None:
 
 def probe_popen_kwargs() -> dict[str, object]:
     return {"start_new_session": True}
+
+
+def spawn_detached(argv: Sequence[str]) -> None:
+    """Start `argv` with no input or output, in a session of its own so it outlives the caller."""
+    subprocess.Popen(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )

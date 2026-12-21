@@ -8,114 +8,15 @@ from pathlib import Path
 from unittest import mock
 
 from agylib import refresh, selection
-from agylib.account_probe import quota_from_result
 from agylib.accounts import AccountStore
 from agylib.probe import AgyResult
 from agylib.quota import AccountQuota, Bucket, Status
-from agylib.selection import (
-    Choice,
-    Family,
-    Shortfall,
-    UnjudgedAccountsError,
-    pick_account,
-    rank,
-    score,
-)
+from agylib.selection import Choice, Family, Shortfall, UnjudgedAccountsError, pick_account
 from agylib.usage_cache import CACHE_TTL_SECONDS, UsageCache, advance
-from tests.probe_results import LOCATION_REFUSAL, LOGIN_PROMPT, REAL_USAGE, TIMED_OUT, WEEKLY_ONLY
+from tests.probe_results import LOCATION_REFUSAL, LOGIN_PROMPT, REAL_USAGE, TIMED_OUT
+from tests.quota_figures import ok
 from tests.refresh_harness import NOW, A, B, C, RefreshHarness
 from tests.support import ACCOUNTS, FakeKeychain
-
-UNUSABLE: tuple[Status, ...] = (
-    "error",
-    "no_keychain",
-    "ineligible",
-    "unsupported_region",
-    "parse_err",
-    "auth_failed",
-    "timeout",
-)
-
-
-def ok(gw: int = 100, g5: int = 100, cw: int = 100, c5: int = 100) -> AccountQuota:
-    buckets = {"gw": Bucket(gw), "g5": Bucket(g5), "cw": Bucket(cw), "c5": Bucket(c5)}
-    return AccountQuota("ok", buckets)
-
-
-class ScoreTest(unittest.TestCase):
-    def test_uses_the_tightest_bucket_of_the_family(self) -> None:
-        quota = ok(gw=80, g5=35, cw=10, c5=90)
-        self.assertEqual(score(quota, "gemini"), 35)
-        self.assertEqual(score(quota, "claude"), 10)
-        self.assertEqual(score(quota, None), 10)
-
-    def test_unusable_accounts_score_minus_one(self) -> None:
-        for status in UNUSABLE:
-            self.assertEqual(score(AccountQuota(status), "gemini"), -1, status)
-
-    def test_a_status_other_than_ok_never_counts_whatever_buckets_it_carries(self) -> None:
-        # The cache file is external input: nothing stops an entry from pairing a
-        # failed status with leftover healthy buckets.
-        for status in UNUSABLE:
-            self.assertEqual(score(AccountQuota(status, ok().buckets), "gemini"), -1, status)
-
-    def test_a_bucket_the_report_lacks_neither_limits_nor_disqualifies(self) -> None:
-        # A plan may have no window of some kind (a weekly-only one has no 5-hour window), so a
-        # bucket without a figure says nothing: it is not 0% either.
-        partial = AccountQuota(
-            "ok", {"gw": Bucket(90), "g5": Bucket(-1), "cw": Bucket(90), "c5": Bucket(90)}
-        )
-        self.assertEqual(score(partial, "gemini"), 90)
-        self.assertEqual(score(partial, "claude"), 90)
-        weekly_only = AccountQuota("ok", {"gw": Bucket(90)})
-        self.assertEqual(score(weekly_only, "gemini"), 90)
-        self.assertEqual(score(weekly_only, None), 90)
-        self.assertEqual(score(AccountQuota("ok", {"gw": Bucket(0)}), "gemini"), 0)
-
-    def test_a_family_the_report_has_no_figure_for_is_unknown(self) -> None:
-        weekly_only = AccountQuota("ok", {"gw": Bucket(90)})
-        self.assertEqual(score(weekly_only, "claude"), -1)
-        self.assertEqual(score(AccountQuota("ok"), "gemini"), -1)
-        unread = AccountQuota("ok", {"gw": Bucket(-1), "g5": Bucket(-1)})
-        self.assertEqual(score(unread, "gemini"), -1)
-        self.assertEqual(score(unread, None), -1)
-
-    def test_the_weekly_only_plan_agy_reports_is_judged_by_its_weekly_window(self) -> None:
-        quota = quota_from_result(WEEKLY_ONLY)
-        self.assertEqual(score(quota, "gemini"), 98)
-        self.assertEqual(score(quota, "claude"), -1)
-        self.assertEqual(score(quota, None), 98)
-
-
-class RankTest(unittest.TestCase):
-    def test_best_cached_first_current_excluded_ties_keep_file_order(self) -> None:
-        cached = {
-            "a": ok(gw=10),
-            "b": ok(gw=90),
-            "c": ok(gw=50),
-            "d": ok(gw=50),
-            "e": AccountQuota("error"),
-        }
-        order = rank(["a", "b", "c", "d", "e", "f"], "b", cached, "gemini")
-        self.assertEqual(order, ["c", "d", "a", "e", "f"])
-
-    def test_family_decides_the_order(self) -> None:
-        cached = {"a": ok(gw=10, cw=90), "b": ok(gw=90, cw=10)}
-        self.assertEqual(rank(["a", "b"], "x", cached, "gemini"), ["b", "a"])
-        self.assertEqual(rank(["a", "b"], "x", cached, "claude"), ["a", "b"])
-
-    def test_an_account_known_to_be_refused_goes_last_not_away(self) -> None:
-        cached = {
-            "a": ok(gw=10),
-            "b": AccountQuota("ineligible"),
-            "c": AccountQuota("unsupported_region"),
-            "d": AccountQuota("error"),
-        }
-        # Only a refusal of the account itself is lasting: a failed probe, a refused location
-        # (it follows the network) and an uncached account are all unknown, in file order.
-        order = rank(["a", "b", "c", "d", "e"], "x", cached, "gemini")
-        self.assertEqual(order, ["a", "c", "d", "e", "b"])
-
 
 ROSTER = ["a", "b", "c", "d", "cur"]
 
@@ -134,6 +35,7 @@ class PickTest(unittest.TestCase):
         answers: dict[str, AccountQuota],
         cached: dict[str, AccountQuota] | UsageCache,
         family: Family | None = "gemini",
+        weights: dict[str, int] | None = None,
     ) -> Choice | Shortfall:
         """Pick among `answers`' accounts; `answers` is what agy says when asked about each."""
 
@@ -155,6 +57,7 @@ class PickTest(unittest.TestCase):
         with (
             mock.patch.object(selection, "refresh_stale", side_effect=ask),
             mock.patch.object(selection, "load_accounts", return_value=ROSTER),
+            mock.patch.object(selection, "load_weights", return_value=weights or {}),
             mock.patch.object(UsageCache, "load", return_value=known),
         ):
             return pick_account(self.store, [*answers, "cur"], "cur", family, self.cancel)
@@ -164,6 +67,16 @@ class PickTest(unittest.TestCase):
         cached = {"a": ok(gw=10), "b": ok(gw=80), "c": ok(gw=99)}
         self.assertEqual(self._pick(answers, cached), Choice("c", 90))
         self.assertEqual(self.asked, ["c"])
+
+    def test_the_account_weighed_more_is_taken_while_it_still_has_enough_quota(self) -> None:
+        answers = {"a": ok(gw=90), "b": ok(gw=25)}
+        self.assertEqual(self._pick(answers, answers, weights={"b": 80}), Choice("b", 25))
+        self.assertEqual(self.asked, ["b"])
+
+    def test_the_account_weighed_more_gives_way_once_it_is_nearly_empty(self) -> None:
+        answers = {"a": ok(gw=90), "b": ok(gw=10)}
+        self.assertEqual(self._pick(answers, answers, weights={"b": 80}), Choice("a", 90))
+        self.assertEqual(self.asked, ["b", "a"])
 
     def test_each_candidate_is_asked_alone_without_model_lists_and_keeping_the_roster(self) -> None:
         self._pick({"a": ok(gw=90)}, {})

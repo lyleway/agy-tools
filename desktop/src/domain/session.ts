@@ -6,43 +6,68 @@
  * - domain/rotation::autoGroup (POS: 轮换分组)
  * - domain/types::Session, SessionState (POS: 领域类型)
  * [OUTPUT]
- * - phaseOf / displayStateOf / statePresentation: 会话处于生命周期的哪一段；显示状态；是否在跑及其文案与色调
+ * - phaseOf / displayStateOf / statePresentation: 会话处于生命周期的哪一段；显示状态；该状态的文案、色调与标记
+ * - isWorking / isMidTurn / needsUser: 显示状态里：在干活；在一轮对话中途；等用户处理或出了错
  * - sessionTitle / currentAccount: 会话标题（核心报告的优先，否则用文件夹名）；会话此刻在用的账号
  * - isRotating / modeLabel: 会话是否按轮换分组自动换号；「固定账号」或「自动轮换 · 分组名」的标签
  * - connectionProblemOf: 核心报告且用户没有忽略的连接问题
  * - reportsQuotaLimit: 一次状态汇报是否带来新的额度用尽消息
- * - Phase / DisplayState / StateTone / StatePresentation: 状态与呈现的类型
- * [POS] 会话状态语义。会话对用户呈现的状态：处于生命周期的哪一段、固定账号还是自动轮换、当前用的是哪个账号。
+ * - Phase / DisplayState / StateTone / StateMark / StatePresentation: 状态与呈现的类型
+ * [POS] 会话状态语义。会话对用户呈现的状态：处于生命周期的哪一段、在做什么或在等什么、固定账号还是自动轮换、
+ *       当前用的是哪个账号。
  */
 
 import { folderName } from './format';
 import { autoGroup } from './rotation';
-import type { ConnectionProblem, Session, SessionState, SessionStatus } from './types';
+import type { ConnectionProblem, Session, SessionActivity, SessionState, SessionStatus } from './types';
 
 export type Phase = SessionState | 'ended';
-export type DisplayState = Exclude<Phase, 'running'> | 'busy' | 'idle';
-export type StateTone = 'good' | 'muted';
+export type DisplayState = Exclude<Phase, 'running'> | SessionActivity;
+export type StateTone = 'good' | 'muted' | 'attention' | 'danger';
+/** How a state is drawn: moving bars while something works, a dot when the user is wanted. */
+export type StateMark = 'waves' | 'dot' | 'none';
 
 export interface StatePresentation {
-  state: 'running' | 'stopped';
   label: string;
   tone: StateTone;
-  running: boolean;
+  mark: StateMark;
 }
 
-const RUNNING_PRESENTATION: StatePresentation = {
-  state: 'running',
-  label: '运行中',
-  tone: 'good',
-  running: true,
+const WORKING_PRESENTATION: StatePresentation = { label: '运行中', tone: 'good', mark: 'waves' };
+const STOPPED_PRESENTATION: StatePresentation = { label: '已停止', tone: 'muted', mark: 'none' };
+const WAITING_TONE = { tone: 'attention', mark: 'dot' } as const;
+
+const PRESENTATIONS: Record<Exclude<DisplayState, 'subagent'>, StatePresentation> = {
+  starting: { label: '启动中', tone: 'muted', mark: 'none' },
+  idle: { label: '空闲', tone: 'muted', mark: 'none' },
+  working: WORKING_PRESENTATION,
+  switching: WORKING_PRESENTATION,
+  confirm: { label: '待确认', ...WAITING_TONE },
+  input: { label: '待输入', ...WAITING_TONE },
+  review: { label: '待评审', ...WAITING_TONE },
+  error: { label: '出错', tone: 'danger', mark: 'dot' },
+  exhausted: STOPPED_PRESENTATION,
+  failed: STOPPED_PRESENTATION,
+  ended: STOPPED_PRESENTATION,
 };
 
-const STOPPED_PRESENTATION: StatePresentation = {
-  state: 'stopped',
-  label: '已停止',
-  tone: 'muted',
-  running: false,
-};
+const WORKING: ReadonlySet<DisplayState> = new Set(['working', 'subagent']);
+const WAITING: ReadonlySet<DisplayState> = new Set(['confirm', 'input', 'review']);
+
+/** The agent, or a subagent of it, is running. */
+export function isWorking(display: DisplayState): boolean {
+  return WORKING.has(display);
+}
+
+/** A turn is under way, even if it waits for the user: moving the conversation now would cut it off. */
+export function isMidTurn(display: DisplayState): boolean {
+  return WORKING.has(display) || WAITING.has(display);
+}
+
+/** The session waits for the user to approve, answer or review, or went wrong. */
+export function needsUser(display: DisplayState): boolean {
+  return WAITING.has(display) || display === 'error';
+}
 
 export function phaseOf(session: Session): Phase {
   if (session.status?.state === 'failed') return 'failed';
@@ -53,12 +78,14 @@ export function phaseOf(session: Session): Phase {
 export function displayStateOf(session: Session): DisplayState {
   const phase = phaseOf(session);
   if (phase !== 'running') return phase;
-  return session.status?.activity === 'busy' ? 'busy' : 'idle';
+  return session.status?.activity ?? 'idle';
 }
 
 export function statePresentation(session: Session): StatePresentation {
   const display = displayStateOf(session);
-  return display === 'busy' || display === 'switching' ? RUNNING_PRESENTATION : STOPPED_PRESENTATION;
+  if (display !== 'subagent') return PRESENTATIONS[display];
+  const count = session.status?.subagents ?? 0;
+  return { ...WORKING_PRESENTATION, label: count > 0 ? `子代理 ×${count} 运行中` : '子代理运行中' };
 }
 
 export function sessionTitle(session: Session): string {

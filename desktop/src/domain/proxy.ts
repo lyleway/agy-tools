@@ -4,7 +4,11 @@
  * [INPUT] 无项目内依赖
  * [OUTPUT]
  * - parseProxyInput / maskProxyCredentials / proxyLabel: 代理格式校验、凭据脱敏与展示短标签
- * [POS] 网络代理规则。校验与规范化代理地址，并在展示前自动剥离账密。
+ * - ProxyMode / ProxySource / ProxySetting / ProxyStatus / ProxyChange: 核心报告的代理设置，以及一次修改
+ * - proxySummary: 一句话说清此刻的代理设置会让会话走哪个代理
+ * - parseHosts / hostsText: 直连名单与它在输入框里的写法
+ * [POS] 网络代理规则。校验与规范化代理地址，并在展示前自动剥离账密；把核心报告的代理设置
+ *       说成用户读得懂的一句话。
  */
 
 const SUPPORTED_SCHEMES = new Set(['http', 'https', 'socks5', 'socks5h']);
@@ -116,3 +120,62 @@ export function proxyLabel(proxy: string): string {
   const masked = maskProxyCredentials(proxy);
   return masked.startsWith('http://') ? masked.slice('http://'.length) : masked;
 }
+
+export type ProxyMode = 'auto' | 'manual' | 'off';
+/** Where the proxy a process would use comes from. */
+export type ProxySource = 'environment' | 'saved' | 'system' | 'local';
+
+/** The proxy setting as the core reports it, and the proxy it leads to right now. */
+export interface ProxyStatus {
+  mode: ProxyMode;
+  /** The address of the manual mode; it stays while another mode is chosen. */
+  url: string;
+  /** Hosts that skip the proxy, besides the machine itself. */
+  bypass: string[];
+  effective: { url: string; source: ProxySource; reachable: boolean } | null;
+  /** What the user should know about the setting; absent when there is nothing. */
+  warning?: string;
+}
+
+/** The part of the status that is saved. */
+export type ProxySetting = Pick<ProxyStatus, 'mode' | 'url' | 'bypass'>;
+
+/** What the user changes: the mode, the manual address, and (when given) the hosts that skip it. */
+export interface ProxyChange {
+  mode: ProxyMode;
+  url: string;
+  bypass?: string[];
+}
+
+export interface ProxyLook {
+  text: string;
+  /** Whether what the setting leads to is not working as it should. */
+  trouble: boolean;
+}
+
+/** One line on where sessions go online, and whether that is in order. */
+export function proxySummary(status: ProxyStatus): ProxyLook {
+  const { mode, effective } = status;
+  if (effective?.source === 'environment') {
+    return { text: `沿用终端环境里的代理 ${proxyLabel(effective.url)}`, trouble: !effective.reachable };
+  }
+  if (mode === 'off') return { text: '跟随系统网络环境', trouble: false };
+  if (effective === null) {
+    return {
+      text: mode === 'auto' ? '自动识别 · 没有找到代理' : '手动指定 · 还没有填写地址',
+      trouble: true,
+    };
+  }
+  const label = proxyLabel(effective.url);
+  return { text: mode === 'auto' ? `自动识别 · ${label}` : label, trouble: !effective.reachable };
+}
+
+/** The hosts typed in a box, separated by commas, spaces or line breaks. */
+export function parseHosts(text: string): string[] {
+  return text
+    .split(/[\s,，;；]+/u)
+    .map((host) => host.trim())
+    .filter((host) => host !== '');
+}
+
+export const hostsText = (hosts: readonly string[]): string => hosts.join(', ');

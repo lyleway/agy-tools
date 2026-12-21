@@ -4,20 +4,28 @@ Usage: python -m tests.tui_harness <scratch dir> <agy binary> [agy args...]
 Accounts are simulated (a/b/c in a file keychain, rotated on every quota error): the real
 agy reads the real login by itself, so only the swap bookkeeping is exercised here.
 Every agy runs with its status line routed through the helper, as under `agy-auto`.
+The hook scripts run whichever `agy-auto` the session names; `STAND_IN_ENV` names another one
+than the repo's, for runs that must not reach the user's own accounts.
 """
 
 from __future__ import annotations
 
+import contextlib
+import os
 import sys
 import threading
 from collections.abc import Sequence
 from pathlib import Path
+from unittest import mock
 
+from agylib import agy_process
 from agylib.accounts import AccountStore
 from agylib.live_quota import LiveQuota
 from agylib.selection import Choice, Family, Shortfall
 from agylib.supervisor_settings import Settings
 from tests.support import ACCOUNTS, make_supervisor
+
+STAND_IN_ENV = "AGY_E2E_AUTO_BIN"
 
 
 def next_account(
@@ -43,7 +51,10 @@ def main() -> int:
     supervisor, _store, _keychain = make_supervisor(
         scratch, next_account, Settings(), agy_bin=agy_bin, live=live
     )
-    return supervisor.run(args)
+    with contextlib.ExitStack() as stack:
+        if stand_in := os.environ.get(STAND_IN_ENV):
+            stack.enter_context(mock.patch.object(agy_process, "AGY_AUTO_BIN", Path(stand_in)))
+        return supervisor.run(args)
 
 
 if __name__ == "__main__":

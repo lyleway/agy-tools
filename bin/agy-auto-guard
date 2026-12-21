@@ -1,16 +1,46 @@
 #!/bin/sh
-# agy PreInvocation hook: warn once in an agy session that no agy-auto supervises.
-# A supervised session (AGY_AUTO_EVENTS) and one agy-auto deliberately left alone
-# (AGY_AUTO_PASSTHROUGH) are answered here, so Python does not start on every model call.
+# agy PreInvocation hook: answer a command the user typed into the session (/swap, ...) and warn
+# once in an agy session that no agy-auto supervises.
+# Everything else in a supervised session (AGY_AUTO_EVENTS) or one agy-auto deliberately left alone
+# (AGY_AUTO_PASSTHROUGH) is answered here, so Python does not start on every model call.
 #
 # [INPUT]
-# - bin/agy-auto (POS: agy-auto 启动脚本)
+# - bin/agy-auto (POS: agy-auto 启动脚本；先看 AGY_AUTO_BIN，没有就找与本脚本同目录的那个)
 # [OUTPUT]
-# - 标准输出恒为 {}；未受监管时由 agy-auto --guard 给出提示
-# [POS] PreInvocation 钩子脚本。已受监管或有意放行的会话直接回答 {}，其余转交 agy-auto --guard
-#       做一次性提示。
-if [ -z "${AGY_AUTO_EVENTS:-}${AGY_AUTO_PASSTHROUGH:-}" ]; then
-  exec "$(dirname "$0")/agy-auto" --guard
+# - 标准输出是一个 JSON 回复：会话内命令的答复，否则 {}；未受监管时由 agy-auto --guard 给出提示
+# [POS] PreInvocation 钩子脚本。只有以 / 开头的输入才值得启动 Python 去认；已受监管或有意放行的
+#       会话里的其余调用直接回答 {}，其余转交 agy-auto --guard 做一次性提示。找不到 agy-auto 时
+#       也只回答 {}，不让钩子出错。除非要交给 agy-auto，整个脚本不启动任何外部进程。
+payload=
+# One read per line, no process started: the payload is a single line, but a split one is kept whole.
+while IFS= read -r line || [ -n "$line" ]; do
+  payload=$payload$line
+done
+# The agy-auto that started this agy knows where it is; a session started by hand has to find one
+# beside this script, which is a copy in ~/.local/bin and so need not have one.
+case $0 in
+  */*) here=${0%/*} ;;
+  *) here=. ;;
+esac
+agy_auto=${AGY_AUTO_BIN:-$here/agy-auto}
+if [ ! -x "$agy_auto" ]; then
+  echo '{}'
+  exit 0
 fi
-cat > /dev/null
+# A command is a user message that starts with `/`. One pattern over the whole payload: the
+# message may be huge, and cutting it out first (`${payload#*...}`) takes quadratic time in bash
+# whenever the cut fails to match. agy writes the payload compact; a space after the colon is
+# tolerated. The key as it appears inside a message is escaped (`\"`), so it cannot match here.
+case $payload in
+  *\"lastUserInput\":\"/* | *\"lastUserInput\":\ \"/*)
+    if reply=$(printf '%s' "$payload" | "$agy_auto" --inline); then
+      printf '%s\n' "$reply"
+      exit 0
+    fi
+    ;;
+esac
+if [ -z "${AGY_AUTO_EVENTS:-}${AGY_AUTO_PASSTHROUGH:-}" ]; then
+  printf '%s' "$payload" | "$agy_auto" --guard
+  exit $?
+fi
 echo '{}'

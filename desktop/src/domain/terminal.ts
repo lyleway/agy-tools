@@ -1,0 +1,58 @@
+/**
+ * The terminal commands as the window reads them: what the core reports about the links to
+ * `agy-auto` and `agy-core` and about the `agy` function in the shell's start-up file, and what
+ * that means for the user.
+ *
+ * [INPUT] 无项目内依赖
+ * [OUTPUT]
+ * - LinkState / AgyState / TerminalStatus: 核心回报的命令链接与 agy 函数的状态
+ * - TerminalSetup / setupOf: 把状态归成「已启用 / 未启用 / 没装全 / 用户自己的 agy 命令 / 不支持」
+ * - blockedCommands / allLinked: 被别的文件占着的命令、是否都已链接
+ * - DisplayItem / DisplaySettings: 会话里可以开关的两项显示（状态栏下的信息、终端标题）
+ * [POS] 终端命令。核心给出命令链接与 agy 函数各自的状态，这里把它们读成用户看得懂的整体状态。
+ */
+
+export type LinkState = 'linked' | 'missing' | 'stale' | 'blocked';
+
+/** `wrapped`: `agy` runs agy-auto. `custom`: the user's own `agy` alias or function stays. */
+export type AgyState = 'wrapped' | 'plain' | 'custom';
+
+export interface TerminalCommands {
+  /** Each command by name (`agy-auto`, `agy-core`). */
+  commands: Record<string, LinkState>;
+  agy: AgyState;
+  /** The shell whose start-up file was looked at (`zsh`, `bash`, `fish`). */
+  shell: string;
+  rc_file: string;
+  command_dir: string;
+  /** Whether the shell finds the commands by name. */
+  on_path: boolean;
+}
+
+export type TerminalStatus = { supported: false } | ({ supported: true } & TerminalCommands);
+
+export type TerminalSetup = 'unsupported' | 'on' | 'off' | 'partial' | 'custom';
+
+export function allLinked(status: TerminalCommands): boolean {
+  return Object.values(status.commands).every((state) => state === 'linked');
+}
+
+/** The commands something else already sits in the way of: they are never replaced. */
+export function blockedCommands(status: TerminalCommands): string[] {
+  return Object.entries(status.commands)
+    .filter(([, state]) => state === 'blocked')
+    .map(([name]) => name);
+}
+
+export function setupOf(status: TerminalStatus): TerminalSetup {
+  if (!status.supported) return 'unsupported';
+  if (status.agy === 'custom') return 'custom';
+  if (status.agy === 'wrapped' && allLinked(status)) return 'on';
+  const untouched = Object.values(status.commands).every((state) => state === 'missing');
+  return status.agy === 'plain' && untouched ? 'off' : 'partial';
+}
+
+/** What a session adds to agy's own screen: the HUD below its status line, and the terminal title. */
+export type DisplayItem = 'hud' | 'title';
+
+export type DisplaySettings = Record<DisplayItem, boolean>;

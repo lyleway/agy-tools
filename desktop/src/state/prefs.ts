@@ -7,9 +7,11 @@
  * - domain/rotation::migrateStoredTarget (POS: 轮换分组)
  * - terminal/theme::clampTerminalFontSize, TERMINAL_FONT_SIZE, TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
- * - loadLaunch / saveLaunch / LaunchPrefs: 上次启动的目录、账号、模型与代理，及最近用过的目录与代理；
+ * - loadLaunch / saveLaunch / LaunchPrefs: 上次启动的目录、账号与模型，及最近用过的目录与代理；
  *   读出的账号里，旧写法 `auto` 已是 `auto:默认`
- * - loadDefaultProxy / saveDefaultProxy: 应用默认代理
+ * - rememberRecentProxy: 把一个代理记进最近用过的代理
+ * - takeLegacyProxy / forgetLegacyProxy: 旧版本只存在本应用里的默认代理，交给核心之后就忘掉
+ * - loadMigrationDeclined / saveMigrationDeclined: 用户是否选了不再主动提示从 agy-bar 迁移
  * - loadColors / saveColors: 账号颜色
  * - loadSidebarWidth / saveSidebarWidth / clampSidebarWidth: 侧栏宽度，夹在 SIDEBAR_WIDTH_MIN 与
  *   SIDEBAR_WIDTH_MAX 之间（默认 SIDEBAR_WIDTH_DEFAULT）
@@ -19,9 +21,9 @@
  *   终端外观与字号
  * - loadSavedSessions / saveSavedSessions / SavedSession: 上次运行时有对话的会话，供下次启动时恢复；
  *   读出的会话里，旧写法 `auto` 已是 `auto:默认`
- * [POS] 本地偏好。用 localStorage 记住上次的启动选择、默认代理、账号颜色、界面布局、终端外观与待恢复的
- *       会话；读不出来就用默认值，绝不阻止应用启动。保存下来的账号目标在这里统一读成现在的写法，
- *       下次保存时落盘的就是新写法。
+ * [POS] 本地偏好。用 localStorage 记住上次的启动选择、最近用过的代理、账号颜色、界面布局、终端外观、
+ *       是否不再提示迁移与待恢复的会话；读不出来就用默认值，绝不阻止应用启动。保存下来的账号目标在这里
+ *       统一读成现在的写法，下次保存时落盘的就是新写法。
  */
 
 import type { ColorAssignments } from '../domain/palette';
@@ -36,11 +38,11 @@ const PREFIX = 'agy.';
 const MAX_RECENT = 6;
 const MAX_RECENT_PROXIES = 4;
 
-function hasKey(key: string): boolean {
+function forget(key: string): void {
   try {
-    return localStorage.getItem(PREFIX + key) !== null;
+    localStorage.removeItem(PREFIX + key);
   } catch {
-    return false;
+    // Storage unavailable: there is nothing remembered to forget.
   }
 }
 
@@ -113,18 +115,18 @@ export const saveTerminalFontSize = (size: number): void => {
   write('terminalFontSize', clampTerminalFontSize(size));
 };
 
-export const loadDefaultProxy = (): string => read('defaultProxy', isString, '');
+/**
+ * The proxy an earlier version kept only in this app, as the default for everything it did online.
+ * The network proxy is a setting of the core now, shared with the terminal.
+ */
+export const takeLegacyProxy = (): string => read('defaultProxy', isString, '');
 
-export const saveDefaultProxy = (proxy: string): void => {
-  const prevDefault = loadDefaultProxy();
-  write('defaultProxy', proxy);
-  if (!hasKey('proxy') || read('proxy', isString, '') === prevDefault) {
-    write('proxy', proxy);
-  }
-  if (proxy !== '') rememberRecentProxy(proxy);
-};
+export function forgetLegacyProxy(): void {
+  forget('defaultProxy');
+  forget('proxy');
+}
 
-function rememberRecentProxy(proxy: string): void {
+export function rememberRecentProxy(proxy: string): void {
   const recent = [
     proxy,
     ...read('recentProxies', isStringArray, []).filter((item) => item !== proxy),
@@ -137,7 +139,6 @@ export interface LaunchPrefs {
   recent: string[];
   account: string;
   model: string;
-  proxy: string;
   recentProxies: string[];
 }
 
@@ -147,11 +148,11 @@ export function loadLaunch(): LaunchPrefs {
     recent: read('recent', isStringArray, []),
     account: migrateStoredTarget(read('account', isString, '')),
     model: read('model', isString, ''),
-    proxy: hasKey('proxy') ? read('proxy', isString, '') : loadDefaultProxy(),
     recentProxies: read('recentProxies', isStringArray, []),
   };
 }
 
+/** Remembers what a session started with; its own proxy, if it had one, goes among the recent ones. */
 export function saveLaunch(choice: {
   cwd: string;
   account: string;
@@ -163,11 +164,13 @@ export function saveLaunch(choice: {
   write('recent', recent.slice(0, MAX_RECENT));
   write('account', choice.account);
   write('model', choice.model);
-  if (choice.proxy !== undefined) {
-    write('proxy', choice.proxy);
-    if (choice.proxy !== '') rememberRecentProxy(choice.proxy);
-  }
+  if (choice.proxy) rememberRecentProxy(choice.proxy);
 }
+
+export const loadMigrationDeclined = (): boolean => read('migrationDeclined', isBoolean, false);
+export const saveMigrationDeclined = (declined: boolean): void => {
+  write('migrationDeclined', declined);
+};
 
 export const loadColors = (): ColorAssignments => read('colors', isColorMap, {});
 export const saveColors = (colors: ColorAssignments): void => {

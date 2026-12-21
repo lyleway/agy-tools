@@ -14,7 +14,7 @@
  * - accountOf: 按邮箱取账号
  * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
  * [POS] 账号状态。账号快照、账号颜色与额度刷新进度（单个账号的刷新记着是哪一个，结束时的提示只说它）；
- *       刷新、立即核对某个账号、设置轮换分组、移除账号、让 Antigravity 桌面应用改用某个账号都经桥完成。
+ *       刷新、立即核对某个账号、设置轮换分组、权重与别名、移除账号、让 Antigravity 桌面应用改用某个账号都经桥完成。
  */
 
 import { create } from 'zustand';
@@ -61,6 +61,10 @@ interface AccountsState {
    * with whether it was saved; a refusal is already shown to the user.
    */
   setRotationGroup: (email: string, group: string) => Promise<boolean>;
+  /** Weighs the account; resolves with whether it was saved (a refusal is already shown). */
+  setWeight: (email: string, weight: number) => Promise<boolean>;
+  /** Gives the account an alias, or takes it away when empty; resolves like `setWeight`. */
+  setAlias: (email: string, alias: string) => Promise<boolean>;
   remove: (email: string) => Promise<void>;
   /**
    * Makes the Antigravity app use the account. A running app has to be quit and reopened, which
@@ -203,6 +207,29 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     syncTrayWith(snapshot);
   };
 
+  /**
+   * Edits one account through the core and shows what the core answers: it owns the spelling, so
+   * what it kept is what the account shows. A refusal is told to the user.
+   */
+  const edit = async (email: string, ask: () => Promise<Partial<Account>>): Promise<boolean> => {
+    try {
+      const kept = await ask();
+      const { snapshot } = get();
+      if (snapshot) {
+        apply({
+          ...snapshot,
+          accounts: snapshot.accounts.map((account) =>
+            account.email === email ? { ...account, ...kept } : account,
+          ),
+        });
+      }
+      return true;
+    } catch (error) {
+      useUi.getState().notify(errorMessage(error), 'error');
+      return false;
+    }
+  };
+
   const runRefresh = async (force: boolean, bypassCooldown: boolean, email?: string) => {
     const { refresh, snapshot, refreshedAt } = get();
     if (refresh) return;
@@ -304,25 +331,14 @@ export const useAccounts = create<AccountsState>()((set, get) => {
       }
     },
 
-    setRotationGroup: async (email, group) => {
-      try {
-        // The core owns the spelling of a group, so what it answers is what the account shows.
-        const stored = await getBridge().setRotationGroup(email, group);
-        const { snapshot } = get();
-        if (snapshot) {
-          apply({
-            ...snapshot,
-            accounts: snapshot.accounts.map((account) =>
-              account.email === email ? { ...account, rotation_group: stored } : account,
-            ),
-          });
-        }
-        return true;
-      } catch (error) {
-        useUi.getState().notify(errorMessage(error), 'error');
-        return false;
-      }
-    },
+    setRotationGroup: (email, group) =>
+      edit(email, async () => ({ rotation_group: await getBridge().setRotationGroup(email, group) })),
+
+    setWeight: (email, weight) =>
+      edit(email, async () => ({ weight: await getBridge().setWeight(email, weight) })),
+
+    setAlias: (email, alias) =>
+      edit(email, async () => ({ alias: await getBridge().setAlias(email, alias) })),
 
     remove: async (email) => {
       try {

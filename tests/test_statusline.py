@@ -1,8 +1,9 @@
-"""The status line helper and the `--settings` entry that puts it in front of the user's own."""
+"""The status line helper, the HUD it can show, and the `--settings` entry that wires them up."""
 
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import signal
 import stat
@@ -11,7 +12,14 @@ import sys
 import unittest
 from pathlib import Path
 
-from agylib.statusline import HELPER_SCRIPT, install_helper, status_line_settings
+from agylib import hud
+from agylib.statusline import (
+    HELPER_SCRIPT,
+    install_helper,
+    install_hud,
+    status_line_settings,
+)
+from tests.support import FIXTURES
 from tests.tmpdir import TempDirTestCase
 
 PAYLOAD = '{"email":"a@x.com","quota":{"gemini-5h":{"remaining_fraction":0.5}}}'
@@ -51,17 +59,58 @@ class InstallHelperTest(TempDirTestCase):
         self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["helper"])
 
 
+class InstallHudTest(TempDirTestCase):
+    def test_copies_the_program_and_leaves_a_current_copy_alone(self) -> None:
+        path = self.tmp / "bin" / "agy-hud.py"
+        install_hud(path)
+        self.assertEqual(
+            path.read_text(encoding="utf-8"), Path(hud.__file__).read_text(encoding="utf-8")
+        )
+        stamp = path.stat().st_mtime_ns
+        install_hud(path)
+        self.assertEqual(path.stat().st_mtime_ns, stamp)
+
+    def test_replaces_an_older_copy_and_leaves_nothing_behind(self) -> None:
+        path = self.tmp / "agy-hud.py"
+        path.write_text("print('old')\n", encoding="utf-8")
+        install_hud(path)
+        self.assertEqual(
+            path.read_text(encoding="utf-8"), Path(hud.__file__).read_text(encoding="utf-8")
+        )
+        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["agy-hud.py"])
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no execute permission bit")
+    def test_the_copy_is_for_an_interpreter_not_for_execution(self) -> None:
+        path = self.tmp / "agy-hud.py"
+        install_hud(path)
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o644)
+
+
 class SessionSettingsTest(TempDirTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.helper = self.tmp / "my bin" / "helper"
+        self.hud = self.tmp / "my bin" / "agy-hud.py"
         self.live = self.tmp / "live" / "1.json"
         self.user = self.tmp / "settings.json"
 
+    def _write(self, settings: dict[str, object]) -> None:
+        self.user.write_text(json.dumps(settings), encoding="utf-8")
+
     def _settings(self, user: object | None = None) -> dict[str, object]:
         if user is not None:
-            self.user.write_text(json.dumps({"statusLine": user}), encoding="utf-8")
+            self._write({"statusLine": user})
         return _line(status_line_settings(self.helper, self.live, self.user))
+
+    def _command_words(self, hud_script: Path | None) -> list[str]:
+        line = _line(status_line_settings(self.helper, self.live, self.user, hud_script))
+        return shlex.split(str(line["command"]))
+
+    def _hud_words(self) -> list[str] | None:
+        """The command the helper is told to run for the HUD; None when it is told none."""
+        words = self._command_words(self.hud)
+        self.assertEqual(words[:2], [str(self.helper), str(self.live)])
+        return shlex.split(words[2]) if len(words) > 2 else None
 
     def test_without_a_status_line_of_the_user_the_helper_shows_nothing_below_the_built_in(
         self,
@@ -102,6 +151,40 @@ class SessionSettingsTest(TempDirTestCase):
         ):
             self.assertEqual(self._settings(user), silent, user)
 
+    def test_the_hud_runs_in_a_bare_interpreter_when_the_user_has_no_status_line(self) -> None:
+        self.assertEqual(self._hud_words(), ["exec", sys.executable, "-I", "-S", str(self.hud)])
+        line = _line(status_line_settings(self.helper, self.live, None, self.hud))
+        self.assertEqual(sorted(line), ["command", "stack_with_default", "type"])
+        self.assertIs(line["stack_with_default"], True)
+
+    def test_the_hud_is_told_which_indicators_agy_shows_itself(self) -> None:
+        self._write({"usageIndicators": ["reset", "bogus", "context", 3]})
+        words = self._hud_words()
+        assert words is not None
+        self.assertEqual(words[-2:], [str(self.hud), "context,reset"])
+
+    def test_indicators_that_are_no_list_are_ignored(self) -> None:
+        for shown in ("context", {"context": True}, None, 3):
+            self._write({"usageIndicators": shown})
+            self.assertEqual(
+                self._hud_words(), ["exec", sys.executable, "-I", "-S", str(self.hud)], shown
+            )
+
+    def test_a_status_line_of_the_user_is_never_replaced_by_the_hud(self) -> None:
+        self._write({"statusLine": {"command": "echo mine"}})
+        self.assertEqual(
+            self._command_words(self.hud), [str(self.helper), str(self.live), "echo mine"]
+        )
+
+    def test_a_status_line_the_user_switched_off_stays_off(self) -> None:
+        self._write({"statusLine": {"command": "echo mine", "enabled": False}})
+        self.assertIsNone(self._hud_words())
+
+    def test_a_status_line_the_user_cannot_use_does_not_keep_the_hud_away(self) -> None:
+        for user in ({"command": "echo hi", "type": "other"}, {"command": "  "}, {"padding": 1}):
+            self._write({"statusLine": user})
+            self.assertIsNotNone(self._hud_words(), user)
+
     def test_an_unreadable_settings_file_is_ignored(self) -> None:
         self.user.write_text("{not json", encoding="utf-8")
         self.assertEqual(
@@ -120,9 +203,11 @@ class HelperScriptTest(TempDirTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.helper = self.tmp / "my bin" / "helper"
+        self.hud = self.tmp / "my bin" / "agy-hud.py"
         self.live = self.tmp / "live" / "1.json"
         self.live.parent.mkdir()
         install_helper(self.helper)
+        install_hud(self.hud)
 
     def _run(
         self,
@@ -130,10 +215,11 @@ class HelperScriptTest(TempDirTestCase):
         payload: str = PAYLOAD,
         live: Path | None = None,
         ignore_sigpipe: bool = False,
+        hud_script: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         settings = self.tmp / "settings.json"
         settings.write_text(json.dumps({"statusLine": user} if user else {}), encoding="utf-8")
-        line = _line(status_line_settings(self.helper, live or self.live, settings))
+        line = _line(status_line_settings(self.helper, live or self.live, settings, hud_script))
         command = str(line["command"])
         return subprocess.run(
             ["sh", "-c", command],
@@ -142,6 +228,7 @@ class HelperScriptTest(TempDirTestCase):
             text=True,
             check=False,
             preexec_fn=_ignore_sigpipe if ignore_sigpipe else None,
+            env={**os.environ, "NO_COLOR": "1"},
         )
 
     def test_keeps_the_payload_and_prints_nothing_without_a_user_command(self) -> None:
@@ -171,6 +258,24 @@ class HelperScriptTest(TempDirTestCase):
         # A parent that ignores SIGPIPE hands that on, so the helper's write fails with EPIPE.
         done = self._run({"command": "echo hi"}, payload="x" * 1_000_000, ignore_sigpipe=True)
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "hi\n", ""))
+
+    def test_the_hud_shows_what_the_payload_says_and_the_payload_is_still_kept(self) -> None:
+        payload = (FIXTURES / "status" / "confirm.json").read_text(encoding="utf-8")
+        done = self._run(payload=payload, hud_script=self.hud)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        lines = done.stdout.splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].startswith("⚑ 待确认 · 5小时"), lines[0])
+        self.assertEqual(json.loads(self.live.read_text(encoding="utf-8")), json.loads(payload))
+
+    def test_a_hud_that_fails_costs_the_status_line_nothing_else(self) -> None:
+        done = self._run(hud_script=self.hud)  # not a full payload: the HUD has little to say
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(self.live.read_text(encoding="utf-8"), PAYLOAD)
+        self.hud.write_text("raise SystemExit(5)\n", encoding="utf-8")
+        done = self._run(hud_script=self.hud)
+        self.assertEqual((done.returncode, done.stdout), (5, ""))
+        self.assertEqual(self.live.read_text(encoding="utf-8"), PAYLOAD)
 
     def test_a_payload_that_cannot_be_kept_does_not_stop_the_users_command(self) -> None:
         done = self._run({"command": "cat; echo"}, live=self.tmp / "missing" / "1.json")

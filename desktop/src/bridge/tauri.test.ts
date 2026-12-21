@@ -71,6 +71,48 @@ describe('setRotationGroup', () => {
   });
 });
 
+describe('setWeight', () => {
+  it('sends the account and the number, and gives back the weight the core keeps', async () => {
+    invoke.mockResolvedValue({ weight: 70 });
+
+    await expect(tauriBridge.setWeight('a@gmail.com', 70)).resolves.toBe(70);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_weight', { email: 'a@gmail.com', weight: 70 });
+  });
+
+  it('passes on the sentence the core gave when it refuses the number', async () => {
+    const refusal = '权重要在 1 到 100 之间；不想让账号参与自动换号，请把它移出轮换分组';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.setWeight('a@gmail.com', 101)).rejects.toThrow(refusal);
+  });
+});
+
+describe('setAlias', () => {
+  it('sends the alias as typed, and gives back the one the core keeps', async () => {
+    invoke.mockResolvedValue({ alias: 'work' });
+
+    await expect(tauriBridge.setAlias('a@gmail.com', 'work')).resolves.toBe('work');
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_alias', { email: 'a@gmail.com', alias: 'work' });
+  });
+
+  it('takes the alias away with an empty one', async () => {
+    invoke.mockResolvedValue({ alias: '' });
+
+    await expect(tauriBridge.setAlias('a@gmail.com', '')).resolves.toBe('');
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_alias', { email: 'a@gmail.com', alias: '' });
+  });
+
+  it('passes on the sentence the core gave when the name is taken', async () => {
+    const refusal = '别名「work」已经是 b@gmail.com 的了，请换一个';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.setAlias('a@gmail.com', 'work')).rejects.toThrow(refusal);
+  });
+});
+
 describe('the Antigravity app switching by itself', () => {
   it('sends the group as typed and gives back the one the core chose', async () => {
     invoke.mockResolvedValue({ group: 'Pro' });
@@ -133,5 +175,148 @@ describe('agyVersion', () => {
     invoke.mockRejectedValue('找不到 Agy 核心组件，请重新安装应用');
 
     await expect(tauriBridge.agyVersion()).rejects.toThrow('找不到 Agy 核心组件，请重新安装应用');
+  });
+});
+
+describe('the terminal commands', () => {
+  const status = {
+    supported: true,
+    commands: { 'agy-auto': 'linked', 'agy-core': 'linked' },
+    agy: 'wrapped',
+    shell: 'zsh',
+    rc_file: '/Users/me/.zshrc',
+    command_dir: '/Users/me/.local/bin',
+    on_path: true,
+  };
+
+  it('reads, sets up and takes away the setup, each time giving back what is set up now', async () => {
+    invoke.mockResolvedValue(status);
+
+    await expect(tauriBridge.terminalStatus()).resolves.toEqual(status);
+    await expect(tauriBridge.terminalInstall()).resolves.toEqual(status);
+    await expect(tauriBridge.terminalUninstall()).resolves.toEqual(status);
+
+    expect(invoke.mock.calls).toEqual([
+      ['terminal_status', undefined],
+      ['terminal_install', undefined],
+      ['terminal_uninstall', undefined],
+    ]);
+  });
+
+  it('says plainly where there is nothing to set up', async () => {
+    invoke.mockResolvedValue({ supported: false });
+
+    await expect(tauriBridge.terminalStatus()).resolves.toEqual({ supported: false });
+  });
+
+  it('passes on the sentence the core gave when it cannot write the files', async () => {
+    const refusal = '没能写入终端命令，请确认磁盘与目录可以写入后再试';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.terminalInstall()).rejects.toThrow(refusal);
+  });
+});
+
+describe('the network proxy', () => {
+  const status = {
+    mode: 'manual',
+    url: 'http://127.0.0.1:7890',
+    bypass: ['.local'],
+    effective: { url: 'http://127.0.0.1:7890', source: 'saved', reachable: true },
+  };
+
+  it('reads how it stands', async () => {
+    invoke.mockResolvedValue(status);
+
+    await expect(tauriBridge.proxyStatus()).resolves.toEqual(status);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('proxy_status', undefined);
+  });
+
+  it('chooses a way, with the address that matters to the manual one, and gives back how it stands', async () => {
+    invoke.mockResolvedValue(status);
+
+    await expect(tauriBridge.proxySet('manual', 'http://127.0.0.1:7890')).resolves.toEqual(status);
+    await tauriBridge.proxySet('auto', '');
+
+    expect(invoke.mock.calls).toEqual([
+      ['proxy_set', { mode: 'manual', url: 'http://127.0.0.1:7890' }],
+      ['proxy_set', { mode: 'auto', url: '' }],
+    ]);
+  });
+
+  it('replaces the hosts that skip it', async () => {
+    invoke.mockResolvedValue({ ...status, bypass: ['.corp.com'] });
+
+    await expect(tauriBridge.proxyBypass(['.corp.com'])).resolves.toMatchObject({ bypass: ['.corp.com'] });
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('proxy_bypass', { hosts: ['.corp.com'] });
+  });
+
+  it('passes on the sentence the core gave when it refuses an address', async () => {
+    const refusal = '代理端口必须是 1 到 65535 之间的数字';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(tauriBridge.proxySet('manual', '127.0.0.1:0')).rejects.toThrow(refusal);
+  });
+});
+
+describe('what sessions show', () => {
+  it('reads both switches at once', async () => {
+    invoke.mockResolvedValue({ hud: true, title: false });
+
+    await expect(tauriBridge.displaySettings()).resolves.toEqual({ hud: true, title: false });
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('display_settings', undefined);
+  });
+
+  it('switches one and gives back whether it is on now', async () => {
+    invoke.mockResolvedValue({ enabled: false });
+
+    await expect(tauriBridge.setDisplay('hud', false)).resolves.toBe(false);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_display', { item: 'hud', enabled: false });
+  });
+});
+
+describe('moving from agy-bar', () => {
+  const plan = { found: true, applied: false, record: '', undoable: '', accounts: [] };
+
+  it('previews, saying whether only the accounts are to move', async () => {
+    invoke.mockResolvedValue(plan);
+
+    await expect(tauriBridge.migrationPreview(true)).resolves.toEqual(plan);
+    await tauriBridge.migrationPreview(false);
+
+    expect(invoke.mock.calls).toEqual([
+      ['migration_preview', { accountsOnly: true }],
+      ['migration_preview', { accountsOnly: false }],
+    ]);
+  });
+
+  it('moves, saying the same, and gives back the plan as it was carried out', async () => {
+    invoke.mockResolvedValue({ ...plan, applied: true, record: '20261219-120000' });
+
+    await expect(tauriBridge.migrationApply(false)).resolves.toMatchObject({
+      applied: true,
+      record: '20261219-120000',
+    });
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('migration_apply', { accountsOnly: false });
+  });
+
+  it('undoes, and gives back what was restored', async () => {
+    const undone = { restored: 9, kept: [], logins_removed: 2, logins_kept: 0 };
+    invoke.mockResolvedValue(undone);
+
+    await expect(tauriBridge.migrationRollback()).resolves.toEqual(undone);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('migration_rollback', undefined);
+  });
+
+  it('passes on the sentence the core gave when the move fails', async () => {
+    invoke.mockRejectedValue('迁移到一半没能写入文件');
+
+    await expect(tauriBridge.migrationApply(false)).rejects.toThrow('迁移到一半没能写入文件');
   });
 });

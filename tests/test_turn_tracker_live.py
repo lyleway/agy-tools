@@ -1,0 +1,105 @@
+"""The activity a session's status file shows, from the tracker and agy's status payload."""
+
+from __future__ import annotations
+
+import json
+import unittest
+
+from agylib import hud
+from agylib.session_status import SessionStatus
+from agylib.turn_tracker import TurnTracker
+from tests.support import recorded_status
+from tests.tmpdir import TempDirTestCase
+
+CONVERSATION = "11111111-2222-3333-4444-555555555555"
+
+
+def _live(name: str = "idle", **changes: object) -> hud.Status:
+    status = hud.parse(json.dumps(recorded_status(name, **changes)))
+    assert status is not None
+    return status
+
+
+class LiveActivityTest(TempDirTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.status = SessionStatus(self.tmp / "status.json", "auto", "m")
+        self.status.set("running")
+        self.tracker = TurnTracker(log_file=None, app_data_dir=None)
+        self.tracker.set_conversation(CONVERSATION)
+
+    def written(self) -> dict[str, object]:
+        file: dict[str, object] = json.loads((self.tmp / "status.json").read_text("utf-8"))
+        return file
+
+    def sync(self, *, write: bool = True) -> tuple[str, int]:
+        self.tracker.sync(self.status, write=write, poll_log=False)
+        return self.status.activity, self.status.subagents
+
+    def test_what_agy_says_it_does_is_what_the_status_file_says(self) -> None:
+        cases = {
+            "starting": ("starting", 0),
+            "idle": ("idle", 0),
+            "working": ("working", 0),
+            "confirm": ("confirm", 0),
+            "question": ("input", 0),
+            "review": ("review", 0),
+            "subagent_idle": ("subagent", 1),
+        }
+        for name, expected in cases.items():
+            self.tracker.observe_live(_live(name))
+            self.assertEqual(self.sync(), expected, name)
+            self.assertEqual((self.written()["activity"], self.written()["subagents"]), expected)
+
+    def test_without_a_payload_the_tracker_alone_decides(self) -> None:
+        self.assertEqual(self.sync(), ("idle", 0))
+        self.tracker.reset_for_switch(CONVERSATION)  # a turn is running on the new agy
+        self.assertEqual(self.sync(), ("working", 0))
+
+    def test_a_turn_that_runs_beats_an_idle_payload_but_not_a_question(self) -> None:
+        self.tracker.reset_for_switch(CONVERSATION)
+        self.tracker.observe_live(_live("idle"))
+        self.assertEqual(self.sync(), ("working", 0))
+        self.tracker.observe_live(_live("confirm"))
+        self.assertEqual(self.sync(), ("confirm", 0))
+
+    def test_a_session_that_is_not_running_is_idle_whatever_the_payload_says(self) -> None:
+        self.tracker.observe_live(_live("confirm"))
+        self.assertEqual(self.sync()[0], "confirm")
+        for state in ("switching", "exhausted", "failed"):
+            self.status.set(state)
+            self.assertEqual(self.sync(), ("idle", 0), state)
+
+    def test_a_switch_forgets_what_the_agy_before_it_said(self) -> None:
+        self.tracker.observe_live(_live("confirm"))
+        self.assertEqual(self.sync()[0], "confirm")
+        self.tracker.reset_for_switch(CONVERSATION)
+        self.assertEqual(self.sync()[0], "working")  # the new agy has said nothing yet
+
+    def test_the_file_is_written_when_the_activity_or_the_subagents_change(self) -> None:
+        self.sync()
+        stamp = (self.tmp / "status.json").stat().st_mtime_ns
+        self.tracker.observe_live(_live("idle"))
+        self.sync()
+        self.assertEqual((self.tmp / "status.json").stat().st_mtime_ns, stamp)  # nothing new
+        self.tracker.observe_live(_live("subagent_idle"))
+        self.sync()
+        self.assertEqual(self.written()["subagents"], 1)
+        self.tracker.observe_live(_live("subagent_idle", subagents=[{"status": "running"}] * 2))
+        self.sync()
+        self.assertEqual((self.written()["activity"], self.written()["subagents"]), ("subagent", 2))
+
+    def test_the_state_the_file_leaves_has_no_subagents(self) -> None:
+        self.tracker.observe_live(_live("subagent_idle"))
+        self.sync()
+        self.status.set("switching")
+        self.assertEqual((self.written()["activity"], self.written()["subagents"]), ("idle", 0))
+
+    def test_a_sync_that_does_not_write_still_takes_it_over(self) -> None:
+        self.tracker.observe_live(_live("review"))
+        self.assertEqual(self.sync(write=False), ("review", 0))
+        self.assertEqual(self.written()["activity"], "idle")  # the file is not touched
+
+
+if __name__ == "__main__":
+    unittest.main()

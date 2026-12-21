@@ -80,7 +80,7 @@ describe('AccountsDialog rotation groups', () => {
     await user.selectOptions(picker('carol@gmail.com'), '新建分组…');
     await user.keyboard('Free{Escape}');
 
-    expect(within(card('carol@gmail.com')).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(card('carol@gmail.com')).queryByRole('textbox', { name: 'carol 的新分组名' })).not.toBeInTheDocument();
     expect(picker('carol@gmail.com')).toHaveValue('');
     expect(useUi.getState().dialogs.map((dialog) => dialog.kind)).toEqual(['accounts']);
   });

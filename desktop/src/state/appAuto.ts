@@ -34,8 +34,6 @@ interface AppAutoState {
   startedAt: number;
   /** How long a task that ended too soon waits before starting again. */
   wait: number;
-  /** The task is being stopped only to start over. */
-  restartAtExit: boolean;
   retryTimer: ReturnType<typeof setTimeout> | null;
   /**
    * Chooses the rotation group the Antigravity app switches within by itself; an empty name turns
@@ -44,8 +42,6 @@ interface AppAutoState {
   setGroup: (group: string) => Promise<boolean>;
   /** Makes the background task match the chosen group: running with one, stopped without. */
   sync: () => void;
-  /** Starts the task over so that it works with settings that changed, such as the proxy. */
-  restart: () => void;
   handleEvent: (event: AppAutoEvent) => void;
 }
 
@@ -93,13 +89,9 @@ export const useAppAuto = create<AppAutoState>()((set, get) => {
   };
 
   const ended = () => {
-    const { restartAtExit, startedAt } = get();
-    set({ running: false, restartAtExit: false });
+    const { startedAt } = get();
+    set({ running: false });
     if (!wanted()) return;
-    if (restartAtExit) {
-      void start();
-      return;
-    }
     if (Date.now() - startedAt >= HEALTHY_AFTER_MS) set({ wait: RESTART_AFTER_MS });
     // Told at the first failure of a streak, so that a task that keeps failing is not silent
     // and not a nuisance either.
@@ -112,7 +104,6 @@ export const useAppAuto = create<AppAutoState>()((set, get) => {
     running: false,
     startedAt: 0,
     wait: RESTART_AFTER_MS,
-    restartAtExit: false,
     retryTimer: null,
 
     setGroup: async (group) => {
@@ -136,12 +127,6 @@ export const useAppAuto = create<AppAutoState>()((set, get) => {
     sync: () => {
       if (wanted()) void start();
       else stop();
-    },
-
-    restart: () => {
-      if (!get().running) return;
-      set({ restartAtExit: true });
-      stop();
     },
 
     handleEvent: (event) => {
