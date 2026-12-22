@@ -4,7 +4,7 @@
 
 ## Overview
 
-Business-agnostic UI building blocks shared across views and dialogs: buttons, modal frames, icons, status pills, flow notices, quota bars, avatars, badges, and toast notifications.
+Business-agnostic UI building blocks shared across views and dialogs: buttons, modal frames, icons, status pills, flow notices, quota bars, avatars, badges, context rings, toast notifications, and the hook that closes a popover.
 
 ## File Inventory
 
@@ -13,6 +13,7 @@ Business-agnostic UI building blocks shared across views and dialogs: buttons, m
 | `Avatar.tsx` | Helper | Account avatar circle displaying initial letter over the account's assigned deterministic color. | ✅ |
 | `BrandMark.tsx` | Helper | Vector brand emblem matching the app icon for empty workspace and onboarding screens. | ✅ |
 | `Button.tsx` | Helper | Styled button primitive supporting primary/ghost/small variants and leading icons. | ✅ |
+| `ContextRing.tsx` | Helper | Small ring filled to the share of the length `agy` compacts at and coloured by its tone, shared by the session header and the session list. | ✅ |
 | `Dialog.test.tsx` | Test | Modal container tests verifying focus trap, Tab cycling, backdrop dismissal, and required-flow locking. | — |
 | `Dialog.tsx` | Helper | Standard modal shell with title bar, footer actions, Escape/backdrop handling, and focus management across stacked modals. | ✅ |
 | `FlowState.tsx` | Helper | Centered notices of a multi-step flow inside a dialog: what is being done (`FlowBusy`) and how it ended (`FlowOutcome`), shared by the add-account and migration flows. | ✅ |
@@ -24,6 +25,7 @@ Business-agnostic UI building blocks shared across views and dialogs: buttons, m
 | `TierBadge.tsx` | Helper | Unified subscription badge rendering `Ultra`, `Pro`, `Plus`, or `Free` consistently wherever accounts appear (hidden when unknown). | ✅ |
 | `Toasts.tsx` | Helper | Dismissible toast notification stack driven by UI store state. | ✅ |
 | `WaveBars.tsx` | Helper | Three-bar staggered equalizer animation marking actively executing sessions and accounts. | ✅ |
+| `useDismiss.ts` | Helper | Hook that closes a popover on Escape, on a press outside what it belongs to, and when the window loses focus; shared by the context card and the terminal's context menu. | ✅ |
 
 ## Module Dependencies
 

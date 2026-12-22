@@ -21,7 +21,8 @@ instead.
 [OUTPUT]
 - launch: 终端会话命令
 [POS] agy-core 的会话命令。选好起始账号与工作目录后交给监管器运行（会话默认以全屏渲染启动 agy，
-      同时后台检查新的 agy 构建、提醒 agy 新版本），并清理过期的启动日志。
+      额度由 App 侧栏显示、不在 HUD 里重复；同时后台检查新的 agy 构建、提醒 agy 新版本），
+      并清理过期的启动日志。
 """
 
 from __future__ import annotations
@@ -123,6 +124,8 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
             title_file=None,
             # The app's terminal hands the mouse to agy, which uses it in full screen mode only.
             full_screen=True,
+            # The app's sidebar lists the quota of every account: the HUD need not say it again.
+            quota_shown=True,
         ),
         ledger=QuotaLedger(accounts, env.cache_path),
     )

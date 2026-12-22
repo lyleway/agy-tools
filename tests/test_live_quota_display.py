@@ -41,6 +41,8 @@ class WrapHudTest(TempDirTestCase):
         hud: Callable[[], Path | None],
         title: Callable[[], Path | None] = lambda: None,
         user_settings: Path | None = None,
+        *,
+        quota_shown: bool = False,
     ) -> LiveQuota:
         return LiveQuota(
             helper=self.tmp / "bin" / "helper",
@@ -48,6 +50,7 @@ class WrapHudTest(TempDirTestCase):
             user_settings=user_settings,
             cache_path=self.tmp / "quota.json",
             accounts=list,
+            quota_shown=quota_shown,
             hud=hud,
             title=title,
         )
@@ -56,6 +59,10 @@ class WrapHudTest(TempDirTestCase):
         words = _words(self._live(lambda: self.hud))
         self.assertTrue(self.hud.is_file())
         self.assertEqual(shlex.split(words[2])[-1], str(self.hud))
+
+    def test_the_hud_leaves_out_a_quota_the_caller_shows(self) -> None:
+        words = _words(self._live(lambda: self.hud, quota_shown=True))
+        self.assertEqual(shlex.split(words[2])[-2:], [str(self.hud), "quota,reset"])
 
     def test_without_a_hud_the_helper_has_nothing_to_show(self) -> None:
         self.assertEqual(len(_words(self._live(lambda: None))), 2)
@@ -117,7 +124,7 @@ class WrapHudTest(TempDirTestCase):
 
 @POSIX_ONLY
 class ForSessionDisplayTest(TempDirTestCase):
-    def _live(self, *, title: bool = True) -> LiveQuota:
+    def _live(self, *, title: bool = True, quota_shown: bool = False) -> LiveQuota:
         live = for_session(
             None,
             list,
@@ -127,6 +134,7 @@ class ForSessionDisplayTest(TempDirTestCase):
             hud_bin=self.tmp / "agy-hud.py",
             hud_file=self.tmp / "hud.json",
             title_file=self.tmp / "title.json" if title else None,
+            quota_shown=quota_shown,
         )
         assert live is not None
         return live
@@ -138,6 +146,12 @@ class ForSessionDisplayTest(TempDirTestCase):
         self.assertEqual(len(_words(live)), 2)
         set_enabled(self.tmp / "hud.json", True)
         self.assertEqual(len(_words(live)), 3)
+
+    def test_a_session_can_have_its_quota_shown_by_its_caller(self) -> None:
+        words = _words(self._live(quota_shown=True))
+        self.assertEqual(shlex.split(words[2])[-2:], [str(self.tmp / "agy-hud.py"), "quota,reset"])
+        set_enabled(self.tmp / "hud.json", False)
+        self.assertEqual(len(_words(self._live(quota_shown=True))), 2)  # no HUD, nothing to tell
 
     def test_a_session_sets_the_title_unless_the_user_switched_it_off(self) -> None:
         live = self._live()

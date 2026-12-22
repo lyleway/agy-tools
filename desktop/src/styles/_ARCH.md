@@ -14,6 +14,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | `account-rows.css` | Helper | The rows of the sidebar's account summary: name, rotation group, notes, and the quota windows with their bars. | — |
 | `accounts.css` | Helper | Account cards, badge pills, the rotation group picker, the Antigravity app's auto-switch bar, and Account Management dialog styles. | — |
 | `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |
+| `context.css` | Helper | The context of a session: the ring, the header chip's share, the card of figures behind it (the bar to the length `agy` compacts at, its rows and note), and the ring in the session list. | — |
 | `dialog.css` | Helper | Shared modal dialog container, backdrop, header/footer, and form field styles. Also the footer button that sits at the start. | — |
 | `dialogs.css` | Helper | Dialog-specific styling for the boot splash, the New Session pickers (directory, recent conversations, choices), Account Choice cards, notices and the sign-in steps. | — |
 | `proxy.css` | Helper | The network proxy's way choice and the checkbox that makes a session's proxy the network proxy. | — |

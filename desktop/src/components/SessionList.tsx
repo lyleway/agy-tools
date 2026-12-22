@@ -3,7 +3,9 @@
  * - components/SessionStateBadge::SessionStateBadge (POS: 会话状态徽章)
  * - components/ui/Avatar::Avatar (POS: 账号头像)
  * - components/ui/Button::Button (POS: 按钮)
+ * - components/ui/ContextRing::ContextRing (POS: 上下文环)
  * - components/ui/Icon::Icon (POS: 图标)
+ * - domain/context::contextOf (POS: 上下文用量语义)
  * - domain/format::folderName, localPart (POS: 文案格式化)
  * - domain/session::currentAccount, isRotating, modeLabel, statePresentation (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
@@ -12,9 +14,10 @@
  * - state/sessions::useSessions (POS: 会话状态)
  * [OUTPUT]
  * - SessionList: 会话列表
- * [POS] 会话列表。侧栏里的会话列表：账号头像、会话标题、状态徽章、目录与账号模式，可切换与关闭。
+ * [POS] 会话列表。侧栏里的会话列表：账号头像、会话标题、状态徽章、目录与账号模式、上下文快满时的小环，可切换与关闭。
  */
 
+import { contextOf } from '../domain/context';
 import { folderName, localPart } from '../domain/format';
 import { currentAccount, isRotating, modeLabel, statePresentation } from '../domain/session';
 import type { Session } from '../domain/types';
@@ -24,6 +27,7 @@ import { useSessions } from '../state/sessions';
 import { SessionStateBadge } from './SessionStateBadge';
 import { Avatar } from './ui/Avatar';
 import { Button } from './ui/Button';
+import { ContextRing } from './ui/ContextRing';
 import { Icon } from './ui/Icon';
 
 function metaLine(session: Session): string {
@@ -49,6 +53,7 @@ function SessionItem({
   const account = currentAccount(session);
   const meta = metaLine(session);
   const { label } = statePresentation(session);
+  const context = contextOf(session);
   return (
     <li className={`session-item${active ? ' is-active' : ''}${session.unread ? ' is-unread' : ''}`}>
       <button
@@ -79,6 +84,16 @@ function SessionItem({
           <span className="session-item__meta">
             <SessionStateBadge session={session} compact />
             <span className="session-item__sub" title={meta}>{meta}</span>
+            {context && context.tone !== 'good' && (
+              <span
+                className="session-item__context"
+                role="img"
+                aria-label={`上下文已用 ${context.percent}%`}
+                title={`上下文已用 ${context.percent}%`}
+              >
+                <ContextRing fill={context.fill} tone={context.tone} size={12} />
+              </span>
+            )}
           </span>
         </span>
       </button>

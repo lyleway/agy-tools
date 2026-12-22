@@ -1,0 +1,158 @@
+/* Context: a ring and a percentage in the session header, a card of figures behind it, a ring in the list. */
+
+.context-ring {
+  flex: none;
+}
+.context-ring__track {
+  fill: none;
+  stroke: var(--bg-active);
+  stroke-width: 2.5;
+}
+.context-ring__fill {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2.5;
+  transition: stroke-dasharray 400ms var(--ease);
+}
+.context-ring.tone-low {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--tone) 60%, transparent));
+}
+
+.context {
+  position: relative;
+}
+.context__percent {
+  font-variant-numeric: tabular-nums;
+}
+.context__chip.tone-warn .context__percent,
+.context__chip.tone-low .context__percent {
+  color: var(--tone);
+  font-weight: 600;
+}
+.context__chip[aria-expanded='true'] {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.context-card {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 288px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 12px;
+  animation: fade 120ms var(--ease);
+}
+.context-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.context-card__title {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.context-card__level {
+  padding: 1px 8px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-size: 11px;
+  font-weight: 600;
+}
+.context-card__figures {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.context-card__used {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.context-card__line {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.context-card__percent {
+  margin-left: auto;
+  color: var(--tone);
+  font-size: 13px;
+  font-weight: 600;
+}
+.context-card__meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.context-card__track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-active);
+}
+/* The right end of the track is the length agy compacts at. */
+.context-card__track::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -1px;
+  bottom: -3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--text-3);
+}
+.context-card__fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tone);
+  transition: width 400ms var(--ease);
+}
+.context-card__over {
+  color: var(--low);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.context-card__rows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.context-card__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.context-card__row dt {
+  color: var(--text-3);
+}
+.context-card__row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.context-card__note {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.session-item__context {
+  display: grid;
+  flex: none;
+  place-items: center;
+}

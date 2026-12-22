@@ -8,9 +8,9 @@
 - agylib.hud::Status (POS: 会话 HUD)
 - agylib.proctree::detached_children, live_pids (POS: 进程树工具)
 - agylib.session_activity::activity_of (POS: 会话活动判定)
-- agylib.session_status::SessionStatus (POS: 会话状态文件)
+- agylib.session_status::ContextUsage, SessionStatus (POS: 会话状态文件)
 [OUTPUT]
-- TurnTracker: 维护当前会话 ID、标题、会话活动、后台脚本进程与连接异常
+- TurnTracker: 维护当前会话 ID、标题、会话活动、上下文用量、后台脚本进程与连接异常
 [POS] 会话活动追踪器。融合 agy 日志、SQLite 摘要、状态栏载荷与独立子进程组状态，驱动 SessionStatus
       同步。
 """
@@ -33,7 +33,15 @@ from agylib.conversation_meta import (
 from agylib.events import ConnectionProblem, StopEvent, connection_problem_of
 from agylib.hud import Status
 from agylib.session_activity import activity_of
-from agylib.session_status import SessionStatus
+from agylib.session_status import ContextUsage, SessionStatus
+
+
+def _context_of(live: Status | None) -> ContextUsage | None:
+    """The context in the newest payload; None until it tells the length agy compacts at."""
+    context = live.context if live is not None else None
+    if context is None or not context.compacts_at:
+        return None
+    return ContextUsage(context.used, context.compacts_at, context.window)
 
 
 class TurnTracker:
@@ -173,9 +181,9 @@ class TurnTracker:
         turn = self._resolve_activity(
             status, self.conversation_id, meta.activity if meta is not None else None
         )
-        activity, subagents = (
-            activity_of(turn, self._live) if status.state == "running" else ("idle", 0)
-        )
+        running = status.state == "running"
+        activity, subagents = activity_of(turn, self._live) if running else ("idle", 0)
+        context = _context_of(self._live) if running else None
         model = self._model or None
         if write:
             status.update_conversation(
@@ -183,6 +191,7 @@ class TurnTracker:
                 title=title,
                 activity=activity,
                 subagents=subagents,
+                context=context,
                 model=model,
                 connection_problem=self._connection_problem,
                 connection_problem_at=self._connection_problem_at,
@@ -192,6 +201,7 @@ class TurnTracker:
             status.title = title
             status.activity = activity
             status.subagents = subagents
+            status.context = context
             if model is not None:
                 status.model = model
 

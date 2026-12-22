@@ -1,4 +1,4 @@
-"""The activity a session's status file shows, from the tracker and agy's status payload."""
+"""The activity and the context a session's status file shows, from agy's status payload."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import unittest
 
 from agylib import hud
-from agylib.session_status import SessionStatus
+from agylib.session_status import ContextUsage, SessionStatus
 from agylib.turn_tracker import TurnTracker
 from tests.support import recorded_status
 from tests.tmpdir import TempDirTestCase
@@ -20,7 +20,7 @@ def _live(name: str = "idle", **changes: object) -> hud.Status:
     return status
 
 
-class LiveActivityTest(TempDirTestCase):
+class _LiveTestCase(TempDirTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.status = SessionStatus(self.tmp / "status.json", "auto", "m")
@@ -36,6 +36,8 @@ class LiveActivityTest(TempDirTestCase):
         self.tracker.sync(self.status, write=write, poll_log=False)
         return self.status.activity, self.status.subagents
 
+
+class LiveActivityTest(_LiveTestCase):
     def test_what_agy_says_it_does_is_what_the_status_file_says(self) -> None:
         cases = {
             "starting": ("starting", 0),
@@ -77,6 +79,7 @@ class LiveActivityTest(TempDirTestCase):
         self.assertEqual(self.sync()[0], "working")  # the new agy has said nothing yet
 
     def test_the_file_is_written_when_the_activity_or_the_subagents_change(self) -> None:
+        self.tracker.observe_live(_live("idle"))
         self.sync()
         stamp = (self.tmp / "status.json").stat().st_mtime_ns
         self.tracker.observe_live(_live("idle"))
@@ -98,7 +101,62 @@ class LiveActivityTest(TempDirTestCase):
     def test_a_sync_that_does_not_write_still_takes_it_over(self) -> None:
         self.tracker.observe_live(_live("review"))
         self.assertEqual(self.sync(write=False), ("review", 0))
+        self.assertEqual(self.status.context, ContextUsage(15_680, 512_000, 1_048_576))
         self.assertEqual(self.written()["activity"], "idle")  # the file is not touched
+        self.assertNotIn("context", self.written())
+
+
+class LiveContextTest(_LiveTestCase):
+    """What the status file says of the context: the tokens and the length agy compacts at."""
+
+    def test_the_context_agy_reports_is_what_the_status_file_says(self) -> None:
+        self.tracker.observe_live(_live("idle"))
+        self.sync()
+        self.assertEqual(
+            self.written()["context"], {"used": 14_337, "compacts_at": 512_000, "window": 1_048_576}
+        )
+
+    def test_the_file_follows_the_context_as_it_grows(self) -> None:
+        self.tracker.observe_live(_live("idle"))
+        self.sync()
+        stamp = (self.tmp / "status.json").stat().st_mtime_ns
+        self.tracker.observe_live(_live("idle"))
+        self.sync()
+        self.assertEqual((self.tmp / "status.json").stat().st_mtime_ns, stamp)  # nothing new
+        self.tracker.observe_live(_live("review"))  # the same activity, more tokens
+        self.sync()
+        self.assertEqual(
+            self.written()["context"], {"used": 15_680, "compacts_at": 512_000, "window": 1_048_576}
+        )
+
+    def test_without_the_length_agy_compacts_at_there_is_no_context(self) -> None:
+        for name in ("starting", "working"):  # no token yet: nothing to tell the length by
+            self.tracker.observe_live(_live(name))
+            self.sync()
+            self.assertNotIn("context", self.written(), name)
+        self.tracker.observe_live(_live("idle", context_window={"total_input_tokens": 9}))
+        self.sync()
+        self.assertNotIn("context", self.written())  # nor a share
+
+    def test_a_session_that_is_not_running_has_no_context(self) -> None:
+        self.tracker.observe_live(_live("idle"))
+        self.sync()
+        self.assertIn("context", self.written())
+        for state in ("switching", "exhausted", "failed"):
+            self.status.set("running")
+            self.sync()
+            self.assertIn("context", self.written(), state)
+            self.status.set(state)
+            self.assertNotIn("context", self.written(), state)
+            self.sync()
+            self.assertNotIn("context", self.written(), state)
+
+    def test_a_switch_forgets_the_context_of_the_agy_before_it(self) -> None:
+        self.tracker.observe_live(_live("idle"))
+        self.sync()
+        self.tracker.reset_for_switch(CONVERSATION)
+        self.sync()
+        self.assertNotIn("context", self.written())
 
 
 if __name__ == "__main__":

@@ -255,7 +255,7 @@ def _notes(plan: Plan) -> tuple[str, ...]:
             )
         if plan.footprint.settings:
             notes.append(
-                "状态栏换成 agy管家 的两行信息：有状态、额度、上下文、账号和目录，"
+                "状态栏换成 agy管家 的三行信息：有状态、额度、上下文、账号和目录，"
                 "没有 agy-bar 的费用、缓存倒计时、首字等待与速度、Git 增删、代理端口"
             )
         if plan.custom_agy:

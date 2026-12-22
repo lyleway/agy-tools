@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Session, SessionActivity } from '../domain/types';
 import { resetApp } from '../test/harness';
+import { sessionHolding } from '../test/sessionStatus';
 import { SessionHeader } from './SessionHeader';
 
 function runningSession(activity: SessionActivity, conversationId = 'conv-1'): Session {
@@ -66,5 +68,39 @@ describe('SessionHeader account chip', () => {
   it('shows the state of the session beside its title', () => {
     render(<SessionHeader session={runningSession('confirm')} />);
     expect(screen.getByText('待确认')).toBeInTheDocument();
+  });
+});
+
+describe('SessionHeader context chip', () => {
+  const chip = { name: /^上下文已用/ };
+
+  it('leads the chips with the context of a running session', () => {
+    render(<SessionHeader session={sessionHolding(358_400)} />);
+    const chips = screen.getByRole('button', chip).closest('.session-header__chips');
+    expect(chips?.firstElementChild).toContainElement(screen.getByRole('button', chip));
+    expect(screen.getByRole('button', chip)).toHaveTextContent('70%');
+  });
+
+  it('is left out until agy has said the length, and once the session is not running', () => {
+    const { unmount } = render(<SessionHeader session={runningSession('idle')} />);
+    expect(screen.queryByRole('button', chip)).not.toBeInTheDocument();
+    unmount();
+
+    for (const state of ['switching', 'exhausted', 'failed'] as const) {
+      const { unmount: leave } = render(<SessionHeader session={sessionHolding(14_337, { state })} />);
+      expect(screen.queryByRole('button', chip), state).not.toBeInTheDocument();
+      leave();
+    }
+  });
+
+  it('shuts its card when the header turns to another session', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<SessionHeader session={sessionHolding(14_337, { title: 'one' })} />);
+    await user.click(screen.getByRole('button', chip));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    rerender(<SessionHeader session={sessionHolding(358_400, { title: 'two' })} />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', chip)).toHaveTextContent('70%');
   });
 });
