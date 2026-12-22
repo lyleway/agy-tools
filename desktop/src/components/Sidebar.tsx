@@ -6,18 +6,18 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/updateCheck::CURRENT_VERSION (POS: 更新检查的数据与节奏)
  * - platform/env::isMacOS, modShortcut (POS: 前端平台工具)
- * - state/commands::openAbout, openNewSession, openTerminalSettings (POS: 用户命令)
+ * - state/commands::openAbout, openNewSession, openTerminalSettings, openUsage (POS: 用户命令)
  * - state/prefs::SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN (POS: 本地偏好)
  * [OUTPUT]
  * - Sidebar: 侧栏
- * [POS] 侧栏。左侧栏：新建会话按钮、会话列表、账号概览、底部版本与关于入口（macOS 上还有终端设置入口），
+ * [POS] 侧栏。左侧栏：新建会话按钮、会话列表、账号概览、底部版本与关于入口（macOS 上还有用量统计与终端设置入口），
  *       以及拖拽调节宽度分隔条。
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { CURRENT_VERSION } from '../domain/updateCheck';
 import { isMacOS, modShortcut } from '../platform/env';
-import { openAbout, openNewSession, openTerminalSettings } from '../state/commands';
+import { openAbout, openNewSession, openTerminalSettings, openUsage } from '../state/commands';
 import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN } from '../state/prefs';
 import { AccountsPanel } from './AccountsPanel';
 import { SessionList } from './SessionList';
@@ -75,17 +75,30 @@ export function Sidebar({ width = SIDEBAR_WIDTH_DEFAULT, onResize, onResizeEnd }
       <AccountsPanel />
       <div className="sidebar__foot">
         {isMacOS() && (
-          <button
-            type="button"
-            className="sidebar__terminal"
-            aria-label="终端设置"
-            onClick={() => {
-              openTerminalSettings();
-            }}
-          >
-            <Icon name="terminal" size={12} />
-            <span>终端设置</span>
-          </button>
+          <>
+            <button
+              type="button"
+              className="sidebar__usage"
+              aria-label="用量统计"
+              onClick={() => {
+                openUsage();
+              }}
+            >
+              <Icon name="chart" size={12} />
+              <span>用量统计</span>
+            </button>
+            <button
+              type="button"
+              className="sidebar__terminal"
+              aria-label="终端设置"
+              onClick={() => {
+                openTerminalSettings();
+              }}
+            >
+              <Icon name="terminal" size={12} />
+              <span>终端设置</span>
+            </button>
+          </>
         )}
         <button
           type="button"

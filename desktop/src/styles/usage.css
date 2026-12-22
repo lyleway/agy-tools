@@ -1,0 +1,293 @@
+/* The usage panel: toolbar, summary, notes, the footer's cost line and the wait for a first reading.
+   Its cards are in usage-cards.css. */
+
+.usage {
+  /* What the tokens are made of, and the colours of the charts and of each model family. */
+  --usage-fresh: var(--accent);
+  --usage-made: #a78bfa;
+  --usage-cached: rgba(255, 255, 255, 0.17);
+  --usage-rgb: 52, 211, 153;
+  --usage-gemini: #38bdf8;
+  --usage-claude: #fb923c;
+  --usage-other: #8b8ea3;
+  --usage-warn-soft: rgba(251, 191, 36, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (prefers-color-scheme: light) {
+  .usage {
+    --usage-made: #7c3aed;
+    --usage-cached: rgba(20, 22, 40, 0.14);
+    --usage-rgb: 5, 150, 105;
+    --usage-gemini: #0284c7;
+    --usage-claude: #ea580c;
+    --usage-other: #8a8da2;
+    --usage-warn-soft: rgba(217, 119, 6, 0.1);
+  }
+}
+
+.usage-part--fresh {
+  background: var(--usage-fresh);
+}
+.usage-part--made {
+  background: var(--usage-made);
+}
+.usage-part--cached {
+  background: var(--usage-cached);
+}
+
+/* Toolbar */
+.usage-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.usage-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 340px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+.usage-tabs__thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 4);
+  border-radius: calc(var(--radius) - 3px);
+  background: var(--bg-elevated);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform 220ms var(--ease);
+}
+.usage-tabs__item {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 3px);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: color var(--fast) var(--ease);
+}
+.usage-tabs__item:hover,
+.usage-tabs__item[aria-selected='true'] {
+  color: var(--text);
+}
+.usage-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.usage-status__text {
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.usage-status__text.is-failed {
+  color: var(--warn);
+}
+.usage-pending {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--usage-warn-soft);
+  box-shadow: inset 3px 0 0 var(--warn);
+  font-size: 12px;
+}
+
+/* Summary: a hero number beside four indicators, separated by hairlines. */
+.usage-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--border);
+  background-clip: padding-box;
+}
+.usage-summary.is-quiet {
+  grid-template-columns: minmax(0, 1fr);
+}
+.usage-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 18px;
+  background: var(--bg-sunken);
+}
+.usage-hero__label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.usage-hero__range {
+  color: var(--text-2);
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.usage-hero__value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.usage-hero__number {
+  font-size: 40px;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.usage-hero__unit {
+  font-size: 20px;
+  font-weight: 550;
+}
+.usage-hero__tokens {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.usage-hero__quiet {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font-size: 20px;
+  font-weight: 600;
+}
+.usage-hero__hint {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.usage-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--bg-hover);
+}
+.usage-bar__part {
+  flex: 1 1 0;
+  min-width: 3px;
+  transition: flex-grow 420ms var(--ease);
+}
+.usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.usage-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.usage-legend b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.usage-legend__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.usage-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  margin: 0;
+  background: var(--border);
+}
+.usage-kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 16px;
+  background: var(--bg-sunken);
+}
+.usage-kpi dt {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.usage-kpi dd {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.usage-kpi__value {
+  font-size: 20px;
+  font-weight: 600;
+}
+.usage-kpi__unit {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* The first reading is shown about as tall as the panel, so the dialog does not jump when the numbers arrive. */
+.usage-wait {
+  display: grid;
+  align-content: center;
+  min-height: min(560px, calc(100vh - 230px));
+}
+
+/* Notes and the footer's cost line */
+.usage-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+}
+.usage-notes ul {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-2);
+}
+.usage-notes p {
+  margin: 0;
+  color: var(--text-2);
+}
+.usage-cost {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 0;
+  margin-bottom: 0;
+  min-width: 0;
+}
+.usage-cost b {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.usage-cost span {
+  color: var(--text-2);
+  font-size: 11.5px;
+}

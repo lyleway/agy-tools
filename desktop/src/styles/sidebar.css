@@ -296,7 +296,8 @@
   border-top: 1px solid var(--border);
 }
 .sidebar__about,
-.sidebar__terminal {
+.sidebar__terminal,
+.sidebar__usage {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -314,7 +315,8 @@
     color var(--fast) var(--ease);
 }
 .sidebar__about:hover,
-.sidebar__terminal:hover {
+.sidebar__terminal:hover,
+.sidebar__usage:hover {
   background: var(--bg-hover);
   color: var(--text-2);
 }

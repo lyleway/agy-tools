@@ -1,17 +1,25 @@
 """The usage report as a JSON object, for scripts and other tools.
 
 [INPUT]
+- agylib.stats_ledger::Ledger (POS: 用量账本)
+- agylib.stats_query::Period, Query (POS: 用量报告的选项)
 - agylib.stats_rates::SNAPSHOT_DATE, SNAPSHOT_SOURCE, Prices (POS: 模型价目)
-- agylib.stats_totals::Report, Usage (POS: 用量统计的聚合)
+- agylib.stats_totals::Report, Usage, build_report (POS: 用量统计的聚合)
 [OUTPUT]
 - report_json: 一份报告的 JSON 对象
+- periods_json: 每个时间范围各一份报告，以范围名为键
 [POS] 用量报告的机器可读形式。数字与文字报告同源，且同样如实带上「没读完」「没价格」。
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import date, tzinfo
+
+from agylib.stats_ledger import Ledger
+from agylib.stats_query import Period, Query
 from agylib.stats_rates import SNAPSHOT_DATE, SNAPSHOT_SOURCE, Prices
-from agylib.stats_totals import Report, Usage
+from agylib.stats_totals import Report, Usage, build_report
 
 
 def _usage(usage: Usage) -> dict[str, object]:
@@ -81,4 +89,28 @@ def report_json(report: Report, prices: Prices, pending: int) -> dict[str, objec
             "damaged": coverage.damaged,
             "pending": pending,
         },
+    }
+
+
+def periods_json(
+    ledger: Ledger,
+    query: Query,
+    prices: Prices,
+    pending: int,
+    today: date,
+    *,
+    zone: tzinfo | None = None,
+) -> dict[str, dict[str, object]]:
+    """The report of every period, keyed by the period's name, all from one ledger and one day.
+
+    `query` gives the filters; its own period is ignored. Because the periods are cut from the
+    same reading of the ledger they cannot disagree with each other.
+    """
+    return {
+        period.value: report_json(
+            build_report(ledger, replace(query, period=period), prices, today=today, zone=zone),
+            prices,
+            pending,
+        )
+        for period in Period
     }

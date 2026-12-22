@@ -53,6 +53,7 @@ There is no prebuilt installer yet, so build it from source (needs `pnpm`, `carg
   {"gemini-4-neon": {"input": 3, "output": 15, "cache_read": 0.15}}
   ```
 
+- **Usage panel** (macOS): the "用量统计" entry at the foot of the sidebar shows the same numbers in the app. One switch picks today, the last 7 days, the last 30 days or all time (all four are read together, so switching is instant): the total in tokens split into what was newly read, what the model wrote and what the cache served, the requests, cache hits, wait and speed, a chart of the days (of the weeks for a long history), the models, and a heatmap of the recent weeks. The estimated cost is a note at the foot, not a headline.
 - **Status display** (macOS): two lines under `agy`'s own status line show what the session is doing (working, waiting for you, done), the quota left in the 5-hour and weekly windows, the context used, the account, the folder and the conversation title; the terminal title carries a mark for the same state. Your own status line or title command always wins, and each can be switched off in the terminal settings.
 - **Session monitor** (macOS): `agy-auto --monitor` lists every session Agy 管家 runs, the ones that want you first.
 - **Network proxy without TUN**: one setting for the app and the terminal. Find the proxy automatically (the macOS system proxy, then the usual local ports), type an address, or use none; a proxy already set in the environment always goes first.

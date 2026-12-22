@@ -6,6 +6,7 @@
  * - domain/terminal::DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
+ * - domain/usage::UsageReports (POS: 用量报告的数据)
  * [OUTPUT]
  * - tauriBridge: 真实后端桥
  * [POS] Tauri 后端桥。把桥接口映射到 Tauri 的命令与事件，失败统一成用户能读懂的句子。
@@ -26,6 +27,7 @@ import type {
   SessionStatus,
 } from '../domain/types';
 import type { AgyCliVersion, ReleaseUpdate } from '../domain/updateCheck';
+import type { UsageReports } from '../domain/usage';
 import type {
   AddAccountEvent,
   AppAutoEvent,
@@ -47,6 +49,7 @@ interface Commands {
   accounts: { args: undefined; result: AccountsSnapshot };
   conversations: { args: undefined; result: { conversations: RecentConversation[] } };
   conversation_model: { args: { id: string }; result: { model: string } };
+  usage_report: { args: undefined; result: UsageReports };
   set_rotation_group: {
     args: { email: string; group: string };
     result: { group: string | null };
@@ -152,6 +155,7 @@ export const tauriBridge: Bridge = {
   accounts: () => call('accounts'),
   conversations: async () => (await call('conversations')).conversations,
   conversationModel: async (id) => (await call('conversation_model', { id })).model,
+  usage: () => call('usage_report'),
   setRotationGroup: async (email, group) =>
     (await call('set_rotation_group', { email, group })).group,
   setWeight: async (email, weight) => (await call('set_weight', { email, weight })).weight,

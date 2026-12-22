@@ -86,6 +86,7 @@ pub fn run() {
             commands::accounts,
             commands::conversations,
             commands::conversation_model,
+            commands::usage_report,
             commands::set_rotation_group,
             commands::set_weight,
             commands::set_alias,
