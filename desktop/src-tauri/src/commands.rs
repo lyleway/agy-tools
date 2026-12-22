@@ -14,6 +14,7 @@
 // [OUTPUT]
 // - health / install_hook / accounts / conversations / conversation_model / set_rotation_group /
 //   set_weight / set_alias / remove_account: 转交核心的短命令
+// - usage_report: 今天、近 7 天、近 30 天与全部时间的用量统计（经核心 `stats --all-periods`，一次读完）
 // - switch_app: 让 Antigravity 桌面应用改用某个账号（原地切换，必要时退出重开，都由核心完成）
 // - set_app_auto_group: 选定 Antigravity 桌面应用自动换号用的轮换分组（空则关闭）
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
@@ -75,6 +76,13 @@ pub async fn conversations() -> Result<Value, String> {
 #[tauri::command]
 pub async fn conversation_model(id: String) -> Result<Value, String> {
     blocking(move || core::run_json(&["conversation-model", &id])).await
+}
+
+/// The usage report of every period at once, so the window can switch between them without
+/// asking again and all of them come from one reading.
+#[tauri::command]
+pub async fn usage_report() -> Result<Value, String> {
+    blocking(|| core::run_json(&["stats", "--all-periods"])).await
 }
 
 /// Runs a core command whose arguments were put together here.

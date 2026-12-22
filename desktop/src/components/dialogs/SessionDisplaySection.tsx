@@ -15,7 +15,7 @@ const ITEMS: { item: DisplayItem; title: string; hint: string }[] = [
   {
     item: 'hud',
     title: '会话信息条',
-    hint: '在 agy 的状态栏下方显示会话在做什么、剩余额度和上下文用量，以及当前账号和所在目录。',
+    hint: '在 agy 的状态栏下方显示会话在做什么、上下文用量，以及当前账号和所在目录。在终端里输入 agy 开的会话还会带上剩余额度；本应用里的会话，额度看侧栏的账号概览。',
   },
   {
     item: 'title',

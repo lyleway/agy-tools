@@ -8,8 +8,9 @@
  * - domain/terminal::DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
+ * - domain/usage::UsageReports (POS: 用量报告的数据)
  * [OUTPUT]
- * - Bridge: 后端桥接口（含网络代理设置与会话代理控制）
+ * - Bridge: 后端桥接口（含网络代理设置、会话代理控制与用量统计）
  * - RefreshEvent / AddAccountEvent / AppAutoEvent / MenuAction / Unsubscribe: 事件与订阅类型
  * - AppSwitchStatus: 让 Antigravity 桌面应用改用某个账号的结果
  * - TraySummary: 托盘菜单的内容（当前槽位标签、各账号行、可选的更新提示）
@@ -27,6 +28,7 @@ import type {
   SessionStatus,
 } from '../domain/types';
 import type { AgyCliVersion, ReleaseUpdate } from '../domain/updateCheck';
+import type { UsageReports } from '../domain/usage';
 
 export type Unsubscribe = () => void;
 
@@ -87,6 +89,8 @@ export interface Bridge {
   conversations: () => Promise<RecentConversation[]>;
   /** The model the conversation's last recorded turn ran on; empty when unknown. */
   conversationModel: (conversationId: string) => Promise<string>;
+  /** The usage report of every period (today, 7 days, 30 days, all time), read in one go. */
+  usage: () => Promise<UsageReports>;
   /**
    * Puts the account in a rotation group; an empty name takes it out of its group. Resolves with
    * the group it is in now, spelled as the core keeps it (a name matching an existing group

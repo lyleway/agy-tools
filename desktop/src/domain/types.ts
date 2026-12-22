@@ -115,6 +115,14 @@ export type SessionActivity =
   | 'error';
 export type ConnectionProblem = 'auth' | 'network';
 
+/** The tokens a running session's conversation holds, against the length agy compacts it at. */
+export interface SessionContext {
+  used: number;
+  compacts_at: number;
+  /** The model's whole window; 0 when agy does not say. */
+  window: number;
+}
+
 export interface SessionStatus {
   mode: 'pinned' | 'auto';
   model: string;
@@ -125,6 +133,8 @@ export interface SessionStatus {
   activity?: SessionActivity;
   /** How many subagents run in the session, whatever it is doing. */
   subagents?: number;
+  /** Absent until agy has said how long the conversation is. */
+  context?: SessionContext;
   message: string;
   updated_at: number;
   connection_problem?: ConnectionProblem;

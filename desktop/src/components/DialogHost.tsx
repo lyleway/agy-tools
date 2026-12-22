@@ -8,6 +8,7 @@
  * - components/dialogs/NewSessionDialog::NewSessionDialog (POS: 新建会话对话框)
  * - components/dialogs/ReleaseNotesDialog::ReleaseNotesDialog (POS: 更新内容对话框)
  * - components/dialogs/TerminalDialog::TerminalDialog (POS: 终端设置对话框)
+ * - components/dialogs/UsageDialog::UsageDialog (POS: 用量统计对话框)
  * - state/ui::Dialog, useUi (POS: 界面状态)
  * [OUTPUT]
  * - DialogHost: 对话框宿主
@@ -29,6 +30,7 @@ import { MigrationDialog } from './dialogs/MigrationDialog';
 import { NewSessionDialog } from './dialogs/NewSessionDialog';
 import { ReleaseNotesDialog } from './dialogs/ReleaseNotesDialog';
 import { TerminalDialog } from './dialogs/TerminalDialog';
+import { UsageDialog } from './dialogs/UsageDialog';
 
 function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
   switch (dialog.kind) {
@@ -40,6 +42,8 @@ function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
       return <AddAccountDialog inert={inert} />;
     case 'terminal':
       return <TerminalDialog inert={inert} />;
+    case 'usage':
+      return <UsageDialog inert={inert} />;
     case 'migration':
       return <MigrationDialog inert={inert} />;
     case 'about':

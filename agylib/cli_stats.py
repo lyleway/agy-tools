@@ -3,7 +3,7 @@
 [INPUT]
 - agylib.cli_env::Environment, emit (POS: agy-core 命令的共用底座)
 - agylib.state_file::try_exclusive, wait_exclusive (POS: 共享状态文件)
-- agylib.stats_json::report_json (POS: 用量报告的机器可读形式)
+- agylib.stats_json::periods_json, report_json (POS: 用量报告的机器可读形式)
 - agylib.stats_ledger::Ledger, load_ledger (POS: 用量账本)
 - agylib.stats_query::Palette, Period, Query, Source, parse_columns (POS: 用量报告的选项)
 - agylib.stats_rates::load_prices (POS: 模型价目)
@@ -15,7 +15,7 @@
 - add_stats_command: 把 stats 命令登记到命令行解析器
 - query_of: 把 stats 命令的参数读成一份报告的选项
 - run_stats: `stats [today|7d|30d|all] [--source S] [--model TEXT] [--palette P] [--width N] [--52w]
-  [--plain] [--json] [--no-cache]` 与只更新、不显示的 `stats --refresh`
+  [--plain] [--json] [--all-periods] [--no-cache]` 与只更新、不显示的 `stats --refresh`
 [POS] agy-core 的用量统计命令。先把变过的对话读到最新，再给人看文字，`--json` 给脚本和别的工具。
 """
 
@@ -29,7 +29,7 @@ from datetime import date
 
 from agylib.cli_env import Environment, emit
 from agylib.state_file import try_exclusive, wait_exclusive
-from agylib.stats_json import report_json
+from agylib.stats_json import periods_json, report_json
 from agylib.stats_ledger import Ledger, load_ledger
 from agylib.stats_query import (
     MAX_COLUMNS,
@@ -120,7 +120,11 @@ def run_stats(args: argparse.Namespace, env: Environment) -> int:
     query = query_of(args)
     ledger, pending = _brought_up_to_date(env.stats, reread=query.reread)
     prices = load_prices(env.stats.rates_file)
-    report = build_report(ledger, query, prices, today=date.today())
+    today = date.today()
+    if args.all_periods:
+        emit(periods_json(ledger, query, prices, pending, today))
+        return 0
+    report = build_report(ledger, query, prices, today=today)
     if query.as_json:
         emit(report_json(report, prices, pending))
         return 0
@@ -180,6 +184,12 @@ def add_stats_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
     stats.add_argument("--plain", action="store_true", help="print no colours")
     stats.add_argument(
         "--json", action="store_true", help="print JSON, for scripts and other tools"
+    )
+    stats.add_argument(
+        "--all-periods",
+        action="store_true",
+        help="print the JSON of every period at once, keyed by period "
+        "(a period given beside it is ignored)",
     )
     stats.add_argument(
         "--no-cache",

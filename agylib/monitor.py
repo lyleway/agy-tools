@@ -151,7 +151,7 @@ def frame(statuses: Sequence[Status], *, columns: int, color: bool, watching: bo
         card = hud.render(
             status,
             branch=hud.current_branch(status.cwd),
-            native=frozenset(),
+            elsewhere=frozenset(),
             color=color,
             width=columns,
         )

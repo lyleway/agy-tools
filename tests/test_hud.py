@@ -18,14 +18,15 @@ from tests.tmpdir import TempDirTestCase
 
 _SGR = re.compile(r"\x1b\[[0-9;]*m")
 IDLE = [
-    "○ 空闲 · 5小时 ███░░░░░ 剩38% ↻3时05分 · 每周 ██████░░ 剩80% ↻5天6时 · 上下文 ░░░░░░░░ 已用3%",
+    "○ 空闲 · 5小时 ███░░░░░ 剩38% ↻3时05分 · 每周 ██████░░ 剩80% ↻5天6时",
+    "上下文 ▌░░░░░░░░░░░░░░░ 3% · 1.4万 / 51.2万",
     "a@x.com (Google AI Pro) · work · Fix Login Bug",
 ]
 LIMIT = "gemini-5h"
 
 
-def _show(payload: object, native: str = "", color: bool = False) -> list[str]:
-    argv = ["agy-hud.py", native] if native else ["agy-hud.py"]
+def _show(payload: object, elsewhere: str = "", color: bool = False) -> list[str]:
+    argv = ["agy-hud.py", elsewhere] if elsewhere else ["agy-hud.py"]
     text = hud.run(argv, json.dumps(payload).encode(), {} if color else {"NO_COLOR": "1"})
     return text.splitlines()
 
@@ -69,7 +70,7 @@ class ParseTest(unittest.TestCase):
             f'{{"context_window": {{"used_percentage": NaN}}, "quota": {{"gemini-5h": {window}}}}}'
         )
         assert status is not None
-        self.assertEqual((status.context_used, status.windows), (None, []))
+        self.assertEqual((status.context, status.windows), (None, []))
 
 
 class ActivityTest(unittest.TestCase):
@@ -128,7 +129,7 @@ class RenderTest(unittest.TestCase):
     def test_the_context_is_left_out_while_the_payload_has_none(self) -> None:
         payload = recorded_status()
         del payload["context_window"]
-        self.assertNotIn("上下文", _show(payload)[0])
+        self.assertNotIn("上下文", "".join(_show(payload)))
 
     def test_colour_only_adds_escape_sequences(self) -> None:
         coloured = _show(recorded_status("confirm"), color=True)
@@ -155,13 +156,9 @@ class RenderTest(unittest.TestCase):
             self.assertIn(shown, first)
         self.assertNotIn("↻", _show(recorded_status(quota=_limits(gemini_5h=0.5)))[0])
 
-    def test_shares_outside_zero_to_one_are_held_to_it(self) -> None:
-        payload = recorded_status(
-            quota=_limits(gemini_5h=1.7, gemini_weekly=-0.2),
-            context_window={"used_percentage": 250},
-        )
-        first = _show(payload)[0]
-        for shown in ("剩100%", "剩0%", "已用100%"):
+    def test_quota_shares_outside_zero_to_one_are_held_to_it(self) -> None:
+        first = _show(recorded_status(quota=_limits(gemini_5h=1.7, gemini_weekly=-0.2)))[0]
+        for shown in ("剩100%", "剩0%"):
             self.assertIn(shown, first)
 
 
@@ -196,9 +193,7 @@ class FitTest(unittest.TestCase):
         for width in (120, 100, 80, 60, 40, 20, 5, 1):
             for line in _show(recorded_status(terminal_width=width)):
                 self.assertLessEqual(_cells(line), max(width - 1, 0), (width, line))
-        eighty = _show(recorded_status(terminal_width=80))[0]
-        self.assertIn("每周", eighty)  # the quota stays when the context goes
-        self.assertNotIn("上下文", eighty)
+        self.assertIn("每周", _show(recorded_status(terminal_width=80))[0])
         self.assertNotIn("每周", _show(recorded_status(terminal_width=60))[0])
 
     def test_a_width_the_payload_does_not_give_is_taken_as_100(self) -> None:
@@ -207,13 +202,14 @@ class FitTest(unittest.TestCase):
         self.assertEqual(_show(payload), IDLE)
 
     def test_a_long_title_is_cut_to_what_is_left(self) -> None:
-        second = _show(recorded_status(conversation_title="长" * 80))[1]
-        self.assertTrue(second.endswith("…"))
-        self.assertLessEqual(_cells(second), 119)
+        identity = _show(recorded_status(conversation_title="长" * 80))[-1]
+        self.assertTrue(identity.endswith("…"))
+        self.assertLessEqual(_cells(identity), 119)
 
     def test_no_room_for_a_readable_title_means_none(self) -> None:
         self.assertEqual(
-            _show(recorded_status(terminal_width=36)), ["○ 空闲", "a@x.com (Google AI Pro) · work"]
+            _show(recorded_status(terminal_width=36)),
+            ["○ 空闲", "上下文 3% · 1.4万 / 51.2万", "a@x.com (Google AI Pro) · work"],
         )
 
     def test_with_nothing_else_to_say_the_two_lines_become_one(self) -> None:
@@ -223,23 +219,20 @@ class FitTest(unittest.TestCase):
         )
 
 
-class NativeIndicatorTest(unittest.TestCase):
-    def test_what_agy_shows_itself_is_not_repeated(self) -> None:
+class ShownElsewhereTest(unittest.TestCase):
+    def test_what_is_shown_elsewhere_is_not_repeated(self) -> None:
         self.assertEqual(
-            _show(recorded_status(), native="context,quota"),
+            _show(recorded_status(), elsewhere="context,quota"),
             ["○ 空闲 · a@x.com (Google AI Pro) · work · Fix Login Bug"],
         )
 
-    def test_the_context_alone_can_be_agys(self) -> None:
-        self.assertEqual(
-            _show(recorded_status(), native="context")[0],
-            IDLE[0].removesuffix(" · 上下文 ░░░░░░░░ 已用3%"),
-        )
+    def test_the_context_alone_can_be_shown_elsewhere(self) -> None:
+        self.assertEqual(_show(recorded_status(), elsewhere="context"), [IDLE[0], IDLE[2]])
 
-    def test_the_reset_indicator_covers_the_quota_too(self) -> None:
-        self.assertEqual(
-            _show(recorded_status(), native="reset")[0], "○ 空闲 · 上下文 ░░░░░░░░ 已用3%"
-        )
+    def test_either_quota_indicator_takes_the_whole_quota_away(self) -> None:
+        merged = "○ 空闲 · a@x.com (Google AI Pro) · work · Fix Login Bug"
+        for shown in ("quota", "reset", "quota,reset"):
+            self.assertEqual(_show(recorded_status(), elsewhere=shown), [merged, IDLE[1]], shown)
 
 
 class UntrustedTextTest(unittest.TestCase):
@@ -263,7 +256,7 @@ class BranchTest(TempDirTestCase):
         return git.parent
 
     def _where(self, folder: Path) -> str:
-        return _show(recorded_status(cwd=str(folder), terminal_width=400))[1]
+        return _show(recorded_status(cwd=str(folder), terminal_width=400))[-1]
 
     def test_the_branch_is_read_from_head(self) -> None:
         folder = self._repo("ref: refs/heads/feat/x\n") / "pkg" / "src"

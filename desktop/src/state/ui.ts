@@ -27,6 +27,7 @@ export type Dialog =
   | { kind: 'accounts' }
   | { kind: 'add-account' }
   | { kind: 'terminal' }
+  | { kind: 'usage' }
   | { kind: 'migration' }
   | { kind: 'about' }
   | { kind: 'close-session'; id: string }

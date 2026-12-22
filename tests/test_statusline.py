@@ -102,13 +102,17 @@ class SessionSettingsTest(TempDirTestCase):
             self._write({"statusLine": user})
         return _line(status_line_settings(self.helper, self.live, self.user))
 
-    def _command_words(self, hud_script: Path | None) -> list[str]:
-        line = _line(status_line_settings(self.helper, self.live, self.user, hud_script))
+    def _command_words(self, hud_script: Path | None, *, quota_shown: bool = False) -> list[str]:
+        line = _line(
+            status_line_settings(
+                self.helper, self.live, self.user, hud_script, quota_shown=quota_shown
+            )
+        )
         return shlex.split(str(line["command"]))
 
-    def _hud_words(self) -> list[str] | None:
+    def _hud_words(self, *, quota_shown: bool = False) -> list[str] | None:
         """The command the helper is told to run for the HUD; None when it is told none."""
-        words = self._command_words(self.hud)
+        words = self._command_words(self.hud, quota_shown=quota_shown)
         self.assertEqual(words[:2], [str(self.helper), str(self.live)])
         return shlex.split(words[2]) if len(words) > 2 else None
 
@@ -170,6 +174,29 @@ class SessionSettingsTest(TempDirTestCase):
                 self._hud_words(), ["exec", sys.executable, "-I", "-S", str(self.hud)], shown
             )
 
+    def test_the_hud_is_told_to_leave_out_a_quota_the_caller_shows(self) -> None:
+        words = self._hud_words(quota_shown=True)
+        assert words is not None
+        self.assertEqual(words[-2:], [str(self.hud), "quota,reset"])
+
+    def test_a_quota_the_caller_shows_joins_the_indicators_agy_shows_once(self) -> None:
+        for listed, told in (
+            (["context"], "context,quota,reset"),
+            (["reset", "context"], "context,quota,reset"),
+            (["quota", "reset"], "quota,reset"),
+        ):
+            self._write({"usageIndicators": listed})
+            words = self._hud_words(quota_shown=True)
+            assert words is not None
+            self.assertEqual(words[-1], told, listed)
+
+    def test_a_status_line_of_the_user_is_the_same_whoever_shows_the_quota(self) -> None:
+        self._write({"statusLine": {"command": "echo mine"}})
+        self.assertEqual(
+            self._command_words(self.hud, quota_shown=True),
+            [str(self.helper), str(self.live), "echo mine"],
+        )
+
     def test_a_status_line_of_the_user_is_never_replaced_by_the_hud(self) -> None:
         self._write({"statusLine": {"command": "echo mine"}})
         self.assertEqual(
@@ -216,10 +243,15 @@ class HelperScriptTest(TempDirTestCase):
         live: Path | None = None,
         ignore_sigpipe: bool = False,
         hud_script: Path | None = None,
+        quota_shown: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         settings = self.tmp / "settings.json"
         settings.write_text(json.dumps({"statusLine": user} if user else {}), encoding="utf-8")
-        line = _line(status_line_settings(self.helper, live or self.live, settings, hud_script))
+        line = _line(
+            status_line_settings(
+                self.helper, live or self.live, settings, hud_script, quota_shown=quota_shown
+            )
+        )
         command = str(line["command"])
         return subprocess.run(
             ["sh", "-c", command],
@@ -264,8 +296,19 @@ class HelperScriptTest(TempDirTestCase):
         done = self._run(payload=payload, hud_script=self.hud)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         lines = done.stdout.splitlines()
-        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(lines), 3)
         self.assertTrue(lines[0].startswith("⚑ 待确认 · 5小时"), lines[0])
+        self.assertTrue(lines[1].startswith("上下文 "), lines[1])
+        self.assertEqual(json.loads(self.live.read_text(encoding="utf-8")), json.loads(payload))
+
+    def test_the_hud_leaves_out_a_quota_the_caller_shows(self) -> None:
+        payload = (FIXTURES / "status" / "confirm.json").read_text(encoding="utf-8")
+        done = self._run(payload=payload, hud_script=self.hud, quota_shown=True)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        lines = done.stdout.splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0], "⚑ 待确认 · a@x.com (Google AI Pro) · work · Fix Login Bug")
+        self.assertTrue(lines[1].startswith("上下文 "), lines[1])
         self.assertEqual(json.loads(self.live.read_text(encoding="utf-8")), json.loads(payload))
 
     def test_a_hud_that_fails_costs_the_status_line_nothing_else(self) -> None:
