@@ -1,10 +1,10 @@
 """The HUD below agy's own status line: what a supervised session is doing and has left.
 
 agy runs its status line command with the session's state as JSON on stdin. This program prints
-up to two lines from it: the session's activity, the quota left and the context used, the account
-in use and where it works. The status-line helper runs it as the command whose output agy shows,
-so it takes no part in keeping the payload for the supervisor: whatever goes wrong here leaves the
-status line empty and costs nothing else.
+up to three lines from it: the session's activity and the quota left, the context used, the
+account in use and where it works. The status-line helper runs it as the command whose output agy
+shows, so it takes no part in keeping the payload for the supervisor: whatever goes wrong here
+leaves the status line empty and costs nothing else.
 
 With `--title` it words the terminal title instead: agy runs its title command with the same
 payload, and puts the first line it prints into the title of the terminal tab.
@@ -16,10 +16,12 @@ time (`typing`, `dataclasses`, `subprocess`), and `tests/test_hud.py` keeps it s
 
 [INPUT] 无项目内依赖
 [OUTPUT]
-- Activity / Status / parse: 载荷里的会话活动，及渲染所需的字段
-- render / tab_title / current_branch / run / main: 两行 HUD；终端标题；当前分支；整次输出；入口
-[POS] 会话 HUD。把 agy 状态栏载荷渲染成账号、活动、上下文与额度的两行提示，或一行终端标题，
-      与载荷留存互不依赖。
+- Activity / Context / Status / parse: 载荷里的会话活动与上下文用量，及渲染所需的字段
+- QUOTA_INDICATORS: 别处已显示额度时，指示器参数里的两个名字
+- render / tab_title / current_branch / run / main: 三行 HUD（别处已显示的不重复）；终端标题；
+  当前分支；整次输出；入口
+[POS] 会话 HUD。把 agy 状态栏载荷渲染成活动与额度、上下文用量、账号与所在位置的三行提示，
+      或一行终端标题，与载荷留存互不依赖。
 """
 
 from __future__ import annotations
@@ -37,6 +39,14 @@ from pathlib import Path
 
 _DEFAULT_WIDTH = 100
 _BAR_CELLS = 8
+# The context bar is 16 cells where the line has room for it, 10 where it has less.
+_CONTEXT_BAR_CELLS = (16, 10)
+_PARTIAL_CELLS = ("", "▏", "▎", "▍", "▌", "▋", "▊", "▉")  # a cell filled by 0 to 7 eighths
+# The shares of agy's compaction size from which the context shows yellow, and red.
+_CONTEXT_CAUTION = 0.6
+_CONTEXT_DANGER = 0.85
+_TOKENS_PER_WAN = 10_000
+_HINT_GRAIN = _TOKENS_PER_WAN // 20  # a distance that shows as 0.0万 is not worth a hint
 _SEPARATOR = " · "
 _MIN_TITLE_CELLS = 8
 _MAX_TITLE_CELLS = 36
@@ -45,9 +55,10 @@ _SGR = {"dim": "2", "bold": "1", "red": "31", "green": "32", "yellow": "33", "cy
 # The limits agy lists for the Gemini models and for the Claude / GPT ones, each as (5 hours, week).
 _LIMIT_FAMILIES = (("gemini-5h", "gemini-weekly"), ("3p-5h", "3p-weekly"))
 _LIMIT_LABELS = ("5小时", "每周")
-# Values of agy's `usageIndicators` setting with which agy shows context or quota by itself.
-_NATIVE_CONTEXT = "context"
-_NATIVE_QUOTA = frozenset({"quota", "reset"})
+# The usage indicators, as agy's `usageIndicators` setting names them. One that is shown elsewhere
+# is not repeated: `context` takes the context row away, `quota` and `reset` the quota.
+_CONTEXT_INDICATOR = "context"
+QUOTA_INDICATORS = frozenset({"quota", "reset"})
 _GIT_SEARCH_DEPTH = 24
 TAB_FLAG = "--title"
 # A tab keeps few cells of its title, and the mark in front of it must stay.
@@ -107,6 +118,12 @@ def _share(value: float) -> float:
     return min(max(value, 0.0), 1.0)
 
 
+def _tokens(value: object) -> int:
+    """`value` as a count of tokens; 0 when the payload gives none."""
+    number = _number(value)
+    return max(int(number), 0) if number is not None else 0
+
+
 def _text(value: object) -> str:
     """One line of printable characters.
 
@@ -146,12 +163,27 @@ def _windows(quota: Mapping[str, object], third_party: bool) -> list[tuple[str, 
     return []
 
 
+class Context:
+    """What the conversation holds: its share of the size agy compacts it at, and the tokens."""
+
+    __slots__ = ("compacts_at", "share", "used", "window")
+
+    def __init__(self, share: float, used: int, window: int) -> None:
+        self.share = share  # above 1 once the conversation has outgrown the size
+        self.used = used
+        self.window = window  # of the model; 0 when the payload does not say
+        # The payload gives the share but not the size it is a share of: the tokens come to it.
+        # A thousand tokens is the grain shown, and it absorbs the float error of the share.
+        size = _number(used / share) if used and share else None
+        self.compacts_at = int(round(size, -3)) if size else 0
+
+
 class Status:
     """What the HUD needs of one status payload; anything the payload lacks is left empty."""
 
     __slots__ = (
         "activity",  # None when the payload does not say
-        "context_used",
+        "context",
         "cwd",
         "email",
         "plan",
@@ -175,8 +207,17 @@ class Status:
         self.plan = _text(payload.get("plan_tier"))
         self.title = _text(payload.get("conversation_title"))
         self.cwd = _text(payload.get("cwd"))
-        used = _number(_mapping(payload.get("context_window")).get("used_percentage"))
-        self.context_used = None if used is None else _share(used / 100)
+        usage = _mapping(payload.get("context_window"))
+        share = _number(usage.get("used_percentage"))
+        self.context = (
+            None
+            if share is None
+            else Context(
+                max(share, 0.0) / 100,
+                _tokens(usage.get("total_input_tokens")),
+                _tokens(usage.get("context_window_size")),
+            )
+        )
         model = _mapping(payload.get("model"))
         name = _text(model.get("id")) or _text(model.get("display_name"))
         third_party = bool(name) and not name.lower().startswith("gemini")
@@ -269,11 +310,48 @@ def _badge(status: Status, color: bool) -> str:
     return _paint(f"{glyph} {label}", *styles, color=color)
 
 
-def _context(used: float | None, color: bool) -> str:
-    if used is None:
-        return ""
-    hue = "green" if used < 0.6 else "yellow" if used < 0.85 else "red"
-    return f"上下文 {_bar(used, hue, color)} 已用{used * 100:.0f}%"
+def _wan(tokens: int) -> str:
+    return f"{tokens / _TOKENS_PER_WAN:.1f}万"
+
+
+def _gauge(share: float, hue: str, color: bool, cells: int) -> str:
+    """A bar filled in eighths of a cell: the context grows too slowly for whole cells to show."""
+    full, part = divmod(round(_share(share) * cells * 8), 8)
+    filled = "█" * full + _PARTIAL_CELLS[part]
+    empty = _paint("░" * (cells - len(filled)), "dim", color=color)
+    return _paint(filled, hue, color=color) + empty
+
+
+def _context_details(context: Context) -> tuple[str, str]:
+    """The tokens against the size agy compacts at, and, once that is near, how far it is."""
+    if not context.compacts_at:
+        return "", ""
+    figures = f"{_wan(context.used)} / {_wan(context.compacts_at)}"
+    gap = context.compacts_at - context.used
+    if gap <= -_HINT_GRAIN:
+        return figures, f"已超自动压缩线 {_wan(-gap)}"
+    if gap >= _HINT_GRAIN and context.share >= _CONTEXT_CAUTION:
+        return figures, f"离自动压缩还差 {_wan(gap)}"
+    return figures, ""
+
+
+def _context_row(context: Context, width: int, color: bool) -> str:
+    """The context line with the most that fits `width` cells: the hint goes first, the bar next."""
+    share = context.share
+    hue = "green" if share < _CONTEXT_CAUTION else "yellow" if share < _CONTEXT_DANGER else "red"
+    styles = (hue, "bold") if hue == "red" else (hue,)
+    figures, hint = _context_details(context)
+    percent = _paint(f"{share * 100:.0f}%", *styles, color=color)
+
+    def row(bar_cells: int, *details: str) -> str:
+        bar = _gauge(share, hue, color, bar_cells) if bar_cells else ""
+        head = " ".join(part for part in ("上下文", bar, percent) if part)
+        return _SEPARATOR.join([head, *(part for part in details if part)])
+
+    wide, narrow = _CONTEXT_BAR_CELLS
+    hint = _paint(hint, *styles, color=color)
+    rows = (row(wide, figures, hint), row(narrow, figures), row(0, figures), row(0))
+    return next((line for line in rows if _cells(line) <= width), "")
 
 
 def _limit(label: str, window: Window, color: bool) -> str:
@@ -345,32 +423,34 @@ def tab_title(status: Status, branch: str) -> str:
 
 
 def render(
-    status: Status, *, branch: str, native: frozenset[str], color: bool, width: int | None = None
+    status: Status, *, branch: str, elsewhere: frozenset[str], color: bool, width: int | None = None
 ) -> list[str]:
-    """The HUD lines. What agy itself shows (`native`: its `usageIndicators`) is not repeated.
+    """The HUD lines, without the usage indicators shown `elsewhere`: by agy itself or the caller.
 
     They fit the terminal `width` cells wide that shows them, by default the one the payload names.
     """
     width = max((width or status.width) - 1, 0)  # a line as wide as the terminal may wrap
-    # A narrow terminal loses segments from the end, and the quota matters more than the context.
-    usage = [] if native & _NATIVE_QUOTA else [_limit(w, v, color) for w, v in status.windows]
-    if _NATIVE_CONTEXT not in native:
-        usage.append(_context(status.context_used, color))
+    quota = [] if elsewhere & QUOTA_INDICATORS else [_limit(w, v, color) for w, v in status.windows]
+    context = ""
+    if status.context is not None and _CONTEXT_INDICATOR not in elsewhere:
+        context = _context_row(status.context, width, color)
     where = _where(status, branch)
     account = f"{status.email} ({status.plan})" if status.email and status.plan else status.email
     identity = [_paint(part, "dim", color=color) for part in (account, where) if part]
-    first = [part for part in (_badge(status, color), *usage) if part]
-    if len(first) <= 1:  # too little for a line of its own, so the two lines become one
-        return [line for line in [_fit(first + identity, status.title, width, color)] if line]
-    lines = [_fit(first, "", width, color), _fit(identity, status.title, width, color)]
+    first = [part for part in (_badge(status, color), *quota) if part]
+    if len(first) <= 1:  # too little for a line of its own, so it joins the identity line
+        lines = [_fit(first + identity, status.title, width, color), context]
+    else:
+        lines = [_fit(first, "", width, color), context, _fit(identity, status.title, width, color)]
     return [line for line in lines if line]
 
 
 def run(argv: Sequence[str], payload: bytes, environ: Mapping[str, str]) -> str:
     """The text for one status update; empty when there is nothing to show.
 
-    `argv[1]` is `--title` to word the terminal title; otherwise, when given, it lists the
-    `usageIndicators` the user switched on in agy, comma-separated.
+    `argv[1]` is `--title` to word the terminal title; otherwise, when given, it lists the usage
+    indicators shown elsewhere, comma-separated: those the user switched on in agy's
+    `usageIndicators`, and the quota when the program that started the session shows it.
     """
     status = parse(payload)
     if status is None:
@@ -379,9 +459,9 @@ def run(argv: Sequence[str], payload: bytes, environ: Mapping[str, str]) -> str:
         # The branch is read only when the folder names the tab, which is when no conversation does.
         title = tab_title(status, "" if status.title else current_branch(status.cwd))
         return f"{title}\n" if title else ""
-    native = frozenset(argv[1].split(",")) if len(argv) > 1 else frozenset()
+    elsewhere = frozenset(argv[1].split(",")) if len(argv) > 1 else frozenset()
     color = not environ.get("NO_COLOR")
-    lines = render(status, branch=current_branch(status.cwd), native=native, color=color)
+    lines = render(status, branch=current_branch(status.cwd), elsewhere=elsewhere, color=color)
     return "".join(f"{line}\n" for line in lines)
 
 

@@ -4,6 +4,7 @@
 [OUTPUT]
 - SessionStatus: 状态变化时原子写文件
 - SessionState / SessionActivity: 会话所处的阶段与此刻在做什么
+- ContextUsage: 会话占用的上下文，及 agy 自动压缩的长度
 [POS] 会话状态文件。把一个会话的实时状态写成小 JSON 文件，供桌面应用监视。
 """
 
@@ -12,7 +13,7 @@ from __future__ import annotations
 import contextlib
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -33,6 +34,15 @@ class _UnsetType:
 _UNSET = _UnsetType()
 
 
+@dataclass(frozen=True)
+class ContextUsage:
+    """The tokens a conversation holds, against the length agy compacts it at."""
+
+    used: int
+    compacts_at: int
+    window: int  # of the model; 0 when agy does not say
+
+
 @dataclass
 class SessionStatus:
     """Written atomically on every change; `message` is text meant for the user."""
@@ -49,6 +59,7 @@ class SessionStatus:
     message: str = ""
     connection_problem: ConnectionProblem | None = None
     connection_problem_at: float = 0.0
+    context: ContextUsage | None = None
 
     def set(
         self,
@@ -74,6 +85,7 @@ class SessionStatus:
             self.activity = "idle"
         if state != "running":
             self.subagents = 0
+            self.context = None
             self.connection_problem = None
             self.connection_problem_at = 0.0
         self._write()
@@ -85,6 +97,7 @@ class SessionStatus:
         title: str | None = None,
         activity: SessionActivity | None = None,
         subagents: int | None = None,
+        context: ContextUsage | _UnsetType | None = _UNSET,
         model: str | None = None,
         connection_problem: ConnectionProblem | _UnsetType | None = _UNSET,
         connection_problem_at: float | None = None,
@@ -105,6 +118,9 @@ class SessionStatus:
             changed = True
         if subagents is not None and subagents != self.subagents:
             self.subagents = subagents
+            changed = True
+        if not isinstance(context, _UnsetType) and context != self.context:
+            self.context = context
             changed = True
         if not isinstance(connection_problem, _UnsetType):
             next_at = (
@@ -135,6 +151,8 @@ class SessionStatus:
             "message": self.message,
             "updated_at": time.time(),
         }
+        if self.context is not None:
+            payload["context"] = asdict(self.context)
         if self.connection_problem is not None:
             payload["connection_problem"] = self.connection_problem
             payload["connection_problem_at"] = self.connection_problem_at

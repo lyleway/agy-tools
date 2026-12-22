@@ -27,7 +27,9 @@ from tests.monitor_env import (
 
 ENTER, LEAVE = "\x1b[?1049h\x1b[?25l", "\x1b[?25h\x1b[?1049l"
 HOME, ERASE_LINE_END, ERASE_BELOW = "\x1b[H", "\x1b[K", "\x1b[J"
-QUOTA = " · 5小时 ███░░░░░ 剩38% ↻3时05分 · 每周 ██████░░ 剩80% ↻5天6时 · 上下文 ░░░░░░░░ 已用3%"
+QUOTA = " · 5小时 ███░░░░░ 剩38% ↻3时05分 · 每周 ██████░░ 剩80% ↻5天6时"
+CONFIRM_CONTEXT = "上下文 ▍░░░░░░░░░░░░░░░ 3% · 1.3万 / 51.2万"
+IDLE_CONTEXT = "上下文 ▌░░░░░░░░░░░░░░░ 3% · 1.4万 / 51.2万"
 
 
 class FrameTest(unittest.TestCase):
@@ -59,9 +61,11 @@ class FrameTest(unittest.TestCase):
             lines.splitlines()[2:],
             [
                 f"⚑ 待确认{QUOTA}",
+                CONFIRM_CONTEXT,
                 "a@x.com (Google AI Pro) · api · Fix Login Bug",
                 "",
                 f"○ 空闲{QUOTA}",
+                IDLE_CONTEXT,
                 "a@x.com (Google AI Pro) · web · Fix Login Bug",
             ],
         )

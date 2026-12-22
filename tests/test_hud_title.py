@@ -16,9 +16,9 @@ from tests.tmpdir import TempDirTestCase
 TITLE = "Fix Login Bug"
 
 
-def _title(payload: object, *, native: str = "") -> str:
+def _title(payload: object, *, elsewhere: str = "") -> str:
     """What agy would make the title of the tab from `payload`; empty when nothing is printed."""
-    argv = ["agy-hud.py", hud.TAB_FLAG] + ([native] if native else [])
+    argv = ["agy-hud.py", hud.TAB_FLAG] + ([elsewhere] if elsewhere else [])
     return hud.run(argv, json.dumps(payload).encode(), {"NO_COLOR": "1"})
 
 
@@ -56,9 +56,9 @@ class MarkTest(unittest.TestCase):
     def test_a_session_with_nothing_to_name_it_by_leaves_the_title_alone(self) -> None:
         self.assertEqual(_title(recorded_status(conversation_title="", cwd="")), "")
 
-    def test_the_indicators_of_agy_make_no_difference(self) -> None:
+    def test_the_indicators_shown_elsewhere_make_no_difference(self) -> None:
         payload = recorded_status("confirm")
-        self.assertEqual(_title(payload, native="context,quota"), _title(payload))
+        self.assertEqual(_title(payload, elsewhere="context,quota"), _title(payload))
 
 
 class BodyTest(TempDirTestCase):
