@@ -75,10 +75,40 @@ describe('the chart', () => {
     expect(container.querySelectorAll('.usage-chart__bars li.is-empty')).toHaveLength(7);
     expect(container.querySelector('.usage-chart__line')).toBeNull();
     expect(readout()).toHaveTextContent('这段时间没有用量');
-    expect(screen.getByRole('img')).toHaveAccessibleName('每日用量，这段时间没有用量');
+    expect(screen.getAllByRole('button', { name: /没有用量/ })).toHaveLength(7);
 
     await user.hover(bars(container)[3] as HTMLElement);
     expect(readout()).toHaveTextContent('没有用量');
     expect(readout()).not.toHaveTextContent('这段时间');
+  });
+
+  it('lets the keyboard walk the bars with arrows, Home and End and reads each day out', async () => {
+    const user = userEvent.setup();
+    render(<UsageChart report={WEEK} />);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((button) => button.tabIndex)).toEqual([-1, -1, -1, -1, -1, -1, 0]);
+
+    await user.tab();
+    expect(buttons[6]).toHaveFocus();
+    expect(readout()).toHaveTextContent('12-18 周五 · 1,200 万');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(buttons[5]).toHaveFocus();
+    expect(readout()).toHaveTextContent('12-17 周四 · 910 万');
+    expect(buttons.map((button) => button.tabIndex)).toEqual([-1, -1, -1, -1, -1, 0, -1]);
+
+    await user.keyboard('{Home}');
+    expect(buttons[0]).toHaveFocus();
+    expect(readout()).toHaveTextContent('12-12 周六 · 没有用量');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(buttons[6]).toHaveFocus();
+    expect(readout()).toHaveTextContent('12-18 周五 · 1,200 万');
+
+    await user.keyboard('{End}');
+    expect(buttons[6]).toHaveFocus();
+    await user.tab();
+    expect(buttons[6]).not.toHaveFocus();
+    expect(readout()).toHaveTextContent('最高 12-18 周五 · 1,200 万');
   });
 });

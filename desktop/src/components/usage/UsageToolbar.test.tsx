@@ -111,10 +111,13 @@ describe('the update status', () => {
     expect(screen.getByRole('button', { name: '刷新用量' })).toBeDisabled();
   });
 
-  it('says the update failed and keeps the reason a hover away', () => {
+  it('says the update failed with its reason visible and still on hover', () => {
     show({ failure: '读取用量超时' });
 
-    expect(screen.getByText('没能更新，显示的是上次的数字')).toHaveAttribute('title', '读取用量超时');
+    expect(screen.getByText('没能更新：读取用量超时（显示的是上次的数字）')).toHaveAttribute(
+      'title',
+      '读取用量超时',
+    );
     expect(screen.getByRole('button', { name: '刷新用量' })).toBeEnabled();
   });
 

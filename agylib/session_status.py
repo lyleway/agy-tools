@@ -99,6 +99,7 @@ class SessionStatus:
         subagents: int | None = None,
         context: ContextUsage | _UnsetType | None = _UNSET,
         model: str | None = None,
+        message: str | None = None,
         connection_problem: ConnectionProblem | _UnsetType | None = _UNSET,
         connection_problem_at: float | None = None,
     ) -> None:
@@ -112,6 +113,9 @@ class SessionStatus:
             changed = True
         if title is not None and title != self.title:
             self.title = title
+            changed = True
+        if message is not None and message != self.message:
+            self.message = message
             changed = True
         if activity is not None and activity != self.activity:
             self.activity = activity

@@ -263,13 +263,13 @@ class Supervisor:
             if verdict is Verdict.THIRD_PARTY:
                 # agy exited before the error was drained: there is no session left to move on.
                 self._switcher.tell_stuck("agy 已经退出，没有会话可以切换", event=event)
-            elif (
-                verdict is Verdict.IGNORE
-                and self._tracker.observe_ignored_stop(event)
-                and self._exhausted()
-            ):
-                # The agent got through a turn: whatever ran out has recovered.
-                self._report("running")
+            elif verdict is Verdict.IGNORE and self._tracker.observe_ignored_stop(event):
+                if self._exhausted():
+                    # The agent got through a turn: whatever ran out has recovered.
+                    self._report("running")
+                elif self._status is not None and self._status.message:
+                    # The next normal turn completed: a failed /swap notice has been seen.
+                    self._status.update_conversation(message="")
         self._tracker.sync(self._status, write=True, poll_log=False)
         return None
 

@@ -15,6 +15,7 @@
 
 import { phaseOf } from './session';
 import type { Session } from './types';
+import { fixed, rounded } from './usageFormat';
 
 export type ContextTone = 'good' | 'warn' | 'low';
 
@@ -66,7 +67,7 @@ export function contextOf(session: Session): ContextGauge | null {
   const over = atLength ? 0 : Math.max(-gap, 0);
   return {
     share,
-    percent: Math.round(share * 100),
+    percent: rounded(share * 100, 0),
     fill: Math.min(share, 1),
     ...levelOf(share, over),
     used,
@@ -80,5 +81,5 @@ export function contextOf(session: Session): ContextGauge | null {
 
 /** A count of tokens in tens of thousands, to a tenth: the way the HUD writes it too. */
 export function wan(tokens: number): string {
-  return `${(tokens / TOKENS_PER_WAN).toFixed(1)}万`;
+  return `${fixed(tokens / TOKENS_PER_WAN, 1)}万`;
 }

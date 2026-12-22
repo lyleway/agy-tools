@@ -24,11 +24,17 @@ export interface Emptiness {
 /** Why a report of no use at all has nothing to show, or null when agy has been used. */
 export function emptiness(report: UsageReport): Emptiness | null {
   if (report.overview.everything.requests > 0) return null;
-  const { databases, unrecognized } = report.coverage;
+  const { databases, unrecognized, damaged } = report.coverage;
   if (databases > 0 && unrecognized === databases) {
     return {
       title: '暂时没法统计',
       detail: '这个版本的 agy管家 读不懂 agy 保存用量的方式，请更新 agy管家',
+    };
+  }
+  if (damaged > 0) {
+    return {
+      title: '暂时没法统计',
+      detail: `有 ${count(damaged)} 条记录读不懂，没有统计在内`,
     };
   }
   return { title: '还没有用量记录', detail: '用 agy 聊几句之后再来看' };

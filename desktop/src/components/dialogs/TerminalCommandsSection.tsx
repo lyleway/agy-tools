@@ -52,6 +52,11 @@ const LOOKS: Record<TerminalSetup, Look> = {
     tone: 'info',
     text: '你在终端配置里自己设置了 agy 命令，agy管家 没有改动它。想带上 agy管家 的功能，把那条命令里的 agy 换成 agy-auto。',
   },
+  'custom-auto': {
+    label: '已用 agy-auto',
+    tone: 'info',
+    text: '你的终端配置已经让 agy 使用 agy-auto，agy管家 的功能会生效，这里没有改动你的配置。想停用时，把配置里的 agy-auto 改回 agy 即可。',
+  },
 };
 
 /** What is worth saying besides the state itself. */
@@ -64,13 +69,16 @@ function hints(status: TerminalCommands, setup: TerminalSetup, home: string): st
   if (!status.on_path && Object.values(status.commands).includes('linked')) {
     const dir = tildePath(status.command_dir, home);
     lines.push(
-      setup === 'custom'
+      setup === 'custom' || setup === 'custom-auto'
         ? `你的 agy 命令要找到 agy-auto，需要把 ${dir} 加进 PATH，或者写完整路径 ${dir}/agy-auto。`
         : `要在终端里直接输入 agy-auto、agy-core，需要把 ${dir} 加进 PATH；只用 agy 不需要。`,
     );
   }
+  if (setup === 'custom-auto' && !allLinked(status) && blocked.length === 0) {
+    lines.push('终端命令的链接还不完整，点「补齐终端命令」修好它。');
+  }
   // The user's own agy command stays where it is: nothing is written into the shell's start-up file.
-  if (setup !== 'custom') {
+  if (setup !== 'custom' && setup !== 'custom-auto') {
     const rc = `${tildePath(status.rc_file, home)}（${status.shell}）`;
     lines.push(setup === 'off' ? `启用时会在 ${rc}里加一小段设置，停用时拿掉。` : `设置写在 ${rc}里。`);
   }
@@ -116,6 +124,8 @@ function Actions({ status, setup }: { status: TerminalStatus; setup: TerminalSet
       );
     case 'custom':
       return allLinked(status) ? remove : set('安装 agy-auto 命令');
+    case 'custom-auto':
+      return allLinked(status) ? null : set('补齐终端命令');
     default:
       return remove;
   }

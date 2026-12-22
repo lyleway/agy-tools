@@ -93,6 +93,11 @@ describe('the reading of a context', () => {
     expect(gauge?.modelWindow).toBe(0);
     expect(gauge?.windowShare).toBeNull();
   });
+
+  it('rounds a half-percent to even, as the terminal HUD does', () => {
+    expect(reading(320_000).percent).toBe(62); // 62.5%: Python's %.0f writes 62
+    expect(reading(384_000).percent).toBe(75);
+  });
 });
 
 describe('when there is nothing to read', () => {
@@ -117,5 +122,10 @@ describe('the way a count of tokens is written', () => {
     expect(wan(COMPACTS_AT)).toBe('51.2万');
     expect(wan(558_000)).toBe('55.8万');
     expect(wan(WINDOW)).toBe('104.9万');
+  });
+
+  it('rounds a half to even, as the terminal HUD does', () => {
+    expect(wan(12_500)).toBe('1.2万');
+    expect(wan(37_500)).toBe('3.8万'); // 3.75 rounds to the even tenth, 3.8
   });
 });

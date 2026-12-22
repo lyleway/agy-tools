@@ -10,7 +10,7 @@ file is written.
 - Markers / Shell: 块的起止标记、一种 shell 与它的启动文件
 - shell_named / current_shell / all_shells: 按名字、按环境变量、列出全部 shell 的启动文件
 - has_block / strip_block / put_block: 判断、去掉、写入或替换一个带标记的块
-- defines_agy: 块之外是否已有用户自己写的 agy 命令
+- defines_agy / runs_agy_auto: 块之外是否已有用户自己写的 agy 命令；这条命令是否已经运行 agy-auto
 - read_rc / write_rc: 读写启动文件（字节原样保留，经符号链接写到真正的文件）
 [POS] shell 启动文件。工具往用户的 shell 配置里放一段带标记的代码时，找到文件、增删这一段，
       不碰其余内容。
@@ -20,10 +20,11 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 ShellName = Literal["zsh", "bash", "fish"]
@@ -34,6 +35,11 @@ _ENCODING = "utf-8"
 _ERRORS = "surrogateescape"
 _SPLIT_DEFINITION = re.compile(r"(?:alias\s+agy=|function\s+agy\b|agy\s*\(\s*\))")
 _FISH_DEFINITION = re.compile(r"(?:function\s+agy(?:\s|$)|alias\s+agy(?:=|\s|$)|abbr\s+.*?\bagy\b)")
+_POSIX_ALIAS_AGY = re.compile(r"^alias\s+agy=(.+)$")
+_FISH_ALIAS_AGY = re.compile(r"^alias\s+(?:-\S+\s+)*agy(?:=|\s+)(.+)$")
+_POSIX_FUNCTION_AGY = re.compile(r"^(?:function\s+agy\b|agy\s*\(\s*\))")
+_FISH_FUNCTION_AGY = re.compile(r"^function\s+agy(?:\s|$)")
+_AGY_AUTO_WORD = re.compile(r"(?<![A-Za-z0-9_-])agy-auto(?![A-Za-z0-9_-])")
 
 
 @dataclass(frozen=True)
@@ -144,6 +150,78 @@ def defines_agy(text: str, shell: ShellName, ignoring: Iterable[Markers] = ()) -
         for line in (raw.strip() for raw in text.splitlines())
         if line and not line.startswith("#")
     )
+
+
+def _command_runs_agy_auto(command: str) -> bool:
+    """Whether `command` starts with an executable named `agy-auto` (bare name or path)."""
+    try:
+        words = shlex.split(command, comments=False)
+    except ValueError:
+        return False
+    if not words:
+        return False
+    if PurePosixPath(words[0]).name == "agy-auto":
+        return True
+    if len(words) == 1:
+        # An alias often quotes the whole command: `alias agy='agy-auto --flag'`.
+        try:
+            inner = shlex.split(words[0], comments=False)
+        except ValueError:
+            return False
+        return bool(inner) and PurePosixPath(inner[0]).name == "agy-auto"
+    return False
+
+
+def _function_block(lines: Sequence[str], start: int, shell: ShellName) -> list[str]:
+    """The definition of `agy` beginning at `start`, including its body."""
+    body = [lines[start]]
+    if shell == "fish":
+        index = start + 1
+        while index < len(lines) and lines[index] != "end":
+            body.append(lines[index])
+            index += 1
+        return body
+    opened = "{" in lines[start]
+    depth = lines[start].count("{") - lines[start].count("}")
+    index = start + 1
+    if not opened:
+        while index < len(lines):
+            line = lines[index]
+            body.append(line)
+            index += 1
+            if "{" in line:
+                opened = True
+                depth += line.count("{") - line.count("}")
+                break
+    while opened and depth > 0 and index < len(lines):
+        line = lines[index]
+        body.append(line)
+        depth += line.count("{") - line.count("}")
+        index += 1
+    return body
+
+
+def runs_agy_auto(text: str, shell: ShellName) -> bool:
+    """Whether the `agy` command the user wrote already runs `agy-auto`.
+
+    This recognizes an alias whose command names `agy-auto` (bare or by path) and an `agy`
+    function whose body names it. It only looks at `agy`'s own definition, not other commands.
+    """
+    lines = [raw.strip() for raw in text.splitlines()]
+    alias_pattern = _FISH_ALIAS_AGY if shell == "fish" else _POSIX_ALIAS_AGY
+    function_pattern = _FISH_FUNCTION_AGY if shell == "fish" else _POSIX_FUNCTION_AGY
+    for index, line in enumerate(lines):
+        if not line or line.startswith("#"):
+            continue
+        if (alias := alias_pattern.match(line)) is not None and _command_runs_agy_auto(
+            alias.group(1)
+        ):
+            return True
+        if function_pattern.match(line) and _AGY_AUTO_WORD.search(
+            "\n".join(_function_block(lines, index, shell))
+        ):
+            return True
+    return False
 
 
 def read_rc(path: Path) -> str:

@@ -126,6 +126,12 @@ class RepliesTest(unittest.TestCase):
         self.assertIn(B, plain(view.swap_started(B)))
         self.assertIn("额度最合适", plain(view.swap_started(None)))
 
+    def test_a_started_swap_does_not_promise_success_before_the_supervisor_moves(self) -> None:
+        reply = plain(view.swap_started(B))
+        self.assertIn("正在尝试", reply)
+        self.assertIn("换不成功会留在当前账号并通知你", reply)
+        self.assertFalse(reply.startswith("✓"))
+
     def test_a_warning_comes_with_the_swap(self) -> None:
         reply = plain(view.swap_started(B, "额度显示已经用完"))
         self.assertEqual(len(reply.splitlines()), 2)

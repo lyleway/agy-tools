@@ -10,6 +10,7 @@ use serde_json::Value;
 
 /// Longest release description handed to the update prompt, counted in characters.
 const MAX_NOTES_CHARS: usize = 4000;
+const RELEASE_TAG_URL: &str = "https://github.com/lyleway/agy-tools/releases/tag/";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UpdateInfo {
@@ -132,6 +133,34 @@ pub fn parse_release(
     })
 }
 
+/// An update found from where the release page redirects, when the API cannot be asked.
+///
+/// Without the API response there is no asset digest or notes, so only the release page is
+/// offered for a manual download; the app never downloads an unverified package from this.
+pub fn release_page_update(current_version: &str, final_url: &str) -> Option<UpdateInfo> {
+    let path = final_url
+        .trim()
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('/');
+    let tag = path.strip_prefix(RELEASE_TAG_URL)?;
+    if tag.is_empty() || tag.contains('/') {
+        return None;
+    }
+    let version = tag.trim_start_matches(['v', 'V']);
+    if version.is_empty() || !is_newer_version(current_version, version) {
+        return None;
+    }
+    Some(UpdateInfo {
+        version: version.to_string(),
+        url: format!("{RELEASE_TAG_URL}{tag}"),
+        download_url: None,
+        sha256: None,
+        notes: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,8 +198,13 @@ mod tests {
 
     #[test]
     fn selects_architecture_asset_and_sha256_for_newer_release() {
-        let arm = parse_release("1.0.1", "macos", "aarch64", &sample_release_json("v1.0.2", true))
-            .expect("should detect update for arm64");
+        let arm = parse_release(
+            "1.0.1",
+            "macos",
+            "aarch64",
+            &sample_release_json("v1.0.2", true),
+        )
+        .expect("should detect update for arm64");
         assert_eq!(arm.version, "1.0.2");
         assert_eq!(
             arm.download_url.as_deref(),
@@ -181,16 +215,26 @@ mod tests {
             Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
         );
 
-        let x64 = parse_release("1.0.1", "macos", "x86_64", &sample_release_json("v1.0.2", true))
-            .expect("should detect update for x64");
+        let x64 = parse_release(
+            "1.0.1",
+            "macos",
+            "x86_64",
+            &sample_release_json("v1.0.2", true),
+        )
+        .expect("should detect update for x64");
         assert_eq!(
             x64.download_url.as_deref(),
             Some("https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-x64.tar.gz")
         );
         assert_eq!(x64.sha256, None);
 
-        let win = parse_release("1.0.1", "windows", "x86_64", &sample_release_json("v1.0.2", true))
-            .expect("should detect update for windows x64");
+        let win = parse_release(
+            "1.0.1",
+            "windows",
+            "x86_64",
+            &sample_release_json("v1.0.2", true),
+        )
+        .expect("should detect update for windows x64");
         assert_eq!(
             win.download_url.as_deref(),
             Some("https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-Windows-x64-setup.exe")
@@ -204,15 +248,30 @@ mod tests {
     #[test]
     fn ignores_same_or_older_releases_and_missing_assets_still_surface_url() {
         assert_eq!(
-            parse_release("1.0.2", "macos", "aarch64", &sample_release_json("v1.0.2", true)),
+            parse_release(
+                "1.0.2",
+                "macos",
+                "aarch64",
+                &sample_release_json("v1.0.2", true)
+            ),
             None
         );
         assert_eq!(
-            parse_release("1.1.0", "macos", "aarch64", &sample_release_json("v1.0.2", true)),
+            parse_release(
+                "1.1.0",
+                "macos",
+                "aarch64",
+                &sample_release_json("v1.0.2", true)
+            ),
             None
         );
-        let no_asset = parse_release("1.0.1", "macos", "aarch64", &sample_release_json("v1.0.2", false))
-            .expect("missing asset still yields release url fallback");
+        let no_asset = parse_release(
+            "1.0.1",
+            "macos",
+            "aarch64",
+            &sample_release_json("v1.0.2", false),
+        )
+        .expect("missing asset still yields release url fallback");
         assert_eq!(no_asset.download_url, None);
     }
 
@@ -248,6 +307,57 @@ mod tests {
         let sample = sample_release_json("v1.0.2", true);
         let release = parse_release("1.0.1", "macos", "aarch64", &sample).expect("newer release");
         assert_eq!(release.notes, None);
+    }
+
+    #[test]
+    fn a_release_page_redirect_names_the_version_and_page_but_offers_no_unverified_download() {
+        let found = release_page_update(
+            "1.2.0",
+            "https://github.com/lyleway/agy-tools/releases/tag/v1.2.1/?from=redirect\n",
+        )
+        .expect("newer release from the release page");
+        assert_eq!(
+            found,
+            UpdateInfo {
+                version: "1.2.1".to_string(),
+                url: "https://github.com/lyleway/agy-tools/releases/tag/v1.2.1".to_string(),
+                download_url: None,
+                sha256: None,
+                notes: None,
+            }
+        );
+    }
+
+    #[test]
+    fn the_release_page_fallback_ignores_same_older_and_foreign_urls() {
+        assert_eq!(
+            release_page_update(
+                "1.2.0",
+                "https://github.com/lyleway/agy-tools/releases/tag/v1.2.0"
+            ),
+            None
+        );
+        assert_eq!(
+            release_page_update(
+                "1.2.0",
+                "https://github.com/lyleway/agy-tools/releases/tag/v1.1.9"
+            ),
+            None
+        );
+        assert_eq!(
+            release_page_update(
+                "1.2.0",
+                "https://github.com/someone/else/releases/tag/v9.0.0"
+            ),
+            None
+        );
+        assert_eq!(
+            release_page_update(
+                "1.2.0",
+                "https://github.com/lyleway/agy-tools/releases/tag/v1.2.0/extra"
+            ),
+            None
+        );
     }
 
     #[test]

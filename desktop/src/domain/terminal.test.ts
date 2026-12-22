@@ -3,7 +3,7 @@ import { allLinked, blockedCommands, setupOf } from './terminal';
 import type { LinkState, TerminalStatus } from './terminal';
 
 function terminal(
-  agy: 'wrapped' | 'plain' | 'custom',
+  agy: 'wrapped' | 'plain' | 'custom' | 'custom-auto',
   auto: LinkState,
   core: LinkState = auto,
 ): TerminalStatus {
@@ -40,6 +40,11 @@ describe('how the terminal commands are read as a whole', () => {
   it('keeps the user’s own agy command in view whatever the links are', () => {
     expect(setupOf(terminal('custom', 'missing'))).toBe('custom');
     expect(setupOf(terminal('custom', 'linked'))).toBe('custom');
+  });
+
+  it('knows an own agy command that already runs agy-auto as its own state', () => {
+    expect(setupOf(terminal('custom-auto', 'missing'))).toBe('custom-auto');
+    expect(setupOf(terminal('custom-auto', 'linked'))).toBe('custom-auto');
   });
 
   it('is unsupported where the core says so', () => {

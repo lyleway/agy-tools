@@ -47,7 +47,7 @@ function tabAfter(key: string, current: number, count: number): number | null {
 
 function statusOf(loading: boolean, failure: string, readAt: number): string {
   if (loading) return '正在更新…';
-  return failure === '' ? `已更新 ${clock(readAt)}` : '没能更新，显示的是上次的数字';
+  return failure === '' ? `已更新 ${clock(readAt)}` : `没能更新：${failure}（显示的是上次的数字）`;
 }
 
 export function UsageToolbar({

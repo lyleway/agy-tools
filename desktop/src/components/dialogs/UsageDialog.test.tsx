@@ -177,7 +177,10 @@ describe('when the numbers cannot be read', () => {
     await user.click(within(panel).getByRole('button', { name: '刷新用量' }));
 
     await waitFor(() => {
-      expect(within(panel).getByText('没能更新，显示的是上次的数字')).toHaveAttribute('title', '超时');
+      expect(within(panel).getByText('没能更新：超时（显示的是上次的数字）')).toHaveAttribute(
+        'title',
+        '超时',
+      );
     });
     expect(within(panel).getByRole('region', { name: '近 7 天的用量' })).toBeInTheDocument();
   });

@@ -62,6 +62,12 @@ class NothingToShowTest(unittest.TestCase):
         ledger = Ledger({"/db/1.db": Entry("cli", "s", (), 0, readable=True)})
         self.assertIn("还没有找到 agy 的用量记录", view(ledger))
 
+    def test_when_the_only_records_could_not_be_read_it_says_so(self) -> None:
+        ledger = Ledger({"/db/1.db": Entry("cli", "s", (), 4, readable=True)})
+        text = view(ledger)
+        self.assertIn("有 4 条记录读不懂，没有统计在内", text)
+        self.assertNotIn("还没有找到 agy 的用量记录", text)
+
     def test_a_pending_conversation_is_still_mentioned_when_there_is_nothing(self) -> None:
         self.assertIn("还有 2 个对话没有读完", view(Ledger(), pending=2))
 

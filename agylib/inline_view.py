@@ -29,6 +29,7 @@ DIM = "\033[2m"
 GREEN = "\033[32m"
 YELLOW = "\033[33m"
 RED = "\033[31m"
+CYAN = "\033[36m"
 
 _FAMILY_NAMES: dict[Family, str] = {"gemini": "Gemini", "claude": "Claude / GPT"}
 # What one row shows of an account: the two windows of the session's family.
@@ -115,7 +116,10 @@ def accounts(roster: Roster, current: str, family: Family | None) -> str:
 
 def swap_started(target: str | None, warning: str = "") -> str:
     where = f"换到 {paint(target, BOLD)}" if target else "换到额度最合适的账号"
-    lines = [f"{paint('✓', GREEN)} 正在{where}，几秒后会在这个终端里接着这个对话"]
+    lines = [
+        f"{paint('…', CYAN)} 正在尝试{where}，换好后会在这个终端里接着这个对话；"
+        "换不成功会留在当前账号并通知你"
+    ]
     if warning:
         lines.append(f"{paint('!', YELLOW)} {warning}")
     return "\n".join(lines)

@@ -19,8 +19,14 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const RELEASES_API_URL: &str = "https://api.github.com/repos/lyleway/agy-tools/releases/latest";
+const RELEASES_PAGE_URL: &str = "https://github.com/lyleway/agy-tools/releases/latest";
+const HTTP_STATUS_MARKER: &str = "\n__AGY_HTTP_STATUS__";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(12);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(180);
+#[cfg(windows)]
+const NULL_DEVICE: &str = "NUL";
+#[cfg(not(windows))]
+const NULL_DEVICE: &str = "/dev/null";
 
 #[derive(Clone, Debug)]
 struct StagedUpdate {
@@ -95,17 +101,59 @@ fn download_to(env: &EnvMap, url: &str, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The HTTP status and body of a curl response written with `HTTP_STATUS_MARKER`.
+fn split_http_status(stdout: &[u8]) -> (Vec<u8>, u16) {
+    let text = String::from_utf8_lossy(stdout);
+    match text.rsplit_once(HTTP_STATUS_MARKER) {
+        Some((body, status)) => (
+            body.as_bytes().to_vec(),
+            status.trim().parse::<u16>().unwrap_or(0),
+        ),
+        None => (stdout.to_vec(), 0),
+    }
+}
+
+/// The new version when the anonymous API is unavailable, read from where the release page leads.
+fn release_page_lookup(env: &EnvMap) -> Result<Option<UpdateInfo>, String> {
+    let mut cmd = platform::curl_command(env);
+    cmd.args([
+        "-sSL",
+        "--max-time",
+        "8",
+        "-o",
+        NULL_DEVICE,
+        "-w",
+        "%{url_effective}",
+        RELEASES_PAGE_URL,
+    ]);
+    let output = proc::run(&mut cmd, CHECK_TIMEOUT)
+        .map_err(|_| "检查更新连接超时，请稍后再试".to_string())?;
+    if !output.status.success() {
+        return Err("检查更新失败，请检查网络或代理设置".to_string());
+    }
+    Ok(release::release_page_update(
+        env!("CARGO_PKG_VERSION"),
+        &String::from_utf8_lossy(&output.stdout),
+    ))
+}
+
 /// Looks for a newer release, going online with `env`.
+///
+/// The API supplies the asset digest and notes. When it is rate-limited or refuses the anonymous
+/// request, the release page still tells which tag is newest, so the update is offered for a
+/// manual download instead of failing silently.
 pub fn check(env: &EnvMap) -> Result<Option<UpdateInfo>, String> {
     let mut cmd = platform::curl_command(env);
     cmd.args([
-        "-fsSL",
+        "-sSL",
         "--max-time",
         "10",
         "-H",
         "Accept: application/vnd.github+json",
         "-H",
         "User-Agent: agy-manager",
+        "-w",
+        &format!("{HTTP_STATUS_MARKER}%{{http_code}}"),
         RELEASES_API_URL,
     ]);
     let output = proc::run(&mut cmd, CHECK_TIMEOUT)
@@ -113,12 +161,23 @@ pub fn check(env: &EnvMap) -> Result<Option<UpdateInfo>, String> {
     if !output.status.success() {
         return Err("检查更新失败，请检查网络或代理设置".to_string());
     }
-    Ok(release::parse_release(
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        &output.stdout,
-    ))
+    let (body, status) = split_http_status(&output.stdout);
+    if status == 200 {
+        return Ok(release::parse_release(
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            &body,
+        ));
+    }
+    let limited = status == 403 || status == 429;
+    match release_page_lookup(env) {
+        Ok(found) => Ok(found),
+        Err(_) if limited => {
+            Err("检查更新被 GitHub 暂时限流，请稍后再试或前往发布页查看".to_string())
+        }
+        Err(error) => Err(error),
+    }
 }
 
 impl Updater {
@@ -260,6 +319,15 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn reads_the_http_status_after_the_body() {
+        let raw = format!("{{\"ok\":true}}{HTTP_STATUS_MARKER}200");
+        let (body, status) = split_http_status(raw.as_bytes());
+        assert_eq!(status, 200);
+        assert_eq!(body, b"{\"ok\":true}");
+        assert_eq!(split_http_status(b"{\"message\":\"limited\"}").1, 0);
     }
 
     #[test]

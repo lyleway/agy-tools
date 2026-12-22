@@ -14,8 +14,9 @@
 
 export type LinkState = 'linked' | 'missing' | 'stale' | 'blocked';
 
-/** `wrapped`: `agy` runs agy-auto. `custom`: the user's own `agy` alias or function stays. */
-export type AgyState = 'wrapped' | 'plain' | 'custom';
+/** `wrapped`: `agy` runs agy-auto. `custom`: the user's own `agy` alias or function stays.
+ * `custom-auto`: the user's own `agy` command already runs agy-auto. */
+export type AgyState = 'wrapped' | 'plain' | 'custom' | 'custom-auto';
 
 export interface TerminalCommands {
   /** Each command by name (`agy-auto`, `agy-core`). */
@@ -31,7 +32,7 @@ export interface TerminalCommands {
 
 export type TerminalStatus = { supported: false } | ({ supported: true } & TerminalCommands);
 
-export type TerminalSetup = 'unsupported' | 'on' | 'off' | 'partial' | 'custom';
+export type TerminalSetup = 'unsupported' | 'on' | 'off' | 'partial' | 'custom' | 'custom-auto';
 
 export function allLinked(status: TerminalCommands): boolean {
   return Object.values(status.commands).every((state) => state === 'linked');
@@ -47,6 +48,7 @@ export function blockedCommands(status: TerminalCommands): string[] {
 export function setupOf(status: TerminalStatus): TerminalSetup {
   if (!status.supported) return 'unsupported';
   if (status.agy === 'custom') return 'custom';
+  if (status.agy === 'custom-auto') return 'custom-auto';
   if (status.agy === 'wrapped' && allLinked(status)) return 'on';
   const untouched = Object.values(status.commands).every((state) => state === 'missing');
   return status.agy === 'plain' && untouched ? 'off' : 'partial';

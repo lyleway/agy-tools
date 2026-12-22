@@ -89,7 +89,12 @@ function useContent(session: Session): BannerContent | null {
       };
     default: {
       const problem = connectionProblemOf(session);
-      if (!problem) return null;
+      if (!problem) {
+        if (status?.state === 'running' && status.message.trim() !== '') {
+          return { tone: 'warn', text: status.message, actions: [] };
+        }
+        return null;
+      }
       const dismiss = () => {
         dismissConnectionProblem(session.id);
       };

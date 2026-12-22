@@ -20,6 +20,7 @@ import { errorMessage, useUi } from './ui';
 const INSTALLED: Record<TerminalSetup, string> = {
   on: '终端里的 agy 已经带上 agy管家 的功能，新打开的终端里生效',
   custom: 'agy-auto 命令已装好，你自己设置的 agy 命令没有改动',
+  'custom-auto': '终端命令已经链接好，你自己的 agy 配置没有改动',
   partial: '已经设置，但还有一部分没有就位，详情见终端设置',
   off: '终端命令没有设置成功',
   unsupported: '当前系统暂不支持终端命令',
@@ -77,7 +78,12 @@ export const useTerminal = create<TerminalState>()((set) => {
         const status = await getBridge().terminalInstall();
         set({ status });
         const setup = setupOf(status);
-        useUi.getState().notify(INSTALLED[setup], setup === 'on' || setup === 'custom' ? 'success' : 'info');
+        useUi
+          .getState()
+          .notify(
+            INSTALLED[setup],
+            setup === 'on' || setup === 'custom' || setup === 'custom-auto' ? 'success' : 'info',
+          );
       }),
 
     uninstall: () =>
@@ -99,7 +105,7 @@ export const useTerminal = create<TerminalState>()((set) => {
         // The `agy` function is the user's choice; a command link that stopped working is not.
         if (
           status.supported &&
-          status.agy === 'wrapped' &&
+          (status.agy === 'wrapped' || status.agy === 'custom-auto') &&
           !allLinked(status) &&
           blockedCommands(status).length === 0
         ) {
