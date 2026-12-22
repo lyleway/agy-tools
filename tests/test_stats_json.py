@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 import unittest
 
-from agylib.stats_json import report_json
+from agylib.stats_json import periods_json, report_json
 from agylib.stats_ledger import Entry
 from agylib.stats_query import Period, Query, Source
 from agylib.stats_rates import SNAPSHOT_DATE, Prices, Rate
 from agylib.stats_records import ModelName
-from tests.stats_report_fixture import TODAY, bucket_at, days_ago, ledger_of, report, row
+from tests.stats_report_fixture import EAST, TODAY, bucket_at, days_ago, ledger_of, report, row
 
 ALPHA = ModelName("Alpha Test", "alpha-test")
 PRICES = Prices({"alpha-test": Rate(1.0, 2.0, 0.5)}, ignored=("odd",))
@@ -123,3 +123,39 @@ class ReportJsonTest(unittest.TestCase):
         data = report_json(report(ledger_of()), Prices({}), 0)
         overview = section(data, "overview")
         self.assertEqual((overview["peak"], overview["daily_tokens"]), (None, {}))
+
+
+class PeriodsJsonTest(unittest.TestCase):
+    LEDGER = ledger_of(
+        row(bucket_at(TODAY), requests=10),
+        row(bucket_at(days_ago(3)), requests=4),
+        row(bucket_at(days_ago(20)), requests=2),
+        row(bucket_at(days_ago(100)), requests=1),
+        models={1532: ALPHA},
+    )
+
+    def periods(self, query: Query | None = None) -> dict[str, dict[str, object]]:
+        return periods_json(self.LEDGER, query or Query(), PRICES, 3, TODAY, zone=EAST)
+
+    def test_every_period_is_reported_under_its_own_name(self) -> None:
+        data = self.periods()
+        self.assertEqual(list(data), ["today", "7d", "30d", "all"])
+        for name, one in data.items():
+            with self.subTest(name):
+                self.assertEqual(one["period"], name)
+
+    def test_each_period_is_the_report_that_period_alone_would_give(self) -> None:
+        data = self.periods()
+        for period in Period:
+            with self.subTest(period):
+                alone = report(self.LEDGER, Query(period=period), prices=PRICES)
+                self.assertEqual(data[period.value], report_json(alone, PRICES, 3))
+
+    def test_the_periods_count_what_they_name(self) -> None:
+        requests = {name: section(one, "usage")["requests"] for name, one in self.periods().items()}
+        self.assertEqual(requests, {"today": 10, "7d": 14, "30d": 16, "all": 17})
+
+    def test_the_filters_hold_for_every_period_and_the_period_asked_for_is_ignored(self) -> None:
+        data = self.periods(Query(period=Period.MONTH, model="no-such-model"))
+        self.assertEqual([section(one, "usage")["requests"] for one in data.values()], [0] * 4)
+        self.assertEqual({one["period"] for one in data.values()}, {p.value for p in Period})

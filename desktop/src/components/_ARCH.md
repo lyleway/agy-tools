@@ -33,8 +33,8 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `SessionStateBadge.tsx` | Core | Session state badge: animated three-bar waves while the agent or a subagent works or accounts switch, a coloured dot (with its word, also in the list) while the session waits for an approval, an answer or a review or failed; nothing during setup, idle, or exit. | ✅ |
 | `SessionStateBadge.test.tsx` | Test | The badge for every activity: nothing when idle, starting or ended, waves while working (word in the header only), the subagent count, and the dot with its word in both places for a session that waits for the user or failed. | — |
 | `SessionHeader.test.tsx` | Test | The account chip: offered when idle or after an error, held while a reply is under way or the session waits for the user (each with its hint) and before the conversation begins, and the state shown beside the title. The context chip: leading the chips for a running session, left out until `agy` has said the length or once the session is not running, and its card shut when the header turns to another session. | — |
-| `Sidebar.test.tsx` | Test | The terminal settings entry in the sidebar foot: it opens the dialog on a Mac and is absent elsewhere. | — |
-| `Sidebar.tsx` | Core | Left navigation sidebar with New Session action, session list, account summary panel, version/about footer, and draggable resize splitter. On macOS the footer also opens the terminal settings. | ✅ |
+| `Sidebar.test.tsx` | Test | The terminal settings and usage statistics entries in the sidebar foot: each opens its dialog on a Mac (the usage one starting a reading) and is absent elsewhere. | — |
+| `Sidebar.tsx` | Core | Left navigation sidebar with New Session action, session list, account summary panel, version/about footer, and draggable resize splitter. On macOS the footer also opens the usage statistics and the terminal settings. | ✅ |
 | `Stage.tsx` | Core | Right main workspace rendering the hook banner, active session header/banner, and all managed terminals (visible for active tab only) or empty state. Also the migration offer. | ✅ |
 | `TerminalHost.test.tsx` | Test | Terminal component tests for focus management, background sizing, search, scroll-to-bottom, context menu, and themes. | — |
 | `TerminalHost.tsx` | Core | Per-session terminal container integrating search bar, jump-to-bottom, clear, context menu, theme syncing, and ResizeObserver fitting. | ✅ |
@@ -46,9 +46,10 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases, offering their notes in the app, and driving one-click download, verification, and safe restart updates. | ✅ |
 | `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, terminal settings, moving from the other tool, About, release notes, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |
 | `ui/` | Submodule | `ui` — Pure presentational primitives (`Button`, `Dialog`, `Icon`, `Pill`, `FlowState`, `QuotaBar`, `Avatar`, `TierBadge`, `Gemini4Badge`, `ContextRing`, `Toasts`). | [_ARCH.md](ui/_ARCH.md) |
+| `usage/` | Submodule | `usage` — The parts of the usage panel: period switch, summary, chart, models, heatmap and notes. | [_ARCH.md](usage/_ARCH.md) |
 
 ## Module Dependencies
 
-- Depends on: [`desktop/src/bridge`](../bridge/_ARCH.md), [`desktop/src/components/dialogs`](dialogs/_ARCH.md), [`desktop/src/components/ui`](ui/_ARCH.md), [`desktop/src/domain`](../domain/_ARCH.md), [`desktop/src/platform`](../platform/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/terminal`](../terminal/_ARCH.md)
+- Depends on: [`desktop/src/bridge`](../bridge/_ARCH.md), [`desktop/src/components/dialogs`](dialogs/_ARCH.md), [`desktop/src/components/ui`](ui/_ARCH.md), [`desktop/src/components/usage`](usage/_ARCH.md), [`desktop/src/domain`](../domain/_ARCH.md), [`desktop/src/platform`](../platform/_ARCH.md), [`desktop/src/state`](../state/_ARCH.md), [`desktop/src/terminal`](../terminal/_ARCH.md)
 - Used by: [`desktop/src`](../_ARCH.md)
 - External libraries: `react`

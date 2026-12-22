@@ -9,6 +9,7 @@ import { useProxy } from '../state/proxy';
 import { useSessions } from '../state/sessions';
 import { useTerminal } from '../state/terminal';
 import { useUi } from '../state/ui';
+import { useUsage } from '../state/usage';
 import { forgetTerminals } from './fakeTerminal';
 
 let installed: MockBridge | undefined;
@@ -34,6 +35,7 @@ export function resetApp(): void {
   useTerminal.setState(useTerminal.getInitialState(), true);
   useMigration.setState(useMigration.getInitialState(), true);
   useProxy.setState(useProxy.getInitialState(), true);
+  useUsage.setState(useUsage.getInitialState(), true);
 }
 
 /** Makes the app believe it runs on a Mac for the rest of the test. */

@@ -30,5 +30,5 @@ Business-agnostic UI building blocks shared across views and dialogs: buttons, m
 ## Module Dependencies
 
 - Depends on: [`desktop/src/domain`](../../domain/_ARCH.md), [`desktop/src/state`](../../state/_ARCH.md)
-- Used by: [`desktop/src`](../../_ARCH.md), [`desktop/src/components`](../_ARCH.md), [`desktop/src/components/dialogs`](../dialogs/_ARCH.md)
+- Used by: [`desktop/src`](../../_ARCH.md), [`desktop/src/components`](../_ARCH.md), [`desktop/src/components/dialogs`](../dialogs/_ARCH.md), [`desktop/src/components/usage`](../usage/_ARCH.md)
 - External libraries: `react`

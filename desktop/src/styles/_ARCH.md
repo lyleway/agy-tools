@@ -20,12 +20,14 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | `proxy.css` | Helper | The network proxy's way choice and the checkbox that makes a session's proxy the network proxy. | — |
 | `release-notes.css` | Helper | Release notes dialog text: headings, lists, bold text, and inline code. | — |
 | `setting-bar.css` | Helper | The one-line setting in a dialog (what it is now and the way to change it) and its editing form, shared by the network proxy and the Antigravity auto-switch. | — |
-| `sidebar.css` | Helper | Left sidebar, the session list, the account summary panel's frame, and the footer with the about and terminal settings entries. | — |
+| `sidebar.css` | Helper | Left sidebar, the session list, the account summary panel's frame, and the footer with the usage statistics, terminal settings and about entries. | — |
 | `stage.css` | Helper | Main workspace stage, empty guide, banners, and terminal container styles. | — |
 | `terminal.css` | Helper | Terminal settings sections and switch rows, and the move from the other tool: account list, bullet lists, and the accounts-only choice. | — |
 | `tokens.css` | Helper | CSS custom properties defining dark base palette and system-aware light-mode overrides. | — |
 | `tray.css` | Helper | Compact menu bar tray popover window layout, cards, badges, and action pills. | — |
 | `ui.css` | Helper | Reusable UI primitive styles for buttons, spinners, quota bars, and avatars. Also the one-word status pill. | — |
+| `usage-cards.css` | Helper | The usage panel's cards: the chart (gridlines, bars that rise, a hover column per bar), the model list with its family colours, and the activity heatmap with its facts. | — |
+| `usage.css` | Helper | The usage panel's palette in both themes, the toolbar with the period switch and its sliding thumb, the warning for conversations not read yet, the summary (a large number beside four indicators, the composition bar with its legend), the notes, the footer's cost line and the wait for a first reading. | — |
 
 ## Module Dependencies
 

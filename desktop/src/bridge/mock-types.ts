@@ -8,6 +8,7 @@
  * - domain/terminal::DisplaySettings, TerminalStatus (POS: 终端命令)
  * - domain/types::AccountsSnapshot, Health, RecentConversation (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
+ * - domain/usage::UsageReports (POS: 用量报告的数据)
  * [OUTPUT]
  * - MockOptions / MockApp: 模拟桥的选项与其中 Antigravity 应用的状态
  * - MockControls / MockBridge: 模拟桥的控制接口与带控制接口的桥
@@ -20,6 +21,7 @@ import type { ProxySetting } from '../domain/proxy';
 import type { DisplaySettings, TerminalStatus } from '../domain/terminal';
 import type { AccountsSnapshot, Health, RecentConversation } from '../domain/types';
 import type { AgyCliVersion, ReleaseUpdate } from '../domain/updateCheck';
+import type { UsageReports } from '../domain/usage';
 import type { AppAutoEvent, Bridge, MenuAction } from './types';
 
 /**
@@ -55,6 +57,8 @@ export interface MockOptions {
   proxyFound?: string;
   /** A proxy the terminal environment already names, which wins over the setting. */
   proxyEnvironment?: string;
+  /** The usage reports; defaults to a hundred days of made-up use. */
+  usage?: UsageReports;
 }
 
 export interface MockControls {

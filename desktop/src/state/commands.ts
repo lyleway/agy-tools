@@ -10,8 +10,9 @@
  * - state/prefs::saveLaunch (POS: 本地偏好)
  * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
  * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
+ * - state/usage::useUsage (POS: 用量统计)
  * [OUTPUT]
- * - openNewSession / openAccounts / openAbout / openTerminalSettings / openMigration /
+ * - openNewSession / openAccounts / openAbout / openTerminalSettings / openUsage / openMigration /
  *   requestCloseSession / requestQuit: 打开对话框
  * - startSession / resumeSession: 启动、续接会话
  * - showReleaseNotes / downloadUpdate / requestApplyUpdate / applyUpdateNow: 查看更新内容、应用内下载并重启更新
@@ -31,6 +32,7 @@ import type { StartOptions } from './sessions';
 import { useTerminal } from './terminal';
 import { errorMessage, useUi } from './ui';
 import type { SessionPreset } from './ui';
+import { useUsage } from './usage';
 
 export function openNewSession(preset?: SessionPreset): void {
   useUi.getState().open({ kind: 'new-session', preset });
@@ -47,6 +49,12 @@ export function openAbout(): void {
 export function openTerminalSettings(): void {
   void useTerminal.getState().load();
   useUi.getState().open({ kind: 'terminal' });
+}
+
+/** Opens the usage panel on the last numbers read while it reads the new ones. */
+export function openUsage(): void {
+  void useUsage.getState().load();
+  useUi.getState().open({ kind: 'usage' });
 }
 
 export function openMigration(): void {

@@ -10,6 +10,7 @@
  * - bridge/mock-proxy::createMockProxy (POS: 模拟桥的代理部分)
  * - bridge/mock-setup::createMockSetup (POS: 模拟桥的终端部分)
  * - bridge/mock-types::MockApp, MockBridge, MockControls, MockOptions (POS: 模拟桥类型)
+ * - bridge/mock-usage::createMockUsage (POS: 模拟桥的用量部分)
  * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, MenuAction, RefreshEvent
  *   (POS: 后端桥接口)
  * - domain/proxy::parseProxyInput (POS: 网络代理规则)
@@ -21,7 +22,8 @@
  * - createMockBridge: 创建模拟桥及其控制接口
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
  *       桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局，每发一条消息上下文涨一截），
- *       账号的分组、权重与别名交给 mock-account-edits，终端命令与迁移交给 mock-setup，网络代理交给 mock-proxy。
+ *       账号的分组、权重与别名交给 mock-account-edits，终端命令与迁移交给 mock-setup，网络代理交给 mock-proxy，
+ *       用量统计交给 mock-usage。
  */
 
 import { parseProxyInput } from '../domain/proxy';
@@ -35,6 +37,7 @@ import { Listeners } from './mock-listeners';
 import { createMockProxy } from './mock-proxy';
 import { createMockSetup } from './mock-setup';
 import type { MockApp, MockBridge, MockControls, MockOptions } from './mock-types';
+import { createMockUsage } from './mock-usage';
 import type {
   AddAccountEvent,
   AppAutoEvent,
@@ -183,6 +186,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     controls,
     ...setup.bridge,
     ...proxy.bridge,
+    ...createMockUsage(options, answer),
     ...createMockAccountEdits(
       () => snapshot,
       (next) => {

@@ -24,6 +24,8 @@ import './styles/about.css';
 import './styles/setting-bar.css';
 import './styles/proxy.css';
 import './styles/release-notes.css';
+import './styles/usage.css';
+import './styles/usage-cards.css';
 import './styles/accounts.css';
 import './styles/terminal.css';
 import './styles/tray.css';

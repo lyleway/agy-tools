@@ -31,6 +31,13 @@ class Terminal(io.StringIO):
         return True
 
 
+def requests_of(report: object) -> object:
+    assert isinstance(report, dict)
+    usage = report["usage"]
+    assert isinstance(usage, dict)
+    return usage["requests"]
+
+
 def at(days_back: int = 0, hour: int = 12) -> int:
     """Milliseconds of `hour` o'clock on the machine's clock, `days_back` days before TODAY."""
     moment = datetime(TODAY.year, TODAY.month, TODAY.day, hour) - timedelta(days=days_back)
@@ -102,6 +109,28 @@ class ReportTest(StatsCommandTest):
         self.assertEqual(self.usage("all", "--source", "desktop")["requests"], 1)
         self.assertEqual(self.usage("all", "--model", "neon")["requests"], 5)
         self.assertEqual(self.usage("all", "--model=helium")["requests"], 0)
+
+    def test_every_period_comes_out_of_one_reading_when_asked_for_together(self) -> None:
+        self.database(self.cli, "1.db", at(), at(3), at(20), at(100))
+        self.database(self.desktop, "2.db", at())
+        with self.scans() as scan:
+            # The period typed alongside is not looked at: all of them are given.
+            periods = self.result("stats", "today", "--all-periods")
+        self.assertEqual(scan.call_count, 2)
+        self.assertEqual(list(periods), ["today", "7d", "30d", "all"])
+        self.assertEqual(
+            {name: requests_of(one) for name, one in periods.items()},
+            {"today": 2, "7d": 3, "30d": 4, "all": 5},
+        )
+        for name, one in periods.items():
+            with self.subTest(name):
+                self.assertEqual(one, self.result("stats", name, "--json"))
+
+    def test_the_filters_hold_for_every_period_asked_for_together(self) -> None:
+        self.database(self.cli, "1.db", at(), at(20))
+        self.database(self.desktop, "2.db", at())
+        periods = self.result("stats", "--all-periods", "--source", "desktop")
+        self.assertEqual([requests_of(one) for one in periods.values()], [1, 1, 1, 1])
 
     def test_the_flags_of_the_text_report_are_accepted(self) -> None:
         self.database(self.cli, "1.db", at())
