@@ -37,8 +37,8 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `Sidebar.tsx` | Core | Left navigation sidebar with New Session action, session list, account summary panel, version/about footer, and draggable resize splitter. On macOS the footer also opens the usage statistics and the terminal settings. | ✅ |
 | `Stage.tsx` | Core | Right main workspace rendering the hook banner, active session header/banner, and all managed terminals (visible for active tab only) or empty state. Also the migration offer. | ✅ |
 | `TerminalHost.test.tsx` | Test | Terminal component tests for focus management, background sizing, search, scroll-to-bottom, context menu, and themes. | — |
-| `TerminalHost.tsx` | Core | Per-session terminal container integrating search bar, jump-to-bottom, clear, context menu, theme syncing, and ResizeObserver fitting. | ✅ |
-| `TerminalContextMenu.tsx` | Helper | Terminal context menu providing copy, paste, select-all, find, and clear actions. | ✅ |
+| `TerminalHost.tsx` | Core | Per-session terminal container integrating search bar, jump-to-bottom, clear, context menu (including the GPU acceleration switch), theme syncing, visibility reporting for GPU drawing, and ResizeObserver fitting. | ✅ |
+| `TerminalContextMenu.tsx` | Helper | Terminal context menu providing copy, paste, select-all, find, clear, and a GPU acceleration toggle. | ✅ |
 | `TerminalSearchBar.tsx` | Helper | Floating search bar inside the terminal supporting match navigation and `Esc` focus return. | ✅ |
 | `TrayPopover.test.tsx` | Test | Menu bar tray popover tests covering slot display, collapsible cards, quota-first card order, per-card refresh (the footer names the account; the refresh-all button spins only for a full refresh), verify links, the hover note on a window the report leaves out, and cooldown-gated auto-refresh. | — |
 | `TrayPopover.tsx` | Core | macOS menu bar tray popover displaying the active Keychain slot and one `PopoverAccountCard` per account (accounts with quota left first), full refresh, the update jump action, and open-window actions. | ✅ |

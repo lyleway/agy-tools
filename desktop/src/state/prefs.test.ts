@@ -3,9 +3,11 @@ import {
   forgetLegacyProxy,
   loadLaunch,
   loadSavedSessions,
+  loadTerminalGpu,
   rememberRecentProxy,
   saveLaunch,
   saveSavedSessions,
+  saveTerminalGpu,
   takeLegacyProxy,
 } from './prefs';
 import type { SavedSession } from './prefs';
@@ -128,5 +130,23 @@ describe('the proxy an earlier version kept only in this app', () => {
 
   it('is nothing where none was kept', () => {
     expect(takeLegacyProxy()).toBe('');
+  });
+});
+
+describe('whether the GPU may draw the terminals', () => {
+  it('is allowed until it is turned off', () => {
+    expect(loadTerminalGpu()).toBe(true);
+
+    saveTerminalGpu(false);
+    expect(loadTerminalGpu()).toBe(false);
+
+    saveTerminalGpu(true);
+    expect(loadTerminalGpu()).toBe(true);
+  });
+
+  it('is allowed when what was stored is not a yes or a no', () => {
+    store('terminalGpu', 'off');
+
+    expect(loadTerminalGpu()).toBe(true);
   });
 });

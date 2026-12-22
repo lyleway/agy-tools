@@ -22,6 +22,10 @@ export class ManagedTerminal {
   scrolledToBottom = 0;
   fontSize: number;
   theme: ITheme | undefined;
+  /** Whether the terminal is the one on screen, as the view last said. */
+  visible = false;
+  /** Whether the GPU may draw it, as last said. */
+  gpu: boolean;
   selection = '';
   atBottom = true;
   private readonly scrollListeners = new Set<(atBottom: boolean) => void>();
@@ -33,6 +37,7 @@ export class ManagedTerminal {
   ) {
     this.fontSize = options.fontSize ?? 13;
     this.theme = options.theme;
+    this.gpu = options.gpu ?? true;
     created.push(this);
   }
 
@@ -55,6 +60,14 @@ export class ManagedTerminal {
 
   focus(): void {
     this.focused += 1;
+  }
+
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+  }
+
+  setGpu(allowed: boolean): void {
+    this.gpu = allowed;
   }
 
   setTheme(theme: ITheme): void {
@@ -158,6 +171,12 @@ export function setAllTerminalsTheme(theme: ITheme): void {
 export function setAllTerminalsFontSize(size: number): void {
   registry.forEach((terminal) => {
     terminal.setFontSize(size);
+  });
+}
+
+export function setAllTerminalsGpu(allowed: boolean): void {
+  registry.forEach((terminal) => {
+    terminal.setGpu(allowed);
   });
 }
 

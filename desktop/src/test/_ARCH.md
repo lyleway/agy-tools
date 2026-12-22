@@ -11,7 +11,7 @@ Vitest global setup, mock backend harness installation & reset utilities, headle
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `accountsDialog.tsx` | Helper | Opens the Account Management dialog on a mock bridge and finds an account's card, shared by its test suites. | — |
-| `fakeTerminal.ts` | Helper | In-memory `ManagedTerminal` test double capturing terminal writes and lifecycle events. | — |
+| `fakeTerminal.ts` | Helper | In-memory `ManagedTerminal` test double capturing terminal writes, visibility, GPU switches, and lifecycle events. | — |
 | `harness.ts` | Helper | Installs `createMockBridge` into the app and cleanly resets Zustand stores (the Antigravity app's auto-switch store included) between tests. Also resets the terminal, migration and network proxy stores, and can make the app believe it runs on a Mac for one test. Also resets the usage store. | — |
 | `newSessionDialog.tsx` | Helper | Shared rendering helpers and DOM queries used across New Session test suites. | — |
 | `sessionStatus.ts` | Helper | The status report of a running auto-rotating session signed in as an account, and a session holding a given count of tokens of context, shared by the session store's and the context's test suites. | — |

@@ -5,16 +5,18 @@
  * [INPUT]
  * - platform/env::isMacOS (POS: 前端平台工具)
  * - terminal/geometry::Grid (POS: 终端尺寸估算)
+ * - terminal/gpu::GpuRenderer (POS: 终端 GPU 渲染)
  * - terminal/search::findBufferMatches, SearchMatch (POS: 终端搜索)
  * - terminal/theme::TERMINAL_FONT, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT, TERMINAL_THEME (POS:
  *   终端外观)
  * [OUTPUT]
  * - ManagedTerminal: 一个会话的终端
  * - registerTerminal / terminalOf / disposeTerminal: 按会话登记、取用与销毁终端
- * - setAllTerminalsTheme / setAllTerminalsFontSize: 把配色或字号一次应用到所有终端
+ * - setAllTerminalsTheme / setAllTerminalsFontSize / setAllTerminalsGpu: 把配色、字号或 GPU 渲染的
+ *   开关一次应用到所有终端
  * - TerminalIo / TerminalOptions: 终端接口与配置项
  * [POS] 托管终端。每个会话一个 xterm 实例并放在 React 之外，使视图出现前的输出与后台会话的滚动内容
- *       都不丢失，并提供搜索、字号、主题与滚动控制。
+ *       都不丢失，并提供搜索、字号、主题与滚动控制；屏幕上的那一个终端交给 GPU 绘制，其余用 DOM 渲染器。
  */
 
 import { FitAddon } from '@xterm/addon-fit';
@@ -22,6 +24,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import { isMacOS } from '../platform/env';
 import type { Grid } from './geometry';
+import { GpuRenderer } from './gpu';
 import { findBufferMatches, type SearchMatch } from './search';
 import {
   clampTerminalFontSize,
@@ -40,19 +43,25 @@ export interface TerminalIo {
 export interface TerminalOptions {
   fontSize?: number;
   theme?: ITheme;
+  /** Whether the terminal may be drawn by the GPU; on unless said otherwise. */
+  gpu?: boolean;
 }
 
 export class ManagedTerminal {
   private readonly terminal: Terminal;
   private readonly fitAddon = new FitAddon();
   private readonly io: TerminalIo;
+  private readonly gpuRenderer: GpuRenderer;
   private readonly scrollListeners = new Set<(atBottom: boolean) => void>();
+  private gpuAllowed: boolean;
+  private visible = false;
   private lastAtBottom = true;
   private opened = false;
   private disposed = false;
 
   constructor(grid: Grid, io: TerminalIo, options: TerminalOptions = {}) {
     this.io = io;
+    this.gpuAllowed = options.gpu ?? true;
     this.terminal = new Terminal({
       cols: grid.cols,
       rows: grid.rows,
@@ -68,6 +77,7 @@ export class ManagedTerminal {
       macOptionIsMeta: isMacOS(),
       allowProposedApi: true,
     });
+    this.gpuRenderer = new GpuRenderer(this.terminal);
     this.terminal.loadAddon(this.fitAddon);
     this.terminal.loadAddon(
       new WebLinksAddon((_event, url) => {
@@ -124,6 +134,7 @@ export class ManagedTerminal {
     if (!this.opened) {
       this.terminal.open(host);
       this.opened = true;
+      this.syncGpu();
     }
     this.fit();
   }
@@ -132,6 +143,18 @@ export class ManagedTerminal {
   fit(): void {
     const host = this.terminal.element?.parentElement;
     if (host && host.clientWidth > 0 && host.clientHeight > 0) this.fitAddon.fit();
+  }
+
+  /** Tells the terminal whether it is the one on screen: only that one is worth a GPU context. */
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    this.syncGpu();
+  }
+
+  /** Allows or forbids the GPU; a forbidden or unavailable GPU leaves the DOM renderer drawing. */
+  setGpu(allowed: boolean): void {
+    this.gpuAllowed = allowed;
+    this.syncGpu();
   }
 
   focus(): void {
@@ -203,6 +226,16 @@ export class ManagedTerminal {
     else this.io.send(text);
   }
 
+  private syncGpu(): void {
+    if (this.disposed || !this.opened) return;
+    const wanted = this.visible && this.gpuAllowed;
+    if (wanted === this.gpuRenderer.running) return;
+    if (wanted) this.gpuRenderer.start();
+    else this.gpuRenderer.stop();
+    // The two renderers measure a cell differently, so the same space holds a slightly different grid.
+    this.fit();
+  }
+
   dispose(): void {
     this.disposed = true;
     this.scrollListeners.clear();
@@ -234,5 +267,11 @@ export function setAllTerminalsTheme(theme: ITheme): void {
 export function setAllTerminalsFontSize(size: number): void {
   terminals.forEach((terminal) => {
     terminal.setFontSize(size);
+  });
+}
+
+export function setAllTerminalsGpu(allowed: boolean): void {
+  terminals.forEach((terminal) => {
+    terminal.setGpu(allowed);
   });
 }

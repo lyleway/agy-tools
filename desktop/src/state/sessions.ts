@@ -6,7 +6,7 @@
  * - domain/session::currentAccount, displayStateOf, isMidTurn, isRotating, isWorking, needsUser,
  *   phaseOf, sessionTitle (POS: 会话状态语义)
  * - domain/types::Session, SessionStatus (POS: 领域类型)
- * - state/prefs::loadSavedSessions, loadTerminalAppearance, loadTerminalFontSize,
+ * - state/prefs::loadSavedSessions, loadTerminalAppearance, loadTerminalFontSize, loadTerminalGpu,
  *   saveSavedSessions (POS: 本地偏好)
  * - state/ui::useUi (POS: 界面状态)
  * - terminal/geometry::estimateGrid (POS: 终端尺寸估算)
@@ -42,6 +42,7 @@ import {
   loadSavedSessions,
   loadTerminalAppearance,
   loadTerminalFontSize,
+  loadTerminalGpu,
   saveSavedSessions,
 } from './prefs';
 import type { SavedSession } from './prefs';
@@ -138,7 +139,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
             });
           },
         },
-        { fontSize, theme },
+        { fontSize, theme, gpu: loadTerminalGpu() },
       );
       let id: string;
       const proxy = options.proxy ?? '';
