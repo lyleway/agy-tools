@@ -101,7 +101,7 @@ class LiveActivityTest(_LiveTestCase):
     def test_a_sync_that_does_not_write_still_takes_it_over(self) -> None:
         self.tracker.observe_live(_live("review"))
         self.assertEqual(self.sync(write=False), ("review", 0))
-        self.assertEqual(self.status.context, ContextUsage(15_680, 512_000, 1_048_576))
+        self.assertEqual(self.status.context, ContextUsage(11_236, 512_000, 1_048_576))
         self.assertEqual(self.written()["activity"], "idle")  # the file is not touched
         self.assertNotIn("context", self.written())
 
@@ -113,7 +113,7 @@ class LiveContextTest(_LiveTestCase):
         self.tracker.observe_live(_live("idle"))
         self.sync()
         self.assertEqual(
-            self.written()["context"], {"used": 14_337, "compacts_at": 512_000, "window": 1_048_576}
+            self.written()["context"], {"used": 9_980, "compacts_at": 512_000, "window": 1_048_576}
         )
 
     def test_the_file_follows_the_context_as_it_grows(self) -> None:
@@ -126,7 +126,30 @@ class LiveContextTest(_LiveTestCase):
         self.tracker.observe_live(_live("review"))  # the same activity, more tokens
         self.sync()
         self.assertEqual(
-            self.written()["context"], {"used": 15_680, "compacts_at": 512_000, "window": 1_048_576}
+            self.written()["context"], {"used": 11_236, "compacts_at": 512_000, "window": 1_048_576}
+        )
+
+    def test_the_model_reported_prompt_is_passed_on_not_the_local_estimate(self) -> None:
+        self.tracker.observe_live(
+            _live(
+                "idle",
+                context_window={
+                    "total_input_tokens": 574_694,
+                    "context_window_size": 1_048_576,
+                    "used_percentage": 112.244921875,
+                    "current_usage": {
+                        "input_tokens": 2_279,
+                        "output_tokens": 2_797,
+                        "cache_creation_input_tokens": 0,
+                        "cache_read_input_tokens": 489_247,
+                    },
+                },
+            )
+        )
+        self.sync()
+        self.assertEqual(
+            self.written()["context"],
+            {"used": 491_526, "compacts_at": 512_000, "window": 1_048_576},
         )
 
     def test_without_the_length_agy_compacts_at_there_is_no_context(self) -> None:

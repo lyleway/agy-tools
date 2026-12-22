@@ -19,7 +19,7 @@ from tests.tmpdir import TempDirTestCase
 _SGR = re.compile(r"\x1b\[[0-9;]*m")
 IDLE = [
     "○ 空闲 · 5小时 ███░░░░░ 剩38% ↻3时05分 · 每周 ██████░░ 剩80% ↻5天6时",
-    "上下文 ▌░░░░░░░░░░░░░░░ 3% · 1.4万 / 51.2万",
+    "上下文 ▎░░░░░░░░░░░░░░░ 2% · 1.0万 / 51.2万",
     "a@x.com (Google AI Pro) · work · Fix Login Bug",
 ]
 LIMIT = "gemini-5h"
@@ -209,7 +209,7 @@ class FitTest(unittest.TestCase):
     def test_no_room_for_a_readable_title_means_none(self) -> None:
         self.assertEqual(
             _show(recorded_status(terminal_width=36)),
-            ["○ 空闲", "上下文 3% · 1.4万 / 51.2万", "a@x.com (Google AI Pro) · work"],
+            ["○ 空闲", "上下文 2% · 1.0万 / 51.2万", "a@x.com (Google AI Pro) · work"],
         )
 
     def test_with_nothing_else_to_say_the_two_lines_become_one(self) -> None:

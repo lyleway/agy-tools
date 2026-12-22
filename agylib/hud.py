@@ -124,6 +124,22 @@ def _tokens(value: object) -> int:
     return max(int(number), 0) if number is not None else 0
 
 
+def _context_tokens(usage: Mapping[str, object], estimated: int) -> int:
+    """The prompt tokens of the last model request, falling back to the payload's estimate.
+
+    `total_input_tokens` is agy's own tokenizer estimate of the whole prompt (system, tools,
+    rules and messages), while `current_usage` is what the model reported for its last request;
+    compaction follows the model-reported count, so the estimate alone must not read as over.
+    """
+    current = _mapping(usage.get("current_usage"))
+    counted = (
+        _tokens(current.get("input_tokens"))
+        + _tokens(current.get("cache_creation_input_tokens"))
+        + _tokens(current.get("cache_read_input_tokens"))
+    )
+    return counted if counted else estimated
+
+
 def _text(value: object) -> str:
     """One line of printable characters.
 
@@ -168,14 +184,14 @@ class Context:
 
     __slots__ = ("compacts_at", "share", "used", "window")
 
-    def __init__(self, share: float, used: int, window: int) -> None:
-        self.share = share  # above 1 once the conversation has outgrown the size
+    def __init__(self, share: float, estimated: int, used: int, window: int) -> None:
         self.used = used
         self.window = window  # of the model; 0 when the payload does not say
-        # The payload gives the share but not the size it is a share of: the tokens come to it.
+        # The payload gives the share of its estimated tokens but not the size itself.
         # A thousand tokens is the grain shown, and it absorbs the float error of the share.
-        size = _number(used / share) if used and share else None
+        size = _number(estimated / share) if estimated and share else None
         self.compacts_at = int(round(size, -3)) if size else 0
+        self.share = used / self.compacts_at if self.compacts_at else share  # above 1 past the size
 
 
 class Status:
@@ -209,15 +225,16 @@ class Status:
         self.cwd = _text(payload.get("cwd"))
         usage = _mapping(payload.get("context_window"))
         share = _number(usage.get("used_percentage"))
-        self.context = (
-            None
-            if share is None
-            else Context(
+        if share is None:
+            self.context = None
+        else:
+            estimated = _tokens(usage.get("total_input_tokens"))
+            self.context = Context(
                 max(share, 0.0) / 100,
-                _tokens(usage.get("total_input_tokens")),
+                estimated,
+                _context_tokens(usage, estimated),
                 _tokens(usage.get("context_window_size")),
             )
-        )
         model = _mapping(payload.get("model"))
         name = _text(model.get("id")) or _text(model.get("display_name"))
         third_party = bool(name) and not name.lower().startswith("gemini")

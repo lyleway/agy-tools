@@ -28,8 +28,8 @@ from tests.monitor_env import (
 ENTER, LEAVE = "\x1b[?1049h\x1b[?25l", "\x1b[?25h\x1b[?1049l"
 HOME, ERASE_LINE_END, ERASE_BELOW = "\x1b[H", "\x1b[K", "\x1b[J"
 QUOTA = " · 5小时 ███░░░░░ 剩38% ↻3时05分 · 每周 ██████░░ 剩80% ↻5天6时"
-CONFIRM_CONTEXT = "上下文 ▍░░░░░░░░░░░░░░░ 3% · 1.3万 / 51.2万"
-IDLE_CONTEXT = "上下文 ▌░░░░░░░░░░░░░░░ 3% · 1.4万 / 51.2万"
+CONFIRM_CONTEXT = "上下文 ▎░░░░░░░░░░░░░░░ 2% · 0.9万 / 51.2万"
+IDLE_CONTEXT = "上下文 ▎░░░░░░░░░░░░░░░ 2% · 1.0万 / 51.2万"
 
 
 class FrameTest(unittest.TestCase):

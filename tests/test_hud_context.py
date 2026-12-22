@@ -49,14 +49,62 @@ class ParseTest(unittest.TestCase):
         status = hud.parse((STATUS_FIXTURES / "idle.json").read_bytes())
         assert status is not None and status.context is not None
         context = status.context
-        self.assertEqual((context.used, context.window), (14_337, WINDOW))
+        self.assertEqual((context.used, context.window), (9_980, WINDOW))
         self.assertEqual(context.compacts_at, COMPACTS_AT)
-        self.assertAlmostEqual(context.share, 14_337 / COMPACTS_AT)
+        self.assertAlmostEqual(context.share, 9_980 / COMPACTS_AT)
 
     def test_a_share_the_payload_rounded_gives_the_same_size(self) -> None:
         context = _context(used_percentage=109, total_input_tokens=USED_OVER)
         assert context is not None
-        self.assertEqual((context.share, context.compacts_at), (1.09, COMPACTS_AT))
+        self.assertEqual(context.compacts_at, COMPACTS_AT)
+        self.assertAlmostEqual(context.share, USED_OVER / COMPACTS_AT)
+
+    def test_the_model_reported_prompt_is_what_counts_against_the_size(self) -> None:
+        usage: dict[str, object] = {
+            "total_input_tokens": 574_694,
+            "context_window_size": WINDOW,
+            "used_percentage": 112.244921875,
+            "current_usage": {
+                "input_tokens": 2_279,
+                "output_tokens": 2_797,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 489_247,
+            },
+        }
+        context = _context(**usage)
+        assert context is not None
+        self.assertEqual(context.used, 491_526)
+        self.assertEqual(context.compacts_at, COMPACTS_AT)
+        self.assertAlmostEqual(context.share, 491_526 / COMPACTS_AT)
+        self.assertEqual(
+            _row(usage),
+            "上下文 " + "█" * 15 + "▍" + " 96% · 49.2万 / 51.2万 · 离自动压缩还差 2.0万",
+        )
+
+    def test_cache_read_and_creation_are_prompt_tokens(self) -> None:
+        context = _context(
+            used_percentage=1_000 / (COMPACTS_AT / 100),
+            total_input_tokens=1_000,
+            current_usage={
+                "input_tokens": 100,
+                "cache_creation_input_tokens": 20,
+                "cache_read_input_tokens": 30,
+                "output_tokens": 999,
+            },
+        )
+        assert context is not None
+        self.assertEqual((context.used, context.compacts_at), (150, 512_000))
+        self.assertAlmostEqual(context.share, 150 / COMPACTS_AT)
+
+    def test_an_absent_or_empty_snapshot_falls_back_to_the_payload_tokens(self) -> None:
+        for snapshot in (None, {}, {"input_tokens": 0, "cache_read_input_tokens": 0}):
+            context = _context(
+                used_percentage=3,
+                total_input_tokens=15_049,
+                current_usage=snapshot,
+            )
+            assert context is not None
+            self.assertEqual(context.used, 15_049, snapshot)
 
     def test_the_size_stays_unknown_without_tokens_to_tell_it_by(self) -> None:
         for usage in (
