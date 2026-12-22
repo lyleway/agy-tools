@@ -19,5 +19,5 @@ Helpers that the Windows build and the release workflow call; the app never runs
 
 - Depends on: None
 - Used by: [`tests`](../tests/_ARCH.md)
-- Notes: `check_versions.py` runs in the release workflow (`.github/workflows/release.yml`); `fetch-win-python.ps1` runs in the Windows build of the CI workflow (`.github/workflows/ci.yml`) and in `install.ps1 -Build`.
+- Notes: `check_versions.py` runs in the release workflow (`.github/workflows/release.yml`); `fetch-win-python.ps1` runs in the Windows build of the release workflow and in `install.ps1 -Build`.
 - External libraries: None (Python standard library only; `curl.exe` and `tar.exe` for the PowerShell helper)

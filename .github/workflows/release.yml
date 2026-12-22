@@ -1,14 +1,16 @@
 name: Release
 
 # To release, set the new version in every file that scripts/check_versions.py lists and push the
-# tag vX.Y.Z. The tagged commit is built on clean runners and its macOS app bundles are attached to
-# a draft release. Replace the generated notes with a description written for users, in Chinese:
-# what changes for them, never how it works inside. The in-app update prompt shows it, and reads
-# `###` headings, `-` list items, `**bold**` and `code` (anything else appears as written).
-# Publish the draft once its assets have been checked.
-# A manual run (workflow_dispatch) builds and verifies both archives and keeps them as workflow
-# artifacts only: nothing is published. The asset names are what install.sh and the in-app updater
-# look for.
+# tag vX.Y.Z. The tagged commit is built on clean runners and its macOS app bundles and Windows
+# setup are attached to a draft release. Replace the generated notes with a description written for
+# users, in Chinese: what changes for them, never how it works inside. The in-app update prompt
+# shows it, and reads `###` headings, `-` list items, `**bold**` and `code` (anything else appears
+# as written).
+# Publish the draft once its assets have been checked. install.sh and install.ps1 download from the
+# latest published release, so a release that lacks one of the assets breaks that installer.
+# A manual run (workflow_dispatch) builds and verifies the archives and the setup and keeps them as
+# workflow artifacts only: nothing is published. The asset names are what the install scripts and
+# the in-app updater look for.
 on:
   push:
     tags:
@@ -23,7 +25,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  macos:
     strategy:
       fail-fast: true
       matrix:
@@ -82,17 +84,65 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      SETUP: Agy-Manager-Windows-x64-setup.exe
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-desktop
+      - name: Build agy-hook.exe and stage the portable Python
+        shell: pwsh
+        run: |
+          cargo build --release --manifest-path native/agy-hook/Cargo.toml
+          ./scripts/fetch-win-python.ps1 -Arch x86_64
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli
+      - name: Build the setup
+        working-directory: desktop
+        shell: pwsh
+        run: cargo tauri build --bundles nsis --config src-tauri/tauri.windows.bundle.conf.json
+      - name: Verify the application manifest
+        shell: pwsh
+        run: |
+          # Without Common Controls v6 the app cannot start: TaskDialogIndirect is not found.
+          $Exe = "desktop/src-tauri/target/release/agy-manager.exe"
+          $Text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Exe))
+          if (-not $Text.Contains("Microsoft.Windows.Common-Controls")) { throw "$Exe carries no Common Controls v6 manifest" }
+      - name: Verify the bundled Python core
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8 = "1"
+          & desktop/src-tauri/build/win-python/python.exe bin/agy-core --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Name the setup
+        shell: pwsh
+        run: |
+          # Tauri names it <product>_<version>_x64-setup.exe, after the version the app declares.
+          $Version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          $Found = @(Get-ChildItem "desktop/src-tauri/target/release/bundle/nsis/*_${Version}_x64-setup.exe")
+          if ($Found.Count -ne 1) { throw "expected one setup for version $Version, found $($Found.Count)" }
+          Copy-Item -LiteralPath $Found[0].FullName -Destination $env:SETUP
+          Write-Host "$env:SETUP ($((Get-Item $env:SETUP).Length) bytes)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: ${{ env.SETUP }}
+          if-no-files-found: error
+          retention-days: 7
+
   draft:
-    needs: build
+    needs: [macos, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      # Also runs on a manual dispatch, so that collecting the archives is exercised before a tag.
+      # Also runs on a manual dispatch, so that collecting the assets is exercised before a tag.
       - uses: actions/download-artifact@v8
         with:
-          pattern: macos-*
           merge-multiple: true
       - name: Create the draft release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -100,5 +150,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" Agy-Manager-macOS-*.tar.gz \
+          gh release create "$GITHUB_REF_NAME" Agy-Manager-macOS-*.tar.gz Agy-Manager-Windows-*-setup.exe \
             --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
