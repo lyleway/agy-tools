@@ -125,8 +125,8 @@ class Plan:
     switch_over: bool
     # The shell files that change.
     shell_files: tuple[Path, ...]
-    # The user wrote an `agy` command of their own, which stays: the terminal's `agy` does not go
-    # through agy管家 until they change it.
+    # The user wrote an `agy` command of their own that does not run agy-auto: it stays, and the
+    # terminal's `agy` does not go through agy管家 until they change it.
     custom_agy: bool
     notes: tuple[str, ...]
     # Why nothing may be done now, in plain words; empty when all is well.
@@ -301,7 +301,7 @@ def build_plan(env: Environment, options: Options) -> Plan:
         title_off=not config.tab_title and not env.title_file.exists(),
         switch_over=switch_over,
         shell_files=tuple(dict.fromkeys([*(rc.texts if rc else ()), *wiring.shell_files])),
-        custom_agy=bool(rc and rc.custom),
+        custom_agy=bool(rc and rc.custom and not rc.runs_auto),
         notes=(),
         blocked=_REFUSED if refused else (_unready(env) if switch_over else ""),
     )

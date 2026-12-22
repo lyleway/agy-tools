@@ -50,7 +50,7 @@ export interface MigrationPlan {
   title_off: boolean;
   /** Whether agy管家 takes agy-bar's place (false for an accounts-only move). */
   switch_over: boolean;
-  /** The user has an `agy` command of their own, which is left alone. */
+  /** The user has an `agy` command of their own that does not run agy-auto; it is left alone. */
   custom_agy: boolean;
   agy_bar: {
     status_bar: boolean;

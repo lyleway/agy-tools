@@ -150,15 +150,20 @@ class Switcher:
         self._tracker.set_conversation(request.conversation_id)
         before = (self._status.state, self._status.message) if self._status is not None else None
         self._report("switching", _SWAPPING)
+        problem = ""
         try:
-            moved = self._swap(request, args)
+            moved, problem = self._swap(request, args)
         except ProbeCancelledError:
             return  # told to stop while choosing: nothing was decided, nothing to report
         except AccountError as exc:
             self._journal.alert(f"换号失败: {exc}", exc.detail)
             moved = False
+            problem = f"换号失败：{exc}"
         if not moved and before is not None and not self._stopping:
-            self._report(*before)
+            if problem and before[0] == "running":
+                self._report("running", problem)
+            else:
+                self._report(*before)
 
     def tell_stuck(self, reason: str, detail: str = "", *, event: StopEvent) -> str:
         """Tell why the session stays on its account; returns the words its status shows."""
@@ -247,12 +252,12 @@ class Switcher:
         time.sleep(self._settings.credential_grace_seconds)
         return True
 
-    def _swap(self, request: SwapRequest, args: Sequence[str]) -> bool:
-        """Carry out `request`; False when the session stays where it is."""
+    def _swap(self, request: SwapRequest, args: Sequence[str]) -> tuple[bool, str]:
+        """Carry out `request`: whether it moved, and the reason shown to the user if not."""
         current = self.account
         if not request.conversation_id:
             self._journal.alert(_NO_CONVERSATION_TO_MOVE)
-            return False
+            return False, _NO_CONVERSATION_TO_MOVE
         catalog = self._catalog()
         need = need_of(request.model_name, catalog, [current])
         target = request.target
@@ -265,16 +270,18 @@ class Switcher:
                 else Shortfall()
             )
             if isinstance(choice, Shortfall):
-                self._journal.alert(need.shortage(candidates, peers), choice.detail)
-                return False
+                reason = need.shortage(candidates, peers)
+                self._journal.alert(reason, choice.detail)
+                return False, reason
             target = choice.email
         if target == current:
-            return False
+            return False, ""
         if not need.capable([target], catalog):
-            self._journal.alert(f"{short(target)} 用不了当前会话的模型，没有换号")
-            return False
+            reason = f"{short(target)} 用不了当前会话的模型，没有换号"
+            self._journal.alert(reason)
+            return False, reason
         with self._store.locked(self._settings.lock_timeout_seconds):
-            return self._move(
+            moved = self._move(
                 target,
                 args,
                 conversation_id=request.conversation_id,
@@ -282,6 +289,7 @@ class Switcher:
                 prompt=None,
                 notice=swapped(current, target, request.conversation_id),
             )
+        return moved, ""
 
     def _announce(self, message: str) -> None:
         self._journal.record(message)

@@ -63,6 +63,20 @@ describe('setting the commands up', () => {
     ]);
   });
 
+  it('links the missing commands for an own agy that already runs agy-auto, without a toast claiming a change to it', async () => {
+    installBridge({ terminal: terminalWith({ agy: 'custom-auto' }) });
+
+    await useTerminal.getState().install();
+
+    expect(useTerminal.getState().status).toMatchObject({
+      agy: 'custom-auto',
+      commands: { 'agy-auto': 'linked', 'agy-core': 'linked' },
+    });
+    expect(toasts()).toEqual([
+      { message: '终端命令已经链接好，你自己的 agy 配置没有改动', tone: 'success' },
+    ]);
+  });
+
   it('does not claim success when part of it could not be put in place', async () => {
     installBridge({ terminal: terminalWith({ commands: { 'agy-auto': 'blocked', 'agy-core': 'missing' } }) });
 
@@ -146,6 +160,23 @@ describe('mending the commands at start-up', () => {
       commands: { 'agy-auto': 'linked', 'agy-core': 'linked' },
     });
     expect(useTerminal.getState().status).toEqual(bridge.controls.terminal());
+    expect(toasts()).toEqual([]);
+  });
+
+  it('links them again for an own agy command that already runs agy-auto', async () => {
+    const bridge = installBridge({
+      terminal: terminalWith({
+        agy: 'custom-auto',
+        commands: { 'agy-auto': 'linked', 'agy-core': 'missing' },
+      }),
+    });
+
+    await useTerminal.getState().mend();
+
+    expect(bridge.controls.terminal()).toMatchObject({
+      agy: 'custom-auto',
+      commands: { 'agy-auto': 'linked', 'agy-core': 'linked' },
+    });
     expect(toasts()).toEqual([]);
   });
 

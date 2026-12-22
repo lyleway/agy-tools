@@ -5,6 +5,7 @@
  * [INPUT] 无项目内依赖
  * [OUTPUT]
  * - count / tokens / tokenParts / money / percent / seconds / speed / shortDate: 各种数字、时长与日期的写法
+ * - fixed / rounded: Python 方式的定点小数与取整，也供上下文读数与终端保持同一写法
  * - share / clock: 面板自己的写法，占比（不足 1% 写成「<1%」）与钟点
  * [POS] 用量数字的写法。与终端里的用量报告同一套写法与取整，大数用「万」「亿」，同一个数在两处读起来一样。
  */
@@ -27,7 +28,7 @@ function grouped(text: string): string {
  * results goes to the even one (`toFixed` sends it up), so 1234.5 is `1234`, as in the terminal.
  * Only a binary fraction can be exactly halfway, and then `value * 2^(digits + 1)` is an odd integer.
  */
-function fixed(value: number, digits: number): string {
+export function fixed(value: number, digits: number): string {
   const text = value.toFixed(digits);
   const halfway = value * 2 ** (digits + 1);
   if (!Number.isInteger(halfway) || halfway % 2 === 0) return text;
@@ -36,7 +37,7 @@ function fixed(value: number, digits: number): string {
 }
 
 /** Python's `round(value, digits)`. */
-function rounded(value: number, digits: number): number {
+export function rounded(value: number, digits: number): number {
   return Number(fixed(value, digits));
 }
 

@@ -87,6 +87,46 @@ describe('the terminal commands', () => {
     expect(within(panel).getByText('保留了你的 agy')).toBeInTheDocument();
   });
 
+  it('recognizes an own agy that already runs agy-auto and offers to complete its links', async () => {
+    const { bridge, user } = showDialogs({
+      terminal: terminalWith({
+        agy: 'custom-auto',
+        commands: { 'agy-auto': 'linked', 'agy-core': 'missing' },
+      }),
+    });
+    openTerminal();
+    const panel = await dialog();
+
+    expect(await within(panel).findByText('已用 agy-auto')).toBeInTheDocument();
+    expect(within(panel).queryByText(/把那条命令里的 agy 换成 agy-auto/)).toBeNull();
+    expect(within(panel).getByText(/终端命令的链接还不完整/)).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: '停用' })).toBeNull();
+
+    await user.click(within(panel).getByRole('button', { name: '补齐终端命令' }));
+
+    await waitFor(() => {
+      expect(within(panel).queryByRole('button', { name: '补齐终端命令' })).toBeNull();
+    });
+    expect(bridge.controls.terminal()).toMatchObject({
+      agy: 'custom-auto',
+      commands: { 'agy-auto': 'linked', 'agy-core': 'linked' },
+    });
+    expect(within(panel).queryByRole('button', { name: '停用' })).toBeNull();
+  });
+
+  it('says when an own agy that runs agy-auto has no missing links', async () => {
+    showDialogs({
+      terminal: terminalWith({
+        agy: 'custom-auto',
+        commands: { 'agy-auto': 'linked', 'agy-core': 'linked' },
+      }),
+    });
+    openTerminal();
+    const panel = await dialog();
+    expect(within(panel).getByText('已用 agy-auto')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /启用|修复|停用|补齐/ })).toBeNull();
+  });
+
   it('say what they were set up in, and what is in the way or off the search path', async () => {
     showDialogs({
       terminal: terminalWith({

@@ -83,29 +83,40 @@
   border-radius: 4px 4px 0 0;
   transition: background var(--fast) var(--ease);
 }
-.usage-chart__bars li:hover {
+.usage-chart__bars li:hover,
+.usage-chart__bars li:focus-within {
   background: rgba(var(--usage-rgb), 0.09);
 }
 .usage-chart__bar {
+  display: block;
   width: 64%;
   min-width: 2px;
   max-width: 44px;
   height: max(2px, calc(var(--h) * 100%));
+  padding: 0;
+  border: 0;
   border-radius: 3px 3px 0 0;
   background: linear-gradient(to top, rgba(var(--usage-rgb), 0.55), rgba(var(--usage-rgb), 0.95));
+  cursor: default;
   transform-origin: bottom;
   animation: usage-rise 380ms var(--ease) both;
   animation-delay: min(calc(var(--i) * 6ms), 180ms);
   transition: opacity var(--fast) var(--ease);
 }
-.usage-chart__bars:hover .usage-chart__bar {
+.usage-chart__bars:hover .usage-chart__bar,
+.usage-chart__bars:focus-within .usage-chart__bar {
   opacity: 0.45;
 }
 .usage-chart__bars li.is-empty .usage-chart__bar {
   opacity: 0.3;
 }
-.usage-chart__bars li:hover .usage-chart__bar {
+.usage-chart__bars li:hover .usage-chart__bar,
+.usage-chart__bars li:focus-within .usage-chart__bar {
   opacity: 1;
+}
+.usage-chart__bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 @keyframes usage-rise {
   from {

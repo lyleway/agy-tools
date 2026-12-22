@@ -89,6 +89,19 @@ class StatusTest(TerminalTestCase):
         self.rc.write_text("alias agy='agy --yolo'\n", encoding="utf-8")
         self.assertEqual(status(self.env()).agy, AgyState.CUSTOM)
 
+    def test_an_own_agy_that_already_runs_agy_auto_is_reported_as_that(self) -> None:
+        for text in (
+            "alias agy=agy-auto\n",
+            "alias agy='agy-auto --yolo'\n",
+            'alias agy="$HOME/.local/bin/agy-auto"\n',
+            'agy() {\n  agy-auto "$@"\n}\n',
+        ):
+            with self.subTest(text=text):
+                self.rc.write_text(text, encoding="utf-8")
+                found = status(self.env()).agy
+                self.assertEqual(found, AgyState.CUSTOM_AUTO)
+                self.assertEqual(found.value, "custom-auto")
+
     def test_the_json_the_app_reads_names_each_part(self) -> None:
         self.assertEqual(
             status(self.env()).to_json(),
@@ -180,6 +193,15 @@ class InstallTest(TerminalTestCase):
         self.assertEqual(read_rc(self.rc), "alias agy='agy --yolo'\n")
         self.assertEqual(dict(found.commands), dict.fromkeys(COMMANDS, LinkState.LINKED))
 
+    def test_an_own_alias_that_already_runs_agy_auto_gets_the_commands_and_no_wrapper(
+        self,
+    ) -> None:
+        self.rc.write_text("alias agy=agy-auto\n", encoding="utf-8")
+        found = install(self.env())
+        self.assertEqual(found.agy, AgyState.CUSTOM_AUTO)
+        self.assertEqual(read_rc(self.rc), "alias agy=agy-auto\n")
+        self.assertEqual(dict(found.commands), dict.fromkeys(COMMANDS, LinkState.LINKED))
+
     def test_commands_that_are_not_there_stop_the_setup_before_anything_is_written(self) -> None:
         (self.source / "agy-core").unlink()
         with self.assertRaises(TerminalError) as caught:
@@ -254,6 +276,16 @@ class WrapperTextTest(TerminalTestCase):
     def test_the_users_own_agy_gets_no_function(self) -> None:
         shell = status(self.env()).shell
         self.assertIsNone(with_wrapper("agy() { :; }\n", shell, self.env()))
+
+    def test_a_plan_tells_whether_the_own_agy_command_already_runs_agy_auto(self) -> None:
+        self.rc.write_text("alias agy=agy-auto\n", encoding="utf-8")
+        planned = plan_rc(self.env())
+        self.assertTrue(planned.custom)
+        self.assertTrue(planned.runs_auto)
+        self.rc.write_text("alias agy='agy --yolo'\n", encoding="utf-8")
+        planned = plan_rc(self.env())
+        self.assertTrue(planned.custom)
+        self.assertFalse(planned.runs_auto)
 
 
 OTHER = Markers("# >>> other >>>", "# <<< other <<<")

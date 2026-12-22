@@ -43,6 +43,7 @@ from agylib.shell_rc import (
     has_block,
     put_block,
     read_rc,
+    runs_agy_auto,
     strip_block,
     write_rc,
 )
@@ -68,11 +69,13 @@ class LinkState(str, Enum):
 
 
 class AgyState(str, Enum):
-    # `agy` runs agy-auto.
+    # `agy` runs agy-auto through the function this tool wrote.
     WRAPPED = "wrapped"
     PLAIN = "plain"
-    # The user's own `agy` alias or function is there, and stays.
+    # The user's own `agy` alias or function is there, and stays; it does not run agy-auto.
     CUSTOM = "custom"
+    # The user's own `agy` alias or function already runs agy-auto; it stays as it is.
+    CUSTOM_AUTO = "custom-auto"
 
 
 @dataclass(frozen=True)
@@ -158,6 +161,8 @@ class RcPlan:
     texts: Mapping[Path, str]
     # The user's own `agy` is in the current shell's file, so no function goes in.
     custom: bool
+    # That own command already runs agy-auto; no wrapper is needed for it to work.
+    runs_auto: bool = False
 
 
 def plan_rc(env: TerminalEnv, replacing: Iterable[Markers] = ()) -> RcPlan:
@@ -172,7 +177,7 @@ def plan_rc(env: TerminalEnv, replacing: Iterable[Markers] = ()) -> RcPlan:
     if blocks:
         files += [other.rc for other in all_shells(env.home, env.environ, darwin=env.darwin)]
     texts: dict[Path, str] = {}
-    custom = False
+    custom = runs_auto = False
     for rc in dict.fromkeys(files):
         text = wanted = read_rc(rc)
         # What is left once the other tool's blocks are gone is what the user wrote.
@@ -181,10 +186,11 @@ def plan_rc(env: TerminalEnv, replacing: Iterable[Markers] = ()) -> RcPlan:
         if rc == shell.rc:
             wrapped = with_wrapper(wanted, shell, env)
             custom = wrapped is None
+            runs_auto = custom and runs_agy_auto(wanted, shell.name)
             wanted = wanted if wrapped is None else wrapped
         if wanted != text:
             texts[rc] = wanted
-    return RcPlan(texts, custom)
+    return RcPlan(texts, custom, runs_auto)
 
 
 def _link_state(source: Path, link: Path) -> LinkState:
@@ -206,7 +212,7 @@ def status(env: TerminalEnv | None = None) -> TerminalStatus:
     if has_block(text, MARKERS):
         agy = AgyState.WRAPPED
     elif defines_agy(text, shell.name):
-        agy = AgyState.CUSTOM
+        agy = AgyState.CUSTOM_AUTO if runs_agy_auto(text, shell.name) else AgyState.CUSTOM
     else:
         agy = AgyState.PLAIN
     searched = (Path(entry) for entry in env.environ.get("PATH", "").split(os.pathsep) if entry)

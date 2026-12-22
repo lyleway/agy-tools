@@ -151,6 +151,16 @@ class SwapTest(InlineTestCase):
         self.assertIn("「Solo」里没有其它账号可换", self.swap(""))
         self.assertFalse(self.events.exists())
 
+    def test_an_automatic_choice_is_refused_when_no_peer_supports_the_sessions_model(self) -> None:
+        self.put_groups({A: "Pro", B: "Pro", C: "Pro"})
+        self.put_models(A, [FLASH])
+        self.put_models(B, [NEON])
+        self.put_models(C, [NEON])
+        reply = self.swap("")
+        self.assertIn("没有其它账号支持", reply)
+        self.assertIn(FLASH.name, reply)
+        self.assertFalse(self.events.exists())
+
     def test_naming_an_account_outside_the_group_is_allowed(self) -> None:
         self.put_groups({A: "Solo", B: "Pro", C: "Pro"})
         self.swap("2")

@@ -110,6 +110,27 @@ class SwapRequestTest(unittest.TestCase):
         self.assertEqual((status["state"], status["account"]), ("exhausted", B))
         self.assertIn("固定使用", str(status["message"]))
 
+    def test_a_failed_swap_puts_the_reason_on_the_running_sessions_status(self) -> None:
+        s = Scenario(
+            self,
+            [{"events": [swap_event()], "exit_after": 0.8}],
+            [Shortfall()],
+            anchor=A,
+        )
+        s.run()
+        status = s.status()
+        self.assertEqual((status["state"], status["account"]), ("running", A))
+        self.assertIn("额度均不足", str(status["message"]))
+        self.assertIn("额度均不足", s.journal())
+
+    def test_the_next_normal_turn_clears_the_failed_swap_notice(self) -> None:
+        events = [swap_event(after=0.1), {"after": 0.4, "reason": "COMPLETED"}]
+        s = Scenario(self, [{"events": events, "exit_after": 0.8}], [Shortfall()], anchor=A)
+        s.run()
+        status = s.status()
+        self.assertEqual(status["state"], "running")
+        self.assertEqual(status["message"], "")
+
     def test_the_session_moves_again_after_a_swap(self) -> None:
         steps: list[dict[str, object]] = [
             {"events": [swap_event(B)]},

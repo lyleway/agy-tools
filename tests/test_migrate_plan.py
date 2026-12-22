@@ -257,6 +257,16 @@ class TakeOverTest(PlanTest):
         self.assertTrue(any("你自己设置了 agy 命令" in note for note in plan.notes))
         self.assertFalse(self.plan(accounts_only=True).custom_agy)
 
+    def test_an_own_agy_command_that_already_runs_agy_auto_is_not_called_a_custom_agy(
+        self,
+    ) -> None:
+        self.install_agy_bar("custom-agy")
+        (self.home / ".zshrc").write_text("alias agy=agy-auto\n", encoding="utf-8")
+        plan = self.plan()
+        self.assertEqual(plan.shell_files, ())
+        self.assertFalse(plan.custom_agy)
+        self.assertFalse(any("你自己设置了 agy 命令" in note for note in plan.notes))
+
     def test_the_shell_file_the_function_goes_into_is_listed_with_the_one_with_agy_bars_block(
         self,
     ) -> None:

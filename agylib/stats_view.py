@@ -70,6 +70,8 @@ def _nothing_to_show(report: Report) -> str:
     coverage = report.coverage
     if coverage.databases and coverage.unrecognized == coverage.databases:
         return "这个版本的 agy管家 读不懂 agy 保存用量的方式，暂时没法统计，请更新 agy管家"
+    if coverage.damaged:
+        return f"有 {count(coverage.damaged)} 条记录读不懂，没有统计在内"
     if coverage.databases and (report.query.model or report.query.source is not Source.ALL):
         return "这些筛选条件下没有用量记录"
     return "还没有找到 agy 的用量记录，用 agy 聊几句之后再来看"

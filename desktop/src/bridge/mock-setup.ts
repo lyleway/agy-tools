@@ -160,7 +160,8 @@ function setAll(status: Supported, state: LinkState): Record<string, LinkState> 
 const installed = (status: Supported): TerminalStatus => ({
   ...status,
   commands: setAll(status, 'linked'),
-  agy: status.agy === 'custom' ? 'custom' : 'wrapped',
+  agy:
+    status.agy === 'custom' || status.agy === 'custom-auto' ? status.agy : 'wrapped',
 });
 
 const removed = (status: Supported): TerminalStatus => ({

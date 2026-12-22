@@ -108,6 +108,9 @@ def _no_automatic_choice(session: Session, roster: Roster) -> str:
         )
     if not peers.others:
         return f"分组「{peers.group}」里没有其它账号可换"
+    need = need_of(session.model_name, roster.catalog, [session.account])
+    if need.model is not None and not need.capable(peers.others, roster.catalog):
+        return f"分组「{peers.group}」里没有其它账号支持 {need.label}，不能自动换号"
     return ""
 
 

@@ -159,5 +159,15 @@ class LiveContextTest(_LiveTestCase):
         self.assertNotIn("context", self.written())
 
 
+class LiveNoticeTest(_LiveTestCase):
+    def test_a_running_sessions_message_is_not_cleared_by_tracker_sync(self) -> None:
+        self.status.set("running", "分组「Pro」里的其它账号额度均不足，保持当前会话")
+        self.sync()
+        self.assertIn("额度均不足", str(self.written()["message"]))
+        self.tracker.observe_live(_live("working"))
+        self.sync()
+        self.assertIn("额度均不足", str(self.written()["message"]))
+
+
 if __name__ == "__main__":
     unittest.main()

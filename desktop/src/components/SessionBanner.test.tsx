@@ -43,6 +43,15 @@ describe('SessionBanner connectionProblem', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('shows the reason of a failed swap on a running session', () => {
+    render(
+      <SessionBanner
+        session={runningSession({ message: '分组「Pro」里的其它账号额度均不足，保持当前会话' })}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('分组「Pro」里的其它账号额度均不足，保持当前会话');
+  });
+
   it('offers account switch and accounts dialog on 401 auth failure', async () => {
     installBridge();
     const session = runningSession({ connection_problem: 'auth', connection_problem_at: 100 });

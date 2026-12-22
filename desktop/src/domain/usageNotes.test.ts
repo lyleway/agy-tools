@@ -31,6 +31,17 @@ describe('emptiness', () => {
     });
     expect(emptiness(report)?.title).toBe('还没有用量记录');
   });
+
+  it('says when the only records could not be read instead of calling it a first use', () => {
+    const report = reportOf({
+      overview: { everything: totals({ requests: 0 }) },
+      coverage: { databases: 1, damaged: 4 },
+    });
+    expect(emptiness(report)).toEqual({
+      title: '暂时没法统计',
+      detail: '有 4 条记录读不懂，没有统计在内',
+    });
+  });
 });
 
 describe('periodRange', () => {
