@@ -141,6 +141,7 @@
 | `test_refresh.py` | Test | `refresh_stale` due filtering, bounded concurrency, single-flight, the retry pass, cancellation, live slot isolation invariants, and one-time re-probing of outcomes cached by another version. | — |
 | `test_refresh_models.py` | Test | Coordinated model catalog refresh scheduling and error isolation. | — |
 | `test_refresh_process.py` | Test | Slot integrity guarantees when quota refresh is terminated mid-probe. | — |
+| `test_release_assets.py` | Test | The name of each release asset (macOS arm64 and x64 archives, Windows x64 setup) is the one the release workflow uploads, `install.sh` or `install.ps1` downloads and the updater looks for; `install.ps1` is plain ASCII, so it reads the same from a file and from downloaded text. | — |
 | `test_render.py` | Test | Byte-for-byte CLI rendering verification against golden binaries. | — |
 | `test_rendering.py` | Test | `default_rendering`: full screen unless the user's settings hold a rendering mode (any value, a file with a byte order mark, a file that is no settings object). | — |
 | `test_roster.py` | Test | Account roster file editing, and an account leaving its rotation group and losing its weight and alias when removed. | — |

@@ -30,7 +30,11 @@ Downloads the prebuilt **Agy 管家.app** (Apple Silicon and Intel) from [GitHub
 
 Requires Windows 10/11 and the official `agy` CLI (`%LOCALAPPDATA%\agy\bin\agy.exe`).
 
-There is no prebuilt installer yet, so build it from source (needs `pnpm`, `cargo` and `cargo-tauri`; no separate Python needed). From the repo root:
+```powershell
+powershell -NoProfile -Command "irm https://raw.githubusercontent.com/lyleway/agy-tools/main/install.ps1 | iex"
+```
+
+Downloads the prebuilt setup (x64) from [GitHub Releases](https://github.com/lyleway/agy-tools/releases/latest) and installs it for the current user; no separate Python needed. To build it from source instead (needs `pnpm`, `cargo` and `cargo-tauri`), run this from the repo root:
 
 ```powershell
 .\install.ps1 -Build

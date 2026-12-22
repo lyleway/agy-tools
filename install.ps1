@@ -1,6 +1,6 @@
-﻿<#
+<#
 .SYNOPSIS
-Installs Agy 管家 (desktop app) and optional CLI hook binary on Windows (x64 & arm64).
+Installs Agy Manager (the desktop app) on Windows: the published x64 setup, or a build from source with -Build.
 #>
 [CmdletBinding()]
 param(
@@ -15,17 +15,14 @@ if ($Help) {
     @"
 Usage: install.ps1 [-Build]
 
-  Default    Download and install Agy 管家 (per-user NSIS setup) from GitHub Releases
+  Default    Download and install Agy Manager (per-user NSIS setup) from GitHub Releases
   -Build     Build agy-hook.exe + desktop NSIS setup from source (requires pnpm, cargo, cargo-tauri)
 "@ | Write-Host
     exit 0
 }
 
-$Arch = switch ($env:PROCESSOR_ARCHITECTURE) {
-    "ARM64" { "arm64" }
-    default { "x64" }
-}
-$AssetName = "Agy-Manager-Windows-${Arch}-setup.exe"
+# Only the x64 setup is published, whatever the processor.
+$AssetName = "Agy-Manager-Windows-x64-setup.exe"
 
 if (-not $Build) {
     $TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("agy-install-" + [System.Guid]::NewGuid().ToString("N"))
@@ -39,7 +36,7 @@ if (-not $Build) {
         Write-Host "Running per-user silent installer..."
         $Proc = Start-Process -FilePath $SetupPath -ArgumentList "/S" -Wait -PassThru
         if ($Proc.ExitCode -ne 0) { throw "Installer exited with code $($Proc.ExitCode)" }
-        Write-Host "Done! Launch Agy 管家 from the Start Menu."
+        Write-Host "Done! Search for Agy in the Start Menu to launch it."
     }
     finally {
         if (Test-Path $TmpDir) {
@@ -73,7 +70,7 @@ foreach ($Tool in @("pnpm", "cargo")) {
 & cargo build --release --manifest-path (Join-Path $SrcDir "native\agy-hook\Cargo.toml")
 if ($LASTEXITCODE -ne 0) { throw "Failed to build agy-hook.exe" }
 
-$FetchArch = if ($Arch -eq "arm64") { "aarch64" } else { "x86_64" }
+$FetchArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "aarch64" } else { "x86_64" }
 & (Join-Path $SrcDir "scripts\fetch-win-python.ps1") -Arch $FetchArch
 
 $BinDir = Join-Path $env:LOCALAPPDATA "agy-tools\bin"
@@ -96,4 +93,4 @@ if (-not $NsisOut) { throw "NSIS installer was not generated" }
 Write-Host "Installing $($NsisOut.FullName)..."
 $Proc = Start-Process -FilePath $NsisOut.FullName -ArgumentList "/S" -Wait -PassThru
 if ($Proc.ExitCode -ne 0) { throw "Installer exited with code $($Proc.ExitCode)" }
-Write-Host "Done! Installed Agy 管家 from source."
+Write-Host "Done! Installed Agy Manager from source."

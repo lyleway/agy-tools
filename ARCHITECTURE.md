@@ -98,6 +98,10 @@ flowchart TB
 - Rust shell: Tauri 2 (dialog & opener plugins), `serde_json`, `portable-pty`, `sha2`, `libc` (macOS), `windows-sys` (Windows).
 - Frontend: React 19, zustand, xterm.js, Vite, and Vitest.
 
+## Release
+
+A `v*` tag runs `.github/workflows/release.yml`: the macOS app archives (arm64, x64) and the Windows x64 NSIS setup are built and verified on clean runners and attached to a draft release. `install.sh`, `install.ps1` and the in-app updater find the assets by name (`Agy-Manager-macOS-<arch>.tar.gz`, `Agy-Manager-Windows-x64-setup.exe`), which `tests/test_release_assets.py` keeps in step. Both scripts download from the latest published release, so every release has to carry every asset.
+
 ## Build from Source
 
 Both installers need `pnpm`, `cargo` and `cargo-tauri`, and clone the repository first when run outside a checkout (macOS: `~/.local/share/agy-tools`, Windows: `%LOCALAPPDATA%\agy-tools\src`).

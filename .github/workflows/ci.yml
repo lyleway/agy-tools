@@ -1,7 +1,7 @@
 name: CI
 
 # Runs on pull requests and release tags (v*); routine pushes to main are not built. Manual dispatch
-# can target a single OS, toggle the python/desktop jobs, or add the Windows NSIS packaging.
+# can target a single OS or toggle the python/desktop jobs.
 on:
   push:
     tags:
@@ -25,10 +25,6 @@ on:
         description: 'Run Desktop checks and Rust clippy'
         type: boolean
         default: true
-      package_windows:
-        description: 'Also build the Windows NSIS installer'
-        type: boolean
-        default: false
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -92,40 +88,3 @@ jobs:
         run: |
           cargo test --manifest-path desktop/src-tauri/Cargo.toml
           cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
-
-  package-windows:
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.package_windows) }}
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-desktop
-      - name: Build native agy-hook.exe and stage portable Python
-        shell: pwsh
-        run: |
-          cargo build --release --manifest-path native/agy-hook/Cargo.toml
-          ./scripts/fetch-win-python.ps1 -Arch x86_64
-      - name: Install cargo-tauri
-        uses: taiki-e/install-action@v2
-        with:
-          tool: tauri-cli
-      - name: Build Windows NSIS installer
-        working-directory: desktop
-        shell: pwsh
-        run: cargo tauri build --bundles nsis --config src-tauri/tauri.windows.bundle.conf.json
-      - name: Verify the application manifest
-        shell: pwsh
-        run: |
-          # Without Common Controls v6 the app cannot start: TaskDialogIndirect is not found.
-          $Exe = "desktop/src-tauri/target/release/agy-manager.exe"
-          $Text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Exe))
-          if (-not $Text.Contains("Microsoft.Windows.Common-Controls")) { throw "$Exe carries no Common Controls v6 manifest" }
-      - name: Verify installer and bundled Python core
-        shell: pwsh
-        run: |
-          $Exe = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
-          if (-not $Exe) { throw "Missing NSIS setup executable" }
-          Write-Host "Built installer: $($Exe.FullName) ($($Exe.Length) bytes)"
-          $env:PYTHONUTF8 = "1"
-          & desktop/src-tauri/build/win-python/python.exe bin/agy-core --help | Out-Null
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
