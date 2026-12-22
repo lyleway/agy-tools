@@ -8,12 +8,13 @@
  * - domain/session::isRotating, phaseOf (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - platform/env::isPrimaryMod (POS: 前端平台工具)
+ * - state/prefs::loadTerminalGpu, saveTerminalGpu (POS: 本地偏好)
  * - state/ui::useUi (POS: 界面状态)
- * - terminal/managed::terminalOf (POS: 托管终端)
+ * - terminal/managed::setAllTerminalsGpu, terminalOf (POS: 托管终端)
  * [OUTPUT]
  * - TerminalHost: 一个会话的终端视图
  * [POS] 终端视图。显示一个会话的终端，提供查找、回到底部、清屏、右键菜单与外观适配；
- *       隐藏的会话保持尺寸，因此保持正确的行列。
+ *       隐藏的会话保持尺寸，因此保持正确的行列；只有屏幕上的终端用 GPU 绘制。
  */
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
@@ -21,8 +22,9 @@ import { localPart } from '../domain/format';
 import { isRotating, phaseOf } from '../domain/session';
 import type { Session } from '../domain/types';
 import { isPrimaryMod } from '../platform/env';
+import { loadTerminalGpu, saveTerminalGpu } from '../state/prefs';
 import { useUi } from '../state/ui';
-import { terminalOf } from '../terminal/managed';
+import { setAllTerminalsGpu, terminalOf } from '../terminal/managed';
 import { TerminalContextMenu, type TerminalMenuAction } from './TerminalContextMenu';
 import { TerminalSearchBar } from './TerminalSearchBar';
 import { Icon } from './ui/Icon';
@@ -40,6 +42,7 @@ interface MenuPosition {
   x: number;
   y: number;
   hasSelection: boolean;
+  gpu: boolean;
 }
 
 /** One session's terminal. Hidden ones keep their size, so they stay correctly fitted. */
@@ -79,8 +82,9 @@ export function TerminalHost({
   }, [session.id]);
 
   useEffect(() => {
-    if (!active) return;
     const terminal = terminalOf(session.id);
+    terminal?.setVisible(active);
+    if (!active) return;
     terminal?.fit();
     terminal?.focus();
   }, [active, session.id]);
@@ -122,6 +126,7 @@ export function TerminalHost({
       x: Math.min(Math.max(8, relX), maxX),
       y: Math.min(Math.max(8, relY), maxY),
       hasSelection: (terminal?.getSelection() ?? '') !== '',
+      gpu: loadTerminalGpu(),
     });
   };
 
@@ -168,6 +173,13 @@ export function TerminalHost({
         terminal.clear();
         terminal.focus();
         break;
+      case 'gpu': {
+        const allowed = !loadTerminalGpu();
+        saveTerminalGpu(allowed);
+        setAllTerminalsGpu(allowed);
+        terminal.focus();
+        break;
+      }
     }
   };
 
@@ -202,6 +214,7 @@ export function TerminalHost({
             x={menu.x}
             y={menu.y}
             hasSelection={menu.hasSelection}
+            gpu={menu.gpu}
             onAction={runMenuAction}
             onClose={() => {
               setMenu(null);

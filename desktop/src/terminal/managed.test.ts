@@ -121,6 +121,25 @@ describe('ManagedTerminal', () => {
   });
 });
 
+describe('ManagedTerminal where there is no WebGL', () => {
+  it('keeps drawing with the DOM renderer when it comes on screen', async () => {
+    const { managed, xterm } = create();
+    const host = document.body.appendChild(document.createElement('div'));
+    managed.attach(host);
+
+    expect(() => {
+      managed.setVisible(true);
+    }).not.toThrow();
+    managed.write(encoder.encode('still here'));
+
+    await vi.waitFor(() => {
+      expect(firstLine(xterm)).toBe('still here');
+    });
+    expect(host.querySelector('.xterm-rows')).not.toBeNull();
+    expect(host.querySelector('canvas')).toBeNull();
+  });
+});
+
 describe('the terminal registry', () => {
   it('finds a session’s terminal until it is disposed of', () => {
     const { managed } = create();

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session, SessionStatus } from '../domain/types';
 import { ManagedTerminal, registerTerminal } from '../test/fakeTerminal';
+import { loadTerminalGpu } from '../state/prefs';
 import { resetApp } from '../test/harness';
 import { TerminalHost } from './TerminalHost';
 
@@ -69,6 +70,48 @@ describe('TerminalHost', () => {
     rerender(<TerminalHost session={running} active />);
 
     expect(shown.focused).toBe(1);
+  });
+
+  it('tells its terminal whether it is the one on screen', () => {
+    const shown = terminal();
+    const running = session({ status: status('running') });
+    const { rerender } = render(<TerminalHost session={running} active={false} />);
+    expect(shown.visible).toBe(false);
+
+    rerender(<TerminalHost session={running} active />);
+    expect(shown.visible).toBe(true);
+
+    rerender(<TerminalHost session={running} active={false} />);
+    expect(shown.visible).toBe(false);
+  });
+
+  it('lets the user turn the GPU off and on from the context menu, and remembers it', async () => {
+    const user = userEvent.setup();
+    const shown = terminal();
+    const { container } = render(
+      <TerminalHost session={session({ status: status('running') })} active />,
+    );
+    const openMenu = () => {
+      fireEvent.contextMenu(container.querySelector('.terminal-host__screen') as Element, {
+        clientX: 40,
+        clientY: 40,
+      });
+    };
+
+    openMenu();
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'GPU 加速' })).toBeChecked();
+
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'GPU 加速' }));
+    expect(shown.gpu).toBe(false);
+    expect(loadTerminalGpu()).toBe(false);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    openMenu();
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'GPU 加速' })).not.toBeChecked();
+
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'GPU 加速' }));
+    expect(shown.gpu).toBe(true);
+    expect(loadTerminalGpu()).toBe(true);
   });
 
   it('says what it is waiting for while a session starts', () => {

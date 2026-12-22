@@ -19,10 +19,11 @@
  *   账号面板的折叠与紧凑状态
  * - loadTerminalAppearance / saveTerminalAppearance / loadTerminalFontSize / saveTerminalFontSize:
  *   终端外观与字号
+ * - loadTerminalGpu / saveTerminalGpu: 终端是否允许用 GPU 绘制（默认允许）
  * - loadSavedSessions / saveSavedSessions / SavedSession: 上次运行时有对话的会话，供下次启动时恢复；
  *   读出的会话里，旧写法 `auto` 已是 `auto:默认`
- * [POS] 本地偏好。用 localStorage 记住上次的启动选择、最近用过的代理、账号颜色、界面布局、终端外观、
- *       是否不再提示迁移与待恢复的会话；读不出来就用默认值，绝不阻止应用启动。保存下来的账号目标在这里
+ * [POS] 本地偏好。用 localStorage 记住上次的启动选择、最近用过的代理、账号颜色、界面布局、终端外观与
+ *       GPU 绘制、是否不再提示迁移与待恢复的会话；读不出来就用默认值，绝不阻止应用启动。保存下来的账号目标在这里
  *       统一读成现在的写法，下次保存时落盘的就是新写法。
  */
 
@@ -107,6 +108,11 @@ export const loadTerminalAppearance = (): TerminalAppearance =>
   read('terminalAppearance', isTerminalAppearance, 'auto');
 export const saveTerminalAppearance = (appearance: TerminalAppearance): void => {
   write('terminalAppearance', appearance);
+};
+
+export const loadTerminalGpu = (): boolean => read('terminalGpu', isBoolean, true);
+export const saveTerminalGpu = (allowed: boolean): void => {
+  write('terminalGpu', allowed);
 };
 
 export const loadTerminalFontSize = (): number =>

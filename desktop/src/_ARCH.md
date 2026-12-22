@@ -20,7 +20,7 @@ UI layers communicate with the backend exclusively through `bridge` (Tauri bridg
 | `platform/` | Submodule | `platform` — Platform adapters: macOS vs. Windows shortcut modifiers and labels, and the macOS trackpad out-of-order mouseup/mousedown tap fix. | [_ARCH.md](platform/_ARCH.md) |
 | `state/` | Submodule | `state` — Zustand state stores (`ui`, `accounts`, `sessions`), user commands, backend event wiring, and local preferences. Also the terminal settings, the usage statistics and the move from the other tool. | [_ARCH.md](state/_ARCH.md) |
 | `styles/` | Submodule | `styles` — Ordered global CSS layers: design tokens and base layout, shared controls, and feature panels. | [_ARCH.md](styles/_ARCH.md) |
-| `terminal/` | Submodule | `terminal` — Managed xterm terminal instances kept outside React alongside themes and size estimation. | [_ARCH.md](terminal/_ARCH.md) |
+| `terminal/` | Submodule | `terminal` — Managed xterm terminal instances kept outside React alongside themes, size estimation, and GPU rendering for the terminal on screen. | [_ARCH.md](terminal/_ARCH.md) |
 | `test/` | Submodule | `test` — Frontend Vitest helpers: global setup, mock bridge harness, terminal stubs, New Session and Account Management dialog fixtures, and usage reports. | [_ARCH.md](test/_ARCH.md) |
 
 ## Module Dependencies
