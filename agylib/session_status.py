@@ -36,7 +36,7 @@ _UNSET = _UnsetType()
 
 @dataclass(frozen=True)
 class ContextUsage:
-    """The tokens a conversation holds, against the length agy compacts it at."""
+    """The prompt tokens the last model request reported, against the length agy compacts it at."""
 
     used: int
     compacts_at: int

@@ -115,7 +115,7 @@ export type SessionActivity =
   | 'error';
 export type ConnectionProblem = 'auth' | 'network';
 
-/** The tokens a running session's conversation holds, against the length agy compacts it at. */
+/** The prompt tokens the last model request reported, against the length agy compacts it at. */
 export interface SessionContext {
   used: number;
   compacts_at: number;

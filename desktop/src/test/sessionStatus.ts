@@ -18,7 +18,7 @@ interface Holding {
   title?: string;
 }
 
-/** A session whose conversation holds `used` tokens of the 512 000 agy compacts it at. */
+/** A session reporting `used` prompt tokens of the 512 000 agy compacts it at. */
 export const sessionHolding = (
   used: number,
   { context = {}, state = 'running', title = 'demo' }: Holding = {},

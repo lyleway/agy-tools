@@ -56,7 +56,7 @@ interface LiveSession {
   request: SessionRequest;
   email: string;
   title: string;
-  /** Tokens the simulated conversation holds. */
+  /** Prompt tokens the simulated conversation has used. */
   used: number;
   onOutput: (bytes: Uint8Array) => void;
   line: string;
@@ -143,7 +143,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     exits.emit(id, code);
   };
 
-  /** Like the core's: only a running session reports what its conversation holds. */
+  /** Like the core's: only a running session reports the prompt tokens it has used. */
   const statusOf = (session: LiveSession, state: SessionState = 'running', message = ''): SessionStatus => ({
     mode: autoGroup(session.request.account) === null ? 'pinned' : 'auto',
     model: session.request.model,

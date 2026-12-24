@@ -180,7 +180,7 @@ def _windows(quota: Mapping[str, object], third_party: bool) -> list[tuple[str, 
 
 
 class Context:
-    """What the conversation holds: its share of the size agy compacts it at, and the tokens."""
+    """The last request's prompt tokens, their share of the compaction size, and the window."""
 
     __slots__ = ("compacts_at", "share", "used", "window")
 
@@ -353,7 +353,7 @@ def _context_details(context: Context) -> tuple[str, str]:
 
 
 def _context_row(context: Context, width: int, color: bool) -> str:
-    """The context line with the most that fits `width` cells: the hint goes first, the bar next."""
+    """The prompt tokens line fitted to `width` cells: the hint first, then the bar."""
     share = context.share
     hue = "green" if share < _CONTEXT_CAUTION else "yellow" if share < _CONTEXT_DANGER else "red"
     styles = (hue, "bold") if hue == "red" else (hue,)

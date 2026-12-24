@@ -97,7 +97,15 @@ class ParseTest(unittest.TestCase):
         self.assertAlmostEqual(context.share, 150 / COMPACTS_AT)
 
     def test_an_absent_or_empty_snapshot_falls_back_to_the_payload_tokens(self) -> None:
-        for snapshot in (None, {}, {"input_tokens": 0, "cache_read_input_tokens": 0}):
+        snapshots: tuple[object, ...] = (
+            None,
+            {},
+            "bad",
+            [],
+            {"input_tokens": 0, "cache_read_input_tokens": 0},
+            {"input_tokens": -5, "cache_creation_input_tokens": "9", "cache_read_input_tokens": []},
+        )
+        for snapshot in snapshots:
             context = _context(
                 used_percentage=3,
                 total_input_tokens=15_049,

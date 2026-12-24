@@ -107,7 +107,7 @@ class LiveActivityTest(_LiveTestCase):
 
 
 class LiveContextTest(_LiveTestCase):
-    """What the status file says of the context: the tokens and the length agy compacts at."""
+    """What the status file says of the context: prompt tokens and the compaction length."""
 
     def test_the_context_agy_reports_is_what_the_status_file_says(self) -> None:
         self.tracker.observe_live(_live("idle"))
