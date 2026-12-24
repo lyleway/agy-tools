@@ -18,6 +18,7 @@ instead.
 - agylib.session_status::SessionStatus (POS: 会话状态文件)
 - agylib.supervisor::Supervisor (POS: 会话监管器)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
+- agylib.usage_accounts::AccountJournal (POS: 用量账号归属)
 [OUTPUT]
 - launch: 终端会话命令
 [POS] agy-core 的会话命令。选好起始账号与工作目录后交给监管器运行（会话默认以全屏渲染启动 agy，
@@ -46,6 +47,7 @@ from agylib.rotation_groups import load_rotation_groups
 from agylib.selection import pick_account
 from agylib.session_status import SessionStatus
 from agylib.supervisor import Supervisor
+from agylib.usage_accounts import AccountJournal
 from agylib.usage_cache import UsageCache
 
 _EXIT_NOT_STARTED = 2
@@ -128,6 +130,7 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
             quota_shown=True,
         ),
         ledger=QuotaLedger(accounts, env.cache_path),
+        usage_accounts=AccountJournal(env.stats.accounts_file),
     )
     agy_args = ["--model", args.model] if args.model else []
     if args.resume:

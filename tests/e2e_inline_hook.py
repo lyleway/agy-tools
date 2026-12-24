@@ -46,6 +46,7 @@ def main() -> int:
         ledger_file=scratch / "usage-stats.json",
         lock_file=scratch / "usage-stats.lock",
         rates_file=scratch / "usage-rates.json",
+        accounts_file=scratch / "usage-accounts.jsonl",
     )
 
     def stats(query: Query) -> str:

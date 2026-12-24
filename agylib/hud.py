@@ -200,6 +200,7 @@ class Status:
     __slots__ = (
         "activity",  # None when the payload does not say
         "context",
+        "conversation_id",
         "cwd",
         "email",
         "plan",
@@ -219,6 +220,7 @@ class Status:
         state = _text(payload.get("agent_state"))
         confirming = payload.get("tool_confirmation_pending") is True
         self.activity = self._activity(state, confirming) if state else None
+        self.conversation_id = _text(payload.get("conversation_id"))
         self.email = _text(payload.get("email"))
         self.plan = _text(payload.get("plan_tier"))
         self.title = _text(payload.get("conversation_title"))

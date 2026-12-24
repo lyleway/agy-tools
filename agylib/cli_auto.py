@@ -23,6 +23,7 @@
 - agylib.status (POS: 监管状态查看)
 - agylib.statusline::display_args (POS: 状态栏接管)
 - agylib.supervisor::Supervisor (POS: 会话监管器)
+- agylib.usage_accounts::AccountJournal (POS: 用量账号归属)
 [OUTPUT]
 - main: agy-auto 命令行入口
 [POS] agy-auto 入口。决定是否监管 agy 会话（监管时后台检查新的 agy 构建、提醒 agy 新版本；
@@ -61,6 +62,7 @@ from agylib.rotation_groups import Peers, load_rotation_groups
 from agylib.selection import pick_account
 from agylib.statusline import display_args
 from agylib.supervisor import Supervisor
+from agylib.usage_accounts import AccountJournal
 
 # Shell convention for a process ended by Ctrl-C (128 + SIGINT).
 _EXIT_INTERRUPTED = 130
@@ -127,6 +129,7 @@ def _launch(args: Sequence[str]) -> int:
         events_dir=EVENTS_DIR,
         live=for_session(CLI_DATA_DIR / "settings.json", load_accounts),
         ledger=QuotaLedger(load_accounts),
+        usage_accounts=AccountJournal(),
     )
     # An account outside every group, or alone in its group, is neither rotated to nor away from:
     # the user chose it, so a session on it is plain agy. The slot is read once other tools have

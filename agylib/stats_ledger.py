@@ -7,7 +7,7 @@ that does not read cleanly all mean "read that database again", never "use what 
 
 [INPUT]
 - agylib.stats_records::ModelName (POS: 用量记录的含义)
-- agylib.stats_scan::Row (POS: 对话库的读取)
+- agylib.stats_scan::AccountRows, Row (POS: 对话库的读取)
 - agylib.state_file::read_object, replace_object (POS: 共享状态文件)
 [OUTPUT]
 - Entry: 一个对话库上次读出的结果
@@ -24,10 +24,10 @@ from pathlib import Path
 
 from agylib.state_file import read_object, replace_object
 from agylib.stats_records import ModelName
-from agylib.stats_scan import Row
+from agylib.stats_scan import AccountRows, Row
 
 # Bumped whenever the way databases are summed changes, so older sums are read again.
-LEDGER_VERSION = 3
+LEDGER_VERSION = 4
 _ROW_WIDTH = 11
 
 
@@ -36,10 +36,17 @@ class Entry:
     # "cli" or "desktop": which of agy's two data folders the database is in.
     source: str
     stamp: str
-    rows: tuple[Row, ...]
+    # Changes when the attribution records for this conversation change.
+    accounts_stamp: str
+    accounts: tuple[AccountRows, ...]
     damaged: int
     # False when the database is not a layout this code knows (it holds no rows then).
     readable: bool
+
+    @property
+    def rows(self) -> tuple[Row, ...]:
+        """Every summed row of every account, in account order."""
+        return tuple(row for block in self.accounts for row in block.rows)
 
 
 @dataclass(slots=True)
@@ -56,7 +63,11 @@ class Ledger:
                 path: {
                     "source": entry.source,
                     "stamp": entry.stamp,
-                    "rows": [list(row) for row in entry.rows],
+                    "accounts_stamp": entry.accounts_stamp,
+                    "accounts": [
+                        {"account": block.account, "rows": [list(row) for row in block.rows]}
+                        for block in entry.accounts
+                    ],
                     "damaged": entry.damaged,
                     "readable": entry.readable,
                 }
@@ -75,24 +86,43 @@ def _row(raw: object) -> Row | None:
     return None
 
 
+def _accounts(raw: object) -> tuple[AccountRows, ...] | None:
+    if not isinstance(raw, list):
+        return None
+    blocks: list[AccountRows] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            return None
+        account, rows = item.get("account"), item.get("rows")
+        if not isinstance(account, str) or account in seen or not isinstance(rows, list):
+            return None
+        parsed = [_row(row) for row in rows]
+        if any(row is None for row in parsed):
+            return None
+        seen.add(account)
+        blocks.append(AccountRows(account, tuple(row for row in parsed if row is not None)))
+    return tuple(blocks)
+
+
 def _entry(raw: object) -> Entry | None:
     if not isinstance(raw, dict):
         return None
-    source, stamp, rows = raw.get("source"), raw.get("stamp"), raw.get("rows")
+    source, stamp = raw.get("source"), raw.get("stamp")
+    accounts_stamp = raw.get("accounts_stamp")
     damaged, readable = raw.get("damaged"), raw.get("readable")
+    accounts = _accounts(raw.get("accounts"))
     if not (
         isinstance(source, str)
         and isinstance(stamp, str)
-        and isinstance(rows, list)
+        and isinstance(accounts_stamp, str)
+        and accounts is not None
         and isinstance(damaged, int)
         and _is_count(damaged)
         and isinstance(readable, bool)
     ):
         return None
-    parsed = [_row(item) for item in rows]
-    if any(row is None for row in parsed):
-        return None
-    return Entry(source, stamp, tuple(row for row in parsed if row is not None), damaged, readable)
+    return Entry(source, stamp, accounts_stamp, accounts, damaged, readable)
 
 
 def _models(raw: object) -> dict[int, ModelName]:

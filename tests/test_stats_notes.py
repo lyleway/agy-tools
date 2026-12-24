@@ -5,10 +5,9 @@ from __future__ import annotations
 import unittest
 
 from agylib.render import display_width
-from agylib.stats_ledger import Entry
 from agylib.stats_rates import SNAPSHOT_DATE, Prices
 from agylib.stats_records import ModelName
-from tests.stats_report_fixture import TODAY, bucket_at, ledger_of, row
+from tests.stats_report_fixture import TODAY, bucket_at, entry_of, ledger_of, row
 from tests.stats_view_fixture import ALPHA, ALPHA_PRICE, BETA, busy_ledger, view
 
 
@@ -19,7 +18,7 @@ class NotesTest(unittest.TestCase):
     def test_the_report_always_says_what_it_reads(self) -> None:
         self.assertEqual(
             self.notes(view(busy_ledger()))[-1],
-            "只读取 agy 在本机保存的用量数字，不读对话内容，也不联网",
+            "只读取 agy 在本机保存的用量数字与账号归属，不读对话内容，也不联网",
         )
 
     def test_a_cost_comes_with_the_date_and_the_source_of_the_prices_and_is_no_bill(self) -> None:
@@ -35,8 +34,8 @@ class NotesTest(unittest.TestCase):
 
     def test_unreadable_conversations_and_records_are_counted(self) -> None:
         ledger = busy_ledger()
-        ledger.entries["/db/bad.db"] = Entry("cli", "s", (), 0, readable=False)
-        ledger.entries["/db/worn.db"] = Entry("cli", "s", (), 1234, readable=True)
+        ledger.entries["/db/bad.db"] = entry_of(source="cli", stamp="s", readable=False)
+        ledger.entries["/db/worn.db"] = entry_of(source="cli", stamp="s", damaged=1234)
         notes = self.notes(view(ledger))
         self.assertIn("有 1 个对话的记录格式认不出来，没有统计在内", notes)
         self.assertIn("有 1,234 条记录读不懂，没有统计在内", notes)
@@ -70,8 +69,8 @@ class NotesTest(unittest.TestCase):
 
     def test_with_every_note_on_no_line_is_wider_than_an_ordinary_terminal(self) -> None:
         ledger = busy_ledger()
-        ledger.entries["/db/bad.db"] = Entry("cli", "s", (), 0, readable=False)
-        ledger.entries["/db/worn.db"] = Entry("cli", "s", (), 1234, readable=True)
+        ledger.entries["/db/bad.db"] = entry_of(source="cli", stamp="s", readable=False)
+        ledger.entries["/db/worn.db"] = entry_of(source="cli", stamp="s", damaged=1234)
         prices = Prices(ALPHA_PRICE.custom, ignored=("gemini-4-neon", "claude-sonnet-5-5"))
         text = view(ledger, prices=prices, pending=12, columns=80)
         for line in text.splitlines():

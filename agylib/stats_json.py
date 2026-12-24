@@ -1,10 +1,11 @@
-"""The usage report as a JSON object, for scripts and other tools.
+"""The usage report as JSON for scripts and other tools, with the per-account windows.
 
 [INPUT]
 - agylib.stats_ledger::Ledger (POS: 用量账本)
 - agylib.stats_query::Period, Query (POS: 用量报告的选项)
 - agylib.stats_rates::SNAPSHOT_DATE, SNAPSHOT_SOURCE, Prices (POS: 模型价目)
-- agylib.stats_totals::Report, Usage, build_report (POS: 用量统计的聚合)
+- agylib.stats_totals::ACCOUNT_WINDOWS, AccountUsage, Report, build_report (POS: 用量统计的聚合)
+- agylib.stats_usage::Usage (POS: 用量的一组数字)
 [OUTPUT]
 - report_json: 一份报告的 JSON 对象
 - periods_json: 每个时间范围各一份报告，以范围名为键
@@ -14,12 +15,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, tzinfo
+from datetime import date, datetime, tzinfo
 
 from agylib.stats_ledger import Ledger
 from agylib.stats_query import Period, Query
 from agylib.stats_rates import SNAPSHOT_DATE, SNAPSHOT_SOURCE, Prices
-from agylib.stats_totals import Report, Usage, build_report
+from agylib.stats_totals import ACCOUNT_WINDOWS, AccountUsage, Report, build_report
+from agylib.stats_usage import Usage
 
 
 def _usage(usage: Usage) -> dict[str, object]:
@@ -34,6 +36,16 @@ def _usage(usage: Usage) -> dict[str, object]:
         # The averages over the requests that were timed; None when none was.
         "first_text_wait_seconds": usage.wait_seconds,
         "tokens_per_second": usage.speed,
+    }
+
+
+def _account(account: AccountUsage) -> dict[str, object]:
+    return {
+        "account": account.account,
+        "windows": {
+            name: {**_usage(account.windows[name]), "cost": account.costs[name]}
+            for name in ACCOUNT_WINDOWS
+        },
     }
 
 
@@ -59,6 +71,7 @@ def report_json(report: Report, prices: Prices, pending: int) -> dict[str, objec
             {"id": model.key, "label": model.label, **_usage(model.usage), "cost": model.cost}
             for model in report.models
         ],
+        "accounts": [_account(account) for account in report.accounts],
         "sources": {name: _usage(usage) for name, usage in sorted(report.by_source.items())},
         "recent_days": [
             {"date": item.day.isoformat(), **_usage(item.usage), "cost": item.cost}
@@ -100,15 +113,19 @@ def periods_json(
     today: date,
     *,
     zone: tzinfo | None = None,
+    now: datetime | None = None,
 ) -> dict[str, dict[str, object]]:
     """The report of every period, keyed by the period's name, all from one ledger and one day.
 
     `query` gives the filters; its own period is ignored. Because the periods are cut from the
-    same reading of the ledger they cannot disagree with each other.
+    same reading of the ledger and the same `now` they cannot disagree with each other.
     """
+    moment = now if now is not None else datetime.now(zone)
     return {
         period.value: report_json(
-            build_report(ledger, replace(query, period=period), prices, today=today, zone=zone),
+            build_report(
+                ledger, replace(query, period=period), prices, today=today, zone=zone, now=moment
+            ),
             prices,
             pending,
         )

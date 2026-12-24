@@ -179,6 +179,43 @@ class ScanTest(TempDirTestCase):
             with self.subTest(path.name):
                 self.assertEqual(scan_database(path, {}), Unreadable(transient=False))
 
+    def test_requests_are_attributed_to_the_account_active_at_their_time(self) -> None:
+        start = NOON_MS // BUCKET_MS * BUCKET_MS
+        path = database_of_calls(
+            self.tmp / "a.db",
+            [
+                call(start + 1000, input=1),
+                call(start + 2000, input=10),
+                call(start + 3000, input=100),
+            ],
+        )
+
+        def account_at(when: int) -> str:
+            return "b@x.com" if when >= start + 2000 else "a@x.com"
+
+        usage = scan_database(path, {}, account_at=account_at)
+        assert isinstance(usage, DatabaseUsage)
+        self.assertEqual(
+            [(block.account, [row[3] for row in block.rows]) for block in usage.accounts],
+            [("a@x.com", [1]), ("b@x.com", [110])],
+        )
+        self.assertEqual(sum(row[3] for row in usage.rows), 111)
+
+    def test_unattributed_requests_are_kept_apart_and_listed_last(self) -> None:
+        start = NOON_MS // BUCKET_MS * BUCKET_MS
+        path = database_of_calls(
+            self.tmp / "a.db",
+            [call(start + 1000, input=2), call(start + 2000, input=3)],
+        )
+        usage = scan_database(
+            path, {}, account_at=lambda when: "" if when >= start + 2000 else "a@x.com"
+        )
+        assert isinstance(usage, DatabaseUsage)
+        self.assertEqual(
+            [(block.account, block.rows[0][3]) for block in usage.accounts],
+            [("a@x.com", 2), ("", 3)],
+        )
+
     def test_a_database_that_is_not_there_may_be_there_next_time(self) -> None:
         self.assertEqual(scan_database(self.tmp / "gone.db", {}), Unreadable(transient=True))
 

@@ -19,6 +19,7 @@ do; `python -m tests.usage_sample` writes them again.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -29,8 +30,11 @@ from agylib.stats_ledger import Entry, Ledger
 from agylib.stats_query import Query
 from agylib.stats_rates import Prices, Rate
 from agylib.stats_records import ModelName
-from agylib.stats_scan import Row
+from agylib.stats_scan import AccountRows, Row
 from tests.stats_report_fixture import EAST, TODAY, bucket_at, days_ago, row
+
+NOW = datetime(2026, 12, 18, 12, 0, tzinfo=EAST)
+_ACCOUNTS = ("work@example.com", "personal@example.com", "")
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_REPORTS = ROOT / "desktop" / "src" / "bridge" / "usage.sample.json"
@@ -102,10 +106,24 @@ def _rows() -> list[Row]:
 
 def sample_reports() -> dict[str, dict[str, object]]:
     rows = _rows()
+    split: dict[str, list[Row]] = {account: [] for account in _ACCOUNTS}
+    for index, item in enumerate(rows):
+        split[_ACCOUNTS[index % len(_ACCOUNTS)]].append(item)
     ledger = Ledger(
         {
-            "/db/1.db": Entry("cli", "stamp", tuple(rows[0::2]), 0, readable=True),
-            "/db/2.db": Entry("desktop", "stamp", tuple(rows[1::2]), 0, readable=True),
+            "/db/1.db": Entry(
+                "cli",
+                "stamp",
+                "attr-1",
+                (
+                    AccountRows("work@example.com", tuple(split["work@example.com"])),
+                    AccountRows("personal@example.com", tuple(split["personal@example.com"])),
+                    AccountRows("", tuple(split[""])),
+                ),
+                0,
+                readable=True,
+            ),
+            "/db/2.db": Entry("desktop", "stamp", "attr-2", (), 0, readable=True),
         },
         dict(_MODELS),
     )
@@ -114,7 +132,7 @@ def sample_reports() -> dict[str, dict[str, object]]:
         mock.patch.object(stats_json, "SNAPSHOT_DATE", "2026-12-01"),
         mock.patch.object(stats_json, "SNAPSHOT_SOURCE", "models.dev"),
     ):
-        return periods_json(ledger, Query(), _PRICES, 0, TODAY, zone=EAST)
+        return periods_json(ledger, Query(), _PRICES, 0, TODAY, zone=EAST, now=NOW)
 
 
 def format_cases() -> dict[str, list[list[object]]]:

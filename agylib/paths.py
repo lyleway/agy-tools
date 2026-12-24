@@ -15,7 +15,8 @@
 - STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
   EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN / HUD_BIN /
   JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE / MIGRATIONS_DIR / STATS_LEDGER_FILE /
-  STATS_LOCK_FILE: 运行状态、缓存、日志、迁移记录与用量账本的位置
+  USAGE_ACCOUNTS_FILE / STATS_LOCK_FILE: 运行状态、缓存、日志、迁移记录、用量账本与账号归属
+  记录的位置
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
 
@@ -104,3 +105,5 @@ MIGRATIONS_DIR = STATE_DIR / "migrations"
 # by whoever is reading them.
 STATS_LEDGER_FILE = STATE_DIR / "usage-stats.json"
 STATS_LOCK_FILE = STATE_DIR / "usage-stats.lock"
+# One line per conversation and account period: which account a supervised session ran as.
+USAGE_ACCOUNTS_FILE = STATE_DIR / "usage-accounts.jsonl"

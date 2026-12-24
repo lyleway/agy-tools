@@ -46,7 +46,7 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases, offering their notes in the app, and driving one-click download, verification, and safe restart updates. | ✅ |
 | `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, terminal settings, moving from the other tool, About, release notes, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |
 | `ui/` | Submodule | `ui` — Pure presentational primitives (`Button`, `Dialog`, `Icon`, `Pill`, `FlowState`, `QuotaBar`, `Avatar`, `TierBadge`, `Gemini4Badge`, `ContextRing`, `Toasts`). | [_ARCH.md](ui/_ARCH.md) |
-| `usage/` | Submodule | `usage` — The parts of the usage panel: period switch, summary, chart, models, heatmap and notes. | [_ARCH.md](usage/_ARCH.md) |
+| `usage/` | Submodule | `usage` — The parts of the usage panel: period switch, summary, account table, chart, models, heatmap and notes. | [_ARCH.md](usage/_ARCH.md) |
 
 ## Module Dependencies
 

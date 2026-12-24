@@ -1,4 +1,5 @@
-"""The usage report as text for a terminal or an agy session: totals, heatmap, models and days.
+"""The usage report as text for a terminal or an agy session: totals, heatmap, models, accounts,
+days.
 
 Whatever the numbers cannot be trusted for is said under them in plain words: databases still
 being read, records that could not be read, requests of models that have no price. A report never
@@ -12,7 +13,9 @@ shows a part as the whole.
 - agylib.stats_query::Period, Source (POS: 用量报告的选项)
 - agylib.stats_rates::SNAPSHOT_DATE, SNAPSHOT_SOURCE, Prices (POS: 模型价目)
 - agylib.stats_style::Look (POS: 用量报告的配色)
-- agylib.stats_totals::ModelUsage, Report, Usage (POS: 用量统计的聚合)
+- agylib.stats_totals::ACCOUNT_WINDOWS, AccountUsage, ModelUsage, Report (POS: 用量统计的聚合)
+- agylib.stats_usage::Usage (POS: 用量的一组数字)
+- agylib.supervisor_messages::short (POS: 监管提示文案)
 [OUTPUT]
 - render_report: 把一份报告排成给人看的文字
 [POS] 用量报告的排版与文案。
@@ -20,13 +23,17 @@ shows a part as the whole.
 
 from __future__ import annotations
 
+from collections import Counter
+
 from agylib import stats_heatmap
 from agylib.render import display_width, pad_to
 from agylib.stats_format import count, money, percent, seconds, short_date, speed, tokens
 from agylib.stats_query import Period, Source
 from agylib.stats_rates import SNAPSHOT_DATE, SNAPSHOT_SOURCE, Prices
 from agylib.stats_style import Look
-from agylib.stats_totals import ModelUsage, Report, Usage
+from agylib.stats_totals import ACCOUNT_WINDOWS, AccountUsage, ModelUsage, Report
+from agylib.stats_usage import Usage
+from agylib.supervisor_messages import short
 
 _PERIOD_NAMES = {
     Period.TODAY: "今天",
@@ -40,6 +47,7 @@ _TOP_MODELS = 8
 _BAR_WIDTH = 24
 _LABEL_WIDTH = 10
 _MODEL_COLUMNS = ("模型", "请求", "Tokens", "缓存命中", "首字", "速度", "估算费用")
+_ACCOUNT_COLUMNS = ("账号", "近 5 小时", "近 7 天", "近 30 天", "全部")
 
 
 def _pairs(rows: list[tuple[str, str]], look: Look) -> list[str]:
@@ -180,6 +188,48 @@ def _grid(rows: list[list[str]], left: int = 1) -> list[str]:
     ]
 
 
+def _account_line(account: AccountUsage, label: str) -> list[str]:
+    values = []
+    for name in ACCOUNT_WINDOWS:
+        usage = account.windows[name]
+        values.append("—" if usage.tokens == 0 else tokens(usage.tokens))
+    return [label, *values]
+
+
+def _accounts(report: Report, look: Look) -> list[str]:
+    if not report.accounts:
+        return []
+    brief = {
+        account.account: short(account.account) for account in report.accounts if account.account
+    }
+    used = Counter(brief.values())
+    labels = [
+        "未归因（旧记录）"
+        if account.account == ""
+        else account.account
+        if used[brief[account.account]] > 1
+        else brief[account.account]
+        for account in report.accounts
+    ]
+    header = [look.dim(column) for column in _ACCOUNT_COLUMNS]
+    lines = [
+        look.bold("按账号"),
+        *_grid(
+            [
+                header,
+                *(
+                    _account_line(account, label)
+                    for account, label in zip(report.accounts, labels, strict=True)
+                ),
+            ]
+        ),
+    ]
+    if any(account.account == "" for account in report.accounts):
+        note = "按账号从本版本开始记录；更早的用量无法归属账号，列在「未归因（旧记录）」"
+        lines.append(look.dim(_INDENT + note))
+    return lines
+
+
 def _models(report: Report, look: Look) -> list[str]:
     if not report.models:
         return []
@@ -234,7 +284,7 @@ def _notes(report: Report, prices: Prices, look: Look) -> list[str]:
             f"费用按 {SNAPSHOT_SOURCE} 在 {SNAPSHOT_DATE} 的公开价目折算，是估算值，不是账单"
         )
         notes.append("agy 用的是订阅额度，不会按这个数收费")
-    notes.append("只读取 agy 在本机保存的用量数字，不读对话内容，也不联网")
+    notes.append("只读取 agy 在本机保存的用量数字与账号归属，不读对话内容，也不联网")
     return [look.dim(_INDENT + note) for note in notes]
 
 
@@ -254,6 +304,7 @@ def render_report(
         _heatmap(report, look, columns),
         _period(report, look),
         _models(report, look),
+        _accounts(report, look),
         _recent(report, look),
         _notes(report, prices, look),
     ]

@@ -4,17 +4,17 @@ A model request is a step of one of two kinds, whatever state the step is in: th
 or the summary agy has the model make of a long conversation (a checkpoint, which takes tokens
 as a reply does). agy marks the steps it has cleared out of a conversation (status "cleared") and
 keeps their usage, so counting only the finished ones would leave most of a long conversation's
-usage out. Requests are summed into quarter-hour buckets per model: the offset of every time zone
-is a whole number of quarters, so the sums are exact for the days of any zone and a long
-conversation stays a few dozen rows.
+usage out. Requests are summed into quarter-hour buckets per account and model: the offset of
+every time zone is a whole number of quarters, so the sums are exact for the days of any zone
+and a long conversation stays a few dozen rows.
 
 [INPUT]
 - agylib.stats_records::ModelName, read_call, read_model_name (POS: 用量记录的含义)
 - agylib.stats_wire::WireError (POS: protobuf 字段读取)
 [OUTPUT]
-- BUCKET_MS / Row: 汇总的时间粒度与一行汇总（时间段、模型、请求数、各项 token、首字等待与输出用时）
+- BUCKET_MS / Row / AccountRows: 汇总的时间粒度、一行汇总与某个账号的全部汇总行
 - DatabaseUsage / Unreadable: 读出的用量，或读不了的原因（暂时的，还是格式不认识）
-- scan_database: 只读地读出一个对话库里的全部模型请求
+- scan_database: 只读地读出一个对话库里的全部模型请求，按账号归组（缺归属为空账号）
 - version_stamp: 对话库有没有变过的凭证
 [POS] 对话库的读取。把 agy 保存的步骤记录汇总成按时间段与模型的几行数字。
 """
@@ -24,7 +24,7 @@ from __future__ import annotations
 import contextlib
 import sqlite3
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -92,12 +92,25 @@ class _Sum:
 
 
 @dataclass(frozen=True, slots=True)
-class DatabaseUsage:
+class AccountRows:
+    # The account the requests ran as; empty when no attribution covers them.
+    account: str
     rows: tuple[Row, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DatabaseUsage:
+    # Attributed accounts first, unattributed last.
+    accounts: tuple[AccountRows, ...]
     # The names found for the models its rows use that the caller did not know yet.
     names: Mapping[int, ModelName]
-    # Steps that looked like requests but could not be read, so are not in `rows`.
+    # Steps that looked like requests but could not be read, so are not in `accounts`.
     damaged: int
+
+    @property
+    def rows(self) -> tuple[Row, ...]:
+        """Every summed row of every account, in account order."""
+        return tuple(row for block in self.accounts for row in block.rows)
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,12 +147,15 @@ def _learn_names(conn: sqlite3.Connection, wanted: set[int]) -> dict[int, ModelN
 
 
 def _read(
-    conn: sqlite3.Connection, known: Mapping[int, ModelName], deadline: float | None
+    conn: sqlite3.Connection,
+    known: Mapping[int, ModelName],
+    deadline: float | None,
+    account_at: Callable[[int], str] | None,
 ) -> DatabaseUsage | Unreadable:
     columns = {str(column[1]) for column in conn.execute("PRAGMA table_info(steps)")}
     if not {"step_type", "metadata"} <= columns:
         return Unreadable(transient=False)
-    sums: dict[tuple[int, int], _Sum] = {}
+    sums: dict[tuple[str, int, int], _Sum] = {}
     damaged = 0
     steps = conn.execute(_SELECT_REQUESTS)
     for count, (metadata,) in enumerate(steps):
@@ -153,29 +169,38 @@ def _read(
             damaged += 1
             continue
         if request is not None:
-            sums.setdefault((request.time_ms // BUCKET_MS, request.model), _Sum()).add(request)
+            account = account_at(request.time_ms) if account_at is not None else ""
+            key = (account, request.time_ms // BUCKET_MS, request.model)
+            sums.setdefault(key, _Sum()).add(request)
     if damaged and not sums:
         return Unreadable(transient=False)
-    rows = tuple(
-        total.row(bucket, model)
-        for (bucket, model), total in sorted(sums.items(), key=lambda item: item[0])
+    grouped: dict[str, list[Row]] = {}
+    for (account, bucket, model), total in sorted(sums.items()):
+        grouped.setdefault(account, []).append(total.row(bucket, model))
+    accounts = tuple(
+        AccountRows(account, tuple(rows))
+        for account, rows in sorted(grouped.items(), key=lambda item: (item[0] == "", item[0]))
     )
-    unnamed = {model for _, model in sums} - known.keys()
-    return DatabaseUsage(rows, _learn_names(conn, unnamed) if unnamed else {}, damaged)
+    unnamed = {model for _, _, model in sums} - known.keys()
+    return DatabaseUsage(accounts, _learn_names(conn, unnamed) if unnamed else {}, damaged)
 
 
 def scan_database(
-    path: Path, known: Mapping[int, ModelName], deadline: float | None = None
+    path: Path,
+    known: Mapping[int, ModelName],
+    deadline: float | None = None,
+    account_at: Callable[[int], str] | None = None,
 ) -> DatabaseUsage | Unreadable:
     """The requests in the database at `path`, read-only; `known` are the model names to skip.
 
     With a `deadline` (a `time.monotonic()` reading) a database that takes longer is given up as
-    a transient failure, so a caller with little time never waits on a very large one.
+    a transient failure, so a caller with little time never waits on a very large one. `account_at`
+    gives the account active at a request's epoch milliseconds; without it all are unattributed.
     """
     uri = f"{path.resolve().as_uri()}?mode=ro"
     try:
         with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=_BUSY_SECONDS)) as conn:
-            return _read(conn, known, deadline)
+            return _read(conn, known, deadline, account_at)
     except sqlite3.OperationalError as exc:
         return Unreadable(transient=not any(text in str(exc) for text in _MISSING_LAYOUT))
     except sqlite3.DatabaseError:

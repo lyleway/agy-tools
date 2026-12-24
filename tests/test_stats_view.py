@@ -6,12 +6,19 @@ import re
 import unittest
 
 from agylib.render import display_width
-from agylib.stats_ledger import Entry, Ledger
+from agylib.stats_ledger import Ledger
 from agylib.stats_query import Period, Query, Source
 from agylib.stats_rates import Prices, Rate
 from agylib.stats_records import ModelName
 from agylib.stats_totals import RECENT_DAYS
-from tests.stats_report_fixture import TODAY, bucket_at, days_ago, ledger_of, row
+from tests.stats_report_fixture import (
+    TODAY,
+    bucket_at,
+    days_ago,
+    entry_of,
+    ledger_of,
+    row,
+)
 from tests.stats_view_fixture import ALPHA, ALPHA_PRICE, alpha_ledger, block, busy_ledger, view
 
 
@@ -49,7 +56,7 @@ class NothingToShowTest(unittest.TestCase):
     def test_when_every_conversation_is_in_a_form_not_understood_it_says_so_and_asks_for_an_update(
         self,
     ) -> None:
-        ledger = Ledger({"/db/1.db": Entry("cli", "s", (), 0, readable=False)})
+        ledger = Ledger({"/db/1.db": entry_of(source="cli", stamp="s", readable=False)})
         text = view(ledger)
         self.assertIn("读不懂 agy 保存用量的方式", text)
         self.assertIn("请更新 agy管家", text)
@@ -59,11 +66,11 @@ class NothingToShowTest(unittest.TestCase):
         self.assertIn("这些筛选条件下没有用量记录", text)
 
     def test_a_conversation_that_never_made_a_request_is_not_an_unreadable_one(self) -> None:
-        ledger = Ledger({"/db/1.db": Entry("cli", "s", (), 0, readable=True)})
+        ledger = Ledger({"/db/1.db": entry_of(source="cli", stamp="s")})
         self.assertIn("还没有找到 agy 的用量记录", view(ledger))
 
     def test_when_the_only_records_could_not_be_read_it_says_so(self) -> None:
-        ledger = Ledger({"/db/1.db": Entry("cli", "s", (), 4, readable=True)})
+        ledger = Ledger({"/db/1.db": entry_of(source="cli", stamp="s", damaged=4)})
         text = view(ledger)
         self.assertIn("有 4 条记录读不懂，没有统计在内", text)
         self.assertNotIn("还没有找到 agy 的用量记录", text)
@@ -256,10 +263,49 @@ class ModelsBlockTest(unittest.TestCase):
         self,
     ) -> None:
         ledger = ledger_of(row(bucket_at(TODAY), input=100_000, output=0, cache_read=0, thinking=0))
-        ledger.entries["/db/2.db"] = Entry("desktop", "s", (row(bucket_at(TODAY)),), 0, True)
+        ledger.entries["/db/2.db"] = entry_of(row(bucket_at(TODAY)), source="desktop", stamp="s")
         lines = block(view(ledger), "按模型")
         self.assertEqual(lines[-1].strip(), "来源：命令行 10 万 · 桌面应用 60")
         self.assertNotIn("来源", view(busy_ledger()))
+
+
+class AccountsBlockTest(unittest.TestCase):
+    def accounts_ledger(self) -> Ledger:
+        return ledger_of(
+            row(bucket_at(TODAY), requests=3, input=100, output=0, cache_read=0, thinking=0),
+            account="alice@example.com",
+        )
+
+    def test_accounts_are_listed_with_the_four_windows_and_tokens(self) -> None:
+        lines = block(view(self.accounts_ledger()), "按账号")[1:]
+        cells = [re.split(r"\s{2,}", line.strip()) for line in lines]
+        self.assertEqual(cells[0], ["账号", "近 5 小时", "近 7 天", "近 30 天", "全部"])
+        self.assertEqual(cells[1], ["alice", "—", "100", "100", "100"])
+
+    def test_accounts_sharing_a_local_part_are_told_apart_by_their_full_address(self) -> None:
+        ledger = Ledger(
+            {
+                "/db/one.db": entry_of(
+                    row(bucket_at(TODAY), input=10), account="alice@one.example"
+                ),
+                "/db/two.db": entry_of(
+                    row(bucket_at(TODAY), input=10), account="alice@two.example"
+                ),
+            }
+        )
+        lines = block(view(ledger), "按账号")[1:]
+        cells = [re.split(r"\s{2,}", line.strip()) for line in lines]
+        self.assertEqual(cells[1][0], "alice@one.example")
+        self.assertEqual(cells[2][0], "alice@two.example")
+
+    def test_unattributed_history_is_named_and_explained(self) -> None:
+        ledger = ledger_of(row(bucket_at(TODAY)), account="")
+        text = view(ledger)
+        section = block(text, "按账号")
+        self.assertIn("未归因（旧记录）", text)
+        self.assertIn("按账号从本版本开始记录", "\n".join(section))
+        cells = [re.split(r"\s{2,}", line.strip()) for line in section[1:3]]
+        self.assertEqual(cells[1], ["未归因（旧记录）", "—", "60", "60", "60"])
 
 
 class RecentBlockTest(unittest.TestCase):

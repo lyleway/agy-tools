@@ -1,0 +1,140 @@
+/* The usage panel's account table: one row per account, four fixed token windows, unattributed last. */
+.usage-accounts {
+  overflow: hidden;
+}
+.usage-accounts__caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.usage-accounts__table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+.usage-accounts__account-head,
+.usage-accounts__window {
+  padding: 4px 6px 7px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.usage-accounts__account-head {
+  width: 28%;
+  text-align: left;
+}
+.usage-accounts__window {
+  width: 18%;
+}
+.usage-accounts__account-head:first-child {
+  padding-left: 2px;
+}
+.usage-accounts__table td:last-child,
+.usage-accounts__table th:last-child {
+  padding-right: 2px;
+}
+.usage-account-row > th,
+.usage-account-row > td {
+  padding: 7px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  transition: background var(--fast) var(--ease);
+}
+.usage-account-row:last-child > th,
+.usage-account-row:last-child > td {
+  border-bottom: 0;
+}
+.usage-account-row:hover > th,
+.usage-account-row:hover > td {
+  background: var(--bg-hover);
+}
+.usage-account-row.is-unattributed > th,
+.usage-account-row.is-unattributed > td {
+  border-top: 1px dashed var(--border-strong);
+  color: var(--text-3);
+}
+.usage-account__label {
+  min-width: 0;
+  padding-left: 2px !important;
+  font-weight: 500;
+  text-align: left;
+}
+.usage-account__identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.usage-account__identity .avatar {
+  flex: none;
+}
+.usage-account__unknown {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-3);
+}
+.usage-account__name {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.usage-account__name > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.usage-account__email {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.usage-account__value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.usage-account__value.is-empty .usage-account__number {
+  color: var(--text-3);
+  font-weight: 450;
+}
+.usage-accounts__empty,
+.usage-accounts__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 9px 0 0;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.usage-accounts__note svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-3);
+}
+.usage-accounts__note--windows {
+  color: var(--text-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .usage-account-row > th,
+  .usage-account-row > td {
+    transition: none;
+  }
+}

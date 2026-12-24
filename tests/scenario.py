@@ -28,6 +28,7 @@ from agylib.rotation_groups import RotationGroups
 from agylib.selection import Choice, Family, Shortfall
 from agylib.session_status import SessionStatus
 from agylib.supervisor_settings import Settings
+from agylib.usage_accounts import AccountJournal
 from tests.support import (
     ACCOUNTS,
     FAKE_AGY,
@@ -135,6 +136,7 @@ class Scenario:
         self.log_file = self.tmp / "agy.log"
         self.wrapper = self.tmp / ("agy.py" if sys.platform == "win32" else "agy")
         self.cache_path = self.tmp / "quota.json"
+        self.usage_accounts = AccountJournal(self.tmp / "usage-accounts.jsonl")
         self.user_settings = self.tmp / "settings.json"
         self.live_file = self.tmp / "live" / "1.json"
         if agy_wrapper:
@@ -163,6 +165,7 @@ class Scenario:
             if live
             else None,
             QuotaLedger(lambda: ACCOUNTS, self.cache_path) if ledger else None,
+            self.usage_accounts,
         )
 
     def _write_wrapper(self) -> None:

@@ -26,6 +26,7 @@ from agylib.session_status import SessionStatus
 from agylib.supervisor import Supervisor
 from agylib.supervisor_settings import Settings
 from agylib.token_slot import FileTokenSlot, email_of
+from agylib.usage_accounts import AccountJournal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 STATUS_FIXTURES = FIXTURES / "status"
@@ -259,6 +260,7 @@ def make_supervisor(
     catalog: Callable[[], ModelCatalog] = ModelCatalog,
     live: LiveQuota | None = None,
     ledger: QuotaLedger | None = None,
+    usage_accounts: AccountJournal | None = None,
 ) -> tuple[Supervisor, AccountStore, FileKeychain]:
     """A supervisor wired to the fake agy and a keychain shared with it through a file."""
     keychain = FileKeychain(tmp / "keychain.json")
@@ -279,6 +281,7 @@ def make_supervisor(
         say=say,
         live=live,
         ledger=ledger,
+        usage_accounts=usage_accounts,
     )
     return supervisor, store, keychain
 

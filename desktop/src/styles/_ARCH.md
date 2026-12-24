@@ -26,6 +26,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | `tokens.css` | Helper | CSS custom properties defining dark base palette and system-aware light-mode overrides. | — |
 | `tray.css` | Helper | Compact menu bar tray popover window layout, cards, badges, and action pills. | — |
 | `ui.css` | Helper | Reusable UI primitive styles for buttons, spinners, quota bars, and avatars. Also the one-word status pill. | — |
+| `usage-accounts.css` | Helper | The usage panel's account table: fixed account and window columns, avatar and alias identity, tabular right-aligned numbers, muted unused dashes, the unattributed row divider, and compact explanatory notes. | — |
 | `usage-cards.css` | Helper | The usage panel's cards: the chart (gridlines, bars that rise, a hover column per bar), the model list with its family colours, and the activity heatmap with its facts. | — |
 | `usage.css` | Helper | The usage panel's palette in both themes, the toolbar with the period switch and its sliding thumb, the warning for conversations not read yet, the summary (a large number beside four indicators, the composition bar with its legend), the notes, the footer's cost line and the wait for a first reading. | — |
 

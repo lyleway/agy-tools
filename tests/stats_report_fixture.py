@@ -8,7 +8,7 @@ from agylib.stats_ledger import Entry, Ledger
 from agylib.stats_query import Query
 from agylib.stats_rates import Prices
 from agylib.stats_records import ModelName
-from agylib.stats_scan import BUCKET_MS, Row
+from agylib.stats_scan import BUCKET_MS, AccountRows, Row
 from agylib.stats_totals import Report, build_report
 
 UTC = timezone.utc
@@ -57,9 +57,29 @@ def ledger_of(
     *rows: Row,
     source: str = "cli",
     models: dict[int, ModelName] | None = None,
+    account: str = "",
 ) -> Ledger:
-    entry = Entry(source, "stamp", rows, 0, readable=True)
+    entry = entry_of(*rows, source=source, account=account)
     return Ledger({"/db/1.db": entry}, {1532: NEON} if models is None else models)
+
+
+def entry_of(
+    *rows: Row,
+    source: str = "cli",
+    account: str = "",
+    stamp: str = "stamp",
+    accounts_stamp: str = "attribution",
+    damaged: int = 0,
+    readable: bool = True,
+) -> Entry:
+    return Entry(
+        source,
+        stamp,
+        accounts_stamp,
+        (AccountRows(account, tuple(rows)),) if rows else (),
+        damaged,
+        readable=readable,
+    )
 
 
 def report(
@@ -70,6 +90,17 @@ def report(
     prices: Prices = NO_PRICES,
 ) -> Report:
     return build_report(ledger, query or Query(), prices, today=TODAY, zone=zone)
+
+
+def report_at(
+    ledger: Ledger,
+    query: Query | None = None,
+    *,
+    now: datetime,
+    zone: tzinfo | None = EAST,
+    prices: Prices = NO_PRICES,
+) -> Report:
+    return build_report(ledger, query or Query(), prices, today=TODAY, zone=zone, now=now)
 
 
 def days_ago(count: int) -> date:
