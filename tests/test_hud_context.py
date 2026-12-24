@@ -22,11 +22,17 @@ def _cells(text: str) -> int:
 
 
 def _usage(used: int) -> dict[str, object]:
-    """What agy says of a conversation of `used` tokens: the share is of `COMPACTS_AT`."""
+    """What agy says of a conversation with `used` prompt tokens against `COMPACTS_AT`."""
     return {
         "total_input_tokens": used,
         "context_window_size": WINDOW,
         "used_percentage": used / (COMPACTS_AT / 100),
+        "current_usage": {
+            "input_tokens": used,
+            "output_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+        },
     }
 
 
