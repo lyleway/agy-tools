@@ -1,16 +1,17 @@
 """Bring the usage ledger up to date with agy's conversation databases.
 
-Only a database whose stamp differs from the one in the ledger is read again, newest first, so a
-look costs about as much as what happened since the last one. A caller that has little time gives
-a `deadline`; what it did not get to stays pending, and the ledger says so honestly instead of
-passing a part for the whole. Whoever calls this holds the ledger's lock, so two readers never
-write over one another.
+Only a database whose stamp or attribution stamp differs from the one in the ledger is read
+again, newest first, so a look costs about as much as what happened since the last one. A
+caller that has little time gives a `deadline`; what it did not get to stays pending, and the
+ledger says so honestly instead of passing a part for the whole. Whoever calls this holds the
+ledger's lock, so two readers never write over one another.
 
 [INPUT]
 - agylib.paths::APP_CONVERSATIONS_DIR, CLI_CONVERSATIONS_DIR, STATS_LEDGER_FILE,
-  STATS_LOCK_FILE, STATS_RATES_FILE (POS: 文件路径常量)
+  STATS_LOCK_FILE, STATS_RATES_FILE, USAGE_ACCOUNTS_FILE (POS: 文件路径常量)
 - agylib.stats_ledger::Entry, Ledger, save_ledger (POS: 用量账本)
 - agylib.stats_scan::DatabaseUsage, scan_database, version_stamp (POS: 对话库的读取)
+- agylib.usage_accounts::AccountJournal, SpanIndex (POS: 用量账号归属)
 [OUTPUT]
 - Root / StatsSettings: 对话库所在的文件夹，以及账本、锁与自定价格文件的位置
 - Progress: 对话库一共有几个、几个还没读到最新
@@ -35,9 +36,11 @@ from agylib.paths import (
     STATS_LEDGER_FILE,
     STATS_LOCK_FILE,
     STATS_RATES_FILE,
+    USAGE_ACCOUNTS_FILE,
 )
 from agylib.stats_ledger import Entry, Ledger, save_ledger
 from agylib.stats_scan import DatabaseUsage, scan_database, version_stamp
+from agylib.usage_accounts import AccountJournal, SpanIndex
 
 # While reading many databases the ledger is saved this often, so work is not lost to an exit.
 _SAVE_EVERY_SECONDS = 2.0
@@ -60,6 +63,8 @@ class StatsSettings:
     lock_file: Path = STATS_LOCK_FILE
     # The prices the user set themselves.
     rates_file: Path = STATS_RATES_FILE
+    # The account attribution records written by supervised sessions.
+    accounts_file: Path = USAGE_ACCOUNTS_FILE
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,10 +78,11 @@ class _Found:
     source: str
     path: Path
     stamp: str
+    accounts_stamp: str
     modified_ns: int
 
 
-def _databases(root: Root) -> list[_Found] | None:
+def _databases(root: Root, attribution: SpanIndex) -> list[_Found] | None:
     """The databases in a root; None when the folder cannot be listed (it may well be there)."""
     try:
         with os.scandir(root.directory) as listing:
@@ -91,16 +97,24 @@ def _databases(root: Root) -> list[_Found] | None:
         stamp = version_stamp(path)
         with contextlib.suppress(OSError):
             if stamp is not None:
-                found.append(_Found(root.source, path, stamp, path.stat().st_mtime_ns))
+                found.append(
+                    _Found(
+                        root.source,
+                        path,
+                        stamp,
+                        attribution.stamp(path.stem),
+                        path.stat().st_mtime_ns,
+                    )
+                )
     return found
 
 
-def _survey(roots: tuple[Root, ...]) -> tuple[list[_Found], set[str]]:
+def _survey(roots: tuple[Root, ...], attribution: SpanIndex) -> tuple[list[_Found], set[str]]:
     """All databases, and the sources whose folders were listed in full."""
     found: list[_Found] = []
     unlisted: set[str] = set()
     for root in roots:
-        listed = _databases(root)
+        listed = _databases(root, attribution)
         if listed is None:
             unlisted.add(root.source)
         else:
@@ -125,7 +139,9 @@ def _stale(ledger: Ledger, found: list[_Found]) -> list[_Found]:
     return [
         item
         for item in found
-        if (entry := ledger.entries.get(str(item.path))) is None or entry.stamp != item.stamp
+        if (entry := ledger.entries.get(str(item.path))) is None
+        or entry.stamp != item.stamp
+        or entry.accounts_stamp != item.accounts_stamp
     ]
 
 
@@ -141,7 +157,7 @@ def forget_saved(settings: StatsSettings) -> None:
 
 def outstanding(settings: StatsSettings, ledger: Ledger) -> Progress:
     """How many databases `ledger` has not read up to date. Reads and writes nothing."""
-    found, _ = _survey(settings.roots)
+    found, _ = _survey(settings.roots, AccountJournal(settings.accounts_file).index())
     return Progress(len(found), len(_stale(ledger, found)))
 
 
@@ -156,7 +172,8 @@ def refresh(
 
     `on_progress` is told how many of the databases to read have been done and how many there are.
     """
-    found, listed = _survey(settings.roots)
+    attribution = AccountJournal(settings.accounts_file).index()
+    found, listed = _survey(settings.roots, attribution)
     changed = _forget_vanished(ledger, found, listed)
     stale = _stale(ledger, found)
     stale.sort(key=lambda item: item.modified_ns, reverse=True)
@@ -168,13 +185,25 @@ def refresh(
             break
         if on_progress is not None:
             on_progress(done, len(stale))
-        result = scan_database(item.path, ledger.models, deadline)
+        conversation = item.path.stem
+
+        def account_at(when: int, conv: str = conversation) -> str:
+            return attribution.account_at(conv, when)
+
+        result = scan_database(item.path, ledger.models, deadline, account_at)
         if isinstance(result, DatabaseUsage):
             for model, name in result.names.items():
                 ledger.models.setdefault(model, name)
-            entry = Entry(item.source, item.stamp, result.rows, result.damaged, readable=True)
+            entry = Entry(
+                item.source,
+                item.stamp,
+                item.accounts_stamp,
+                result.accounts,
+                result.damaged,
+                readable=True,
+            )
         elif not result.transient:
-            entry = Entry(item.source, item.stamp, (), 0, readable=False)
+            entry = Entry(item.source, item.stamp, item.accounts_stamp, (), 0, readable=False)
         else:
             pending += 1
             continue

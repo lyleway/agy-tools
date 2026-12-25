@@ -20,6 +20,7 @@ import type { MigrationPlan, MigrationUndone } from '../domain/migration';
 import type { ProxyMode, ProxyStatus } from '../domain/proxy';
 import type { DisplayItem, DisplaySettings, TerminalStatus } from '../domain/terminal';
 import type {
+  AccountSubscription,
   AccountsSnapshot,
   Health,
   RecentConversation,
@@ -56,6 +57,17 @@ interface Commands {
   };
   set_weight: { args: { email: string; weight: number }; result: { weight: number } };
   set_alias: { args: { email: string; alias: string }; result: { alias: string } };
+  set_subscription: {
+    args: {
+      email: string;
+      plan: string;
+      price: string;
+      period: string;
+      nextPayment: string;
+      paymentCard: string;
+    };
+    result: { subscription: AccountSubscription | null };
+  };
   remove_account: { args: { email: string }; result: undefined };
   switch_app: {
     args: { email: string; quitRunning: boolean };
@@ -160,6 +172,17 @@ export const tauriBridge: Bridge = {
     (await call('set_rotation_group', { email, group })).group,
   setWeight: async (email, weight) => (await call('set_weight', { email, weight })).weight,
   setAlias: async (email, alias) => (await call('set_alias', { email, alias })).alias,
+  setSubscription: async (email, subscription) =>
+    (
+      await call('set_subscription', {
+        email,
+        plan: subscription.plan,
+        price: subscription.price,
+        period: subscription.period,
+        nextPayment: subscription.next_payment,
+        paymentCard: subscription.payment_card,
+      })
+    ).subscription,
   removeAccount: (email) => call('remove_account', { email }),
   switchApp: async (email, quitRunning) =>
     (await call('switch_app', { email, quitRunning })).status,

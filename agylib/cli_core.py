@@ -150,6 +150,7 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             app_auto_group(env),
             env.account_weights_file,
             env.account_aliases_file,
+            env.account_subscriptions_file,
         )
     )
     return 0
@@ -189,6 +190,7 @@ def _remove(args: argparse.Namespace, env: Environment) -> int:
         env.rotation_groups_file,
         env.account_weights_file,
         env.account_aliases_file,
+        env.account_subscriptions_file,
     )
     emit({"ok": True})
     return 0

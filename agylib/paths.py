@@ -4,9 +4,9 @@
 - agylib._platform::app_paths (POS: 平台分发入口)
 [OUTPUT]
 - SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / ACCOUNT_WEIGHTS_FILE /
-  ACCOUNT_ALIASES_FILE / APP_AUTO_FILE / HUD_FILE / PROXY_FILE / STATS_RATES_FILE /
-  PROBE_HOMES_DIR: 账号名册、轮换分组、账号权重、账号别名、桌面应用的自动换号分组、会话 HUD 的
-  开关、代理设置、用户自定的模型价格与各账号私有探测目录的位置
+  ACCOUNT_ALIASES_FILE / ACCOUNT_SUBSCRIPTIONS_FILE / APP_AUTO_FILE / HUD_FILE / PROXY_FILE /
+  STATS_RATES_FILE / PROBE_HOMES_DIR: 账号名册、轮换分组、账号权重、账号别名、账号订阅档案、
+  桌面应用的自动换号分组、会话 HUD 的开关、代理设置、用户自定的模型价格与各账号私有探测目录的位置
 - AGY_BIN / AGY_AUTO_BIN / AGY_CORE_BIN / HOOK_BIN / GUARD_BIN / REAL_GEMINI_DIR /
   CLI_DATA_DIR / COMMAND_DIR / CLI_SKILLS_DIR / CLI_OAUTH_TOKEN_FILE / INSTALLATION_ID_FILE /
   KEYRING_UNAVAILABLE_MARKER / CLI_CONVERSATIONS_DIR / APP_CONVERSATIONS_DIR /
@@ -15,7 +15,8 @@
 - STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
   EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN / HUD_BIN /
   JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE / MIGRATIONS_DIR / STATS_LEDGER_FILE /
-  STATS_LOCK_FILE: 运行状态、缓存、日志、迁移记录与用量账本的位置
+  USAGE_ACCOUNTS_FILE / STATS_LOCK_FILE: 运行状态、缓存、日志、迁移记录、用量账本与账号归属
+  记录的位置
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
 
@@ -48,6 +49,8 @@ STATS_RATES_FILE = SPARKLE_DIR / "agy-usage-rates.json"
 ACCOUNT_WEIGHTS_FILE = SPARKLE_DIR / "agy-account-weights.json"
 # The name the user gave an account, to type in place of its e-mail (`{e-mail: alias}`).
 ACCOUNT_ALIASES_FILE = SPARKLE_DIR / "agy-account-aliases.json"
+# Each account's subscription and payment details the user filled in locally.
+ACCOUNT_SUBSCRIPTIONS_FILE = SPARKLE_DIR / "agy-account-subscriptions.json"
 # One private gemini dir per account: `agy usage` runs there so no session slot is touched.
 PROBE_HOMES_DIR = SPARKLE_DIR / "agy-probe"
 
@@ -104,3 +107,5 @@ MIGRATIONS_DIR = STATE_DIR / "migrations"
 # by whoever is reading them.
 STATS_LEDGER_FILE = STATE_DIR / "usage-stats.json"
 STATS_LOCK_FILE = STATE_DIR / "usage-stats.lock"
+# One line per conversation and account period: which account a supervised session ran as.
+USAGE_ACCOUNTS_FILE = STATE_DIR / "usage-accounts.jsonl"

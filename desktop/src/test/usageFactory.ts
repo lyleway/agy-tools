@@ -3,16 +3,20 @@
  *
  * [INPUT]
  * - domain/calendar::dayNumber, isoOf (POS: 日历日期)
- * - domain/usage::USAGE_PERIODS, UsageCost, UsageCoverage, UsageModel, UsageOverview, UsagePeriod,
+ * - domain/usage::USAGE_ACCOUNT_WINDOWS, USAGE_PERIODS, UsageAccount, UsageAccountWindow,
+ *   UsageAccountWindowTotals, UsageCost, UsageCoverage, UsageModel, UsageOverview, UsagePeriod,
  *   UsageReport, UsageReports, UsageTotals (POS: 用量报告的数据)
  * [OUTPUT]
- * - totals / modelOf / reportOf / reportsOf / busyReports: 造出完整的用量数字、模型、一份报告、四份报告与一段像样的历史
+ * - totals / modelOf / accountOf / accountUsageOf / reportOf / reportsOf / busyReports: 造出完整的用量数字、模型、账号、一份报告、四份报告与一段像样的历史
  * [POS] 用量测试的造数。只写测试关心的几个数，其余补上合理的默认值；日期固定，不依赖当天的时钟。
  */
 
 import { dayNumber, isoOf } from '../domain/calendar';
 import { USAGE_PERIODS } from '../domain/usage';
 import type {
+  UsageAccount,
+  UsageAccountWindow,
+  UsageAccountWindowTotals,
   UsageCost,
   UsageCoverage,
   UsageModel,
@@ -53,11 +57,33 @@ export function modelOf(label: string, partial: Partial<UsageModel> = {}): Usage
   };
 }
 
+export function accountWindowOf(
+  partial: Partial<UsageAccountWindowTotals> = {},
+): UsageAccountWindowTotals {
+  return { ...totals({ requests: 1, input: 100, ...partial }), cost: partial.cost ?? 0 };
+}
+
+export function accountOf(
+  email: string,
+  windows: Partial<Record<UsageAccountWindow, Partial<UsageAccountWindowTotals>>> = {},
+): UsageAccount {
+  return {
+    account: email,
+    windows: {
+      '5h': accountWindowOf({ requests: 0, ...windows['5h'] }),
+      '7d': accountWindowOf({ requests: 0, ...windows['7d'] }),
+      '30d': accountWindowOf({ requests: 0, ...windows['30d'] }),
+      all: accountWindowOf({ requests: 0, ...windows.all }),
+    },
+  };
+}
+
 export interface ReportOptions {
   period?: UsagePeriod;
   today?: string;
   usage?: Partial<UsageTotals>;
   models?: UsageModel[];
+  accounts?: UsageAccount[];
   cost?: Partial<UsageCost>;
   coverage?: Partial<UsageCoverage>;
   overview?: Partial<UsageOverview>;
@@ -84,6 +110,7 @@ export function reportOf(options: ReportOptions = {}): UsageReport {
       ...options.cost,
     },
     models: options.models ?? [],
+    accounts: options.accounts ?? [],
     overview: {
       everything: totals({ requests: 100 }),
       active_days: 0,
@@ -121,6 +148,26 @@ export function busyReports(): UsageReports {
       modelOf('Gemini 4 Neon', { requests: 400, tokens: 15_000_000 }),
       modelOf('Gemini 4 Carbon', { requests: 200, tokens: 6_000_000 }),
       modelOf('Claude Sonnet 5.5', { requests: 80, tokens: 4_100_000 }),
+    ],
+    accounts: [
+      accountOf('alice@gmail.com', {
+        '5h': { requests: 24, input: 400_000, output: 50_000, cache_read: 600_000 },
+        '7d': { requests: 300, input: 4_000_000, output: 500_000, cache_read: 10_000_000 },
+        '30d': { requests: 320, input: 4_200_000, output: 520_000, cache_read: 10_500_000 },
+        all: { requests: 320, input: 4_200_000, output: 520_000, cache_read: 10_500_000 },
+      }),
+      accountOf('bob.work@gmail.com', {
+        '5h': { requests: 8, input: 100_000, output: 20_000, cache_read: 200_000 },
+        '7d': { requests: 80, input: 1_000_000, output: 150_000, cache_read: 3_000_000 },
+        '30d': { requests: 80, input: 1_000_000, output: 150_000, cache_read: 3_000_000 },
+        all: { requests: 80, input: 1_000_000, output: 150_000, cache_read: 3_000_000 },
+      }),
+      accountOf('', {
+        '5h': { requests: 20, input: 300_000, output: 30_000, cache_read: 500_000 },
+        '7d': { requests: 300, input: 3_500_000, output: 350_000, cache_read: 8_000_000 },
+        '30d': { requests: 300, input: 3_500_000, output: 350_000, cache_read: 8_000_000 },
+        all: { requests: 300, input: 3_500_000, output: 350_000, cache_read: 8_000_000 },
+      }),
     ],
     cost: { estimated: 84.79, cache_saved: 274.79 },
     overview: {

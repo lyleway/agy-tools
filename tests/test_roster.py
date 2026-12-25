@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 from agylib.account_aliases import load_aliases, set_alias
+from agylib.account_subscriptions import load_subscriptions, set_subscription
 from agylib.account_weights import load_weights, set_weight
 from agylib.accounts import load_accounts
 from agylib.roster import add_account, remove_account
@@ -54,17 +55,22 @@ class RosterTest(TempDirTestCase):
         add_account(B, self.accounts)
         self.assertIsNone(load_rotation_groups(self.accounts, self.groups).group_of(B))
 
-    def test_removing_forgets_the_weight_and_the_alias_of_the_account(self) -> None:
-        weights, aliases = self.tmp / "weights.json", self.tmp / "aliases.json"
+    def test_removing_forgets_the_weight_alias_and_subscription_of_the_account(self) -> None:
+        weights = self.tmp / "weights.json"
+        aliases = self.tmp / "aliases.json"
+        subscriptions = self.tmp / "subscriptions.json"
         for email in (A, B):
             add_account(email, self.accounts)
         set_weight(A, 80, weights)
         set_weight(B, 20, weights)
         set_alias(A, "work", aliases)
         set_alias(B, "home", aliases)
-        remove_account(A, self.accounts, self.groups, weights, aliases)
+        set_subscription(A, plan="Pro", path=subscriptions)
+        set_subscription(B, plan="Ultra", path=subscriptions)
+        remove_account(A, self.accounts, self.groups, weights, aliases, subscriptions)
         self.assertEqual(load_weights(weights), {B: 20})
         self.assertEqual(load_aliases(aliases), {B: "home"})
+        self.assertEqual(list(load_subscriptions(subscriptions)), [B])
 
     def test_removing_an_unknown_account_is_fine(self) -> None:
         add_account(A, self.accounts)

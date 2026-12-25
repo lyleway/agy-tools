@@ -24,6 +24,7 @@ continue, so the conversation is reopened and waits for the next message.
   (POS: 监管提示文案)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
 - agylib.turn_tracker::TurnTracker (POS: 会话活动追踪器)
+- agylib.usage_accounts::AccountRecorder (POS: 用量账号归属)
 [OUTPUT]
 - Switcher: 会话当前所在的账号，以及额度用尽时把会话换到另一个账号
 - Report: 向会话状态汇报的函数类型
@@ -59,6 +60,7 @@ from agylib.supervisor_messages import (
 )
 from agylib.supervisor_settings import Settings
 from agylib.turn_tracker import TurnTracker
+from agylib.usage_accounts import AccountRecorder
 
 _NO_CONVERSATION = "没能找到当前对话的记录，无法自动接着继续"
 _NO_CONVERSATION_TO_MOVE = "没能找到当前对话的记录，无法换号"
@@ -91,6 +93,7 @@ class Switcher:
         say: Callable[[str], None],
         stop: threading.Event,
         pinned: bool,
+        usage: AccountRecorder,
     ) -> None:
         self._store = store
         self._groups = groups
@@ -106,6 +109,7 @@ class Switcher:
         self._say = say
         self._stop = stop
         self._pinned = pinned
+        self._usage = usage
         # The account the running agy signed in as; empty until the session has started.
         self.account = ""
         # What the user is told once the session is over (a limit that left it where it was).
@@ -234,6 +238,7 @@ class Switcher:
         """
         if not self._session_alive():
             return False
+        self._usage.bind(conversation_id)
         # From here the slot deliberately belongs to the new account: even if the relaunch
         # fails, the hand-run `agy --conversation=…` the user is pointed to needs an account
         # that still has quota.
@@ -245,6 +250,7 @@ class Switcher:
         self.account = email
         self._tracker.reset_for_switch(conversation_id)
         self._report("running", account=email)
+        self._usage.relaunched(email, conversation_id)
         self._agy.spawn(resume_args(args, conversation_id, prompt, model=model), email)
         self._relaunched_at = time.monotonic()
         if self._status is not None:

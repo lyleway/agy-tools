@@ -3,8 +3,8 @@
  *
  * [INPUT] 无项目内依赖
  * [OUTPUT]
- * - Account / AccountsSnapshot / TierInfo / Quota / Bucket / QuotaState / QuotaKey / Family / ModelGroups:
- *   账号、额度与模型分组的数据形状
+ * - Account / AccountsSnapshot / TierInfo / SubscriptionPeriod / AccountSubscription / Quota / Bucket /
+ *   QuotaState / QuotaKey / Family / ModelGroups: 账号、订阅档案、额度与模型分组的数据形状
  * - Model / Health / RecentConversation: 模型、健康检查与最近对话
  * - Session / SessionStatus / SessionState / SessionActivity / ConnectionProblem / SessionRequest:
  *   会话及核心报告的会话状态
@@ -56,6 +56,22 @@ export interface TierInfo {
   name: string;
 }
 
+/** How often a subscription is billed; empty when the user did not set it. */
+export type SubscriptionPeriod = '' | 'month' | 'year';
+
+/** One account's local subscription and payment details, filled in by the user from Google's page. */
+export interface AccountSubscription {
+  /** Plan name, e.g. Google AI Pro (5 TB); empty when not set. */
+  plan: string;
+  /** Price with its currency, e.g. ¥720; empty when not set. */
+  price: string;
+  period: SubscriptionPeriod;
+  /** Next payment date as YYYY-MM-DD; empty when not set. */
+  next_payment: string;
+  /** Payment card label or last digits; never a full card number. */
+  payment_card: string;
+}
+
 export interface Account {
   email: string;
   auth_method: string;
@@ -66,6 +82,8 @@ export interface Account {
   weight: number;
   /** The short name that stands for the account in commands; empty when it has none. */
   alias: string;
+  /** Local subscription and payment details; absent until the user fills them in. */
+  subscription?: AccountSubscription;
   quota: Quota;
   tier?: TierInfo;
   /** The models agy lets this account select; absent until agy has listed them for it. */

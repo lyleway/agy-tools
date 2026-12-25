@@ -1,5 +1,6 @@
 /**
  * [INPUT]
+ * - components/usage/UsageAccounts::UsageAccounts (POS: 账号用量表)
  * - components/usage/UsageChart::UsageChart (POS: 用量图表)
  * - components/usage/UsageHeatmap::UsageHeatmap (POS: 活跃度热力图)
  * - components/usage/UsageModels::UsageModels (POS: 用量的模型列表)
@@ -18,6 +19,7 @@
 import type { UsageReport } from '../../domain/usage';
 import { pendingNote } from '../../domain/usageNotes';
 import { useUsage } from '../../state/usage';
+import { UsageAccounts } from './UsageAccounts';
 import { UsageChart } from './UsageChart';
 import { UsageHeatmap } from './UsageHeatmap';
 import { UsageModels } from './UsageModels';
@@ -50,6 +52,7 @@ export function UsagePanel({ report }: { report: UsageReport }) {
         </p>
       )}
       <UsageSummary report={report} />
+      <UsageAccounts report={report} />
       <UsageChart key={report.period} report={report} />
       <div className="usage__split">
         <UsageModels report={report} />

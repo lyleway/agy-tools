@@ -11,9 +11,9 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `AccountRow.tsx` | Core | Sidebar account row highlighting the active session account with live activity wave bars, the rotation group the account is in, 5h & weekly family quotas, reset countdowns (hovering a window the report leaves out says so), and unavailability reasons (an account Google asks to verify says so and points to the account manager, where the verify action lives). | ✅ |
+| `AccountRow.tsx` | Core | Sidebar account row highlighting the active session account with live activity wave bars, the rotation group the account is in, 5h & weekly family quotas, reset countdowns (hovering a window the report leaves out says so), and unavailability reasons (an account Google asks to verify says so and points to the account manager, where the verify action lives); its hover tooltip also carries the account's local subscription summary when one is filled in. | ✅ |
 | `AccountsPanel.refresh.test.tsx` | Test | The sidebar account overview while the quota refreshes: one account named in the footer with the refresh-all button waiting without spinning, a full refresh counted with that button spinning, and both back to normal when it ends. | — |
-| `AccountsPanel.test.tsx` | Test | Sidebar account overview tests covering dual-window quotas, the in-use indicator (only while the agent or a subagent works), countdowns, tooltips (a window's reset time, a window the report leaves out), unavailability/stale notices, quota-first ordering (including windows resetting with the clock), refresh, and opening account management. | — |
+| `AccountsPanel.test.tsx` | Test | Sidebar account overview tests covering dual-window quotas, the in-use indicator (only while the agent or a subagent works), countdowns, tooltips (a window's reset time, a window the report leaves out, an account's subscription summary), unavailability/stale notices, quota-first ordering (including windows resetting with the clock), refresh, and opening account management. | — |
 | `AccountsPanel.tsx` | Core | Sidebar footer account summary: collapsible single-line summary expanding to per-account family details with accounts that have quota left first, freshness, manual refresh (the refresh-all button spins only for a full refresh; when one account alone is refreshed the footer names it), and Account Management access. | ✅ |
 | `BootScreen.tsx` | Helper | Startup splash screen showing progress or actionable blocking errors with retry. | ✅ |
 | `ContextCard.tsx` | Core | The card the context chip opens: the tokens in use against the length `agy` compacts at with the share beside them, a bar to that length (what lies beyond it in red), how far the conversation is from it or past it, the share of the model's whole window, and a note on when `agy` compacts. | ✅ |
@@ -46,7 +46,7 @@ Components read `state` and `domain`, calling `bridge` directly only for one-sho
 | `UpdateBanner.tsx` | Core | Top workspace banner displaying new GitHub Releases, offering their notes in the app, and driving one-click download, verification, and safe restart updates. | ✅ |
 | `dialogs/` | Submodule | `dialogs` — Modal dialogs for New Session, Account Management, Add Account, terminal settings, moving from the other tool, About, release notes, and confirmation prompts. | [_ARCH.md](dialogs/_ARCH.md) |
 | `ui/` | Submodule | `ui` — Pure presentational primitives (`Button`, `Dialog`, `Icon`, `Pill`, `FlowState`, `QuotaBar`, `Avatar`, `TierBadge`, `Gemini4Badge`, `ContextRing`, `Toasts`). | [_ARCH.md](ui/_ARCH.md) |
-| `usage/` | Submodule | `usage` — The parts of the usage panel: period switch, summary, chart, models, heatmap and notes. | [_ARCH.md](usage/_ARCH.md) |
+| `usage/` | Submodule | `usage` — The parts of the usage panel: period switch, summary, account table, chart, models, heatmap and notes. | [_ARCH.md](usage/_ARCH.md) |
 
 ## Module Dependencies
 

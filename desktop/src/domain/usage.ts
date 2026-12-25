@@ -4,13 +4,24 @@
  * [INPUT] 无项目内依赖
  * [OUTPUT]
  * - UsagePeriod / USAGE_PERIODS / PERIOD_TAB / PERIOD_TITLE: 统计的时间范围及其在标签与标题里的叫法
- * - UsageTotals / UsageModel / UsageCost / UsageOverview / UsageCoverage / UsageReport / UsageReports:
- *   核心报告里界面用到的部分
+ * - UsageTotals / UsageModel / UsageAccountWindowTotals / UsageAccount / UsageCost /
+ *   UsageOverview / UsageCoverage / UsageReport / UsageReports: 核心报告里界面用到的部分
  * [POS] 用量报告的数据。核心一次给出今天、近 7 天、近 30 天、全部时间四份报告；界面只读其中用到的字段，
- *       日期都是核心所在机器的日历日。
+ *       日期都是核心所在机器的日历日。账号用量带近 5 小时、7 天、30 天与全部窗口，未归因的账号为空串。
  */
 
 export type UsagePeriod = 'today' | '7d' | '30d' | 'all';
+
+export type UsageAccountWindow = '5h' | '7d' | '30d' | 'all';
+
+export const USAGE_ACCOUNT_WINDOWS: readonly UsageAccountWindow[] = ['5h', '7d', '30d', 'all'];
+
+export const USAGE_ACCOUNT_WINDOW_LABEL: Record<UsageAccountWindow, string> = {
+  '5h': '近 5 小时',
+  '7d': '近 7 天',
+  '30d': '近 30 天',
+  all: '全部',
+};
 
 export const USAGE_PERIODS: readonly UsagePeriod[] = ['today', '7d', '30d', 'all'];
 
@@ -57,6 +68,17 @@ export interface UsageModel extends UsageTotals {
   cost: number | null;
 }
 
+export interface UsageAccountWindowTotals extends UsageTotals {
+  /** Estimated dollars; unpriced models add nothing. */
+  cost: number;
+}
+
+export interface UsageAccount {
+  /** Full e-mail, or empty for records written before attribution existed. */
+  account: string;
+  windows: Record<UsageAccountWindow, UsageAccountWindowTotals>;
+}
+
 export interface UsageCost {
   estimated: number;
   cache_saved: number;
@@ -98,6 +120,8 @@ export interface UsageReport {
   cost: UsageCost;
   /** Busiest first. */
   models: UsageModel[];
+  /** Attributed accounts by all-time tokens first; the unattributed record (empty account) last. */
+  accounts: UsageAccount[];
   overview: UsageOverview;
   coverage: UsageCoverage;
 }

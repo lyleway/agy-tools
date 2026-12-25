@@ -42,6 +42,7 @@ class SessionStatsTest(TempDirTestCase):
             ledger_file=self.tmp / "usage-stats.json",
             lock_file=self.tmp / "usage-stats.lock",
             rates_file=self.tmp / "usage-rates.json",
+            accounts_file=self.tmp / "usage-accounts.jsonl",
         )
         self.readers = 0
 

@@ -22,7 +22,7 @@ export function UsageNotes({ report }: { report: UsageReport }) {
           ))}
         </ul>
       )}
-      <p>只读取 agy 保存在这台 Mac 上的用量数字，不看对话内容，也不联网。</p>
+      <p>只读取 agy 和 agy管家 保存在这台 Mac 上的用量与账号记录，不看对话内容，也不联网。</p>
     </div>
   );
 }

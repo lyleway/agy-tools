@@ -5,12 +5,13 @@ a half-written list.
 
 [INPUT]
 - agylib.account_aliases::forget (POS: 账号别名)
+- agylib.account_subscriptions::forget (POS: 账号订阅档案)
 - agylib.account_weights::forget (POS: 账号权重)
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.paths::ACCOUNTS_FILE, ROTATION_GROUPS_FILE (POS: 文件路径常量)
 - agylib.rotation_groups::forget (POS: 轮换分组)
 [OUTPUT]
-- add_account / remove_account: 增删账号（删除时一并移出所在分组、清掉权重和别名）
+- add_account / remove_account: 增删账号（删除时一并移出所在分组、清掉权重、别名和订阅档案）
 [POS] 账号名单编辑。编辑账号列表，文件整体原子替换。
 """
 
@@ -18,7 +19,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agylib import account_aliases, account_weights, rotation_groups
+from agylib import (
+    account_aliases,
+    account_subscriptions,
+    account_weights,
+    rotation_groups,
+)
 from agylib.accounts import load_accounts
 from agylib.paths import ACCOUNTS_FILE, ROTATION_GROUPS_FILE
 
@@ -45,11 +51,13 @@ def remove_account(
     groups_file: Path = ROTATION_GROUPS_FILE,
     weights_file: Path | None = None,
     aliases_file: Path | None = None,
+    subscriptions_file: Path | None = None,
 ) -> None:
-    """Drop `email` from the list, its rotation group, its weight and its alias."""
+    """Drop `email` from the list, its rotation group, weight, alias and subscription details."""
     accounts = load_accounts(accounts_file)
     if email in accounts:
         _write(accounts_file, [other for other in accounts if other != email])
     rotation_groups.forget(email, accounts_file, groups_file)
     account_weights.forget(email, weights_file)
     account_aliases.forget(email, aliases_file)
+    account_subscriptions.forget(email, subscriptions_file)

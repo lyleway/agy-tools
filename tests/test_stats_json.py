@@ -4,13 +4,24 @@ from __future__ import annotations
 
 import json
 import unittest
+from datetime import datetime
 
 from agylib.stats_json import periods_json, report_json
-from agylib.stats_ledger import Entry
+from agylib.stats_ledger import Ledger
 from agylib.stats_query import Period, Query, Source
 from agylib.stats_rates import SNAPSHOT_DATE, Prices, Rate
 from agylib.stats_records import ModelName
-from tests.stats_report_fixture import EAST, TODAY, bucket_at, days_ago, ledger_of, report, row
+from tests.stats_report_fixture import (
+    EAST,
+    TODAY,
+    bucket_at,
+    days_ago,
+    entry_of,
+    ledger_of,
+    report,
+    report_at,
+    row,
+)
 
 ALPHA = ModelName("Alpha Test", "alpha-test")
 PRICES = Prices({"alpha-test": Rate(1.0, 2.0, 0.5)}, ignored=("odd",))
@@ -22,7 +33,7 @@ def document(*, pending: int = 0, query: Query | None = None) -> dict[str, objec
         row(bucket_at(days_ago(40)), requests=2, input=5, output=5, cache_read=0),
         models={1532: ALPHA},
     )
-    ledger.entries["/db/2.db"] = Entry("desktop", "s", (), 3, readable=False)
+    ledger.entries["/db/2.db"] = entry_of(source="desktop", stamp="s", damaged=3, readable=False)
     return report_json(report(ledger, query, prices=PRICES), PRICES, pending)
 
 
@@ -136,6 +147,28 @@ class PeriodsJsonTest(unittest.TestCase):
 
     def periods(self, query: Query | None = None) -> dict[str, dict[str, object]]:
         return periods_json(self.LEDGER, query or Query(), PRICES, 3, TODAY, zone=EAST)
+
+    def test_accounts_are_given_with_every_window_and_cost(self) -> None:
+        ledger = Ledger(
+            {
+                "/db/a.db": entry_of(
+                    row(bucket_at(TODAY), input=1_000_000, output=0, cache_read=0, thinking=0),
+                    account="a@x.com",
+                )
+            },
+            {1532: ALPHA},
+        )
+        now = datetime(2026, 12, 18, 12, 0, tzinfo=EAST)
+        report_ = report_at(ledger, prices=PRICES, now=now)
+        data = report_json(report_, PRICES, 0)
+        accounts = data["accounts"]
+        assert isinstance(accounts, list)
+        (alpha,) = accounts
+        self.assertEqual(alpha["account"], "a@x.com")
+        self.assertEqual(list(alpha["windows"]), ["5h", "7d", "30d", "all"])
+        self.assertEqual(alpha["windows"]["5h"]["tokens"], 1_000_000)
+        self.assertEqual(alpha["windows"]["5h"]["cost"], 1.0)
+        self.assertEqual(alpha["windows"]["all"]["requests"], 1)
 
     def test_every_period_is_reported_under_its_own_name(self) -> None:
         data = self.periods()

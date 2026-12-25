@@ -11,6 +11,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `about.css` | Helper | The About dialog: the hero with the version, the command-line tool's status row and the facts and links list. | — |
+| `account-subscription.css` | Helper | The subscription and payment panel inside an account card: tinted badge and summary tokens, due countdown pills in muted/warn/low tones, card label chip, in-card editing grid with compact inputs and responsive two-column fallback. | — |
 | `account-rows.css` | Helper | The rows of the sidebar's account summary: name, rotation group, notes, and the quota windows with their bars. | — |
 | `accounts.css` | Helper | Account cards, badge pills, the rotation group picker, the Antigravity app's auto-switch bar, and Account Management dialog styles. | — |
 | `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |
@@ -26,6 +27,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | `tokens.css` | Helper | CSS custom properties defining dark base palette and system-aware light-mode overrides. | — |
 | `tray.css` | Helper | Compact menu bar tray popover window layout, cards, badges, and action pills. | — |
 | `ui.css` | Helper | Reusable UI primitive styles for buttons, spinners, quota bars, and avatars. Also the one-word status pill. | — |
+| `usage-accounts.css` | Helper | The usage panel's account table: fixed account and window columns, avatar and alias identity, tabular right-aligned numbers, muted unused dashes, the unattributed row divider, and compact explanatory notes. | — |
 | `usage-cards.css` | Helper | The usage panel's cards: the chart (gridlines, bars that rise, a hover column per bar), the model list with its family colours, and the activity heatmap with its facts. | — |
 | `usage.css` | Helper | The usage panel's palette in both themes, the toolbar with the period switch and its sliding thumb, the warning for conversations not read yet, the summary (a large number beside four indicators, the composition bar with its legend), the notes, the footer's cost line and the wait for a first reading. | — |
 

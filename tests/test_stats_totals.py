@@ -6,12 +6,13 @@ import unittest
 from datetime import date, datetime, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from agylib.stats_ledger import Entry, Ledger
+from agylib.stats_ledger import Ledger
 from agylib.stats_query import Period, Query, Source
 from agylib.stats_rates import Prices, Rate
 from agylib.stats_records import ModelName
 from agylib.stats_scan import BUCKET_MS
-from agylib.stats_totals import RECENT_DAYS, Usage
+from agylib.stats_totals import RECENT_DAYS, AccountUsage
+from agylib.stats_usage import Usage
 from tests.stats_report_fixture import (
     EAST,
     INDIA,
@@ -21,8 +22,10 @@ from tests.stats_report_fixture import (
     UTC,
     bucket_at,
     days_ago,
+    entry_of,
     ledger_of,
     report,
+    report_at,
     row,
 )
 
@@ -169,7 +172,7 @@ class UsageTest(unittest.TestCase):
 
     def test_the_same_day_of_two_databases_is_one_day(self) -> None:
         ledger = ledger_of(row(bucket_at(TODAY)))
-        ledger.entries["/db/2.db"] = Entry("desktop", "s", (row(bucket_at(TODAY)),), 0, True)
+        ledger.entries["/db/2.db"] = entry_of(row(bucket_at(TODAY)), source="desktop", stamp="s")
         result = report(ledger)
         self.assertEqual(result.usage.requests, 2)
         self.assertEqual(result.overview.active_days, 1)
@@ -232,12 +235,104 @@ class ModelsTest(unittest.TestCase):
 
     def test_the_source_filter_keeps_one_of_agys_two_folders(self) -> None:
         ledger = ledger_of(row(bucket_at(TODAY), input=1), source="cli")
-        ledger.entries["/db/2.db"] = Entry(
-            "desktop", "s", (row(bucket_at(TODAY), input=1000),), 0, True
+        ledger.entries["/db/2.db"] = entry_of(
+            row(bucket_at(TODAY), input=1000), source="desktop", stamp="s"
         )
         self.assertEqual(report(ledger, Query(source=Source.CLI)).usage.input, 1)
         self.assertEqual(report(ledger, Query(source=Source.DESKTOP)).usage.input, 1000)
         self.assertEqual(report(ledger, Query(source=Source.ALL)).usage.input, 1001)
+
+
+class AccountsTest(unittest.TestCase):
+    NOW = datetime(2026, 12, 18, 12, 0, tzinfo=EAST)
+
+    def accounts(self, ledger: Ledger, query: Query | None = None) -> dict[str, AccountUsage]:
+        result = report_at(ledger, query, now=self.NOW)
+        return {account.account: account for account in result.accounts}
+
+    def test_each_account_has_the_five_hour_seven_thirty_and_all_windows(self) -> None:
+        ledger = ledger_of(
+            row(bucket_at(TODAY, 11, 0) - 1, model=1532, requests=1),  # in the 20th bucket
+            row(bucket_at(TODAY, 11, 0) - 20, model=1532, requests=2),  # just outside 5h
+            row(bucket_at(days_ago(6), 23, 0), model=1532, requests=4),  # inside 7d
+            row(bucket_at(days_ago(7), 0, 0), model=1532, requests=8),  # outside 7d, in 30d
+            row(bucket_at(days_ago(30), 0, 0), model=1532, requests=16),  # only all
+        )
+        account = self.accounts(ledger)[""].windows
+        self.assertEqual(
+            [account[name].requests for name in ("5h", "7d", "30d", "all")],
+            [1, 1 + 2 + 4, 1 + 2 + 4 + 8, 1 + 2 + 4 + 8 + 16],
+        )
+
+    def test_accounts_are_ranked_by_all_time_tokens_and_unattributed_is_last(self) -> None:
+        ledger = Ledger(
+            {
+                "/db/a.db": entry_of(row(bucket_at(TODAY), input=1), account="a@x.com"),
+                "/db/b.db": entry_of(row(bucket_at(TODAY), input=100), account="b@x.com"),
+                "/db/old.db": entry_of(row(bucket_at(days_ago(40)), input=1_000), account=""),
+            },
+            {1532: NEON},
+        )
+        order = [account.account for account in report_at(ledger, now=self.NOW).accounts]
+        self.assertEqual(order, ["b@x.com", "a@x.com", ""])
+
+    def test_accounts_follow_source_and_model_filters_and_total_equals_everything(self) -> None:
+        ledger = Ledger(
+            {
+                "/db/1.db": entry_of(
+                    row(bucket_at(TODAY), input=10),
+                    row(bucket_at(TODAY), model=1405, input=20),
+                    source="cli",
+                    account="a@x.com",
+                ),
+                "/db/2.db": entry_of(
+                    row(bucket_at(TODAY), input=40),
+                    row(bucket_at(days_ago(40)), input=80),
+                    source="desktop",
+                    account="b@x.com",
+                ),
+            },
+            {1532: NEON, 1405: SONNET},
+        )
+        result = report_at(ledger, Query(model="neon"), now=self.NOW)
+        self.assertEqual(
+            {a.account: a.windows["all"].tokens for a in result.accounts},
+            {"a@x.com": 60, "b@x.com": 220},
+        )
+        self.assertEqual(
+            result.overview.everything.tokens, sum(a.windows["all"].tokens for a in result.accounts)
+        )
+        cli_only = report_at(ledger, Query(source=Source.CLI), now=self.NOW)
+        self.assertEqual([a.account for a in cli_only.accounts], ["a@x.com"])
+
+    def test_accounts_carry_estimated_cost_in_each_window(self) -> None:
+        ledger = Ledger(
+            {
+                "/db/1.db": entry_of(
+                    row(bucket_at(TODAY), input=1_000_000, output=0, cache_read=0, thinking=0),
+                    account="a@x.com",
+                )
+            },
+            {1532: NEON},
+        )
+        account = report_at(
+            ledger, prices=Prices({"gemini-4-neon": Rate(2.0, 3.0, 0.5)}), now=self.NOW
+        ).accounts[0]
+        self.assertEqual(
+            [account.costs[name] for name in ("5h", "7d", "30d", "all")],
+            [2.0, 2.0, 2.0, 2.0],
+        )
+
+    def test_the_five_hour_window_includes_the_twenty_quarter_hour_buckets_up_to_now(self) -> None:
+        now_bucket = int(self.NOW.timestamp() * 1000) // BUCKET_MS
+        ledger = ledger_of(
+            row(now_bucket),
+            row(now_bucket - 19),
+            row(now_bucket - 20),
+        )
+        result = report_at(ledger, now=self.NOW)
+        self.assertEqual(result.accounts[0].windows["5h"].requests, 2)
+        self.assertEqual(result.accounts[0].windows["7d"].requests, 3)
 
 
 class CostsTest(unittest.TestCase):
@@ -363,9 +458,9 @@ class OverviewTest(unittest.TestCase):
 class CoverageTest(unittest.TestCase):
     def test_it_counts_databases_those_not_understood_and_records_not_read(self) -> None:
         ledger = ledger_of(row(bucket_at(TODAY)))
-        ledger.entries["/db/odd.db"] = Entry("cli", "s", (), 0, readable=False)
-        ledger.entries["/db/torn.db"] = Entry(
-            "cli", "s", (row(bucket_at(TODAY)),), 3, readable=True
+        ledger.entries["/db/odd.db"] = entry_of(source="cli", stamp="s", readable=False)
+        ledger.entries["/db/torn.db"] = entry_of(
+            row(bucket_at(TODAY)), source="cli", stamp="s", damaged=3
         )
         coverage = report(ledger).coverage
         self.assertEqual((coverage.databases, coverage.unrecognized, coverage.damaged), (3, 1, 3))

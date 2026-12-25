@@ -21,6 +21,7 @@ from agylib.stats_refresh import (
     refresh,
 )
 from agylib.stats_scan import Unreadable, scan_database, version_stamp
+from agylib.usage_accounts import AccountJournal
 from tests.stats_fixture import NOON_MS, add_call, call, database_of_calls, foreign_database
 from tests.tmpdir import TempDirTestCase
 
@@ -37,6 +38,7 @@ class RefreshTest(TempDirTestCase):
             ledger_file=self.tmp / "state" / "usage.json",
             lock_file=self.tmp / "state" / "usage.lock",
             rates_file=self.tmp / "rates.json",
+            accounts_file=self.tmp / "usage-accounts.jsonl",
         )
         self.ledger = Ledger()
 
@@ -89,6 +91,30 @@ class RefreshTest(TempDirTestCase):
             self.refresh()
         self.assertEqual([item.args[0] for item in scan.call_args_list], [changes])
         self.assertEqual((self.requests_in(stays), self.requests_in(changes)), (1, 2))
+
+    def test_attribution_is_used_for_requests_and_changes_reread_only_that_database(self) -> None:
+        path = self.database(self.cli, "conv-1.db", requests=2)
+        journal = AccountJournal(self.settings.accounts_file)
+        journal.record("conv-1", "a@x.com", NOON_MS - 1000)
+        journal.record("conv-1", "b@x.com", NOON_MS + 1)
+        self.refresh()
+        entry = self.ledger.entries[str(path)]
+        self.assertEqual(
+            [(block.account, len(block.rows)) for block in entry.accounts],
+            [("a@x.com", 1), ("b@x.com", 1)],
+        )
+        before_stamp = entry.accounts_stamp
+
+        journal.record("conv-1", "c@x.com", NOON_MS + 500)
+        with self.scans() as scan:
+            self.refresh()
+
+        self.assertEqual([item.args[0] for item in scan.call_args_list], [path])
+        self.assertNotEqual(self.ledger.entries[str(path)].accounts_stamp, before_stamp)
+        self.assertEqual(
+            [block.account for block in self.ledger.entries[str(path)].accounts],
+            ["a@x.com", "b@x.com"],
+        )
 
     def test_a_database_that_is_gone_leaves_the_ledger(self) -> None:
         gone = self.database(self.cli, "1.db")

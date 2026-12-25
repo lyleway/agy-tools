@@ -139,6 +139,25 @@ describe('AccountsPanel', () => {
     );
   });
 
+  it('adds the subscription summary to the hover tooltip when the account has one', async () => {
+    const snapshot = sampleSnapshot();
+    const bob = snapshot.accounts.find((account) => account.email === 'bob.work@gmail.com');
+    if (bob?.subscription === undefined) throw new Error('sample bob has no subscription');
+    const due = new Date(Date.now() + 2 * 24 * 3_600_000);
+    const date = `${String(due.getFullYear())}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`;
+    bob.subscription = { ...bob.subscription, next_payment: date };
+    await showPanel(snapshot);
+
+    expect(row('bob.work').querySelector('button')?.getAttribute('title')).toBe(
+      [
+        'bob.work@gmail.com',
+        'Gemini：Gemini 4 Hydrogen、Gemini 3.8 Flash',
+        'Claude · GPT：Claude Sonnet 4.6、Claude Opus 4.6、GPT-OSS 120B',
+        `订阅：Google AI Pro (5 TB) · ¥720/月 · 下次付款 ${date}（还有 2 天） · 支付卡：招商银行 Visa 尾号 1234`,
+      ].join('\n'),
+    );
+  });
+
   it('gives only the email when no models are known yet', async () => {
     const snapshot: AccountsSnapshot = {
       slot_email: null,

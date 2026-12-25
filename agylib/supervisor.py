@@ -27,6 +27,7 @@ to take over: it stays where it is, and its status says what ran out and when it
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
 - agylib.switcher::Switcher (POS: 会话换号)
 - agylib.turn_tracker::TurnTracker (POS: 会话活动追踪器)
+- agylib.usage_accounts::AccountJournal, AccountRecorder, conversation_from_args (POS: 用量账号归属)
 [OUTPUT]
 - Supervisor: 监管一个 agy 会话直到它结束
 [POS] 会话监管器。在监管下运行 agy，盯着它的事件，额度用完或用户要求换号时交给 Switcher 换账号
@@ -59,6 +60,7 @@ from agylib.session_status import SessionState, SessionStatus
 from agylib.supervisor_settings import Settings
 from agylib.switcher import Switcher
 from agylib.turn_tracker import TurnTracker
+from agylib.usage_accounts import AccountJournal, AccountRecorder, conversation_from_args
 
 _HANDLED_SIGNALS = _platform.supervisor_signals()
 _SWITCHABLE = frozenset({Verdict.QUOTA, Verdict.THIRD_PARTY})  # limits a session moves on from
@@ -88,6 +90,7 @@ class Supervisor:
         initial_conversation_id: str = "",
         live: LiveQuota | None = None,
         ledger: QuotaLedger | None = None,
+        usage_accounts: AccountJournal | None = None,
     ) -> None:
         """`groups` is asked afresh at every switch, so changes to it apply to running sessions:
         a session only moves to another account of its current account's group.
@@ -113,6 +116,7 @@ class Supervisor:
         self._settings = settings or Settings()
         self._live = live
         self._agy = AgyProcess(agy_bin, events_dir, self._settings, live)
+        self._usage = AccountRecorder(usage_accounts)
         self._stop = threading.Event()
         self._incidents = QuotaIncidents(journal, ledger)
         self._tracker = TurnTracker(
@@ -136,6 +140,7 @@ class Supervisor:
             say=self._say,
             stop=self._stop,
             pinned=pinned,
+            usage=self._usage,
         )
 
     @property
@@ -170,6 +175,7 @@ class Supervisor:
             self._agy.discard_events()
             if self._live is not None:
                 self._live.finish()
+            self._usage.bind(self._tracker.conversation_id)
             for signum, handler in previous:
                 if handler is not None:
                     signal.signal(signum, handler)
@@ -190,6 +196,10 @@ class Supervisor:
     def _run(self, args: list[str]) -> int:
         if self._anchor is None:
             self._switcher.account = self.settled_account()
+            self._usage.launched(
+                self._switcher.account,
+                conversation_from_args(args) or self._tracker.conversation_id,
+            )
             self._agy.spawn(args, self._switcher.account)
             if self._status is not None:
                 self._tracker.snapshot_startup_detached(self._agy.current())
@@ -212,6 +222,10 @@ class Supervisor:
             try:
                 self._store.activate(anchor.email)
                 anchor.discard_stale_log()
+                self._usage.launched(
+                    anchor.email,
+                    conversation_from_args(args) or self._tracker.conversation_id,
+                )
                 self._agy.spawn([*args, "--log-file", str(anchor.log_file)], anchor.email)
                 wait_authenticated(
                     self._agy.current().child,
@@ -243,10 +257,12 @@ class Supervisor:
     def _drain_updates(self, launch: Launch) -> SessionEvent | None:
         # Poll log before Stop events so a normal Stop turn clears an earlier transient error.
         self._tracker.poll_log()
+        self._usage.bind(self._tracker.conversation_id)
         self._observe_live()
         events = launch.tail.poll()
         for index, event in enumerate(events):
             if isinstance(event, SwapRequest):
+                self._usage.bind(event.conversation_id)
                 # A request that finds agy gone has no session left to move.
                 if launch.child.poll() is None:
                     launch.tail.requeue(events[index + 1 :])
@@ -254,6 +270,7 @@ class Supervisor:
                     return event
                 continue
             self._tracker.observe_stop(event, launch)
+            self._usage.bind(self._tracker.conversation_id)
             verdict = classify(event)
             self._incidents.handle(event, verdict, self._switcher.account, time.time())
             if verdict in _SWITCHABLE and launch.child.poll() is None:
@@ -271,6 +288,7 @@ class Supervisor:
                     # The next normal turn completed: a failed /swap notice has been seen.
                     self._status.update_conversation(message="")
         self._tracker.sync(self._status, write=True, poll_log=False)
+        self._usage.bind(self._tracker.conversation_id)
         return None
 
     def _watch(self) -> SessionEvent | None:
@@ -293,6 +311,8 @@ class Supervisor:
         if self._live is None:
             return
         self._live.sync()
+        if status := self._live.status():
+            self._usage.bind(status.conversation_id)
         if label := self._live.model_label():
             self._tracker.observe_model_label(label)
         self._tracker.observe_live(self._live.status())

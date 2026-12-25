@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EMPTY_SUBSCRIPTION } from '../domain/subscription';
 import { createMockBridge } from './mock';
 
 const accountOf = async (bridge: ReturnType<typeof createMockBridge>, email: string) =>
@@ -80,5 +81,62 @@ describe('the simulated alias', () => {
     await expect(bridge.setAlias('bob.work@gmail.com', 'WORK')).rejects.toThrow('alice@gmail.com');
     // The account itself may spell its own alias another way.
     await expect(bridge.setAlias('alice@gmail.com', 'Work')).resolves.toBe('Work');
+  });
+});
+
+describe('the simulated subscription details', () => {
+  it('are kept once filled in, trimmed, and removed when every field is empty', async () => {
+    const bridge = createMockBridge();
+    expect((await accountOf(bridge, 'alice@gmail.com'))?.subscription).toBeUndefined();
+
+    await expect(
+      bridge.setSubscription('alice@gmail.com', {
+        plan: ' Google AI Pro (5 TB) ',
+        price: ' ¥720 ',
+        period: 'month',
+        next_payment: ' 2027-01-08 ',
+        payment_card: ' 招行 Visa 尾号 1234 ',
+      }),
+    ).resolves.toEqual({
+      plan: 'Google AI Pro (5 TB)',
+      price: '¥720',
+      period: 'month',
+      next_payment: '2027-01-08',
+      payment_card: '招行 Visa 尾号 1234',
+    });
+    expect((await accountOf(bridge, 'alice@gmail.com'))?.subscription?.plan).toBe(
+      'Google AI Pro (5 TB)',
+    );
+
+    await expect(
+      bridge.setSubscription('alice@gmail.com', { ...EMPTY_SUBSCRIPTION, plan: '   ' }),
+    ).resolves.toBeNull();
+    expect((await accountOf(bridge, 'alice@gmail.com'))?.subscription).toBeUndefined();
+  });
+
+  it('are refused with the core’s reasons and change nothing', async () => {
+    const bridge = createMockBridge();
+    const start = {
+      plan: 'Pro',
+      price: '¥720',
+      period: 'month' as const,
+      next_payment: '2027-01-08',
+      payment_card: 'xx',
+    };
+    await bridge.setSubscription('alice@gmail.com', start);
+    const cases = [
+      [{ plan: 'x'.repeat(81) }, '订阅套餐最多 80 个字'],
+      [{ plan: 'Pro\nUltra' }, '订阅套餐不能包含换行等控制字符'],
+      [{ period: 'week' as 'month' }, '付款周期只能选按月或按年'],
+      [{ next_payment: '2027-02-30' }, '下次付款日期不是有效的日期'],
+      [{ payment_card: '4111111111111111' }, '不要填完整卡号或安全码'],
+    ] as const;
+    for (const [changes, message] of cases) {
+      await expect(
+        bridge.setSubscription('alice@gmail.com', { ...start, ...changes }),
+        JSON.stringify(changes),
+      ).rejects.toThrow(message);
+    }
+    expect((await accountOf(bridge, 'alice@gmail.com'))?.subscription).toEqual(start);
   });
 });

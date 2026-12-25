@@ -1,0 +1,248 @@
+/* Subscription and payment details inside an account card. */
+.account-subscription {
+  margin-top: 12px;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  transition:
+    border-color var(--fast) var(--ease),
+    background var(--fast) var(--ease);
+}
+@media (prefers-color-scheme: light) {
+  .account-subscription {
+    box-shadow: 0 1px 2px rgba(20, 22, 40, 0.04);
+  }
+}
+.account-subscription:hover,
+.account-subscription.is-editing {
+  border-color: var(--border-strong);
+}
+.account-subscription__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.account-subscription__badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.account-subscription__headline {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.account-subscription__title {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  line-height: 18px;
+}
+.account-subscription__empty {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+.account-subscription__edit {
+  flex: none;
+  margin: -3px 0 0 0;
+  color: var(--text-3);
+}
+.account-subscription__edit:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.account-subscription__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 7px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.account-subscription__dot {
+  color: var(--text-3);
+  opacity: 0.6;
+}
+.account-subscription__plan {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.account-subscription__cost {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.account-subscription__payment {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.account-subscription__date {
+  color: var(--text-2);
+}
+.account-subscription__due {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.account-subscription__due.is-soon,
+.account-subscription__due.is-today {
+  background: var(--bg-active);
+  color: var(--warn);
+}
+.account-subscription__due.is-past {
+  background: var(--bg-active);
+  color: var(--low);
+}
+.account-subscription__payment-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 16px;
+}
+.account-subscription__payment-card > span:last-child {
+  overflow-wrap: anywhere;
+}
+.account-subscription__card-label {
+  flex: none;
+  color: var(--text-3);
+}
+.account-subscription__form {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  animation: subscription-open 180ms var(--ease);
+}
+@keyframes subscription-open {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.account-subscription__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 96px;
+  gap: 9px 10px;
+}
+.account-subscription__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.account-subscription__field--plan {
+  grid-column: 1 / 2;
+}
+.account-subscription__field--price {
+  grid-column: 2 / 3;
+}
+.account-subscription__field--period {
+  grid-column: 3 / 4;
+}
+.account-subscription__field--date {
+  grid-column: 1 / 2;
+}
+.account-subscription__field--card {
+  grid-column: 2 / 4;
+}
+.account-subscription__field-label {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.account-subscription__input,
+.account-subscription__select {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.account-subscription__select {
+  padding-right: 26px;
+}
+.account-subscription__field .select-wrap__chevron {
+  right: 8px;
+}
+.account-subscription__field--date .account-subscription__input {
+  font-variant-numeric: tabular-nums;
+}
+.account-subscription__input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.65;
+}
+.account-subscription__input::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+.account-subscription__form-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+.account-subscription__hint {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.account-subscription__buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 560px) {
+  .account-subscription__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .account-subscription__field--plan,
+  .account-subscription__field--date,
+  .account-subscription__field--card {
+    grid-column: 1 / -1;
+  }
+  .account-subscription__field--price {
+    grid-column: 1 / 2;
+  }
+  .account-subscription__field--period {
+    grid-column: 2 / 3;
+  }
+  .account-subscription__form-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .account-subscription__buttons {
+    justify-content: flex-end;
+  }
+}

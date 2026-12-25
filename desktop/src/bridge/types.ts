@@ -21,6 +21,7 @@ import type { MigrationPlan, MigrationUndone } from '../domain/migration';
 import type { ProxyMode, ProxyStatus } from '../domain/proxy';
 import type { DisplayItem, DisplaySettings, TerminalStatus } from '../domain/terminal';
 import type {
+  AccountSubscription,
   AccountsSnapshot,
   Health,
   RecentConversation,
@@ -101,6 +102,14 @@ export interface Bridge {
   setWeight: (email: string, weight: number) => Promise<number>;
   /** Gives the account a short name; an empty one takes it away. Resolves with the alias the core keeps. */
   setAlias: (email: string, alias: string) => Promise<string>;
+  /**
+   * Saves the local subscription and payment details; all fields empty removes them. Resolves
+   * with what the core kept, or null when they were removed.
+   */
+  setSubscription: (
+    email: string,
+    subscription: AccountSubscription,
+  ) => Promise<AccountSubscription | null>;
   removeAccount: (email: string) => Promise<void>;
   /** A running app is quit and reopened only when `quitRunning` says the user agreed to it. */
   switchApp: (email: string, quitRunning: boolean) => Promise<AppSwitchStatus>;

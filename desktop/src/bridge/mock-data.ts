@@ -127,6 +127,13 @@ export function sampleSnapshot(): AccountsSnapshot {
       account('bob.work@gmail.com', {
         tier: { id: 'g1-pro-tier', name: 'Google AI Pro' },
         quota: quotaOf({ gw: 41, g5: 12, cw: 66, c5: 54 }),
+        subscription: {
+          plan: 'Google AI Pro (5 TB)',
+          price: '¥720',
+          period: 'month',
+          next_payment: '2027-01-05',
+          payment_card: '招商银行 Visa 尾号 1234',
+        },
       }),
       account('carol@gmail.com', {
         tier: { id: 'free-tier', name: 'Antigravity' },

@@ -7,6 +7,7 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
+ * - components/dialogs/AccountSubscription::AccountSubscriptionPanel (POS: 卡片里的订阅与付款)
  * - components/dialogs/AccountTraits::AccountTraits (POS: 卡片里的别名与权重)
  * - components/dialogs/AppAccount::AppInUseNote, AppInUseTag, UseInAppButton (POS: 卡片里的 Antigravity 桌面应用部分)
  * - components/dialogs/GroupPicker::GroupPicker (POS: 轮换分组选择)
@@ -22,7 +23,7 @@
  * [OUTPUT]
  * - AccountCard: 账号卡片
  * [POS] 账号卡片。一个账号的卡片：会员类型与地区受限提示、Gemini 4 Neon/Carbon 标记、各家族额度、轮换分组、
- *       别名与权重、Antigravity 桌面应用的使用标记与切换、重新登录与移除。
+ *       别名与权重、订阅与付款信息、Antigravity 桌面应用的使用标记与切换、重新登录与移除。
  */
 
 import { Fragment, useState } from 'react';
@@ -53,6 +54,7 @@ import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
 import { TierBadge } from '../ui/TierBadge';
+import { AccountSubscriptionPanel } from './AccountSubscription';
 import { AccountTraits } from './AccountTraits';
 import { AppInUseNote, AppInUseTag, UseInAppButton } from './AppAccount';
 import { GroupPicker } from './GroupPicker';
@@ -207,6 +209,7 @@ export function AccountCard({
           )}
           <AppInUseNote account={account} now={now} />
           <AccountTraits account={account} />
+          <AccountSubscriptionPanel account={account} now={now} />
 
           <div className="account-card__actions">
             {confirming ? (

@@ -6,7 +6,7 @@
  * - domain/quota::hasDueAccount, healthOf, needsAutoRefresh, staleReason (POS: 额度读取与自动选号)
  * - domain/region::countryPageUrl (POS: 账号地区)
  * - domain/tray::traySummary (POS: 状态栏摘要)
- * - domain/types::Account, AccountsSnapshot (POS: 领域类型)
+ * - domain/types::Account, AccountSubscription, AccountsSnapshot (POS: 领域类型)
  * - state/prefs::loadColors, saveColors (POS: 本地偏好)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
@@ -14,7 +14,7 @@
  * - accountOf: 按邮箱取账号
  * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
  * [POS] 账号状态。账号快照、账号颜色与额度刷新进度（单个账号的刷新记着是哪一个，结束时的提示只说它）；
- *       刷新、立即核对某个账号、设置轮换分组、权重与别名、移除账号、让 Antigravity 桌面应用改用某个账号都经桥完成。
+ *       刷新、立即核对某个账号、设置轮换分组、权重、别名与订阅档案、移除账号、让 Antigravity 桌面应用改用某个账号都经桥完成。
  */
 
 import { create } from 'zustand';
@@ -26,7 +26,7 @@ import type { ColorAssignments } from '../domain/palette';
 import { hasDueAccount, healthOf, needsAutoRefresh, staleReason } from '../domain/quota';
 import { countryPageUrl } from '../domain/region';
 import { traySummary } from '../domain/tray';
-import type { Account, AccountsSnapshot } from '../domain/types';
+import type { Account, AccountSubscription, AccountsSnapshot } from '../domain/types';
 import { loadColors, saveColors } from './prefs';
 import { errorMessage, useUi } from './ui';
 
@@ -65,6 +65,8 @@ interface AccountsState {
   setWeight: (email: string, weight: number) => Promise<boolean>;
   /** Gives the account an alias, or takes it away when empty; resolves like `setWeight`. */
   setAlias: (email: string, alias: string) => Promise<boolean>;
+  /** Saves the account's local subscription details, or removes them when all are empty. */
+  setSubscription: (email: string, subscription: AccountSubscription) => Promise<boolean>;
   remove: (email: string) => Promise<void>;
   /**
    * Makes the Antigravity app use the account. A running app has to be quit and reopened, which
@@ -339,6 +341,12 @@ export const useAccounts = create<AccountsState>()((set, get) => {
 
     setAlias: (email, alias) =>
       edit(email, async () => ({ alias: await getBridge().setAlias(email, alias) })),
+
+    setSubscription: (email, subscription) =>
+      edit(email, async () => {
+        const kept = await getBridge().setSubscription(email, subscription);
+        return kept === null ? { subscription: undefined } : { subscription: kept };
+      }),
 
     remove: async (email) => {
       try {

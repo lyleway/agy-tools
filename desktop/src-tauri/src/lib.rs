@@ -90,6 +90,7 @@ pub fn run() {
             commands::set_rotation_group,
             commands::set_weight,
             commands::set_alias,
+            commands::set_subscription,
             commands::remove_account,
             commands::switch_app,
             commands::set_app_auto_group,

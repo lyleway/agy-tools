@@ -25,7 +25,7 @@ import argparse
 import os
 import shutil
 import sys
-from datetime import date
+from datetime import date, datetime
 
 from agylib.cli_env import Environment, emit
 from agylib.state_file import try_exclusive, wait_exclusive
@@ -120,11 +120,12 @@ def run_stats(args: argparse.Namespace, env: Environment) -> int:
     query = query_of(args)
     ledger, pending = _brought_up_to_date(env.stats, reread=query.reread)
     prices = load_prices(env.stats.rates_file)
+    now = datetime.now()
     today = date.today()
     if args.all_periods:
-        emit(periods_json(ledger, query, prices, pending, today))
+        emit(periods_json(ledger, query, prices, pending, today, now=now))
         return 0
-    report = build_report(ledger, query, prices, today=today)
+    report = build_report(ledger, query, prices, today=today, now=now)
     if query.as_json:
         emit(report_json(report, prices, pending))
         return 0

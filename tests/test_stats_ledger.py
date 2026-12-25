@@ -7,10 +7,12 @@ from dataclasses import replace
 
 from agylib.stats_ledger import LEDGER_VERSION, Entry, Ledger, load_ledger, save_ledger
 from agylib.stats_records import ModelName
+from agylib.stats_scan import AccountRows
 from tests.tmpdir import TempDirTestCase
 
 ROW = (3, 1532, 2, 10, 20, 30, 5, 2, 7000, 40, 400)
-ENTRY = Entry("cli", "1:2:0:0", (ROW,), 0, readable=True)
+BLOCK = AccountRows("a@x.com", (ROW,))
+ENTRY = Entry("cli", "1:2:0:0", "attr-1", (BLOCK,), 0, readable=True)
 
 
 class LedgerFileTest(TempDirTestCase):
@@ -26,7 +28,9 @@ class LedgerFileTest(TempDirTestCase):
         ledger = Ledger(
             {
                 "/a/1.db": ENTRY,
-                "/b/2.db": replace(ENTRY, source="desktop", rows=(), readable=False),
+                "/b/2.db": replace(
+                    ENTRY, source="desktop", accounts=(AccountRows("", (ROW,)),), readable=False
+                ),
             },
             {1532: ModelName("Gemini 4 Neon", "gemini-4-neon"), 7: ModelName("Seven", "")},
         )
@@ -56,16 +60,39 @@ class LedgerFileTest(TempDirTestCase):
         assert isinstance(good, dict)
         template = good["/ok.db"]
         assert isinstance(template, dict)
+        blocks = template["accounts"]
+        assert isinstance(blocks, list)
+        block = blocks[0]
+        assert isinstance(block, dict)
         broken = {
-            "negative": {**template, "rows": [[1, 2, 3, -4, 5, 6, 7, 8, 9, 10, 11]]},
-            "short row": {**template, "rows": [[1, 2, 3]]},
-            "row of an older width": {**template, "rows": [[1, 2, 3, 4, 5, 6, 7]]},
-            "long row": {**template, "rows": [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]]},
-            "text count": {**template, "rows": [[1, 2, 3, "4", 5, 6, 7, 8, 9, 10, 11]]},
-            "flag count": {**template, "rows": [[1, 2, 3, True, 5, 6, 7, 8, 9, 10, 11]]},
-            "float count": {**template, "rows": [[1, 2, 3, 4.5, 5, 6, 7, 8, 9, 10, 11]]},
-            "no rows": {**template, "rows": "x"},
+            "negative": {**template, "accounts": [{**block, "rows": [[1, -4, 3]]}]},
+            "short row": {**template, "accounts": [{**block, "rows": [[1, 2, 3]]}]},
+            "row of an older width": {**template, "accounts": [{**block, "rows": [[1, 2, 3]]}]},
+            "long row": {
+                **template,
+                "accounts": [{**block, "rows": [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]]}],
+            },
+            "text count": {
+                **template,
+                "accounts": [{**block, "rows": [[1, "2", 3, 4, 5, 6, 7, 8, 9, 10, 11]]}],
+            },
+            "flag count": {
+                **template,
+                "accounts": [{**block, "rows": [[1, True, 3, 4, 5, 6, 7, 8, 9, 10, 11]]}],
+            },
+            "float count": {
+                **template,
+                "accounts": [{**block, "rows": [[1, 4.5, 3, 4, 5, 6, 7, 8, 9, 10, 11]]}],
+            },
+            "no accounts": {k: v for k, v in template.items() if k != "accounts"},
+            "accounts not a list": {**template, "accounts": "x"},
+            "block without account": {**template, "accounts": [{"rows": block["rows"]}]},
+            "block with non-text account": {**template, "accounts": [{**block, "account": 3}]},
+            "block with bad rows": {**template, "accounts": [{**block, "rows": "x"}]},
+            "duplicate account": {**template, "accounts": [block, block]},
             "no stamp": {k: v for k, v in template.items() if k != "stamp"},
+            "no accounts stamp": {k: v for k, v in template.items() if k != "accounts_stamp"},
+            "bad accounts stamp": {**template, "accounts_stamp": 5},
             "bad source": {**template, "source": 3},
             "bad damaged": {**template, "damaged": -1},
             "bad readable": {**template, "readable": "yes"},
@@ -78,6 +105,15 @@ class LedgerFileTest(TempDirTestCase):
                     encoding="utf-8",
                 )
                 self.assertEqual(set(load_ledger(self.file).entries), {"/ok.db"})
+
+    def test_an_account_block_may_hold_no_rows_and_keep_its_account(self) -> None:
+        save_ledger(
+            self.file,
+            Ledger({"/a.db": replace(ENTRY, accounts=(AccountRows("a@x.com", ()),))}),
+        )
+        self.assertEqual(
+            load_ledger(self.file).entries["/a.db"].accounts, (AccountRows("a@x.com", ()),)
+        )
 
     def test_a_model_name_that_does_not_read_cleanly_is_left_out(self) -> None:
         save_ledger(self.file, Ledger())
