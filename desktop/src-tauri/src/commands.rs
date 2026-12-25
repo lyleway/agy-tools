@@ -13,7 +13,7 @@
 // - updater::UpdateInfo, Updater (POS: 应用内更新器)
 // [OUTPUT]
 // - health / install_hook / accounts / conversations / conversation_model / set_rotation_group /
-//   set_weight / set_alias / remove_account: 转交核心的短命令
+//   set_weight / set_alias / set_subscription / remove_account: 转交核心的短命令
 // - usage_report: 今天、近 7 天、近 30 天与全部时间的用量统计（经核心 `stats --all-periods`，一次读完）
 // - switch_app: 让 Antigravity 桌面应用改用某个账号（原地切换，必要时退出重开，都由核心完成）
 // - set_app_auto_group: 选定 Antigravity 桌面应用自动换号用的轮换分组（空则关闭）
@@ -129,6 +129,49 @@ pub async fn set_weight(email: String, weight: i64) -> Result<Value, String> {
 #[tauri::command]
 pub async fn set_alias(email: String, alias: String) -> Result<Value, String> {
     blocking(move || run_core(&alias_args(&email, &alias))).await
+}
+
+/// `--field=value` keeps every value, even one that starts with a dash, as that field's value;
+/// empty fields clear them, and all of them empty remove the account's subscription details.
+fn subscription_args(
+    email: &str,
+    plan: &str,
+    price: &str,
+    period: &str,
+    next_payment: &str,
+    payment_card: &str,
+) -> Vec<String> {
+    vec![
+        "subscription".to_string(),
+        email.to_string(),
+        format!("--plan={plan}"),
+        format!("--price={price}"),
+        format!("--period={period}"),
+        format!("--next-payment={next_payment}"),
+        format!("--payment-card={payment_card}"),
+    ]
+}
+
+#[tauri::command]
+pub async fn set_subscription(
+    email: String,
+    plan: String,
+    price: String,
+    period: String,
+    next_payment: String,
+    payment_card: String,
+) -> Result<Value, String> {
+    blocking(move || {
+        run_core(&subscription_args(
+            &email,
+            &plan,
+            &price,
+            &period,
+            &next_payment,
+            &payment_card,
+        ))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -343,6 +386,34 @@ mod tests {
     fn a_weight_goes_to_the_core_as_the_number_it_is() {
         assert_eq!(weight_args("a@x.com", 70), ["weight", "a@x.com", "70"]);
         assert_eq!(weight_args("a@x.com", -3), ["weight", "a@x.com", "-3"]);
+    }
+
+    #[test]
+    fn subscription_fields_are_one_argument_each_whatever_they_start_with() {
+        assert_eq!(
+            subscription_args("a@x.com", "Pro", "¥720", "month", "2027-01-08", "-card"),
+            [
+                "subscription",
+                "a@x.com",
+                "--plan=Pro",
+                "--price=¥720",
+                "--period=month",
+                "--next-payment=2027-01-08",
+                "--payment-card=-card",
+            ]
+        );
+        assert_eq!(
+            subscription_args("a@x.com", "", "", "", "", ""),
+            [
+                "subscription",
+                "a@x.com",
+                "--plan=",
+                "--price=",
+                "--period=",
+                "--next-payment=",
+                "--payment-card=",
+            ]
+        );
     }
 
     #[test]

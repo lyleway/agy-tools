@@ -11,6 +11,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `about.css` | Helper | The About dialog: the hero with the version, the command-line tool's status row and the facts and links list. | — |
+| `account-subscription.css` | Helper | The subscription and payment panel inside an account card: tinted badge and summary tokens, due countdown pills in muted/warn/low tones, card label chip, in-card editing grid with compact inputs and responsive two-column fallback. | — |
 | `account-rows.css` | Helper | The rows of the sidebar's account summary: name, rotation group, notes, and the quota windows with their bars. | — |
 | `accounts.css` | Helper | Account cards, badge pills, the rotation group picker, the Antigravity app's auto-switch bar, and Account Management dialog styles. | — |
 | `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |

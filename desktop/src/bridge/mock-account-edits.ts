@@ -1,24 +1,29 @@
 /**
- * Editing one account in the simulated bridge: its rotation group, weight and alias, refused
- * the way the core refuses them.
+ * Editing one account in the simulated bridge: its rotation group, weight, alias and local
+ * subscription details, refused the way the core refuses them.
  *
  * [INPUT]
  * - bridge/types::Bridge (POS: 后端桥接口)
  * - domain/accountTraits::ALIAS_MAX, WEIGHT_MAX, WEIGHT_MIN (POS: 账号的权重与别名)
  * - domain/rotation::GROUP_NAME_MAX (POS: 轮换分组)
+ * - domain/subscription::hasSubscription, subscriptionProblem, trimSubscription (POS: 账号订阅档案)
  * - domain/types::Account, AccountsSnapshot (POS: 领域类型)
  * [OUTPUT]
- * - createMockAccountEdits: 模拟桥里设置轮换分组、权重与别名的部分
+ * - createMockAccountEdits: 模拟桥里设置轮换分组、权重、别名与订阅档案的部分
  * [POS] 模拟桥的账号编辑部分。取舍与核心一致：分组名整理空白并并入已有的同名分组，权重只收 1 到 100，
- *       别名有固定的写法且不能与别的账号重名（不分大小写）。
+ *       别名有固定的写法且不能与别的账号重名（不分大小写），订阅档案按核心同样的规则校验并在清空时移除。
  */
 
 import { ALIAS_MAX, WEIGHT_MAX, WEIGHT_MIN } from '../domain/accountTraits';
 import { GROUP_NAME_MAX } from '../domain/rotation';
+import { hasSubscription, subscriptionProblem, trimSubscription } from '../domain/subscription';
 import type { Account, AccountsSnapshot } from '../domain/types';
 import type { Bridge } from './types';
 
-export type MockAccountEdits = Pick<Bridge, 'setRotationGroup' | 'setWeight' | 'setAlias'>;
+export type MockAccountEdits = Pick<
+  Bridge,
+  'setRotationGroup' | 'setWeight' | 'setAlias' | 'setSubscription'
+>;
 
 const ALIAS_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -33,7 +38,9 @@ function aliasProblem(accounts: readonly Account[], email: string, alias: string
   if (alias.length > ALIAS_MAX || !ALIAS_SHAPE.test(alias) || /^\d+$/.test(alias)) {
     return `别名只能用字母、数字、点、下划线和短横线，以字母或数字开头，最长 ${String(ALIAS_MAX)} 个字符，而且不能全是数字（数字是账号的序号）`;
   }
-  const owner = accounts.find((item) => item.email !== email && item.alias.toLowerCase() === alias.toLowerCase());
+  const owner = accounts.find(
+    (item) => item.email !== email && item.alias.toLowerCase() === alias.toLowerCase(),
+  );
   return owner === undefined ? null : `别名「${alias}」已经是 ${owner.email} 的了，请换一个`;
 }
 
@@ -46,7 +53,9 @@ export function createMockAccountEdits(
     const snapshot = read();
     write({
       ...snapshot,
-      accounts: snapshot.accounts.map((item) => (item.email === email ? { ...item, ...patch } : item)),
+      accounts: snapshot.accounts.map((item) =>
+        item.email === email ? { ...item, ...patch } : item,
+      ),
     });
   };
 
@@ -77,6 +86,24 @@ export function createMockAccountEdits(
       if (problem !== null) return Promise.reject(new Error(problem));
       change(email, { alias });
       return answer(alias);
+    },
+
+    setSubscription: (email, subscription) => {
+      const cleaned = trimSubscription(subscription);
+      const problem = subscriptionProblem(cleaned);
+      if (problem !== null) return Promise.reject(new Error(problem));
+      const snapshot = read();
+      write({
+        ...snapshot,
+        accounts: snapshot.accounts.map((item) => {
+          if (item.email !== email) return item;
+          const next = { ...item };
+          if (hasSubscription(cleaned)) next.subscription = cleaned;
+          else delete next.subscription;
+          return next;
+        }),
+      });
+      return answer(hasSubscription(cleaned) ? cleaned : null);
     },
   };
 }

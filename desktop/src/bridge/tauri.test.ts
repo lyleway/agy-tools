@@ -113,6 +113,63 @@ describe('setAlias', () => {
   });
 });
 
+describe('setSubscription', () => {
+  const details = {
+    plan: 'Google AI Pro (5 TB)',
+    price: '¥720',
+    period: 'month' as const,
+    next_payment: '2027-01-08',
+    payment_card: '招行 Visa 尾号 1234',
+  };
+
+  it('sends every field as typed and returns what the core kept', async () => {
+    invoke.mockResolvedValue({ subscription: details });
+
+    await expect(tauriBridge.setSubscription('a@gmail.com', details)).resolves.toEqual(details);
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_subscription', {
+      email: 'a@gmail.com',
+      plan: details.plan,
+      price: details.price,
+      period: details.period,
+      nextPayment: details.next_payment,
+      paymentCard: details.payment_card,
+    });
+  });
+
+  it('resolves with null when every field was empty and the details were removed', async () => {
+    invoke.mockResolvedValue({ subscription: null });
+
+    await expect(
+      tauriBridge.setSubscription('a@gmail.com', {
+        plan: '',
+        price: '',
+        period: '',
+        next_payment: '',
+        payment_card: '',
+      }),
+    ).resolves.toBeNull();
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_subscription', {
+      email: 'a@gmail.com',
+      plan: '',
+      price: '',
+      period: '',
+      nextPayment: '',
+      paymentCard: '',
+    });
+  });
+
+  it('passes on the sentence the core gave when it refuses a field', async () => {
+    const refusal = '支付卡只写名称或尾号（如「招商银行 Visa 尾号 1234」），不要填完整卡号或安全码';
+    invoke.mockRejectedValue(refusal);
+
+    await expect(
+      tauriBridge.setSubscription('a@gmail.com', { ...details, payment_card: '4111111111111111' }),
+    ).rejects.toThrow(refusal);
+  });
+});
+
 describe('the Antigravity app switching by itself', () => {
   it('sends the group as typed and gives back the one the core chose', async () => {
     invoke.mockResolvedValue({ group: 'Pro' });

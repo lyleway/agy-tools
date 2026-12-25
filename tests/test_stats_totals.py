@@ -11,7 +11,8 @@ from agylib.stats_query import Period, Query, Source
 from agylib.stats_rates import Prices, Rate
 from agylib.stats_records import ModelName
 from agylib.stats_scan import BUCKET_MS
-from agylib.stats_totals import RECENT_DAYS, Usage
+from agylib.stats_totals import RECENT_DAYS, AccountUsage
+from agylib.stats_usage import Usage
 from tests.stats_report_fixture import (
     EAST,
     INDIA,
@@ -245,7 +246,7 @@ class ModelsTest(unittest.TestCase):
 class AccountsTest(unittest.TestCase):
     NOW = datetime(2026, 12, 18, 12, 0, tzinfo=EAST)
 
-    def accounts(self, ledger: Ledger, query: Query | None = None) -> dict[str, object]:
+    def accounts(self, ledger: Ledger, query: Query | None = None) -> dict[str, AccountUsage]:
         result = report_at(ledger, query, now=self.NOW)
         return {account.account: account for account in result.accounts}
 

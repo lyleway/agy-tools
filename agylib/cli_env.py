@@ -6,9 +6,9 @@
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
-- agylib.paths::ACCOUNT_ALIASES_FILE, ACCOUNT_WEIGHTS_FILE, ACCOUNTS_FILE, AGY_BIN,
-  APP_AUTO_FILE, APP_AUTO_LOCK, APP_DAEMON_DIR, BUILD_RECORD_FILE, CLI_DATA_DIR,
-  CLI_SKILLS_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, HUD_BIN, HUD_FILE, JOURNAL_FILE,
+- agylib.paths::ACCOUNT_ALIASES_FILE, ACCOUNT_SUBSCRIPTIONS_FILE, ACCOUNT_WEIGHTS_FILE,
+  ACCOUNTS_FILE, AGY_BIN, APP_AUTO_FILE, APP_AUTO_LOCK, APP_DAEMON_DIR, BUILD_RECORD_FILE,
+  CLI_DATA_DIR, CLI_SKILLS_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, HUD_BIN, HUD_FILE, JOURNAL_FILE,
   LAUNCH_LOG_DIR, LIVE_DIR, MIGRATIONS_DIR, MODELS_CACHE, PROBE_HOMES_DIR, PROXY_FILE,
   QUOTA_CACHE, ROTATION_GROUPS_FILE, STATUSLINE_BIN, TITLE_FILE, UPDATE_NOTICE_FILE
   (POS: 文件路径常量)
@@ -41,6 +41,7 @@ from agylib.errors import UserFacingError
 from agylib.journal import Journal
 from agylib.paths import (
     ACCOUNT_ALIASES_FILE,
+    ACCOUNT_SUBSCRIPTIONS_FILE,
     ACCOUNT_WEIGHTS_FILE,
     ACCOUNTS_FILE,
     AGY_BIN,
@@ -93,6 +94,8 @@ class Environment:
     account_weights_file: Path = ACCOUNT_WEIGHTS_FILE
     # The short names the user gave the accounts.
     account_aliases_file: Path = ACCOUNT_ALIASES_FILE
+    # Each account's subscription and payment details kept on this machine.
+    account_subscriptions_file: Path = ACCOUNT_SUBSCRIPTIONS_FILE
     # The rotation group the Antigravity app switches between by itself, and the lock that lets
     # only one manager do the switching.
     app_auto_file: Path = APP_AUTO_FILE

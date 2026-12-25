@@ -24,6 +24,7 @@ TEXT_AT = {
     "LaunchError": 0,
     "MigrationError": 0,
     "SkillsError": 0,
+    "SubscriptionError": 0,
     "TerminalError": 0,
     "UnjudgedAccountsError": 0,
     "UserFacingError": 0,

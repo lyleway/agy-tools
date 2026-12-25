@@ -7,6 +7,7 @@
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - components/ui/WaveBars::WaveBars (POS: 运行指示)
  * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
+ * - domain/subscription::hasSubscription, subscriptionSummary (POS: 账号订阅档案)
  * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
  * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
  *   familyKeys, HEALTH_TEXT, healthOf, selectable, staleReason, toneOf, unlistedWindowNote,
@@ -15,11 +16,12 @@
  * - state/commands::openAccounts (POS: 用户命令)
  * [OUTPUT]
  * - AccountRow: 账号行
- * [POS] 账号行。侧栏里的一个账号：轮换分组、两个家族各自的 5 小时与每周额度和重置倒计时，悬停显示邮箱与
- *       可用模型；不能用的账号只说明原因，要先验证的账号提示去账号管理里验证。
+ * [POS] 账号行。侧栏里的一个账号：轮换分组、两个家族各自的 5 小时与每周额度和重置倒计时，悬停显示邮箱、
+ *       可用模型与订阅摘要；不能用的账号只说明原因，要先验证的账号提示去账号管理里验证。
  */
 
 import { compactResetLabel, localPart, resetLabel } from '../domain/format';
+import { hasSubscription, subscriptionSummary } from '../domain/subscription';
 import { hasGemini4, modelsOf } from '../domain/gemini4';
 import {
   FAMILIES,
@@ -91,13 +93,18 @@ function noteOf(
   return { text: stale.badge, hint: stale.detail, urgent: stale.suggestRelogin };
 }
 
-/** The email and the models each family offers, for the hover tooltip. */
-function titleOf(account: Account): string {
+/** The email, the models each family offers and the subscription details, for the hover tooltip. */
+function titleOf(account: Account, now: number): string {
   const offered = FAMILIES.flatMap((family) => {
     const models = modelsOf(account, family);
     return models.length > 0 ? [`${FAMILY_LABEL[family]}：${models.join('、')}`] : [];
   });
-  return [account.email, ...offered].join('\n');
+  const lines = [account.email, ...offered];
+  if (hasSubscription(account.subscription)) {
+    const summary = subscriptionSummary(account.subscription, now);
+    if (summary !== '') lines.push(`订阅：${summary}`);
+  }
+  return lines.join('\n');
 }
 
 export function AccountRow({
@@ -130,7 +137,7 @@ export function AccountRow({
         className={rowClass}
         aria-current={active ? 'true' : undefined}
         onClick={openAccounts}
-        title={titleOf(account)}
+        title={titleOf(account, now)}
       >
         <span className="account-row__line">
           <Avatar email={account.email} size={20} />

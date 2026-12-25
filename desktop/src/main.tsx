@@ -28,6 +28,7 @@ import './styles/usage.css';
 import './styles/usage-cards.css';
 import './styles/usage-accounts.css';
 import './styles/accounts.css';
+import './styles/account-subscription.css';
 import './styles/terminal.css';
 import './styles/tray.css';
 

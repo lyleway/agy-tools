@@ -1,7 +1,8 @@
-"""What the desktop app shows about the accounts: login, group, weight, alias and quota.
+"""What the desktop app shows about the accounts: login, group, weight, alias, subscription, quota.
 
 [INPUT]
 - agylib.account_aliases::load_aliases (POS: 账号别名)
+- agylib.account_subscriptions::Subscription, load_subscriptions (POS: 账号订阅档案)
 - agylib.account_weights::DEFAULT_WEIGHT, load_weights (POS: 账号权重)
 - agylib.accounts::AccountError, AccountStore, load_accounts, parse_login (POS: 账号与槽位仓库)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
@@ -10,8 +11,8 @@
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
 - snapshot: 账号清单 JSON
-[POS] 账号清单快照。汇总桌面应用要展示的账号信息：登录、所在的轮换分组、权重、别名、额度与可选
-      模型，以及 Antigravity 应用正在用的账号和它自动换号所用的分组。
+[POS] 账号清单快照。汇总桌面应用要展示的账号信息：登录、所在的轮换分组、权重、别名、订阅档案、
+      额度与可选模型，以及 Antigravity 应用正在用的账号和它自动换号所用的分组。
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from agylib.account_aliases import load_aliases
+from agylib.account_subscriptions import Subscription, load_subscriptions
 from agylib.account_weights import DEFAULT_WEIGHT, load_weights
 from agylib.accounts import AccountError, AccountStore, load_accounts, parse_login
 from agylib.catalog import ModelCatalog
@@ -74,6 +76,7 @@ def _account(
     groups: RotationGroups,
     weights: Mapping[str, int],
     aliases: Mapping[str, str],
+    subscriptions: Mapping[str, Subscription],
     email: str,
     now: float,
 ) -> JsonObject:
@@ -87,6 +90,8 @@ def _account(
         "alias": aliases.get(email, ""),
         "quota": _quota(cache, email, now),
     }
+    if (subscription := subscriptions.get(email)) is not None:
+        data["subscription"] = subscription.to_json()
     if cache.get(email) is not None:
         quota = cache.views([email], now)[email].quota
         if quota.tier_id or quota.tier_name:
@@ -108,12 +113,14 @@ def snapshot(
     app_auto_group: str | None = None,
     weights_file: Path | None = None,
     aliases_file: Path | None = None,
+    subscriptions_file: Path | None = None,
 ) -> JsonObject:
     """Every listed account in list order, and the account the slot holds right now.
 
     `rotation_group` is the group the account is in, or null when it is in none. `weight` is how
     strongly automatic switching prefers the account (the default one when none was set), and
-    `alias` is the short name the user gave it (empty when none).
+    `alias` is the short name the user gave it (empty when none), and `subscription` is the
+    local subscription and payment details the user filled in (absent when none).
     `app_email`, the account the Antigravity app uses, is left out while the app cannot be
     switched (unsupported system, not installed, or signed out), so the app never offers what
     cannot be done. `app_auto_group`, the group the Antigravity app switches within by itself, goes
@@ -122,6 +129,7 @@ def snapshot(
     groups = load_rotation_groups(accounts_file, groups_file)
     weights = load_weights(weights_file)
     aliases = load_aliases(aliases_file)
+    subscriptions = load_subscriptions(subscriptions_file)
     cache = UsageCache.load(cache_path)
     catalog = ModelCatalog.load(catalog_path)
     try:
@@ -132,7 +140,7 @@ def snapshot(
     data: JsonObject = {
         "slot_email": slot_email,
         "accounts": [
-            _account(store, cache, catalog, groups, weights, aliases, email, now)
+            _account(store, cache, catalog, groups, weights, aliases, subscriptions, email, now)
             for email in emails
         ],
     }

@@ -72,6 +72,53 @@ describe('setWeight', () => {
   });
 });
 
+describe('setSubscription', () => {
+  const details = {
+    plan: 'Google AI Pro (5 TB)',
+    price: '¥720',
+    period: 'month',
+    next_payment: '2027-01-08',
+    payment_card: '招行 Visa 尾号 1234',
+  } as const;
+
+  it('shows what the backend kept and removes it when all fields are empty', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+
+    expect(await useAccounts.getState().setSubscription('carol@gmail.com', details)).toBe(true);
+    expect(accountOf(snapshot(), 'carol@gmail.com')?.subscription).toEqual(details);
+
+    expect(
+      await useAccounts.getState().setSubscription('carol@gmail.com', {
+        plan: '',
+        price: '',
+        period: '',
+        next_payment: '',
+        payment_card: '',
+      }),
+    ).toBe(true);
+    expect(accountOf(snapshot(), 'carol@gmail.com')?.subscription).toBeUndefined();
+    expect(accountOf(await bridge.accounts(), 'carol@gmail.com')?.subscription).toBeUndefined();
+  });
+
+  it('says why and leaves the details as they were when the backend refuses them', async () => {
+    installBridge();
+    await useAccounts.getState().load();
+    await useAccounts.getState().setSubscription('carol@gmail.com', details);
+
+    const saved = await useAccounts.getState().setSubscription('carol@gmail.com', {
+      ...details,
+      payment_card: '4111111111111111',
+    });
+
+    expect(saved).toBe(false);
+    expect(accountOf(snapshot(), 'carol@gmail.com')?.subscription).toEqual(details);
+    expect(toasts()).toEqual([
+      '支付卡只写名称或尾号（如「招商银行 Visa 尾号 1234」），不要填完整卡号或安全码',
+    ]);
+  });
+});
+
 describe('setAlias', () => {
   it('shows the alias the backend kept, and takes it away when empty', async () => {
     installBridge();

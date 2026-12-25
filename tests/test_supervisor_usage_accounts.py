@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Mapping
 from datetime import date, datetime
 
 from agylib.stats_json import report_json
@@ -84,7 +85,14 @@ class EndToEndAttributionTest(unittest.TestCase):
             [(B, 100), (A, 10)],
         )
         data = report_json(report, Prices({}), 0)
-        self.assertEqual(
-            [(row["account"], row["windows"]["all"]["tokens"]) for row in data["accounts"]],
-            [(B, 100), (A, 10)],
-        )
+        raw = data["accounts"]
+        assert isinstance(raw, list)
+        accounts: list[Mapping[str, object]] = raw
+        totals = []
+        for row in accounts:
+            windows = row["windows"]
+            assert isinstance(windows, dict)
+            all_time = windows["all"]
+            assert isinstance(all_time, dict)
+            totals.append((row["account"], all_time["tokens"]))
+        self.assertEqual(totals, [(B, 100), (A, 10)])
