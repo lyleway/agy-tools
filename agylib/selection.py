@@ -42,6 +42,7 @@ Family = Literal["gemini", "claude"]
 MIN_GOOD_PCT = 20
 
 _FAMILY_KEYS: dict[Family, tuple[str, ...]] = {"gemini": ("gw", "g5"), "claude": ("cw", "c5")}
+_WEEKLY_KEYS: frozenset[str] = frozenset({"gw", "cw"})
 
 
 class Choice(NamedTuple):
@@ -160,17 +161,21 @@ def score(quota: AccountQuota, family: Family | None) -> int:
 def _urgency(quota: AccountQuota, family: Family | None, now: float) -> float:
     """Quota of the bottleneck window expiring per hour; 0 when it has no known deadline.
 
-    A reset that is missing (a window nobody has used), unreadable or already past says nothing
-    about quota about to be lost, so the account carries no urgency. When buckets tie for the
-    bottleneck, the earliest reset ahead is the one that will limit the account first.
+    When the weekly and 5-hour windows tie for the bottleneck, the weekly window (the long-term
+    budget) sets the deadline: a 5-hour reset only restores the rate at which that budget can be
+    spent, so it does not make the remaining quota expire sooner. A reset that is missing (a
+    window nobody has used), unreadable or already past says nothing about quota about to be
+    lost, so the account carries no urgency.
     """
     bottleneck = _bottleneck(quota, family)
     if bottleneck <= 0:
         return 0.0
+    keys = [key for key, pct in _family_pcts(quota, family).items() if pct == bottleneck]
+    weekly = [key for key in keys if key in _WEEKLY_KEYS]
+    if weekly:
+        keys = weekly
     ends: list[float] = []
-    for key, pct in _family_pcts(quota, family).items():
-        if pct != bottleneck:
-            continue
+    for key in keys:
         moment = reset_epoch(quota.buckets[key].reset)
         if moment is not None and moment > now:
             ends.append(moment)

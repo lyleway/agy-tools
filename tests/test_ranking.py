@@ -164,10 +164,24 @@ class ExpiryTest(unittest.TestCase):
         }
         self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
 
-    def test_tied_bottleneck_windows_use_the_earliest_reset(self) -> None:
+    def test_a_tied_bottleneck_follows_the_weekly_reset(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(20, 5.0), g5=(20, 1.0)),
             "b": with_resets(NOW, gw=(20, 3.0), g5=(20, 3.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+
+    def test_a_tied_5h_window_resetting_sooner_does_not_shorten_the_weekly_deadline(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(20, 100.0), g5=(20, 0.5)),
+            "b": with_resets(NOW, gw=(50, 10.0), g5=(100, 1.0)),
+        }
+        self.assertEqual(rank(["b", "a"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+
+    def test_a_tied_bottleneck_uses_the_weekly_reset_when_it_is_the_sooner_one(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(20, 0.5), g5=(20, 4.0)),
+            "b": with_resets(NOW, gw=(30, 1.0), g5=(30, 1.0)),
         }
         self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
 

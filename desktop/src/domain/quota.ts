@@ -29,6 +29,7 @@ const FAMILY_KEYS: Record<Family, readonly [QuotaKey, QuotaKey]> = {
   claude: ['c5', 'cw'],
 };
 const ALL_KEYS: readonly QuotaKey[] = ['g5', 'gw', 'c5', 'cw'];
+const WEEKLY_KEYS: readonly QuotaKey[] = ['gw', 'cw'];
 
 /** Quota families in display order. */
 export const FAMILIES: readonly Family[] = ['gemini', 'claude'];
@@ -145,7 +146,11 @@ interface PickRank {
   pct: number;
 }
 
-/** Quota of the bottleneck window about to expire per hour; 0 when it has no future reset. */
+/**
+ * Quota of the bottleneck window about to expire per hour; 0 when it has no future reset.
+ * When the weekly and 5-hour windows tie for the bottleneck, the weekly window (the long-term
+ * budget) sets the deadline: a 5-hour reset only restores the rate it can be spent at.
+ */
 function urgencyOf(quota: Quota, family: Family | null, now: number): number {
   if (quota.state !== 'ok') return 0;
   const shares: { key: QuotaKey; pct: number }[] = [];
@@ -156,8 +161,9 @@ function urgencyOf(quota: Quota, family: Family | null, now: number): number {
   if (shares.length === 0) return 0;
   const bottleneck = Math.min(...shares.map((share) => share.pct));
   if (bottleneck <= 0) return 0;
-  const ends = shares
-    .filter((share) => share.pct === bottleneck)
+  const tied = shares.filter((share) => share.pct === bottleneck);
+  const weekly = tied.filter((share) => WEEKLY_KEYS.includes(share.key));
+  const ends = (weekly.length > 0 ? weekly : tied)
     .map((share) => parseReset(quota.buckets?.[share.key]?.reset ?? ''))
     .filter((at): at is number => at !== null && at > now);
   if (ends.length === 0) return 0;

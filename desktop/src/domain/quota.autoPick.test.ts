@@ -113,6 +113,39 @@ describe('autoPick', () => {
     expect(autoPick([noReset, soon], GROUP, 'gemini', NOW)?.email).toBe('soon');
   });
 
+  it('follows the weekly reset when the weekly and 5-hour windows tie', () => {
+    const laterWeekly = account('later-weekly', {
+      quota: { state: 'ok', buckets: { gw: bucket(20, 5), g5: bucket(20, 1) } },
+    });
+    const soonerWeekly = account('sooner-weekly', {
+      quota: { state: 'ok', buckets: { gw: bucket(20, 3), g5: bucket(20, 3) } },
+    });
+
+    expect(autoPick([laterWeekly, soonerWeekly], GROUP, 'gemini', NOW)?.email).toBe('sooner-weekly');
+  });
+
+  it('does not let a tied 5-hour reset shorten the weekly deadline', () => {
+    const tied = account('tied', {
+      quota: { state: 'ok', buckets: { gw: bucket(20, 100), g5: bucket(20, 0.5) } },
+    });
+    const weekly = account('weekly', {
+      quota: { state: 'ok', buckets: { gw: bucket(50, 10), g5: bucket(100, 1) } },
+    });
+
+    expect(autoPick([tied, weekly], GROUP, 'gemini', NOW)?.email).toBe('weekly');
+  });
+
+  it('uses the weekly reset when it is the sooner one of a tied bottleneck', () => {
+    const weeklySoon = account('weekly-soon', {
+      quota: { state: 'ok', buckets: { gw: bucket(20, 0.5), g5: bucket(20, 4) } },
+    });
+    const balanced = account('balanced', {
+      quota: { state: 'ok', buckets: { gw: bucket(30, 1), g5: bucket(30, 1) } },
+    });
+
+    expect(autoPick([weeklySoon, balanced], GROUP, 'gemini', NOW)?.email).toBe('weekly-soon');
+  });
+
   it('keeps list order on ties', () => {
     expect(autoPick([account('first'), account('second')], GROUP, 'gemini', NOW)?.email).toBe('first');
   });
