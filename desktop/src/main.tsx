@@ -27,6 +27,7 @@ import './styles/release-notes.css';
 import './styles/usage.css';
 import './styles/usage-cards.css';
 import './styles/usage-accounts.css';
+import './styles/usage-quota.css';
 import './styles/accounts.css';
 import './styles/account-subscription.css';
 import './styles/terminal.css';

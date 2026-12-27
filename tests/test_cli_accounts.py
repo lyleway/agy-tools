@@ -138,6 +138,17 @@ class AccountsCommandTest(CoreCommandTest):
             self.assertNotIn("models", self.quota_of(item))
         self.assertNotIn("groups", self.result("accounts"))
 
+    def test_the_snapshot_carries_the_experimental_quota_estimate(self) -> None:
+        quota = self.result("accounts")["quota_estimates"]
+        assert isinstance(quota, dict)
+        self.assertTrue(quota["experimental"])
+        self.assertEqual(quota["plan"], "Google AI Pro")
+        self.assertEqual(quota["source"], "built-in")
+        models = quota["models"]
+        assert isinstance(models, list)
+        self.assertEqual([item["id"] for item in models], ["gemini-4-neon", "gemini-4-helium"])
+        self.assertEqual([item["weight"] for item in models], [1.0, 0.49])
+
     def test_no_slot_login_is_reported_as_none(self) -> None:
         with self.env.store.locked():
             self.env.store.clear_slot()

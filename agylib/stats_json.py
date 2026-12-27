@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, datetime, tzinfo
 
+from agylib.quota_estimate import Calibration, quota_json
 from agylib.stats_ledger import Ledger
 from agylib.stats_query import Period, Query
 from agylib.stats_rates import SNAPSHOT_DATE, SNAPSHOT_SOURCE, Prices
@@ -72,6 +73,7 @@ def report_json(report: Report, prices: Prices, pending: int) -> dict[str, objec
             for model in report.models
         ],
         "accounts": [_account(account) for account in report.accounts],
+        "quota_estimates": quota_json(report.quota_estimates),
         "sources": {name: _usage(usage) for name, usage in sorted(report.by_source.items())},
         "recent_days": [
             {"date": item.day.isoformat(), **_usage(item.usage), "cost": item.cost}
@@ -114,6 +116,7 @@ def periods_json(
     *,
     zone: tzinfo | None = None,
     now: datetime | None = None,
+    calibration: Calibration | None = None,
 ) -> dict[str, dict[str, object]]:
     """The report of every period, keyed by the period's name, all from one ledger and one day.
 
@@ -124,7 +127,13 @@ def periods_json(
     return {
         period.value: report_json(
             build_report(
-                ledger, replace(query, period=period), prices, today=today, zone=zone, now=moment
+                ledger,
+                replace(query, period=period),
+                prices,
+                today=today,
+                zone=zone,
+                now=moment,
+                calibration=calibration,
             ),
             prices,
             pending,

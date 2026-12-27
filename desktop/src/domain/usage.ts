@@ -4,8 +4,9 @@
  * [INPUT] 无项目内依赖
  * [OUTPUT]
  * - UsagePeriod / USAGE_PERIODS / PERIOD_TAB / PERIOD_TITLE: 统计的时间范围及其在标签与标题里的叫法
- * - UsageTotals / UsageModel / UsageAccountWindowTotals / UsageAccount / UsageCost /
- *   UsageOverview / UsageCoverage / UsageReport / UsageReports: 核心报告里界面用到的部分
+ * - UsageTotals / UsageModel / UsageAccountWindowTotals / UsageAccount / UsageQuotaWindow /
+ *   UsageQuotaModel / UsageQuotaEstimate / UsageCost / UsageOverview / UsageCoverage /
+ *   UsageReport / UsageReports: 核心报告里界面用到的部分
  * [POS] 用量报告的数据。核心一次给出今天、近 7 天、近 30 天、全部时间四份报告；界面只读其中用到的字段，
  *       日期都是核心所在机器的日历日。账号用量带近 5 小时、7 天、30 天与全部窗口，未归因的账号为空串。
  */
@@ -79,6 +80,40 @@ export interface UsageAccount {
   windows: Record<UsageAccountWindow, UsageAccountWindowTotals>;
 }
 
+export type UsageQuotaWindowName = '5h' | 'week' | 'month';
+
+export interface UsageQuotaWindow {
+  /** Model-specific weighted units allowed in this window (input + beta*output + gamma*cache). */
+  units: number;
+  units_low: number;
+  units_high: number;
+  /** Equivalent raw tokens from the model's history; null when it has no usage rows. */
+  raw: number | null;
+  raw_low: number | null;
+  raw_high: number | null;
+}
+
+export interface UsageQuotaModel {
+  id: string;
+  label: string;
+  /** Per-token weight relative to Gemini Neon (1.0). */
+  weight: number;
+  windows: Record<UsageQuotaWindowName, UsageQuotaWindow>;
+}
+
+export interface UsageQuotaEstimate {
+  /** Always true: these are fitted local estimates, never an official quota. */
+  experimental: boolean;
+  plan: string;
+  calibrated_at: string;
+  samples: number;
+  source: string;
+  beta: number;
+  gamma: number;
+  models: UsageQuotaModel[];
+  uncalibrated: string[];
+}
+
 export interface UsageCost {
   estimated: number;
   cache_saved: number;
@@ -122,6 +157,8 @@ export interface UsageReport {
   models: UsageModel[];
   /** Attributed accounts by all-time tokens first; the unattributed record (empty account) last. */
   accounts: UsageAccount[];
+  /** Experimental per-account token-quota estimates; not an official quota. */
+  quota_estimates: UsageQuotaEstimate;
   overview: UsageOverview;
   coverage: UsageCoverage;
 }

@@ -20,6 +20,8 @@ from agylib.live_quota import (
     quota_from_status,
 )
 from agylib.quota import AccountQuota, Bucket
+from agylib.quota_observations import load as load_observations
+from agylib.quota_observations import observations_path
 from agylib.usage_cache import UsageCache, advance
 from tests.support import FAKE_AGY
 from tests.tmpdir import TempDirTestCase
@@ -122,6 +124,19 @@ class LiveQuotaTest(TempDirTestCase):
     def _entry(self, email: str = EMAIL) -> AccountQuota | None:
         entry = UsageCache.load(self.cache_path).get(email)
         return entry.latest.quota if entry else None
+
+    def test_a_status_payload_records_its_exact_fractions_beside_the_cache(self) -> None:
+        at = 1_000_000.25
+        self._report(at=at)
+        self.live.sync()
+        observations = load_observations(observations_path(self.cache_path))
+        by_bucket = {item.bucket: item for item in observations if item.account == EMAIL}
+        self.assertEqual(set(by_bucket), {"gw", "g5", "cw", "c5"})
+        self.assertTrue(all(item.exact for item in by_bucket.values()))
+        self.assertAlmostEqual(by_bucket["g5"].remaining, 0.3848052)
+        self.assertEqual(by_bucket["g5"].reset, "2026-12-04T07:34:04Z")
+        self.assertEqual(by_bucket["c5"].reset, "")
+        self.assertEqual(by_bucket["g5"].at_ms, round(at * 1000))
 
     def test_the_reported_quota_enters_the_cache_as_a_fresh_answer(self) -> None:
         at = self._report(at=1_000_000.0)

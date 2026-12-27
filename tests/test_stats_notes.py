@@ -76,3 +76,18 @@ class NotesTest(unittest.TestCase):
         for line in text.splitlines():
             with self.subTest(line=line):
                 self.assertLessEqual(display_width(line), 80)
+
+    def test_the_quota_estimate_lines_fit_an_ordinary_terminal_too(self) -> None:
+        ledger = ledger_of(
+            row(bucket_at(TODAY), model=1532, input=1_000, output=100, cache_read=9_000),
+            row(bucket_at(TODAY), model=1559, input=100, output=10, cache_read=0),
+            models={
+                1532: ModelName("Gemini 4 Neon", "gemini-4-neon"),
+                1559: ModelName("Gemini Helium", "gemini-4-helium"),
+            },
+        )
+        text = view(ledger, columns=80)
+        self.assertIn("额度估算（实验性）", text)
+        for line in text.splitlines():
+            with self.subTest(line=line):
+                self.assertLessEqual(display_width(line), 80)

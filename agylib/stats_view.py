@@ -13,6 +13,7 @@ shows a part as the whole.
 - agylib.stats_query::Period, Source (POS: 用量报告的选项)
 - agylib.stats_rates::SNAPSHOT_DATE, SNAPSHOT_SOURCE, Prices (POS: 模型价目)
 - agylib.stats_style::Look (POS: 用量报告的配色)
+- agylib.quota_estimate::QuotaEstimate (POS: 额度估算)
 - agylib.stats_totals::ACCOUNT_WINDOWS, AccountUsage, ModelUsage, Report (POS: 用量统计的聚合)
 - agylib.stats_usage::Usage (POS: 用量的一组数字)
 - agylib.supervisor_messages::short (POS: 监管提示文案)
@@ -26,6 +27,7 @@ from __future__ import annotations
 from collections import Counter
 
 from agylib import stats_heatmap
+from agylib.quota_estimate import QuotaEstimate
 from agylib.render import display_width, pad_to
 from agylib.stats_format import count, money, percent, seconds, short_date, speed, tokens
 from agylib.stats_query import Period, Source
@@ -230,6 +232,33 @@ def _accounts(report: Report, look: Look) -> list[str]:
     return lines
 
 
+def _quota_estimates(quota: QuotaEstimate, look: Look) -> list[str]:
+    if not any(model.raw_factor is not None for model in quota.models):
+        return []
+    rows = []
+    for model in quota.models:
+        values = []
+        for name in ("5h", "week", "month"):
+            raw = model.windows[name].raw
+            values.append("—" if raw is None else tokens(round(raw)))
+        rows.append([model.label, f"{model.weight:.2f}", *values])
+    header = [look.dim(column) for column in ("模型", "权重", "5 小时", "每周", "每月")]
+    source = "滚动校准" if quota.source == "rolling" else "内置校准"
+    meta = (
+        f"每账号 · {quota.plan} · {source} · {quota.samples} 组样本（{quota.calibrated_at}）；"
+        "非官方估算"
+    )
+    lines = [
+        look.bold("额度估算（实验性）"),
+        *_grid([header, *rows]),
+        look.dim(_INDENT + meta),
+        look.dim(_INDENT + "月为周×30/7外推；按该模型已归因用量中的缓存与输出占比折算 raw tokens"),
+    ]
+    if quota.uncalibrated:
+        lines.append(look.dim(_INDENT + "其他模型尚未校准，未列出"))
+    return lines
+
+
 def _models(report: Report, look: Look) -> list[str]:
     if not report.models:
         return []
@@ -305,6 +334,7 @@ def render_report(
         _period(report, look),
         _models(report, look),
         _accounts(report, look),
+        _quota_estimates(report.quota_estimates, look),
         _recent(report, look),
         _notes(report, prices, look),
     ]

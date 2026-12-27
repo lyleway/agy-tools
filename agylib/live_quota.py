@@ -24,6 +24,7 @@ cache sees its numbers as fresh as agy does.
 - for_session: 为当前监管会话创建 LiveQuota，可令会话默认全屏渲染、不设终端标题、由调用方显示额度；
   不支持的平台返回 None
 - quota_from_status: 状态栏载荷中的账号与额度
+- observation_values: 状态栏载荷中未取整的剩余比例与重置时间
 [POS] 会话实时额度。把 agy 在状态栏里给出的额度并入额度缓存，使正在使用的账号无需单独探测。
 """
 
@@ -44,6 +45,8 @@ from agylib.display_switch import is_enabled
 from agylib.hud import Status, parse
 from agylib.paths import HUD_BIN, HUD_FILE, LIVE_DIR, QUOTA_CACHE, STATUSLINE_BIN, TITLE_FILE
 from agylib.quota import AccountQuota, Bucket, percent_of, reset_epoch
+from agylib.quota_observations import observations_path
+from agylib.quota_observations import record as record_observation
 from agylib.rendering import default_rendering
 from agylib.settings_flag import lists_settings_flag
 from agylib.statusline import install_helper, install_hud, status_line_settings, title_settings
@@ -114,6 +117,39 @@ def quota_from_status(text: str) -> tuple[str, AccountQuota] | None:
         return None
     plan = status.get("plan_tier")
     return email, AccountQuota("ok", buckets, tier_name=plan if isinstance(plan, str) else "")
+
+
+def observation_values(text: str) -> tuple[str, dict[str, tuple[float, str]]] | None:
+    """The account and exact remaining fractions in a status payload; None when unreadable.
+
+    Unlike `quota_from_status`, fractions are kept unrounded so calibration samples do not carry
+    the whole-percent error of the cache.
+    """
+    try:
+        status: object = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(status, dict):
+        return None
+    email, limits = status.get("email"), status.get("quota")
+    if not isinstance(email, str) or not email or not isinstance(limits, dict):
+        return None
+    values: dict[str, tuple[float, str]] = {}
+    for name, key in _BUCKETS.items():
+        raw = limits.get(name)
+        if not isinstance(raw, dict):
+            continue
+        fraction = raw.get("remaining_fraction")
+        if (
+            isinstance(fraction, bool)
+            or not isinstance(fraction, int | float)
+            or not 0 <= fraction <= 1
+        ):
+            continue
+        reset = raw.get("reset_time")
+        used = isinstance(reset, str) and not reset.startswith(_UNUSED_WINDOW_RESET)
+        values[key] = (float(fraction), reset if used and isinstance(reset, str) else "")
+    return (email, values) if values else None
 
 
 def _not_older(reported: Bucket, held: Bucket | None, at: float) -> Bucket:
@@ -289,10 +325,19 @@ class LiveQuota:
             email = listed_as(self._accounts(), reported[0]) if reported else None
             if reported is None or email is None:
                 return
+            observed = observation_values(text)
             with updating(self._cache_path) as cache:
                 entry, at = cache.get(email), stamp / 1e9
                 if entry is not None and entry.latest.at >= at:
                     return
+                if observed is not None and observed[0].lower() == email.lower():
+                    record_observation(
+                        observations_path(self._cache_path),
+                        email,
+                        round(at * 1000),
+                        observed[1],
+                        exact=True,
+                    )
                 cache.record(email, _folded(reported[1], cache.last_known().get(email), at), at)
                 cache.save()
 

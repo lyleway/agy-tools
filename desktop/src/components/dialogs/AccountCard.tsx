@@ -7,6 +7,7 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
+ * - components/dialogs/AccountQuotaEstimate::AccountQuotaEstimate (POS: 卡片里的实验性额度估算)
  * - components/dialogs/AccountSubscription::AccountSubscriptionPanel (POS: 卡片里的订阅与付款)
  * - components/dialogs/AccountTraits::AccountTraits (POS: 卡片里的别名与权重)
  * - components/dialogs/AppAccount::AppInUseNote, AppInUseTag, UseInAppButton (POS: 卡片里的 Antigravity 桌面应用部分)
@@ -54,6 +55,7 @@ import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
 import { TierBadge } from '../ui/TierBadge';
+import { AccountQuotaEstimate } from './AccountQuotaEstimate';
 import { AccountSubscriptionPanel } from './AccountSubscription';
 import { AccountTraits } from './AccountTraits';
 import { AppInUseNote, AppInUseTag, UseInAppButton } from './AppAccount';
@@ -201,6 +203,7 @@ export function AccountCard({
                     : HEALTH_TEXT[health]}
             </p>
           )}
+          <AccountQuotaEstimate account={account} />
           {stale && (
             <p className={`account-card__stale${stale.suggestRelogin ? ' is-urgent' : ''}`}>
               <Icon name="alert" size={13} />

@@ -5,9 +5,10 @@
  * - domain/calendar::dayNumber, isoOf (POS: 日历日期)
  * - domain/usage::USAGE_ACCOUNT_WINDOWS, USAGE_PERIODS, UsageAccount, UsageAccountWindow,
  *   UsageAccountWindowTotals, UsageCost, UsageCoverage, UsageModel, UsageOverview, UsagePeriod,
- *   UsageReport, UsageReports, UsageTotals (POS: 用量报告的数据)
+ *   UsageQuotaEstimate, UsageQuotaModel, UsageQuotaWindow, UsageReport, UsageReports,
+ *   UsageTotals (POS: 用量报告的数据)
  * [OUTPUT]
- * - totals / modelOf / accountOf / accountUsageOf / reportOf / reportsOf / busyReports: 造出完整的用量数字、模型、账号、一份报告、四份报告与一段像样的历史
+ * - totals / modelOf / accountOf / accountUsageOf / quotaEstimatesOf / reportOf / reportsOf / busyReports: 造出完整的用量数字、模型、账号、额度估算、一份报告、四份报告与一段像样的历史
  * [POS] 用量测试的造数。只写测试关心的几个数，其余补上合理的默认值；日期固定，不依赖当天的时钟。
  */
 
@@ -22,6 +23,9 @@ import type {
   UsageModel,
   UsageOverview,
   UsagePeriod,
+  UsageQuotaEstimate,
+  UsageQuotaModel,
+  UsageQuotaWindow,
   UsageReport,
   UsageReports,
   UsageTotals,
@@ -78,6 +82,63 @@ export function accountOf(
   };
 }
 
+const quotaWindowOf = (
+  units: number,
+  low: number,
+  high: number,
+  rawFactor: number,
+): UsageQuotaWindow => ({
+  units,
+  units_low: low,
+  units_high: high,
+  raw: Math.round(units * rawFactor),
+  raw_low: Math.round(low * rawFactor),
+  raw_high: Math.round(high * rawFactor),
+});
+
+const quotaModelOf = (
+  id: string,
+  label: string,
+  weight: number,
+  rawFactor: number,
+): UsageQuotaModel => {
+  const scale = 1 / weight;
+  const week = 37_571_765 * scale;
+  return {
+    id,
+    label,
+    weight,
+    windows: {
+      '5h': quotaWindowOf(9_655_969 * scale, 9_000_909 * scale, 10_583_507 * scale, rawFactor),
+      week: quotaWindowOf(week, 34_651_885 * scale, 41_083_953 * scale, rawFactor),
+      month: quotaWindowOf(
+        week * (30 / 7),
+        34_651_885 * scale * (30 / 7),
+        41_083_953 * scale * (30 / 7),
+        rawFactor,
+      ),
+    },
+  };
+};
+
+export function quotaEstimatesOf(partial: Partial<UsageQuotaEstimate> = {}): UsageQuotaEstimate {
+  return {
+    experimental: true,
+    plan: 'Google AI Pro',
+    calibrated_at: '2026-12-27',
+    samples: 8,
+    source: 'built-in',
+    beta: 5.8,
+    gamma: 0.0375,
+    models: [
+      quotaModelOf('gemini-4-neon', 'Gemini 4 Neon', 1, 6.97),
+      quotaModelOf('gemini-4-helium', 'Gemini Helium', 0.49, 7.07),
+    ],
+    uncalibrated: ['Gemini 4 Carbon', 'Claude Sonnet 5.5'],
+    ...partial,
+  };
+}
+
 export interface ReportOptions {
   period?: UsagePeriod;
   today?: string;
@@ -87,6 +148,7 @@ export interface ReportOptions {
   cost?: Partial<UsageCost>;
   coverage?: Partial<UsageCoverage>;
   overview?: Partial<UsageOverview>;
+  quota_estimates?: UsageQuotaEstimate;
 }
 
 const DAYS_BACK: Record<UsagePeriod, number | null> = { today: 0, '7d': 6, '30d': 29, all: null };
@@ -111,6 +173,7 @@ export function reportOf(options: ReportOptions = {}): UsageReport {
     },
     models: options.models ?? [],
     accounts: options.accounts ?? [],
+    quota_estimates: options.quota_estimates ?? quotaEstimatesOf(),
     overview: {
       everything: totals({ requests: 100 }),
       active_days: 0,

@@ -232,6 +232,83 @@
     }
    }
   ],
+  "quota_estimates": {
+   "experimental": true,
+   "plan": "Google AI Pro",
+   "calibrated_at": "2026-12-27",
+   "samples": 8,
+   "source": "built-in",
+   "beta": 5.8,
+   "gamma": 0.0375,
+   "models": [
+    {
+     "id": "gemini-4-neon",
+     "label": "Gemini 4 Neon",
+     "weight": 1.0,
+     "windows": {
+      "5h": {
+       "units": 9655969,
+       "units_low": 9000909,
+       "units_high": 10583507,
+       "raw": 107706627,
+       "raw_low": 100399820,
+       "raw_high": 118052765
+      },
+      "week": {
+       "units": 37571765,
+       "units_low": 34651885,
+       "units_high": 41083953,
+       "raw": 419090832,
+       "raw_low": 386521296,
+       "raw_high": 458267213
+      },
+      "month": {
+       "units": 161021850,
+       "units_low": 148508079,
+       "units_high": 176074084,
+       "raw": 1796103565,
+       "raw_low": 1656519841,
+       "raw_high": 1964002342
+      }
+     }
+    },
+    {
+     "id": "gemini-4-helium",
+     "label": "Gemini Helium",
+     "weight": 0.49,
+     "windows": {
+      "5h": {
+       "units": 19706059,
+       "units_low": 18369202,
+       "units_high": 21598994,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      },
+      "week": {
+       "units": 76677071,
+       "units_low": 70718133,
+       "units_high": 83844802,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      },
+      "month": {
+       "units": 328616020,
+       "units_low": 303077711,
+       "units_high": 359334866,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      }
+     }
+    }
+   ],
+   "uncalibrated": [
+    "Claude Sonnet 5.5",
+    "Gemini 4 Carbon"
+   ]
+  },
   "sources": {
    "cli": {
     "requests": 124,
@@ -804,6 +881,83 @@
     }
    }
   ],
+  "quota_estimates": {
+   "experimental": true,
+   "plan": "Google AI Pro",
+   "calibrated_at": "2026-12-27",
+   "samples": 8,
+   "source": "built-in",
+   "beta": 5.8,
+   "gamma": 0.0375,
+   "models": [
+    {
+     "id": "gemini-4-neon",
+     "label": "Gemini 4 Neon",
+     "weight": 1.0,
+     "windows": {
+      "5h": {
+       "units": 9655969,
+       "units_low": 9000909,
+       "units_high": 10583507,
+       "raw": 107706627,
+       "raw_low": 100399820,
+       "raw_high": 118052765
+      },
+      "week": {
+       "units": 37571765,
+       "units_low": 34651885,
+       "units_high": 41083953,
+       "raw": 419090832,
+       "raw_low": 386521296,
+       "raw_high": 458267213
+      },
+      "month": {
+       "units": 161021850,
+       "units_low": 148508079,
+       "units_high": 176074084,
+       "raw": 1796103565,
+       "raw_low": 1656519841,
+       "raw_high": 1964002342
+      }
+     }
+    },
+    {
+     "id": "gemini-4-helium",
+     "label": "Gemini Helium",
+     "weight": 0.49,
+     "windows": {
+      "5h": {
+       "units": 19706059,
+       "units_low": 18369202,
+       "units_high": 21598994,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      },
+      "week": {
+       "units": 76677071,
+       "units_low": 70718133,
+       "units_high": 83844802,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      },
+      "month": {
+       "units": 328616020,
+       "units_low": 303077711,
+       "units_high": 359334866,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      }
+     }
+    }
+   ],
+   "uncalibrated": [
+    "Claude Sonnet 5.5",
+    "Gemini 4 Carbon"
+   ]
+  },
   "sources": {
    "cli": {
     "requests": 680,
@@ -1376,6 +1530,83 @@
     }
    }
   ],
+  "quota_estimates": {
+   "experimental": true,
+   "plan": "Google AI Pro",
+   "calibrated_at": "2026-12-27",
+   "samples": 8,
+   "source": "built-in",
+   "beta": 5.8,
+   "gamma": 0.0375,
+   "models": [
+    {
+     "id": "gemini-4-neon",
+     "label": "Gemini 4 Neon",
+     "weight": 1.0,
+     "windows": {
+      "5h": {
+       "units": 9655969,
+       "units_low": 9000909,
+       "units_high": 10583507,
+       "raw": 107706627,
+       "raw_low": 100399820,
+       "raw_high": 118052765
+      },
+      "week": {
+       "units": 37571765,
+       "units_low": 34651885,
+       "units_high": 41083953,
+       "raw": 419090832,
+       "raw_low": 386521296,
+       "raw_high": 458267213
+      },
+      "month": {
+       "units": 161021850,
+       "units_low": 148508079,
+       "units_high": 176074084,
+       "raw": 1796103565,
+       "raw_low": 1656519841,
+       "raw_high": 1964002342
+      }
+     }
+    },
+    {
+     "id": "gemini-4-helium",
+     "label": "Gemini Helium",
+     "weight": 0.49,
+     "windows": {
+      "5h": {
+       "units": 19706059,
+       "units_low": 18369202,
+       "units_high": 21598994,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      },
+      "week": {
+       "units": 76677071,
+       "units_low": 70718133,
+       "units_high": 83844802,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      },
+      "month": {
+       "units": 328616020,
+       "units_low": 303077711,
+       "units_high": 359334866,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      }
+     }
+    }
+   ],
+   "uncalibrated": [
+    "Claude Sonnet 5.5",
+    "Gemini 4 Carbon"
+   ]
+  },
   "sources": {
    "cli": {
     "requests": 3327,
@@ -1948,6 +2179,83 @@
     }
    }
   ],
+  "quota_estimates": {
+   "experimental": true,
+   "plan": "Google AI Pro",
+   "calibrated_at": "2026-12-27",
+   "samples": 8,
+   "source": "built-in",
+   "beta": 5.8,
+   "gamma": 0.0375,
+   "models": [
+    {
+     "id": "gemini-4-neon",
+     "label": "Gemini 4 Neon",
+     "weight": 1.0,
+     "windows": {
+      "5h": {
+       "units": 9655969,
+       "units_low": 9000909,
+       "units_high": 10583507,
+       "raw": 107706627,
+       "raw_low": 100399820,
+       "raw_high": 118052765
+      },
+      "week": {
+       "units": 37571765,
+       "units_low": 34651885,
+       "units_high": 41083953,
+       "raw": 419090832,
+       "raw_low": 386521296,
+       "raw_high": 458267213
+      },
+      "month": {
+       "units": 161021850,
+       "units_low": 148508079,
+       "units_high": 176074084,
+       "raw": 1796103565,
+       "raw_low": 1656519841,
+       "raw_high": 1964002342
+      }
+     }
+    },
+    {
+     "id": "gemini-4-helium",
+     "label": "Gemini Helium",
+     "weight": 0.49,
+     "windows": {
+      "5h": {
+       "units": 19706059,
+       "units_low": 18369202,
+       "units_high": 21598994,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      },
+      "week": {
+       "units": 76677071,
+       "units_low": 70718133,
+       "units_high": 83844802,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      },
+      "month": {
+       "units": 328616020,
+       "units_low": 303077711,
+       "units_high": 359334866,
+       "raw": null,
+       "raw_low": null,
+       "raw_high": null
+      }
+     }
+    }
+   ],
+   "uncalibrated": [
+    "Claude Sonnet 5.5",
+    "Gemini 4 Carbon"
+   ]
+  },
   "sources": {
    "cli": {
     "requests": 11086,

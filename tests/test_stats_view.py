@@ -269,6 +269,27 @@ class ModelsBlockTest(unittest.TestCase):
         self.assertNotIn("来源", view(busy_ledger()))
 
 
+class QuotaEstimateBlockTest(unittest.TestCase):
+    def test_calibrated_models_list_weights_raw_estimates_and_the_warning(self) -> None:
+        helium = ModelName("Gemini Helium", "gemini-4-helium")
+        ledger = ledger_of(
+            row(bucket_at(TODAY), model=1532, input=1_000, output=100, cache_read=9_000),
+            row(bucket_at(TODAY), model=1559, input=100, output=10, cache_read=0),
+            models={1532: ModelName("Gemini 4 Neon", "gemini-4-neon"), 1559: helium},
+        )
+        lines = block(view(ledger), "额度估算（实验性）")
+        self.assertTrue(lines[0].startswith("额度估算（实验性）"))
+        rows = [re.split(r"\s{2,}", line.strip()) for line in lines[1:4]]
+        self.assertEqual([row[0] for row in rows], ["模型", "Gemini 4 Neon", "Gemini Helium"])
+        self.assertEqual([row[1] for row in rows], ["权重", "1.00", "0.49"])
+        self.assertIn("内置校准 · 8 组样本（2026-12-27）；非官方估算", "\n".join(lines))
+        self.assertIn("月为周", "\n".join(lines))
+
+    def test_without_any_calibrated_model_usage_the_block_is_omitted(self) -> None:
+        text = view(busy_ledger())
+        self.assertNotIn("额度估算", text)
+
+
 class AccountsBlockTest(unittest.TestCase):
     def accounts_ledger(self) -> Ledger:
         return ledger_of(

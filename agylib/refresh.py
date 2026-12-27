@@ -13,6 +13,7 @@ network stretches every one of them.
 - agylib.paths::MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE (POS: 文件路径常量)
 - agylib.probe_home::ProbeHome (POS: 探测专用配置目录)
 - agylib.quota::AccountQuota (POS: 额度模型与解析)
+- agylib.quota_observations::observations_path, record (POS: 额度观察日志)
 - agylib.usage_cache::changing, needs_probe, UsageCache (POS: 额度缓存)
 [OUTPUT]
 - refresh_stale: 并发刷新过期的额度与清单；need_report 时最新回答不是额度报告的账号也重新询问
@@ -37,6 +38,8 @@ from agylib.errors import ProbeCancelledError
 from agylib.paths import MODELS_CACHE, PROBE_HOMES_DIR, QUOTA_CACHE
 from agylib.probe_home import ProbeHome
 from agylib.quota import AccountQuota
+from agylib.quota_observations import observations_path
+from agylib.quota_observations import record as record_observation
 from agylib.usage_cache import UsageCache, changing, needs_probe
 
 # Answers that prove the network reaches Google: failures next to them are worth a retry.
@@ -176,6 +179,20 @@ class _Run:
                 self._cache.record(email, res.quota, now)
                 self._cache.retain(self._accounts)
                 self._cache.save()
+            if res.quota.status == "ok":
+                values = {
+                    key: (bucket.pct / 100.0, bucket.reset)
+                    for key, bucket in res.quota.buckets.items()
+                    if bucket.pct >= 0
+                }
+                if values:
+                    record_observation(
+                        observations_path(self._cache.path),
+                        email,
+                        round(now * 1000),
+                        values,
+                        exact=False,
+                    )
             if res.quota.status == "ok" and res.models_fetched:
                 self._catalog.absorb_disk_changes()
                 self._catalog.record(email, res.models, now)

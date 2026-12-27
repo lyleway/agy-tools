@@ -7,6 +7,7 @@
 - agylib.accounts::AccountError, AccountStore, load_accounts, parse_login (POS: 账号与槽位仓库)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.paths::ACCOUNTS_FILE, MODELS_CACHE, QUOTA_CACHE, ROTATION_GROUPS_FILE (POS: 文件路径常量)
+- agylib.quota_estimate::QuotaEstimate, quota_json (POS: 额度估算)
 - agylib.rotation_groups::RotationGroups, load_rotation_groups (POS: 轮换分组)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
@@ -26,6 +27,7 @@ from agylib.account_weights import DEFAULT_WEIGHT, load_weights
 from agylib.accounts import AccountError, AccountStore, load_accounts, parse_login
 from agylib.catalog import ModelCatalog
 from agylib.paths import ACCOUNTS_FILE, MODELS_CACHE, QUOTA_CACHE, ROTATION_GROUPS_FILE
+from agylib.quota_estimate import QuotaEstimate, quota_json
 from agylib.rotation_groups import RotationGroups, load_rotation_groups
 from agylib.usage_cache import UsageCache
 
@@ -114,6 +116,7 @@ def snapshot(
     weights_file: Path | None = None,
     aliases_file: Path | None = None,
     subscriptions_file: Path | None = None,
+    quota_estimates: QuotaEstimate | None = None,
 ) -> JsonObject:
     """Every listed account in list order, and the account the slot holds right now.
 
@@ -144,6 +147,8 @@ def snapshot(
             for email in emails
         ],
     }
+    if quota_estimates is not None:
+        data["quota_estimates"] = quota_json(quota_estimates)
     if app_email is not None:
         data["app_email"] = app_email
         if app_auto_group is not None and app_auto_group in groups.members:

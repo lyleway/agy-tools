@@ -11,6 +11,8 @@
  * [POS] 领域类型。账号、额度、模型、会话与健康检查的数据形状，与核心的 JSON 一致。
  */
 
+import type { UsageQuotaEstimate } from './usage';
+
 export type Family = 'gemini' | 'claude';
 export type QuotaKey = 'gw' | 'g5' | 'cw' | 'c5';
 
@@ -93,6 +95,8 @@ export interface Account {
 export interface AccountsSnapshot {
   slot_email: string | null;
   accounts: Account[];
+  /** Experimental per-account quota estimates; absent from older cores or an empty snapshot. */
+  quota_estimates?: UsageQuotaEstimate;
   /**
    * The account the Antigravity app is signed in with. Absent where this app cannot switch it
    * and while the app has no login (or one that cannot be read).

@@ -26,6 +26,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
 
+from agylib.quota_estimate import Calibration, QuotaEstimate, estimate
 from agylib.stats_ledger import Ledger
 from agylib.stats_overview import Overview, build_overview
 from agylib.stats_query import Period, Query, Source
@@ -103,6 +104,8 @@ class Report:
     models: tuple[ModelUsage, ...]
     # Attributed accounts by all-time tokens, the unattributed record last.
     accounts: tuple[AccountUsage, ...]
+    # Experimental per-account token-quota estimates; not an official quota.
+    quota_estimates: QuotaEstimate
     recent: tuple[DayUsage, ...]
     by_source: Mapping[str, Usage]
     overview: Overview
@@ -280,10 +283,12 @@ def build_report(
     today: date,
     zone: tzinfo | None = None,
     now: datetime | None = None,
+    calibration: Calibration | None = None,
 ) -> Report:
     """The report `query` asks for as of `today` in `zone` (the machine's own when None).
 
-    `now` anchors the rolling 5-hour account window; None reads the clock.
+    `now` anchors the rolling 5-hour account window; None reads the clock. `calibration` overrides
+    the built-in quota-estimate parameters when a rolling calibration was fitted.
     """
     days_back = _PERIOD_DAYS.get(query.period)
     since = today - timedelta(days=days_back - 1) if days_back else None
@@ -339,6 +344,7 @@ def build_report(
         costs=Costs(spent, saved, unpriced),
         models=tuple(rows),
         accounts=tuple(accounts),
+        quota_estimates=estimate(ledger, calibration),
         recent=tuple(
             DayUsage(day, per_day.get(day, Usage()), tally.recent_cost.get(day, 0.0))
             for day in recent_days

@@ -2,6 +2,8 @@
 
 [INPUT]
 - agylib.cli_env::Environment, emit (POS: agy-core 命令的共用底座)
+- agylib.quota_calibration::calibrate (POS: 额度估算的滚动校准)
+- agylib.quota_observations::load, observations_path (POS: 额度观察日志)
 - agylib.state_file::try_exclusive, wait_exclusive (POS: 共享状态文件)
 - agylib.stats_json::periods_json, report_json (POS: 用量报告的机器可读形式)
 - agylib.stats_ledger::Ledger, load_ledger (POS: 用量账本)
@@ -28,6 +30,9 @@ import sys
 from datetime import date, datetime
 
 from agylib.cli_env import Environment, emit
+from agylib.quota_calibration import calibrate
+from agylib.quota_observations import load as load_observations
+from agylib.quota_observations import observations_path
 from agylib.state_file import try_exclusive, wait_exclusive
 from agylib.stats_json import periods_json, report_json
 from agylib.stats_ledger import Ledger, load_ledger
@@ -122,10 +127,11 @@ def run_stats(args: argparse.Namespace, env: Environment) -> int:
     prices = load_prices(env.stats.rates_file)
     now = datetime.now()
     today = date.today()
+    calibration = calibrate(ledger, load_observations(observations_path(env.stats.ledger_file)))
     if args.all_periods:
-        emit(periods_json(ledger, query, prices, pending, today, now=now))
+        emit(periods_json(ledger, query, prices, pending, today, now=now, calibration=calibration))
         return 0
-    report = build_report(ledger, query, prices, today=today, now=now)
+    report = build_report(ledger, query, prices, today=today, now=now, calibration=calibration)
     if query.as_json:
         emit(report_json(report, prices, pending))
         return 0

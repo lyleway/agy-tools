@@ -25,6 +25,9 @@ per line. `launch` is different: it becomes the terminal session itself.
 - agylib.hooks (POS: agy 钩子配置)
 - agylib.inventory (POS: 账号清单快照)
 - agylib.probe_home::ProbeHome (POS: 探测专用配置目录)
+- agylib.quota_calibration::calibrate (POS: 额度估算的滚动校准)
+- agylib.quota_estimate::estimate (POS: 额度估算)
+- agylib.quota_observations::load, observations_path (POS: 额度观察日志)
 - agylib.refresh::Progress, refresh_stale (POS: 额度与清单刷新)
 - agylib.roster (POS: 账号名单编辑)
 - agylib.rotation_groups (POS: 轮换分组)
@@ -71,7 +74,12 @@ from agylib.cli_terminal import run_terminal
 from agylib.conversation_meta import SummaryReader, latest_conversation_model
 from agylib.errors import UserFacingError
 from agylib.probe_home import ProbeHome
+from agylib.quota_calibration import calibrate
+from agylib.quota_estimate import estimate
+from agylib.quota_observations import load as load_observations
+from agylib.quota_observations import observations_path
 from agylib.refresh import Progress, refresh_stale
+from agylib.stats_ledger import load_ledger
 from agylib.termination import exit_on_termination
 
 # `--help` tells what the command is for; the index of imports after it is for developers.
@@ -138,6 +146,8 @@ def _guard(_args: argparse.Namespace, _env: Environment) -> int:
 
 
 def _accounts(_args: argparse.Namespace, env: Environment) -> int:
+    ledger = load_ledger(env.stats.ledger_file)
+    calibration = calibrate(ledger, load_observations(observations_path(env.stats.ledger_file)))
     emit(
         inventory.snapshot(
             env.store,
@@ -151,6 +161,7 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             env.account_weights_file,
             env.account_aliases_file,
             env.account_subscriptions_file,
+            estimate(ledger, calibration),
         )
     )
     return 0

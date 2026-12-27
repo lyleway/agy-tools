@@ -8,6 +8,8 @@ background, the answer says it is not complete, and the next `/stats` is.
 [INPUT]
 - agylib._platform::spawn_detached (POS: 平台分发入口)
 - agylib.paths::AGY_CORE_BIN (POS: 文件路径常量)
+- agylib.quota_calibration::calibrate (POS: 额度估算的滚动校准)
+- agylib.quota_observations::load, observations_path (POS: 额度观察日志)
 - agylib.state_file::try_exclusive (POS: 共享状态文件)
 - agylib.stats_json::report_json (POS: 用量报告的机器可读形式)
 - agylib.stats_ledger::load_ledger (POS: 用量账本)
@@ -35,6 +37,9 @@ from datetime import date
 
 from agylib import _platform
 from agylib.paths import AGY_CORE_BIN
+from agylib.quota_calibration import calibrate
+from agylib.quota_observations import load as load_observations
+from agylib.quota_observations import observations_path
 from agylib.state_file import try_exclusive
 from agylib.stats_json import report_json
 from agylib.stats_ledger import load_ledger
@@ -77,7 +82,8 @@ def stats_reply(
     if held and behind:
         start_reader()
     prices = load_prices(settings.rates_file)
-    report = build_report(ledger, query, prices, today=today)
+    calibration = calibrate(ledger, load_observations(observations_path(settings.ledger_file)))
+    report = build_report(ledger, query, prices, today=today, calibration=calibration)
     if query.as_json:
         # Indented, so no line is long enough for the session's screen to break it in two.
         return json.dumps(report_json(report, prices, behind), ensure_ascii=False, indent=2)

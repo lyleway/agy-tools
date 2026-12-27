@@ -14,6 +14,8 @@ from agylib.backoff import RETRY_AFTER_SECONDS
 from agylib.errors import ProbeCancelledError
 from agylib.probe import AgyResult
 from agylib.quota import AccountQuota
+from agylib.quota_observations import load as load_observations
+from agylib.quota_observations import observations_path
 from agylib.refresh import Progress
 from agylib.token_slot import format_backup_payload, format_file_slot
 from agylib.usage_cache import (
@@ -60,6 +62,14 @@ class RefreshTest(RefreshHarness):
         for email in ACCOUNTS:
             self.assertEqual(self._status(cache, email), ("ok", 0))
             self.assertEqual(UsageCache.load(self.cache_path).get(email), cache.get(email))
+
+    def test_a_probe_records_its_rounded_readings_beside_the_cache(self) -> None:
+        self._refresh()
+        observations = load_observations(observations_path(self.cache_path))
+        self.assertEqual({item.account for item in observations}, set(ACCOUNTS))
+        self.assertTrue(all(not item.exact for item in observations))
+        self.assertTrue(all(item.at_ms == round(NOW * 1000) for item in observations))
+        self.assertTrue(any(item.bucket == "g5" for item in observations))
 
     def test_only_stale_accounts_are_probed(self) -> None:
         ok = account_probe.quota_from_result(GOOD)

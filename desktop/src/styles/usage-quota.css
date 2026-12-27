@@ -1,0 +1,116 @@
+/* The usage panel's experimental quota estimate: model weights and 5h / week / month token estimates. */
+.usage-quota {
+  overflow: hidden;
+}
+.usage-quota__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.usage-quota__caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.usage-quota__table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+.usage-quota__model-head,
+.usage-quota__weight-head,
+.usage-quota__window {
+  padding: 4px 6px 7px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.usage-quota__model-head {
+  width: 30%;
+  text-align: left;
+}
+.usage-quota__weight-head {
+  width: 12%;
+}
+.usage-quota__window {
+  width: 19.3%;
+}
+.usage-quota__model-head:first-child {
+  padding-left: 2px;
+}
+.usage-quota__table td:last-child,
+.usage-quota__table th:last-child {
+  padding-right: 2px;
+}
+.usage-quota-row > th,
+.usage-quota-row > td {
+  padding: 7px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  transition: background var(--fast) var(--ease);
+}
+.usage-quota-row:last-child > th,
+.usage-quota-row:last-child > td {
+  border-bottom: 0;
+}
+.usage-quota-row:hover > th,
+.usage-quota-row:hover > td {
+  background: var(--bg-hover);
+}
+.usage-quota__model {
+  min-width: 0;
+  padding-left: 2px !important;
+  font-weight: 600;
+  text-align: left;
+}
+.usage-quota__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.usage-quota__weight {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.usage-quota__value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.usage-quota__value.is-empty .usage-quota__number {
+  color: var(--text-3);
+  font-weight: 450;
+}
+.usage-quota__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 7px 0 0;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.usage-quota__note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-3);
+}

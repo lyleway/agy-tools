@@ -4,6 +4,7 @@
  * [INPUT]
  * - domain/accountTraits::WEIGHT_DEFAULT (POS: 账号的权重与别名)
  * - domain/types::Account, AccountsSnapshot, Model, ModelGroups, Quota, QuotaKey, RecentConversation (POS: 领域类型)
+ * - domain/usage::UsageQuotaEstimate, UsageQuotaModel, UsageQuotaWindow (POS: 用量报告的数据)
  * [OUTPUT]
  * - account / quotaOf / sampleSnapshot / sampleConversations: 构造样例账号、额度、快照与最近会话
  * - STANDARD_LIST / GEMINI_4_LIST / STANDARD_MODELS / GEMINI_4_MODELS: 两种账号的模型清单
@@ -20,6 +21,11 @@ import type {
   QuotaKey,
   RecentConversation,
 } from '../domain/types';
+import type {
+  UsageQuotaEstimate,
+  UsageQuotaModel,
+  UsageQuotaWindow,
+} from '../domain/usage';
 
 const HOUR = 3_600_000;
 
@@ -114,10 +120,67 @@ export function account(email: string, overrides: Partial<Account> = {}): Accoun
   };
 }
 
+const sampleWindow = (
+  units: number,
+  low: number,
+  high: number,
+  rawFactor: number,
+): UsageQuotaWindow => ({
+  units,
+  units_low: low,
+  units_high: high,
+  raw: Math.round(units * rawFactor),
+  raw_low: Math.round(low * rawFactor),
+  raw_high: Math.round(high * rawFactor),
+});
+
+function sampleQuotaModel(
+  id: string,
+  label: string,
+  weight: number,
+  rawFactor: number,
+): UsageQuotaModel {
+  const scale = 1 / weight;
+  const week = 37_571_765 * scale;
+  return {
+    id,
+    label,
+    weight,
+    windows: {
+      '5h': sampleWindow(9_655_969 * scale, 9_000_909 * scale, 10_583_507 * scale, rawFactor),
+      week: sampleWindow(week, 34_651_885 * scale, 41_083_953 * scale, rawFactor),
+      month: sampleWindow(
+        week * (30 / 7),
+        34_651_885 * scale * (30 / 7),
+        41_083_953 * scale * (30 / 7),
+        rawFactor,
+      ),
+    },
+  };
+}
+
+function sampleQuotaEstimate(): UsageQuotaEstimate {
+  return {
+    experimental: true,
+    plan: 'Google AI Pro',
+    calibrated_at: '2026-12-27',
+    samples: 8,
+    source: 'built-in',
+    beta: 5.8,
+    gamma: 0.0375,
+    models: [
+      sampleQuotaModel('gemini-4-neon', 'Gemini 4 Neon', 1, 6.97),
+      sampleQuotaModel('gemini-4-helium', 'Gemini Helium', 0.49, 7.07),
+    ],
+    uncalibrated: ['Gemini 4 Carbon', 'Claude Sonnet 5.5'],
+  };
+}
+
 export function sampleSnapshot(): AccountsSnapshot {
   return {
     slot_email: 'alice@gmail.com',
     app_email: 'bob.work@gmail.com',
+    quota_estimates: sampleQuotaEstimate(),
     accounts: [
       account('alice@gmail.com', {
         tier: { id: 'g1-ultra-tier', name: 'Google AI Ultra' },

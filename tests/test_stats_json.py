@@ -27,12 +27,17 @@ ALPHA = ModelName("Alpha Test", "alpha-test")
 PRICES = Prices({"alpha-test": Rate(1.0, 2.0, 0.5)}, ignored=("odd",))
 
 
-def document(*, pending: int = 0, query: Query | None = None) -> dict[str, object]:
-    ledger = ledger_of(
-        row(bucket_at(TODAY), requests=10, input=1_000_000, output=200_000, cache_read=9_000_000),
-        row(bucket_at(days_ago(40)), requests=2, input=5, output=5, cache_read=0),
-        models={1532: ALPHA},
-    )
+def document(
+    *, pending: int = 0, query: Query | None = None, ledger: Ledger | None = None
+) -> dict[str, object]:
+    if ledger is None:
+        ledger = ledger_of(
+            row(
+                bucket_at(TODAY), requests=10, input=1_000_000, output=200_000, cache_read=9_000_000
+            ),
+            row(bucket_at(days_ago(40)), requests=2, input=5, output=5, cache_read=0),
+            models={1532: ALPHA},
+        )
     ledger.entries["/db/2.db"] = entry_of(source="desktop", stamp="s", damaged=3, readable=False)
     return report_json(report(ledger, query, prices=PRICES), PRICES, pending)
 
@@ -134,6 +139,36 @@ class ReportJsonTest(unittest.TestCase):
         data = report_json(report(ledger_of()), Prices({}), 0)
         overview = section(data, "overview")
         self.assertEqual((overview["peak"], overview["daily_tokens"]), (None, {}))
+
+
+class QuotaEstimateJsonTest(unittest.TestCase):
+    def test_the_experimental_estimate_is_given_with_its_formula_ranges_and_uncalibrated_models(
+        self,
+    ) -> None:
+        ledger = ledger_of(
+            row(bucket_at(TODAY), model=1532, input=1_000, output=100, cache_read=9_000),
+            models={1532: ModelName("Gemini 4 Neon", "gemini-4-neon")},
+        )
+        quota = document(ledger=ledger)["quota_estimates"]
+        assert isinstance(quota, dict)
+        self.assertEqual(
+            (quota["experimental"], quota["plan"], quota["samples"], quota["source"]),
+            (True, "Google AI Pro", 8, "built-in"),
+        )
+        self.assertEqual((quota["beta"], quota["gamma"]), (5.8, 0.0375))
+        self.assertEqual(quota["uncalibrated"], [])
+        models = quota["models"]
+        assert isinstance(models, list)
+        self.assertEqual([model["id"] for model in models], ["gemini-4-neon", "gemini-4-helium"])
+        neon = models[0]
+        self.assertEqual((neon["label"], neon["weight"]), ("Gemini 4 Neon", 1.0))
+        self.assertEqual(list(neon["windows"]), ["5h", "week", "month"])
+        self.assertEqual(neon["windows"]["5h"]["units"], 9_655_969)
+        self.assertEqual(neon["windows"]["5h"]["units_low"], 9_000_909)
+        self.assertEqual(neon["windows"]["5h"]["units_high"], 10_583_507)
+        self.assertIsNotNone(neon["windows"]["5h"]["raw"])
+        self.assertEqual(models[1]["weight"], 0.49)
+        self.assertIsNone(models[1]["windows"]["5h"]["raw"])
 
 
 class PeriodsJsonTest(unittest.TestCase):
