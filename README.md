@@ -12,17 +12,17 @@ Screenshots show the app's simulated demo data, not a real account.
 
 ![Context usage details from the session header](assets/preview-context.png)
 
-![Usage statistics panel with per-account token usage](assets/preview-usage.png)
+![Usage statistics panel with per-account token usage and an experimental quota-estimate card](assets/preview-usage.png)
 
 ![New session: auto-rotation or a specific account](assets/preview-new-session.png)
 
 ![Account management: quotas, rotation groups, weights, aliases, subscription details and Antigravity auto-switch](assets/preview-accounts.png)
 
-![Subscription and payment details on an account card](assets/preview-subscription.png)
+![Subscription and payment details with the renewal reminder on an account card](assets/preview-subscription.png)
 
 ![Terminal settings: terminal commands and session display switches](assets/preview-terminal.png)
 
-![macOS menu bar tray](assets/preview-tray.png)
+![macOS menu bar tray with the renewal reminder](assets/preview-tray.png)
 
 ## Install
 
