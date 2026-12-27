@@ -10,7 +10,7 @@
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf / unlistedWindowNote: 额度读取与无数据窗口的说明
  * - healthOf / selectable / isSpent / bestAccount / autoPick / orderByQuota / staleReason / verifyUrlOf:
- *   健康度、额度是否全部用尽、额度最多的账号、自动选号、有额度账号优先的排序、失败说明与账号验证链接
+ *   健康度、额度是否全部用尽、按权重与额度重置紧迫度自动选号、有额度账号优先的排序、失败说明与账号验证链接
  * - Tone / AccountHealth / StaleReason / HEALTH_TEXT: 额度档位、账号健康度、旧额度的失败说明与各健康度的说明文案
  * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
@@ -19,7 +19,7 @@
  */
 
 import { capable } from './catalog';
-import { resetPassed } from './format';
+import { parseReset, resetPassed } from './format';
 import { membersOf } from './rotation';
 import type { Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey } from './types';
 
@@ -137,9 +137,57 @@ export function selectable(account: Account): boolean {
   return !REFUSED.includes(healthOf(account));
 }
 
+/** What automatic switching compares between accounts, in the core `rank`'s order. */
+interface PickRank {
+  weight: number;
+  qualified: boolean;
+  urgency: number;
+  pct: number;
+}
+
+/** Quota of the bottleneck window about to expire per hour; 0 when it has no future reset. */
+function urgencyOf(quota: Quota, family: Family | null, now: number): number {
+  if (quota.state !== 'ok') return 0;
+  const shares: { key: QuotaKey; pct: number }[] = [];
+  for (const key of family ? FAMILY_KEYS[family] : ALL_KEYS) {
+    const pct = bucketPct(quota.buckets?.[key], now);
+    if (pct !== null) shares.push({ key, pct });
+  }
+  if (shares.length === 0) return 0;
+  const bottleneck = Math.min(...shares.map((share) => share.pct));
+  if (bottleneck <= 0) return 0;
+  const ends = shares
+    .filter((share) => share.pct === bottleneck)
+    .map((share) => parseReset(quota.buckets?.[share.key]?.reset ?? ''))
+    .filter((at): at is number => at !== null && at > now);
+  if (ends.length === 0) return 0;
+  return bottleneck / ((Math.min(...ends) - now) / 3_600_000);
+}
+
+function rankOf(account: Account, family: Family | null, now: number): PickRank {
+  const pct = remaining(account.quota, family, now) ?? 0;
+  return {
+    weight: account.weight,
+    qualified: pct >= LOW_PCT,
+    urgency: urgencyOf(account.quota, family, now),
+    pct,
+  };
+}
+
+/** Whether `candidate` beats `current` by weight, enough quota, expiry urgency, then quota. */
+function better(candidate: PickRank, current: PickRank): boolean {
+  if (candidate.weight !== current.weight) return candidate.weight > current.weight;
+  if (candidate.qualified !== current.qualified) return candidate.qualified;
+  if (candidate.urgency !== current.urgency) return candidate.urgency > current.urgency;
+  return candidate.pct > current.pct;
+}
+
 /**
- * The account of `pool` with the most quota left among those that can run `modelId` (see
- * `capable`; `everyone` is every listed account) and can be used; null when there is none.
+ * The account of `pool` automatic switching would prefer among those that can run `modelId`
+ * (see `capable`; `everyone` is every listed account) and can be used; null when there is none.
+ * As in the core `rank`: the heavier account comes first, then one with enough quota
+ * (`LOW_PCT`), then the bottleneck window whose quota expires soonest per hour (quota / hours
+ * until reset), then more quota left; ties keep list order.
  */
 export function bestAccount(
   pool: readonly Account[],
@@ -149,12 +197,12 @@ export function bestAccount(
   everyone: readonly Account[] = pool,
 ): Account | null {
   let best: Account | null = null;
-  let bestPct = -1;
+  let bestRank: PickRank | null = null;
   for (const account of capable(pool, modelId, everyone).filter(selectable)) {
-    const pct = remaining(account.quota, family, now) ?? 0;
-    if (pct > bestPct) {
+    const rank = rankOf(account, family, now);
+    if (bestRank === null || better(rank, bestRank)) {
       best = account;
-      bestPct = pct;
+      bestRank = rank;
     }
   }
   return best;

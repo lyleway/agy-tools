@@ -4,7 +4,7 @@
 - agylib.account_weights::DEFAULT_WEIGHT, load_weights (POS: 账号权重)
 - agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
-- agylib.quota::AccountQuota, BUCKET_KEYS, BUCKET_LABELS (POS: 额度模型与解析)
+- agylib.quota::AccountQuota, BUCKET_KEYS, BUCKET_LABELS, reset_epoch (POS: 额度模型与解析)
 - agylib.refresh::refresh_stale (POS: 额度与清单刷新)
 - agylib.rotation_groups::Peers (POS: 轮换分组)
 - agylib.usage_cache::Entry, UsageCache (POS: 额度缓存)
@@ -13,15 +13,16 @@
   还剩多少；选号函数的类型
 - UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 会话模型须由候选账号列出（capable），模型家族用于启动选号，没人能接手时说明原因
-- rank / score: 按用户设置的权重、再按额度给候选排序
+- rank / score: 按用户设置的权重、剩余额度与窗口重置紧迫度给候选排序
 - Family / family_of: 模型家族（gemini、claude）与模型名所属的家族
-[POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按权重与额度排序，查不清时据实
-      说明。
+[POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按权重与额度易腐度排序，查不清时
+      据实说明。
 """
 
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, NamedTuple
@@ -29,7 +30,7 @@ from typing import Literal, NamedTuple
 from agylib.account_weights import DEFAULT_WEIGHT, load_weights
 from agylib.accounts import AccountError, AccountStore, load_accounts
 from agylib.catalog import Model, ModelCatalog
-from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota
+from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota, reset_epoch
 from agylib.refresh import refresh_stale
 from agylib.rotation_groups import Peers
 from agylib.usage_cache import Entry, UsageCache
@@ -139,6 +140,13 @@ def _family_pcts(quota: AccountQuota, family: Family | None) -> dict[str, int]:
     return {key: quota.buckets[key].pct if key in quota.buckets else -1 for key in keys}
 
 
+def _bottleneck(quota: AccountQuota, family: Family | None) -> int:
+    """Smallest remaining share across the family's buckets; -1 when unusable or unknown."""
+    if quota.status != "ok":
+        return -1
+    return min((pct for pct in _family_pcts(quota, family).values() if pct >= 0), default=-1)
+
+
 def score(quota: AccountQuota, family: Family | None) -> int:
     """Smallest remaining share across the buckets the report has a figure for; -1 if none.
 
@@ -146,9 +154,29 @@ def score(quota: AccountQuota, family: Family | None) -> int:
     without a figure says nothing: it neither limits the account nor rules it out. An account
     that is not usable, or whose report has no figure at all for the family, scores -1.
     """
-    if quota.status != "ok":
-        return -1
-    return min((pct for pct in _family_pcts(quota, family).values() if pct >= 0), default=-1)
+    return _bottleneck(quota, family)
+
+
+def _urgency(quota: AccountQuota, family: Family | None, now: float) -> float:
+    """Quota of the bottleneck window expiring per hour; 0 when it has no known deadline.
+
+    A reset that is missing (a window nobody has used), unreadable or already past says nothing
+    about quota about to be lost, so the account carries no urgency. When buckets tie for the
+    bottleneck, the earliest reset ahead is the one that will limit the account first.
+    """
+    bottleneck = _bottleneck(quota, family)
+    if bottleneck <= 0:
+        return 0.0
+    ends: list[float] = []
+    for key, pct in _family_pcts(quota, family).items():
+        if pct != bottleneck:
+            continue
+        moment = reset_epoch(quota.buckets[key].reset)
+        if moment is not None and moment > now:
+            ends.append(moment)
+    if not ends:
+        return 0.0
+    return bottleneck / ((min(ends) - now) / 3600.0)
 
 
 def rank(
@@ -157,13 +185,19 @@ def rank(
     cached: Mapping[str, AccountQuota],
     family: Family | None,
     weights: Mapping[str, int],
+    *,
+    now: float,
 ) -> list[str]:
-    """Candidates ordered by the user's weights, then by last-known quota, best first.
+    """Candidates ordered by the user's weights, then by quota and how soon it expires, best first.
 
-    The weights are the user's preference (an account without one has the default weight); the
-    quota only orders accounts the user weighs alike, and saves queries (cache order is a guess).
-    A refused account goes last whatever its weight, rather than away: the refusal may have
-    lifted since, and a caller left with no other candidate still needs one.
+    The weights are the user's preference (an account without one has the default weight). Among
+    accounts the user weighs alike, those with enough last-known quota (`MIN_GOOD_PCT`) come
+    before the rest, and within a tier a window's quota that is about to expire per hour goes
+    first: quota that would be overwritten by an imminent reset is used while it is still there,
+    while an account with more quota and a later reset stays in reserve. Accounts with no known
+    deadline keep quota order. The cached order is only a guess that saves queries; the fresh
+    report decides. A refused account goes last whatever its weight, rather than away: the
+    refusal may have lifted since, and a caller left with no other candidate still needs one.
     """
 
     def cached_score(email: str) -> int:
@@ -172,9 +206,17 @@ def rank(
             return 0
         return -1 if quota.refused else max(score(quota, family), 0)
 
-    def order(email: str) -> tuple[bool, int, int]:
+    def order(email: str) -> tuple[bool, int, bool, float, int]:
+        quota = cached.get(email)
         quota_score = cached_score(email)
-        return quota_score < 0, -weights.get(email, DEFAULT_WEIGHT), -quota_score
+        urgency = _urgency(quota, family, now) if quota is not None else 0.0
+        return (
+            quota_score < 0,
+            -weights.get(email, DEFAULT_WEIGHT),
+            quota_score < MIN_GOOD_PCT,
+            -urgency,
+            -quota_score,
+        )
 
     return sorted((a for a in accounts if a != exclude), key=order)
 
@@ -229,7 +271,7 @@ def pick_account(
     best: Choice | None = None
     unjudged: list[str] = []
     empty: list[str] = []
-    for email in rank(accounts, current, known, family, load_weights()):
+    for email in rank(accounts, current, known, family, load_weights(), now=time.time()):
         entry = refresh_stale(
             store,
             [email],

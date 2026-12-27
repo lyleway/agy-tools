@@ -10,7 +10,9 @@ import time
 import unittest
 from pathlib import Path
 from typing import ClassVar
+from unittest import mock
 
+from agylib import launch
 from agylib.accounts import AccountStore
 from agylib.catalog import Model, ModelCatalog
 from agylib.launch import (
@@ -24,6 +26,7 @@ from agylib.launch import (
 from agylib.quota import AccountQuota, Bucket
 from agylib.rotation_groups import RotationGroups
 from agylib.token_slot import format_file_slot
+from tests.quota_figures import with_resets
 from tests.support import ACCOUNTS, FakeKeychain, make_token, seed_store
 
 A, B, C = ACCOUNTS
@@ -80,6 +83,17 @@ class ChooseAccountTest(unittest.TestCase):
         known = {A: quota(gw=90, g5=90), B: quota(gw=30, g5=30)}
         chosen = choose_account(PRO, "", ACCOUNTS, self.groups, known, ModelCatalog(), {B: 80})
         self.assertEqual(chosen, B)
+
+    def test_auto_prefers_the_group_account_whose_quota_expires_soonest(self) -> None:
+        now = 1_800_000_000.0
+        known = {
+            A: with_resets(now, gw=(40, 1.0)),
+            B: with_resets(now, gw=(90, 72.0)),
+        }
+        with mock.patch.object(launch, "time") as clock:
+            clock.time.return_value = now
+            chosen = choose_account(PRO, "", ACCOUNTS, self.groups, known, ModelCatalog(), {})
+        self.assertEqual(chosen, A)
 
     def test_auto_without_any_quota_data_takes_the_first_group_account(self) -> None:
         self.assertEqual(choose_account(PRO, "", ACCOUNTS, self.groups, {}, ModelCatalog(), {}), A)

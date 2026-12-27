@@ -14,7 +14,7 @@ from agylib.quota import AccountQuota, Bucket, Status
 from agylib.selection import Choice, Family, Shortfall, UnjudgedAccountsError, pick_account
 from agylib.usage_cache import CACHE_TTL_SECONDS, UsageCache, advance
 from tests.probe_results import LOCATION_REFUSAL, LOGIN_PROMPT, REAL_USAGE, TIMED_OUT
-from tests.quota_figures import ok
+from tests.quota_figures import ok, with_resets
 from tests.refresh_harness import NOW, A, B, C, RefreshHarness
 from tests.support import ACCOUNTS, FakeKeychain
 
@@ -67,6 +67,17 @@ class PickTest(unittest.TestCase):
         cached = {"a": ok(gw=10), "b": ok(gw=80), "c": ok(gw=99)}
         self.assertEqual(self._pick(answers, cached), Choice("c", 90))
         self.assertEqual(self.asked, ["c"])
+
+    def test_a_qualified_account_about_to_reset_is_picked_before_one_with_more_quota(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(40, 1.0)),
+            "b": with_resets(NOW, gw=(90, 72.0)),
+        }
+        answers = {"a": ok(gw=40), "b": ok(gw=90)}
+        with mock.patch.object(selection, "time") as clock:
+            clock.time.return_value = NOW
+            self.assertEqual(self._pick(answers, cached), Choice("a", 40))
+        self.assertEqual(self.asked, ["a"])
 
     def test_the_account_weighed_more_is_taken_while_it_still_has_enough_quota(self) -> None:
         answers = {"a": ok(gw=90), "b": ok(gw=25)}

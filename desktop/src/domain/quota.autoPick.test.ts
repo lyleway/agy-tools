@@ -6,6 +6,13 @@ const NOW = Date.parse('2026-11-18T00:00:00Z');
 const LATER = '2026-11-18T05:00:00Z';
 const GROUP = 'Pro';
 
+function bucket(pct: number, hours: number | null): { pct: number; reset: string } {
+  return {
+    pct,
+    reset: hours === null ? '' : new Date(NOW + hours * 3_600_000).toISOString(),
+  };
+}
+
 function quota(pcts: Partial<Record<QuotaKey, number>>, reset = LATER): Quota {
   const buckets = Object.fromEntries(
     Object.entries(pcts).map(([key, pct]) => [key, { pct, reset }]),
@@ -33,6 +40,77 @@ describe('autoPick', () => {
   it('prefers the group member with the most left in the family', () => {
     expect(autoPick([low, high], GROUP, 'gemini', NOW)?.email).toBe('high');
     expect(autoPick([low, high], GROUP, 'claude', NOW)?.email).toBe('low');
+  });
+
+  it('prefers a heavier account over one with more quota or an earlier reset', () => {
+    const heavy = account('heavy', {
+      weight: 80,
+      quota: quota({ gw: 30, g5: 30, cw: 30, c5: 30 }),
+    });
+    const soon = account('soon', {
+      quota: { state: 'ok', buckets: { gw: bucket(90, 1), g5: bucket(90, 1) } },
+    });
+
+    expect(autoPick([soon, heavy], GROUP, 'gemini', NOW)?.email).toBe('heavy');
+  });
+
+  it('uses quota whose bottleneck window resets soon while it is still there', () => {
+    const soon = account('soon', {
+      quota: { state: 'ok', buckets: { gw: bucket(40, 1), g5: bucket(40, 1) } },
+    });
+    const later = account('later', {
+      quota: { state: 'ok', buckets: { gw: bucket(90, 72), g5: bucket(90, 72) } },
+    });
+
+    expect(autoPick([later, soon], GROUP, 'gemini', NOW)?.email).toBe('soon');
+  });
+
+  it('keeps a far reset with little quota behind one with more quota', () => {
+    const little = account('little', {
+      quota: { state: 'ok', buckets: { gw: bucket(21, 100), g5: bucket(21, 100) } },
+    });
+    const plenty = account('plenty', {
+      quota: { state: 'ok', buckets: { gw: bucket(90, 101), g5: bucket(90, 101) } },
+    });
+
+    expect(autoPick([little, plenty], GROUP, 'gemini', NOW)?.email).toBe('plenty');
+  });
+
+  it('does not let a low-quota account about to reset jump a qualified one', () => {
+    const nearlyEmpty = account('nearly-empty', {
+      quota: { state: 'ok', buckets: { gw: bucket(10, 0.1), g5: bucket(10, 0.1) } },
+    });
+    const enough = account('enough', {
+      quota: { state: 'ok', buckets: { gw: bucket(30, 100), g5: bucket(30, 100) } },
+    });
+
+    expect(autoPick([nearlyEmpty, enough], GROUP, 'gemini', NOW)?.email).toBe('enough');
+  });
+
+  it('reads the urgency from the bottleneck window, not a side window that resets sooner', () => {
+    const side = account('side', {
+      quota: {
+        state: 'ok',
+        buckets: { gw: bucket(20, 72), g5: bucket(80, 1), cw: bucket(100, 72), c5: bucket(100, 72) },
+      },
+    });
+    const balanced = account('balanced', {
+      quota: {
+        state: 'ok',
+        buckets: { gw: bucket(30, 24), g5: bucket(30, 24), cw: bucket(30, 24), c5: bucket(30, 24) },
+      },
+    });
+
+    expect(autoPick([side, balanced], GROUP, 'gemini', NOW)?.email).toBe('balanced');
+  });
+
+  it('treats a missing reset as no urgency', () => {
+    const noReset = account('no-reset', { quota: quota({ gw: 50, g5: 50 }, '') });
+    const soon = account('soon', {
+      quota: { state: 'ok', buckets: { gw: bucket(50, 10), g5: bucket(50, 10) } },
+    });
+
+    expect(autoPick([noReset, soon], GROUP, 'gemini', NOW)?.email).toBe('soon');
   });
 
   it('keeps list order on ties', () => {

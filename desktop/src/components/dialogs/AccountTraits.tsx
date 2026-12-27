@@ -123,7 +123,7 @@ export function AccountTraits({ account }: { account: Account }) {
         <TraitField
           label="权重"
           name={`${name} 的权重`}
-          hint={`自动换号时，权重高的账号先被选中；额度只在权重相同时用来排序（${String(WEIGHT_MIN)} 到 ${String(WEIGHT_MAX)}，默认 50）`}
+          hint={`自动换号时，权重高的账号先被选中；权重相同时，优先用快重置且额度够的账号，其次额度多的（${String(WEIGHT_MIN)} 到 ${String(WEIGHT_MAX)}，默认 50）`}
           value={String(account.weight)}
           save={saveWeight}
           input={{ maxLength: 3, inputMode: 'numeric', className: 'trait__input--number' }}

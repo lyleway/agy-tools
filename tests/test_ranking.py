@@ -9,7 +9,9 @@ from agylib.account_weights import DEFAULT_WEIGHT
 from agylib.quota import AccountQuota, Bucket, Status
 from agylib.selection import rank, score
 from tests.probe_results import WEEKLY_ONLY
-from tests.quota_figures import ok
+from tests.quota_figures import ok, with_resets
+
+NOW = 1_800_000_000.0
 
 UNUSABLE: tuple[Status, ...] = (
     "error",
@@ -76,28 +78,30 @@ class RankTest(unittest.TestCase):
             "d": ok(gw=50),
             "e": AccountQuota("error"),
         }
-        order = rank(["a", "b", "c", "d", "e", "f"], "b", cached, "gemini", {})
+        order = rank(["a", "b", "c", "d", "e", "f"], "b", cached, "gemini", {}, now=NOW)
         self.assertEqual(order, ["c", "d", "a", "e", "f"])
 
     def test_family_decides_the_order(self) -> None:
         cached = {"a": ok(gw=10, cw=90), "b": ok(gw=90, cw=10)}
-        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}), ["b", "a"])
-        self.assertEqual(rank(["a", "b"], "x", cached, "claude", {}), ["a", "b"])
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+        self.assertEqual(rank(["a", "b"], "x", cached, "claude", {}, now=NOW), ["a", "b"])
 
     def test_a_higher_weight_goes_first_whatever_the_quota(self) -> None:
         cached = {"a": ok(gw=90), "b": ok(gw=20), "c": ok(gw=60)}
-        order = rank(["a", "b", "c"], "x", cached, "gemini", {"b": 80, "c": 20})
+        order = rank(["a", "b", "c"], "x", cached, "gemini", {"b": 80, "c": 20}, now=NOW)
         self.assertEqual(order, ["b", "a", "c"])
 
     def test_quota_only_orders_accounts_the_user_weighs_alike(self) -> None:
         cached = {"a": ok(gw=10), "b": ok(gw=90), "c": ok(gw=50)}
         # An account set to the default weight is the same as one never set; only c stands out.
-        order = rank(["a", "b", "c"], "x", cached, "gemini", {"a": DEFAULT_WEIGHT, "c": 51})
+        order = rank(
+            ["a", "b", "c"], "x", cached, "gemini", {"a": DEFAULT_WEIGHT, "c": 51}, now=NOW
+        )
         self.assertEqual(order, ["c", "b", "a"])
 
     def test_a_refused_account_goes_last_however_much_it_weighs(self) -> None:
         cached = {"a": ok(gw=10), "b": AccountQuota("ineligible")}
-        self.assertEqual(rank(["b", "a"], "x", cached, "gemini", {"b": 100}), ["a", "b"])
+        self.assertEqual(rank(["b", "a"], "x", cached, "gemini", {"b": 100}, now=NOW), ["a", "b"])
 
     def test_an_account_known_to_be_refused_goes_last_not_away(self) -> None:
         cached = {
@@ -108,5 +112,93 @@ class RankTest(unittest.TestCase):
         }
         # Only a refusal of the account itself is lasting: a failed probe, a refused location
         # (it follows the network) and an uncached account are all unknown, in file order.
-        order = rank(["a", "b", "c", "d", "e"], "x", cached, "gemini", {})
+        order = rank(["a", "b", "c", "d", "e"], "x", cached, "gemini", {}, now=NOW)
         self.assertEqual(order, ["a", "c", "d", "e", "b"])
+
+
+class ExpiryTest(unittest.TestCase):
+    def test_a_qualified_account_whose_window_resets_soon_goes_first(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(40, 1.0), g5=(40, 1.0)),
+            "b": with_resets(NOW, gw=(90, 72.0), g5=(90, 72.0)),
+        }
+        self.assertEqual(rank(["b", "a"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
+
+    def test_a_later_reset_does_not_lift_a_smaller_quota_over_a_larger_one(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(21, 100.0)),
+            "b": with_resets(NOW, gw=(90, 101.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+
+    def test_the_same_reset_still_prefers_more_quota_left(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(30, 5.0)),
+            "b": with_resets(NOW, gw=(80, 5.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+
+    def test_a_low_quota_account_about_to_reset_does_not_jump_a_qualified_one(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(10, 0.1)),
+            "b": with_resets(NOW, gw=(30, 100.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+
+    def test_a_missing_unreadable_or_past_reset_carries_no_urgency(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(50, None)),
+            "b": with_resets(NOW, gw=(50, -1.0)),
+            "c": AccountQuota("ok", {"gw": Bucket(50, "not a time")}),
+            "d": with_resets(NOW, gw=(50, 10.0)),
+        }
+        self.assertEqual(
+            rank(["a", "b", "c", "d"], "x", cached, "gemini", {}, now=NOW),
+            ["d", "a", "b", "c"],
+        )
+
+    def test_the_bottleneck_window_sets_the_urgency_not_a_side_window(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(20, 72.0), g5=(80, 1.0)),
+            "b": with_resets(NOW, gw=(30, 24.0), g5=(30, 24.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+
+    def test_tied_bottleneck_windows_use_the_earliest_reset(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(20, 5.0), g5=(20, 1.0)),
+            "b": with_resets(NOW, gw=(20, 3.0), g5=(20, 3.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
+
+    def test_a_higher_weight_still_goes_first_whatever_the_reset(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(40, 1.0)),
+            "b": with_resets(NOW, gw=(40, 100.0)),
+        }
+        order = rank(["a", "b"], "x", cached, "gemini", {"b": 51}, now=NOW)
+        self.assertEqual(order, ["b", "a"])
+
+    def test_a_refused_account_stays_last_whatever_its_reset(self) -> None:
+        refused = with_resets(NOW, gw=(90, 1.0))
+        cached = {
+            "a": with_resets(NOW, gw=(30, 100.0)),
+            "b": AccountQuota("ineligible", refused.buckets),
+        }
+        order = rank(["b", "a"], "x", cached, "gemini", {"b": 100}, now=NOW)
+        self.assertEqual(order, ["a", "b"])
+
+    def test_a_non_ok_report_carries_no_urgency_whatever_buckets_it_lists(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(50, 100.0)),
+            "b": AccountQuota("error", with_resets(NOW, gw=(50, 1.0)).buckets),
+        }
+        self.assertEqual(rank(["b", "a"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
+
+    def test_an_unfamiliar_model_judges_urgency_by_all_four_buckets(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(90, 1.0), g5=(90, 1.0), cw=(10, 100.0), c5=(10, 100.0)),
+            "b": with_resets(NOW, gw=(30, 10.0), g5=(30, 10.0), cw=(30, 10.0), c5=(30, 10.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, None, {}, now=NOW), ["b", "a"])
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
