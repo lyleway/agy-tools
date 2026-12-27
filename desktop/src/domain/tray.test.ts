@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { account, quotaOf, sampleSnapshot } from '../bridge/mock-data';
 import { traySummary } from './tray';
+import type { Quota } from './types';
 
 const NOW = Date.parse('2026-11-18T00:00:00Z');
 
@@ -48,6 +49,56 @@ describe('traySummary', () => {
     expect(traySummary({ slot_email: null, accounts: [weeklyOnly] }, NOW).lines).toEqual([
       '○ starter@gmail.com · G 99% · C —',
     ]);
+  });
+
+  it('adds the renewal reminder label to an account due tomorrow, today or already overdue', () => {
+    const now = new Date(2027, 0, 1, 12, 0).getTime();
+    const quota: Quota = {
+      state: 'ok',
+      checked_at: now / 1000,
+      buckets: {
+        gw: { pct: 80, reset: '2099-01-01T00:00:00Z' },
+        g5: { pct: 80, reset: '2099-01-01T00:00:00Z' },
+        cw: { pct: 80, reset: '2099-01-01T00:00:00Z' },
+        c5: { pct: 80, reset: '2099-01-01T00:00:00Z' },
+      },
+    };
+    const withDue = (email: string, next_payment: string) =>
+      account(email, {
+        quota,
+        subscription: {
+          plan: 'Google AI Pro (5 TB)',
+          price: '¥720',
+          period: 'month',
+          next_payment,
+          payment_card: '',
+        },
+      });
+    const lines = traySummary(
+      {
+        slot_email: null,
+        accounts: [
+          withDue('bob@x.com', '2027-01-02'),
+          withDue('carol@x.com', '2027-01-01'),
+          withDue('dave@x.com', '2026-12-30'),
+          withDue('erin@x.com', '2027-01-03'),
+        ],
+      },
+      now,
+    ).lines;
+
+    expect(lines.find((line) => line.includes('bob@x.com'))).toBe(
+      '○ bob@x.com · G 80% · C 80% · 明天续费',
+    );
+    expect(lines.find((line) => line.includes('carol@x.com'))).toBe(
+      '○ carol@x.com · G 80% · C 80% · 今天续费',
+    );
+    expect(lines.find((line) => line.includes('dave@x.com'))).toBe(
+      '○ dave@x.com · G 80% · C 80% · 续费已过 2 天',
+    );
+    expect(lines.find((line) => line.includes('erin@x.com'))).toBe(
+      '○ erin@x.com · G 80% · C 80%',
+    );
   });
 
   it('handles signed-out slot, empty account list, and optional update label', () => {

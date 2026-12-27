@@ -7,6 +7,9 @@ import { useAccounts } from '../state/accounts';
 import { installBridge, resetApp } from '../test/harness';
 import { TrayPopover } from './TrayPopover';
 
+const localDate = (date: Date): string =>
+  `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
 beforeEach(() => {
   resetApp();
 });
@@ -32,6 +35,29 @@ describe('TrayPopover', () => {
     expect(screen.getByText('需要重新登录')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '去重登' })).toBeInTheDocument();
     expect(screen.queryByText(/\d{5,} 天前/)).not.toBeInTheDocument();
+  });
+
+  it('shows a renewal reminder badge in the tray card and keeps it while collapsed', async () => {
+    const snapshot = sampleSnapshot();
+    const bob = snapshot.accounts.find((account) => account.email === 'bob.work@gmail.com');
+    if (bob?.subscription === undefined) throw new Error('sample bob has no subscription');
+    const due = new Date();
+    due.setDate(due.getDate() + 1);
+    const date = localDate(due);
+    bob.subscription = { ...bob.subscription, next_payment: date };
+    installBridge({ snapshot });
+    const user = userEvent.setup();
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('槽位：alice')).toBeInTheDocument();
+    });
+    const badge = screen.getByText('明天续费');
+    expect(badge).toHaveClass('tray-renewal', 'tone-warn');
+    expect(badge).toHaveAttribute('title', expect.stringContaining(`续费提醒：明天续费（${date}）`));
+
+    await user.click(screen.getByRole('button', { name: '收起 bob.work' }));
+    expect(screen.getByText('明天续费')).toBeInTheDocument();
   });
 
   it('allows collapsing and expanding account cards with compact summary', async () => {

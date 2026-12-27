@@ -18,13 +18,14 @@
  *   staleReason, toneOf, unlistedWindowNote, verifyUrlOf, WINDOW_LABELS
  *   (POS: 额度读取与自动选号)
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
+ * - domain/subscription::renewalReminder (POS: 账号订阅档案)
  * - domain/types::Account, Family (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AccountCard: 账号卡片
- * [POS] 账号卡片。一个账号的卡片：会员类型与地区受限提示、Gemini 4 Neon/Carbon 标记、各家族额度、轮换分组、
- *       别名与权重、订阅与付款信息、Antigravity 桌面应用的使用标记与切换、重新登录与移除。
+ * [POS] 账号卡片。一个账号的卡片：会员类型、续费提醒与地区受限提示、Gemini 4 Neon/Carbon 标记、各家族额度、
+ *       轮换分组、别名与权重、订阅与付款信息、Antigravity 桌面应用的使用标记与切换、重新登录与移除。
  */
 
 import { Fragment, useState } from 'react';
@@ -46,6 +47,7 @@ import {
   verifyUrlOf,
 } from '../../domain/quota';
 import { REGION_MARK, RESTRICTED_NOTE, regionOf } from '../../domain/region';
+import { renewalReminder } from '../../domain/subscription';
 import type { Account, Family } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
@@ -143,6 +145,7 @@ export function AccountCard({
   const verifyUrl = verifyUrlOf(account);
   const geminiLeft = showQuota ? remaining(account.quota, 'gemini', now) : null;
   const claudeLeft = showQuota ? remaining(account.quota, 'claude', now) : null;
+  const reminder = renewalReminder(account.subscription, now);
 
   return (
     <li className="account-card">
@@ -152,6 +155,15 @@ export function AccountCard({
           <span className="account-card__email">{account.email}</span>
           <span className="account-card__meta">
             <TierBadge tier={account.tier} />
+            {reminder !== null && (
+              <span
+                className={`account-card__renewal tone-${reminder.tone === 'past' ? 'low' : 'warn'}`}
+                title={reminder.detail}
+              >
+                <Icon name="alert" size={11} />
+                {reminder.label}
+              </span>
+            )}
             <AppInUseTag account={account} />
             {region === 'restricted' && (
               <span className={`account-card__region tone-${REGION_MARK[region].tone}`}>

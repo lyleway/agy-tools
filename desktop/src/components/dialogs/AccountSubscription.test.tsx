@@ -1,5 +1,6 @@
 import { act, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sampleSnapshot } from '../../bridge/mock-data';
 import { accountOf, useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { card, openDialog } from '../../test/accountsDialog';
@@ -46,6 +47,50 @@ describe('the subscription and payment details on an account card', () => {
     const alice = within(card('alice@gmail.com'));
     expect(alice.getByText('未填写订阅与付款信息')).toBeInTheDocument();
     expect(alice.getByRole('button', { name: '填写 alice 的订阅与付款' })).toBeInTheDocument();
+  });
+
+  it('shows a renewal reminder badge on the card header and keeps it when collapsed', async () => {
+    const snapshot = sampleSnapshot();
+    const bob = snapshot.accounts.find((account) => account.email === 'bob.work@gmail.com');
+    const alice = snapshot.accounts.find((account) => account.email === 'alice@gmail.com');
+    const carol = snapshot.accounts.find((account) => account.email === 'carol@gmail.com');
+    if (bob?.subscription === undefined || alice === undefined || carol === undefined) {
+      throw new Error('sample accounts are missing');
+    }
+    bob.subscription = { ...bob.subscription, next_payment: '2027-01-02' };
+    alice.subscription = {
+      plan: 'Google AI Pro (5 TB)',
+      price: '¥720',
+      period: 'month',
+      next_payment: '2027-01-01',
+      payment_card: '',
+    };
+    carol.subscription = {
+      plan: '',
+      price: '',
+      period: '',
+      next_payment: '2026-12-30',
+      payment_card: '',
+    };
+    const { user } = await openDialog(snapshot);
+
+    const upcoming = within(card('bob.work@gmail.com')).getByText('明天续费');
+    expect(upcoming).toHaveClass('account-card__renewal', 'tone-warn');
+    expect(upcoming).toHaveAttribute('title', expect.stringContaining('续费提醒：明天续费（2027-01-02）'));
+    expect(upcoming).toHaveAttribute('title', expect.stringContaining('¥720/月'));
+    expect(within(card('alice@gmail.com')).getByText('今天续费')).toHaveClass(
+      'account-card__renewal',
+      'tone-warn',
+    );
+    expect(within(card('carol@gmail.com')).getByText('续费已过 2 天')).toHaveClass(
+      'account-card__renewal',
+      'tone-low',
+    );
+
+    await user.click(
+      within(card('bob.work@gmail.com')).getByRole('button', { name: '收起 bob.work' }),
+    );
+    expect(within(card('bob.work@gmail.com')).getByText('明天续费')).toBeInTheDocument();
   });
 
   it('edits every field, saves with the button and shows what the core kept', async () => {

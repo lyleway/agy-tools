@@ -145,6 +145,19 @@ html.is-tray body {
   color: var(--accent);
   flex: none;
 }
+.tray-renewal {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
+  color: var(--tone);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .tray-rot-pill {
   display: inline-flex;
   align-items: center;

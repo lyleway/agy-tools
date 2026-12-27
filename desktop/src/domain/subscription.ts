@@ -7,6 +7,7 @@
  * - EMPTY_SUBSCRIPTION / SUBSCRIPTION_LIMITS / PERIOD_OPTIONS: 空档案、长度限制与付款周期选项
  * - hasSubscription / trimSubscription / sameSubscription: 判断是否填写、整理与比较
  * - priceLabel / subscriptionSummary / paymentDue / daysUntilPayment: 文案与下次付款倒计时
+ * - renewalReminder / RenewalReminder / RenewalTone: 提前一天起的续费提醒标志与悬停明细
  * - subscriptionProblem: 按核心同样的规则检查一份档案，返回中文原因或 null
  * [POS] 账号订阅档案。套餐、金额/周期、下次付款日期与支付卡标签的展示文案、日历天计算与校验；数据来自
  *       用户从 Google 订阅页抄下的本机记录，agy 不提供也不联网读取。
@@ -137,6 +138,43 @@ export function paymentDue(nextPayment: string, now: number): PaymentDue | null 
   if (days === 0) return { date: nextPayment, days, tone: 'today', countdown: '今天' };
   const tone: DueTone = days <= 7 ? 'soon' : 'later';
   return { date: nextPayment, days, tone, countdown: days === 1 ? '明天' : `还有 ${String(days)} 天` };
+}
+
+export type RenewalTone = 'tomorrow' | 'today' | 'past';
+
+export interface RenewalReminder {
+  date: string;
+  days: number;
+  tone: RenewalTone;
+  label: string;
+  detail: string;
+}
+
+/**
+ * The visible reminder starting one day before the next payment and staying until the date is
+ * updated. Returns null when there is no valid date or it is still more than a day away.
+ */
+export function renewalReminder(
+  subscription: AccountSubscription | undefined,
+  now: number,
+): RenewalReminder | null {
+  if (subscription === undefined) return null;
+  const days = daysUntilPayment(subscription.next_payment, now);
+  if (days === null || days > 1) return null;
+  const tone: RenewalTone = days < 0 ? 'past' : days === 0 ? 'today' : 'tomorrow';
+  const label = days < 0 ? `续费已过 ${String(-days)} 天` : days === 0 ? '今天续费' : '明天续费';
+  const detail = [`续费提醒：${label}（${subscription.next_payment}）`];
+  if (subscription.plan !== '') detail.push(subscription.plan);
+  const cost = priceLabel(subscription);
+  if (cost !== '') detail.push(cost);
+  if (subscription.payment_card !== '') detail.push(subscription.payment_card);
+  return {
+    date: subscription.next_payment,
+    days,
+    tone,
+    label,
+    detail: detail.join(' · '),
+  };
 }
 
 /** One line for a tooltip: plan, price, next payment countdown and payment card. */

@@ -47,6 +47,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.account-row__renewal {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
+  color: var(--tone);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
 .account-row__rotation {
   display: inline-flex;
   flex: none;

@@ -7,7 +7,7 @@
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - components/ui/WaveBars::WaveBars (POS: 运行指示)
  * - domain/format::compactResetLabel, localPart, resetLabel (POS: 文案格式化)
- * - domain/subscription::hasSubscription, subscriptionSummary (POS: 账号订阅档案)
+ * - domain/subscription::hasSubscription, renewalReminder, subscriptionSummary (POS: 账号订阅档案)
  * - domain/gemini4::hasGemini4, modelsOf (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
  * - domain/quota::AccountHealth, bucketPct, FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL,
  *   familyKeys, HEALTH_TEXT, healthOf, selectable, staleReason, toneOf, unlistedWindowNote,
@@ -16,12 +16,13 @@
  * - state/commands::openAccounts (POS: 用户命令)
  * [OUTPUT]
  * - AccountRow: 账号行
- * [POS] 账号行。侧栏里的一个账号：轮换分组、两个家族各自的 5 小时与每周额度和重置倒计时，悬停显示邮箱、
- *       可用模型与订阅摘要；不能用的账号只说明原因，要先验证的账号提示去账号管理里验证。
+ * [POS] 账号行。侧栏里的一个账号：轮换分组、两个家族各自的 5 小时与每周额度和重置倒计时，临近或已过
+ *       续费日时在行内显示续费提醒标志，悬停显示邮箱、可用模型与订阅摘要；不能用的账号只说明原因，要先
+ *       验证的账号提示去账号管理里验证。
  */
 
 import { compactResetLabel, localPart, resetLabel } from '../domain/format';
-import { hasSubscription, subscriptionSummary } from '../domain/subscription';
+import { hasSubscription, renewalReminder, subscriptionSummary } from '../domain/subscription';
 import { hasGemini4, modelsOf } from '../domain/gemini4';
 import {
   FAMILIES,
@@ -100,6 +101,8 @@ function titleOf(account: Account, now: number): string {
     return models.length > 0 ? [`${FAMILY_LABEL[family]}：${models.join('、')}`] : [];
   });
   const lines = [account.email, ...offered];
+  const reminder = renewalReminder(account.subscription, now);
+  if (reminder !== null) lines.push(`续费提醒：${reminder.label}（${reminder.date}）`);
   if (hasSubscription(account.subscription)) {
     const summary = subscriptionSummary(account.subscription, now);
     if (summary !== '') lines.push(`订阅：${summary}`);
@@ -124,6 +127,7 @@ export function AccountRow({
   const stale = staleReason(account.quota);
   const note = noteOf(health, stale, verifyUrlOf(account));
   const lowest = remaining(account.quota, null, now);
+  const reminder = renewalReminder(account.subscription, now);
   const rowClass = [
     'account-row',
     health === 'ok' ? '' : 'is-muted',
@@ -145,6 +149,14 @@ export function AccountRow({
           {busy && <WaveBars className="account-row__busy" title="当前正在使用中" label="正在使用中" />}
           <TierBadge tier={account.tier} />
           <Gemini4Badge support={hasGemini4(account)} compact />
+          {reminder !== null && (
+            <span
+              className={`account-row__renewal tone-${reminder.tone === 'past' ? 'low' : 'warn'}`}
+            >
+              <Icon name="alert" size={9} />
+              {reminder.label}
+            </span>
+          )}
           {account.rotation_group !== null && selectable(account) && (
             <span className="account-row__rotation" title={`轮换分组：${account.rotation_group}`}>
               <Icon name="rotate" size={9} />

@@ -6,6 +6,7 @@ import {
   hasSubscription,
   paymentDue,
   priceLabel,
+  renewalReminder,
   sameSubscription,
   subscriptionProblem,
   subscriptionSummary,
@@ -108,6 +109,52 @@ describe('next payment day counting', () => {
     expect(subscriptionSummary(filled({ plan: 'Pro', price: '', period: '', next_payment: '', payment_card: '' }), NOW)).toBe(
       'Pro',
     );
+  });
+});
+
+describe('the renewal reminder starting one day before payment', () => {
+  it('shows tomorrow, today and overdue labels, and nothing while more than a day away', () => {
+    expect(renewalReminder(filled({ next_payment: '2027-01-02' }), NOW)).toEqual({
+      date: '2027-01-02',
+      days: 1,
+      tone: 'tomorrow',
+      label: '明天续费',
+      detail:
+        '续费提醒：明天续费（2027-01-02） · Google AI Pro (5 TB) · ¥720/月 · 招商银行 Visa 尾号 1234',
+    });
+    expect(renewalReminder(filled({ next_payment: '2027-01-01' }), NOW)).toMatchObject({
+      days: 0,
+      tone: 'today',
+      label: '今天续费',
+    });
+    expect(renewalReminder(filled({ next_payment: '2026-12-30' }), NOW)).toMatchObject({
+      days: -2,
+      tone: 'past',
+      label: '续费已过 2 天',
+    });
+    for (const next of ['2027-01-03', '2027-01-08']) {
+      expect(renewalReminder(filled({ next_payment: next }), NOW), next).toBeNull();
+    }
+  });
+
+  it('switches at local midnight and ignores missing or invalid details', () => {
+    const dueTomorrow = filled({ next_payment: '2027-01-02' });
+    expect(renewalReminder(dueTomorrow, new Date(2027, 0, 1, 23, 59).getTime())?.label).toBe(
+      '明天续费',
+    );
+    expect(renewalReminder(dueTomorrow, new Date(2027, 0, 2, 0, 1).getTime())?.label).toBe(
+      '今天续费',
+    );
+    expect(renewalReminder(undefined, NOW)).toBeNull();
+    expect(renewalReminder(EMPTY_SUBSCRIPTION, NOW)).toBeNull();
+    expect(renewalReminder(filled({ next_payment: '2027-02-30' }), NOW)).toBeNull();
+    expect(renewalReminder(filled({ next_payment: 'soon' }), NOW)).toBeNull();
+    expect(
+      renewalReminder(
+        { ...EMPTY_SUBSCRIPTION, next_payment: '2027-01-02' },
+        NOW,
+      )?.detail,
+    ).toBe('续费提醒：明天续费（2027-01-02）');
   });
 });
 

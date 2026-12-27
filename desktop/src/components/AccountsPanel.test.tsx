@@ -11,6 +11,9 @@ import { AccountsPanel } from './AccountsPanel';
 
 const HOUR = 3_600_000;
 
+const localDate = (date: Date): string =>
+  `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
 async function showPanel(
   snapshot: AccountsSnapshot = sampleSnapshot(),
   { expanded = true }: { expanded?: boolean } = {},
@@ -156,6 +159,44 @@ describe('AccountsPanel', () => {
         `订阅：Google AI Pro (5 TB) · ¥720/月 · 下次付款 ${date}（还有 2 天） · 支付卡：招商银行 Visa 尾号 1234`,
       ].join('\n'),
     );
+  });
+
+  it('flags a renewal tomorrow in ordinary and compact rows, and an overdue payment as a warning', async () => {
+    const snapshot = sampleSnapshot();
+    const bob = snapshot.accounts.find((account) => account.email === 'bob.work@gmail.com');
+    const alice = snapshot.accounts.find((account) => account.email === 'alice@gmail.com');
+    if (bob?.subscription === undefined || alice === undefined) {
+      throw new Error('sample accounts are missing');
+    }
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const tomorrowDate = localDate(tomorrow);
+    bob.subscription = { ...bob.subscription, next_payment: tomorrowDate };
+    alice.subscription = {
+      plan: '',
+      price: '',
+      period: '',
+      next_payment: localDate(yesterday),
+      payment_card: '',
+    };
+    const { user } = await showPanel(snapshot);
+
+    const upcoming = within(row('bob.work')).getByText('明天续费');
+    expect(upcoming).toHaveClass('account-row__renewal', 'tone-warn');
+    expect(row('bob.work').querySelector('button')?.getAttribute('title')).toContain(
+      `续费提醒：明天续费（${tomorrowDate}）`,
+    );
+    expect(within(row('alice')).getByText('续费已过 1 天')).toHaveClass(
+      'account-row__renewal',
+      'tone-low',
+    );
+    expect(within(row('carol')).queryByText(/续费/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '精简账号信息' }));
+    expect(within(row('bob.work')).getByText('明天续费')).toBeInTheDocument();
+    expect(within(row('alice')).getByText('续费已过 1 天')).toBeInTheDocument();
   });
 
   it('gives only the email when no models are known yet', async () => {

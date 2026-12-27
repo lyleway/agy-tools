@@ -8,6 +8,7 @@
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
+ * - domain/subscription::renewalReminder (POS: 账号订阅档案)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
  *   selectable, staleReason, toneOf, unlistedWindowNote, verifyUrlOf, WINDOW_LABELS
  *   (POS: 额度读取与自动选号)
@@ -15,8 +16,8 @@
  * - state/accounts::useAccounts (POS: 账号状态)
  * [OUTPUT]
  * - PopoverAccountCard: 状态栏悬浮卡片里的单个账号卡片
- * [POS] 状态栏账号卡片。悬浮卡片里的一个账号：会员等级、Gemini 4 标记、轮换分组标记，可折叠的两个家族
- *       5 小时/每周双窗口额度与重置倒计时，以及刷新、验证、重新登录入口。
+ * [POS] 状态栏账号卡片。悬浮卡片里的一个账号：会员等级、Gemini 4 标记、续费提醒与轮换分组标记，可折叠的
+ *       两个家族 5 小时/每周双窗口额度与重置倒计时，以及刷新、验证、重新登录入口。
  */
 
 import { useState } from 'react';
@@ -38,6 +39,7 @@ import {
   unlistedWindowNote,
   verifyUrlOf,
 } from '../domain/quota';
+import { renewalReminder } from '../domain/subscription';
 import type { Account, Family } from '../domain/types';
 import { useAccounts } from '../state/accounts';
 import { Avatar } from './ui/Avatar';
@@ -108,6 +110,7 @@ export function PopoverAccountCard({
     refreshState !== null &&
     (refreshState.targetEmail === undefined || refreshState.targetEmail === account.email);
   const group = selectable(account) ? account.rotation_group : null;
+  const reminder = renewalReminder(account.subscription, now);
 
   const noteActions =
     needsRefresh || needsRelogin || verifyUrl ? (
@@ -191,6 +194,15 @@ export function PopoverAccountCard({
           <div className="tray-card__badges">
             <TierBadge tier={account.tier} />
             <Gemini4Badge support={hasGemini4(account)} />
+            {reminder !== null && (
+              <span
+                className={`tray-renewal tone-${reminder.tone === 'past' ? 'low' : 'warn'}`}
+                title={reminder.detail}
+              >
+                <Icon name="alert" size={10} />
+                {reminder.label}
+              </span>
+            )}
             {group !== null && (
               <span className="tray-rot-pill" title={`轮换分组：${group}`}>
                 <Icon name="rotate" size={9} />
