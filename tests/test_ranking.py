@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timezone
 
 from agylib.account_probe import quota_from_result
 from agylib.account_weights import DEFAULT_WEIGHT
@@ -11,7 +12,8 @@ from agylib.selection import rank, score
 from tests.probe_results import WEEKLY_ONLY
 from tests.quota_figures import ok, with_resets
 
-NOW = 1_800_000_000.0
+# Before the resets recorded in the fixtures, so their figures still stand as measured.
+NOW = datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp()
 
 UNUSABLE: tuple[Status, ...] = (
     "error",
@@ -27,19 +29,25 @@ UNUSABLE: tuple[Status, ...] = (
 class ScoreTest(unittest.TestCase):
     def test_uses_the_tightest_bucket_of_the_family(self) -> None:
         quota = ok(gw=80, g5=35, cw=10, c5=90)
-        self.assertEqual(score(quota, "gemini"), 35)
-        self.assertEqual(score(quota, "claude"), 10)
-        self.assertEqual(score(quota, None), 10)
+        self.assertEqual(score(quota, "gemini", NOW), 35)
+        self.assertEqual(score(quota, "claude", NOW), 10)
+        self.assertEqual(score(quota, None, NOW), 10)
+
+    def test_a_bucket_whose_reset_has_passed_counts_as_full(self) -> None:
+        quota = with_resets(NOW, gw=(50, 4.0), g5=(0, -0.1))
+        self.assertEqual(score(quota, "gemini", NOW), 50)
+        weekly = with_resets(NOW, gw=(0, -0.1), g5=(65, 4.0))
+        self.assertEqual(score(weekly, "gemini", NOW), 65)
 
     def test_unusable_accounts_score_minus_one(self) -> None:
         for status in UNUSABLE:
-            self.assertEqual(score(AccountQuota(status), "gemini"), -1, status)
+            self.assertEqual(score(AccountQuota(status), "gemini", NOW), -1, status)
 
     def test_a_status_other_than_ok_never_counts_whatever_buckets_it_carries(self) -> None:
         # The cache file is external input: nothing stops an entry from pairing a
         # failed status with leftover healthy buckets.
         for status in UNUSABLE:
-            self.assertEqual(score(AccountQuota(status, ok().buckets), "gemini"), -1, status)
+            self.assertEqual(score(AccountQuota(status, ok().buckets), "gemini", NOW), -1, status)
 
     def test_a_bucket_the_report_lacks_neither_limits_nor_disqualifies(self) -> None:
         # A plan may have no window of some kind (a weekly-only one has no 5-hour window), so a
@@ -47,26 +55,26 @@ class ScoreTest(unittest.TestCase):
         partial = AccountQuota(
             "ok", {"gw": Bucket(90), "g5": Bucket(-1), "cw": Bucket(90), "c5": Bucket(90)}
         )
-        self.assertEqual(score(partial, "gemini"), 90)
-        self.assertEqual(score(partial, "claude"), 90)
+        self.assertEqual(score(partial, "gemini", NOW), 90)
+        self.assertEqual(score(partial, "claude", NOW), 90)
         weekly_only = AccountQuota("ok", {"gw": Bucket(90)})
-        self.assertEqual(score(weekly_only, "gemini"), 90)
-        self.assertEqual(score(weekly_only, None), 90)
-        self.assertEqual(score(AccountQuota("ok", {"gw": Bucket(0)}), "gemini"), 0)
+        self.assertEqual(score(weekly_only, "gemini", NOW), 90)
+        self.assertEqual(score(weekly_only, None, NOW), 90)
+        self.assertEqual(score(AccountQuota("ok", {"gw": Bucket(0)}), "gemini", NOW), 0)
 
     def test_a_family_the_report_has_no_figure_for_is_unknown(self) -> None:
         weekly_only = AccountQuota("ok", {"gw": Bucket(90)})
-        self.assertEqual(score(weekly_only, "claude"), -1)
-        self.assertEqual(score(AccountQuota("ok"), "gemini"), -1)
+        self.assertEqual(score(weekly_only, "claude", NOW), -1)
+        self.assertEqual(score(AccountQuota("ok"), "gemini", NOW), -1)
         unread = AccountQuota("ok", {"gw": Bucket(-1), "g5": Bucket(-1)})
-        self.assertEqual(score(unread, "gemini"), -1)
-        self.assertEqual(score(unread, None), -1)
+        self.assertEqual(score(unread, "gemini", NOW), -1)
+        self.assertEqual(score(unread, None, NOW), -1)
 
     def test_the_weekly_only_plan_agy_reports_is_judged_by_its_weekly_window(self) -> None:
         quota = quota_from_result(WEEKLY_ONLY)
-        self.assertEqual(score(quota, "gemini"), 98)
-        self.assertEqual(score(quota, "claude"), -1)
-        self.assertEqual(score(quota, None), 98)
+        self.assertEqual(score(quota, "gemini", NOW), 98)
+        self.assertEqual(score(quota, "claude", NOW), -1)
+        self.assertEqual(score(quota, None, NOW), 98)
 
 
 class RankTest(unittest.TestCase):
@@ -145,16 +153,40 @@ class ExpiryTest(unittest.TestCase):
         }
         self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
 
-    def test_a_missing_unreadable_or_past_reset_carries_no_urgency(self) -> None:
+    def test_a_missing_or_unreadable_reset_carries_no_urgency(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(50, None)),
-            "b": with_resets(NOW, gw=(50, -1.0)),
-            "c": AccountQuota("ok", {"gw": Bucket(50, "not a time")}),
-            "d": with_resets(NOW, gw=(50, 10.0)),
+            "b": AccountQuota("ok", {"gw": Bucket(50, "not a time")}),
+            "c": with_resets(NOW, gw=(50, 10.0)),
         }
         self.assertEqual(
-            rank(["a", "b", "c", "d"], "x", cached, "gemini", {}, now=NOW),
-            ["d", "a", "b", "c"],
+            rank(["a", "b", "c"], "x", cached, "gemini", {}, now=NOW),
+            ["c", "a", "b"],
+        )
+
+    def test_a_window_whose_reset_passed_counts_as_full_and_carries_no_urgency(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(50, None)),
+            "b": with_resets(NOW, gw=(20, -1.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+
+    def test_a_5h_window_that_has_reset_leaves_the_weekly_budget_most_urgent(self) -> None:
+        cached = {
+            "qyayun2023": with_resets(NOW, gw=(50, 0.6), g5=(0, -0.25)),
+            "yululiu2018": with_resets(NOW, gw=(75, 19.0), g5=(24, 1.7)),
+            "yululiu2026": with_resets(NOW, gw=(85, 71.0), g5=(100, 4.5)),
+        }
+        self.assertEqual(
+            rank(
+                ["qyayun2023", "yululiu2018", "yululiu2026"],
+                "x",
+                cached,
+                "gemini",
+                {},
+                now=NOW,
+            ),
+            ["qyayun2023", "yululiu2018", "yululiu2026"],
         )
 
     def test_the_bottleneck_window_sets_the_urgency_not_a_side_window(self) -> None:

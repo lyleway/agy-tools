@@ -5,7 +5,9 @@ from __future__ import annotations
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
+from agylib import inline_actions
 from agylib.account_aliases import set_alias
 from agylib.account_weights import DEFAULT_WEIGHT, load_weights
 from agylib.accounts import BACKUP_SERVICE
@@ -135,6 +137,13 @@ class SwapTest(InlineTestCase):
     def test_a_bucket_with_no_figure_raises_no_warning(self) -> None:
         self.put_quota(B, AccountQuota("ok", {"gw": Bucket(-1)}))
         self.assertNotIn("用完", self.swap("2"))
+
+    def test_a_window_whose_reset_passed_raises_no_warning(self) -> None:
+        self.put_quota(B, AccountQuota("ok", {"gw": Bucket(0, "1970-01-01T00:00:10Z")}))
+        with mock.patch.object(inline_actions, "time") as clock:
+            clock.time.return_value = self.NOW
+            reply = self.swap("2")
+        self.assertNotIn("用完", reply)
 
     def test_an_automatic_choice_needs_to_know_the_account_of_the_session(self) -> None:
         reply = self.swap("", replace(self.session, account=""))

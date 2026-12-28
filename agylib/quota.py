@@ -9,6 +9,7 @@
 - bucket_key: 某个家族的某个窗口对应的键
 - family_of_group: 额度分组名所属的家族（gemini 或 claude）
 - reset_epoch: 窗口重置时间文字对应的时刻
+- bucket_pct: 按当前时刻读取窗口的剩余比例（重置已过视为回满）
 [POS] 额度模型与解析。额度的数据结构，以及 agy usage 报告的解析器。
 """
 
@@ -87,6 +88,19 @@ def reset_epoch(reset: str) -> float | None:
 class Bucket:
     pct: int = -1
     reset: str = ""
+
+
+def bucket_pct(bucket: Bucket | None, now: float) -> int:
+    """Remaining share of `bucket` at `now`, or -1 when it has no figure.
+
+    The report is a snapshot: once its reset time has passed, the window is full again. A
+    missing bucket or a negative figure stays unknown, and a reset text that names no readable
+    moment leaves the figure as measured.
+    """
+    if bucket is None or bucket.pct < 0:
+        return -1
+    moment = reset_epoch(bucket.reset)
+    return 100 if moment is not None and moment <= now else bucket.pct
 
 
 @dataclass(frozen=True)

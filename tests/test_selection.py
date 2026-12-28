@@ -79,6 +79,34 @@ class PickTest(unittest.TestCase):
             self.assertEqual(self._pick(answers, cached), Choice("a", 40))
         self.assertEqual(self.asked, ["a"])
 
+    def test_a_window_whose_reset_passed_is_full_when_ranking_and_judging_quota(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(50, 0.6), g5=(0, -0.25)),
+            "b": with_resets(NOW, gw=(90, 72.0), g5=(100, 4.0)),
+        }
+        answers = {"a": ok(gw=50, g5=100), "b": ok(gw=90, g5=100)}
+        with mock.patch.object(selection, "time") as clock:
+            clock.time.return_value = NOW
+            self.assertEqual(self._pick(answers, cached), Choice("a", 50))
+        self.assertEqual(self.asked, ["a"])
+
+    def test_a_last_good_report_with_a_window_that_has_reset_counts_it_as_full(self) -> None:
+        known = UsageCache(
+            {
+                "a": advance(
+                    advance(None, with_resets(NOW, gw=(20, -1.0), g5=(80, 4.0)), 1.0),
+                    AccountQuota("timeout"),
+                    2.0,
+                )
+            }
+        )
+        with mock.patch.object(selection, "time") as clock:
+            clock.time.return_value = NOW
+            self.assertEqual(
+                self._pick({"a": AccountQuota("timeout")}, known),
+                Choice("a", 80, confirmed=False),
+            )
+
     def test_the_account_weighed_more_is_taken_while_it_still_has_enough_quota(self) -> None:
         answers = {"a": ok(gw=90), "b": ok(gw=25)}
         self.assertEqual(self._pick(answers, answers, weights={"b": 80}), Choice("b", 25))
@@ -226,12 +254,19 @@ class PickWithRefreshTest(RefreshHarness):
             mock.patch.object(
                 UsageCache, "load", side_effect=lambda _path=None: original_load(self.cache_path)
             ),
+            mock.patch.object(selection, "time") as clock,
         ):
+            clock.time.return_value = self.now
             return pick_account(self.store, accounts, A, "gemini", threading.Event())
 
     def test_a_recent_answer_stands_without_asking_agy(self) -> None:
         self._seed_settled_quota(at=NOW - CACHE_TTL_SECONDS + 60)
         self.assertEqual(self._pick([B, C]), Choice(B, 30))
+        self.assertEqual(self.probed, [])
+
+    def test_a_recent_cache_with_a_reset_passed_is_full_without_asking_agy(self) -> None:
+        self._seed_cache(b=(with_resets(NOW, gw=(50, 0.6), g5=(0, -0.25)), NOW - 5))
+        self.assertEqual(self._pick([B]), Choice(B, 50))
         self.assertEqual(self.probed, [])
 
     def test_an_answer_past_its_lifetime_is_asked_for_again(self) -> None:

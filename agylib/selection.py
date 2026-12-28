@@ -4,7 +4,8 @@
 - agylib.account_weights::DEFAULT_WEIGHT, load_weights (POS: 账号权重)
 - agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
-- agylib.quota::AccountQuota, BUCKET_KEYS, BUCKET_LABELS, reset_epoch (POS: 额度模型与解析)
+- agylib.quota::AccountQuota, BUCKET_KEYS, BUCKET_LABELS, bucket_pct, reset_epoch
+  (POS: 额度模型与解析)
 - agylib.refresh::refresh_stale (POS: 额度与清单刷新)
 - agylib.rotation_groups::Peers (POS: 轮换分组)
 - agylib.usage_cache::Entry, UsageCache (POS: 额度缓存)
@@ -30,7 +31,7 @@ from typing import Literal, NamedTuple
 from agylib.account_weights import DEFAULT_WEIGHT, load_weights
 from agylib.accounts import AccountError, AccountStore, load_accounts
 from agylib.catalog import Model, ModelCatalog
-from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota, reset_epoch
+from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota, bucket_pct, reset_epoch
 from agylib.refresh import refresh_stale
 from agylib.rotation_groups import Peers
 from agylib.usage_cache import Entry, UsageCache
@@ -130,31 +131,32 @@ def need_of(model_id: str, catalog: ModelCatalog, listed_on: Sequence[str]) -> N
     return Need(family_of(model_id), listed)
 
 
-def _family_pcts(quota: AccountQuota, family: Family | None) -> dict[str, int]:
-    """Remaining share of each bucket the family draws from; -1 where the report has no figure.
+def _family_pcts(quota: AccountQuota, family: Family | None, now: float) -> dict[str, int]:
+    """Remaining share of each bucket the family draws from at `now`; -1 without a figure.
 
     An unfamiliar model is judged by all four buckets: the tightest figure of either family
     counts, the conservative choice.
     """
     keys = _FAMILY_KEYS[family] if family else BUCKET_KEYS
-    return {key: quota.buckets[key].pct if key in quota.buckets else -1 for key in keys}
+    return {key: bucket_pct(quota.buckets.get(key), now) for key in keys}
 
 
-def _bottleneck(quota: AccountQuota, family: Family | None) -> int:
+def _bottleneck(quota: AccountQuota, family: Family | None, now: float) -> int:
     """Smallest remaining share across the family's buckets; -1 when unusable or unknown."""
     if quota.status != "ok":
         return -1
-    return min((pct for pct in _family_pcts(quota, family).values() if pct >= 0), default=-1)
+    return min((pct for pct in _family_pcts(quota, family, now).values() if pct >= 0), default=-1)
 
 
-def score(quota: AccountQuota, family: Family | None) -> int:
+def score(quota: AccountQuota, family: Family | None, now: float) -> int:
     """Smallest remaining share across the buckets the report has a figure for; -1 if none.
 
     A plan may lack a window of some kind (a weekly-only one has no 5-hour window), so a bucket
     without a figure says nothing: it neither limits the account nor rules it out. An account
-    that is not usable, or whose report has no figure at all for the family, scores -1.
+    that is not usable, or whose report has no figure at all for the family, scores -1. A window
+    whose reset time has passed by `now` counts as full.
     """
-    return _bottleneck(quota, family)
+    return _bottleneck(quota, family, now)
 
 
 def _weekly_deadline(key: str, quota: AccountQuota, now: float) -> float | None:
@@ -184,11 +186,11 @@ def _urgency(quota: AccountQuota, family: Family | None, now: float) -> float:
     the weekly reset is when that budget is refreshed. When the bottleneck spans both families
     (an unfamiliar model), the earliest weekly reset gives the urgency.
     """
-    bottleneck = _bottleneck(quota, family)
+    bottleneck = _bottleneck(quota, family, now)
     if bottleneck <= 0:
         return 0.0
     hours: list[float] = []
-    for key, pct in _family_pcts(quota, family).items():
+    for key, pct in _family_pcts(quota, family, now).items():
         if pct != bottleneck:
             continue
         deadline = _weekly_deadline(key, quota, now)
@@ -225,7 +227,7 @@ def rank(
         quota = cached.get(email)
         if quota is None:
             return 0
-        return -1 if quota.refused else max(score(quota, family), 0)
+        return -1 if quota.refused else max(score(quota, family, now), 0)
 
     def order(email: str) -> tuple[bool, int, bool, float, int]:
         quota = cached.get(email)
@@ -242,8 +244,8 @@ def rank(
     return sorted((a for a in accounts if a != exclude), key=order)
 
 
-def _assess(email: str, entry: Entry, family: Family | None) -> Choice | None:
-    """What the newest answers say `email` has left; None when they cannot be relied on.
+def _assess(email: str, entry: Entry, family: Family | None, now: float) -> Choice | None:
+    """What the newest answers say `email` has left at `now`; None when they cannot be relied on.
 
     After a failed look the last good report stands in when it showed some quota: nobody uses
     an idle account, so what it showed can only have grown. It cannot make up for a lost login,
@@ -252,18 +254,18 @@ def _assess(email: str, entry: Entry, family: Family | None) -> Choice | None:
     """
     latest = entry.latest.quota
     if latest.status == "ok":
-        return Choice(email, score(latest, family))
+        return Choice(email, score(latest, family, now))
     if latest.failed and latest.status != "auth_failed" and entry.good is not None:
-        remembered = score(entry.good.quota, family)
+        remembered = score(entry.good.quota, family, now)
         return Choice(email, remembered, confirmed=False) if remembered > 0 else None
     return None
 
 
-def _shown(quota: AccountQuota, family: Family | None) -> str:
+def _shown(quota: AccountQuota, family: Family | None, now: float) -> str:
     """What `quota` shows in each bucket `family` draws from, as the journal words it."""
     return ", ".join(
         f"{BUCKET_LABELS[key]} {pct}%" if pct >= 0 else f"{BUCKET_LABELS[key]} 无数据"
-        for key, pct in _family_pcts(quota, family).items()
+        for key, pct in _family_pcts(quota, family, now).items()
     )
 
 
@@ -289,10 +291,11 @@ def pick_account(
     """
     known = UsageCache.load().last_known()
     listed = load_accounts()
+    now = time.time()
     best: Choice | None = None
     unjudged: list[str] = []
     empty: list[str] = []
-    for email in rank(accounts, current, known, family, load_weights(), now=time.time()):
+    for email in rank(accounts, current, known, family, load_weights(), now=now):
         entry = refresh_stale(
             store,
             [email],
@@ -304,7 +307,7 @@ def pick_account(
         if entry is None:
             unjudged.append(f"{email}: 没有结果")
             continue
-        choice = _assess(email, entry, family)
+        choice = _assess(email, entry, family, now)
         if choice is None:
             unjudged.append(f"{email}: {entry.latest.quota.status}")
         elif choice.confirmed and choice.pct >= MIN_GOOD_PCT:
@@ -312,7 +315,7 @@ def pick_account(
         elif choice.pct <= 0:
             # Only a fresh report gets here: an old one stands in for a failed look only when it
             # showed some quota.
-            empty.append(f"{email}: {_shown(entry.latest.quota, family)}")
+            empty.append(f"{email}: {_shown(entry.latest.quota, family, now)}")
         elif best is None or choice.pct > best.pct:
             best = choice
     if best is not None:

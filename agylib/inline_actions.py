@@ -6,7 +6,7 @@
 - agylib.inline_accounts::AccountRow, Roster, resolve (POS: 会话内看到的账号)
 - agylib.inline_commands::WEIGHT_USAGE (POS: 会话内命令解析)
 - agylib.inline_view (POS: 会话内命令的文案与排版)
-- agylib.quota::bucket_key (POS: 额度模型与解析)
+- agylib.quota::bucket_key, bucket_pct (POS: 额度模型与解析)
 - agylib.selection::family_of, need_of (POS: 换号选择)
 [OUTPUT]
 - Session: 命令是在哪个会话里输入的
@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,7 +28,7 @@ from agylib.account_weights import DEFAULT_WEIGHT, WeightError, set_weight
 from agylib.events import SwapRequest, swap_request_line
 from agylib.inline_accounts import AccountRow, Ambiguous, Roster, resolve
 from agylib.inline_commands import WEIGHT_USAGE
-from agylib.quota import bucket_key
+from agylib.quota import bucket_key, bucket_pct
 from agylib.selection import Family, family_of, need_of
 
 # What `int()` would also take (`1_0`, full-width digits) is not something a user means as a weight.
@@ -79,14 +80,14 @@ def _unfit(row: AccountRow, session: Session, roster: Roster) -> str:
     return ""
 
 
-def _runs_dry(row: AccountRow, family: Family | None) -> str:
-    """A warning when `row` shows a window of the session's family as used up."""
+def _runs_dry(row: AccountRow, family: Family | None, now: float) -> str:
+    """A warning when `row` shows a window of the session's family as used up at `now`."""
     if row.view is None or row.view.stale_for is not None:
         return ""
     shown: Family = family or "gemini"
     for window, name in _WINDOW_NAMES.items():
         bucket = row.view.quota.buckets.get(bucket_key(shown, window))
-        if bucket is not None and bucket.pct == 0:
+        if bucket_pct(bucket, now) == 0:
             return (
                 f"{row.email} 的 {_FAMILY_NAMES[shown]} {name}额度显示已经用完，"
                 "换过去可能马上又用尽"
@@ -142,7 +143,7 @@ def swap(session: Session, load_roster: Callable[[], Roster], target: str) -> st
             return row
         if problem := _unfit(row, session, roster):
             return view.refusal(problem)
-        chosen, warning = row.email, _runs_dry(row, family)
+        chosen, warning = row.email, _runs_dry(row, family, time.time())
     elif problem := _no_automatic_choice(session, roster):
         return view.refusal(problem)
     request = SwapRequest(session.conversation_id, session.model_name, chosen)

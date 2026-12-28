@@ -95,6 +95,17 @@ class ChooseAccountTest(unittest.TestCase):
             chosen = choose_account(PRO, "", ACCOUNTS, self.groups, known, ModelCatalog(), {})
         self.assertEqual(chosen, A)
 
+    def test_auto_counts_a_window_whose_reset_passed_as_full(self) -> None:
+        now = 1_800_000_000.0
+        known = {
+            A: with_resets(now, gw=(50, 0.6), g5=(0, -0.25)),
+            B: with_resets(now, gw=(90, 72.0), g5=(100, 4.0)),
+        }
+        with mock.patch.object(launch, "time") as clock:
+            clock.time.return_value = now
+            chosen = choose_account(PRO, "", ACCOUNTS, self.groups, known, ModelCatalog(), {})
+        self.assertEqual(chosen, A)
+
     def test_auto_without_any_quota_data_takes_the_first_group_account(self) -> None:
         self.assertEqual(choose_account(PRO, "", ACCOUNTS, self.groups, {}, ModelCatalog(), {}), A)
 

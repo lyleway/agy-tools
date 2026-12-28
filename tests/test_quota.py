@@ -7,7 +7,16 @@ from datetime import datetime, timezone
 from typing import get_args
 
 from agylib import quota
-from agylib.quota import AccountQuota, Bucket, Status, Usage, UsageRow, bucket_key, reset_epoch
+from agylib.quota import (
+    AccountQuota,
+    Bucket,
+    Status,
+    Usage,
+    UsageRow,
+    bucket_key,
+    bucket_pct,
+    reset_epoch,
+)
 from tests.support import FIXTURES
 
 REAL_USAGE = (FIXTURES / "usage_real.json").read_text(encoding="utf-8")
@@ -239,6 +248,21 @@ class WindowTest(unittest.TestCase):
     def test_text_that_names_no_moment_is_none(self) -> None:
         for text in ("", "soon", "2026-12-07", "2026-12-07T16:41:44"):
             self.assertIsNone(reset_epoch(text), text)
+
+    def test_bucket_pct_reads_the_figure_until_its_reset_has_passed(self) -> None:
+        reset = "2026-12-07T16:41:44Z"
+        moment = reset_epoch(reset)
+        assert moment is not None
+        bucket = Bucket(30, reset)
+        self.assertEqual(bucket_pct(bucket, moment - 1), 30)
+        self.assertEqual(bucket_pct(bucket, moment), 100)
+        self.assertEqual(bucket_pct(bucket, moment + 1), 100)
+
+    def test_bucket_pct_keeps_unknown_figures_and_unreadable_resets_as_measured(self) -> None:
+        self.assertEqual(bucket_pct(None, 0.0), -1)
+        self.assertEqual(bucket_pct(Bucket(-1, "1970-01-01T00:00:00Z"), 1_800_000_000.0), -1)
+        self.assertEqual(bucket_pct(Bucket(40, ""), 1_800_000_000.0), 40)
+        self.assertEqual(bucket_pct(Bucket(40, "soon"), 1_800_000_000.0), 40)
 
 
 if __name__ == "__main__":
