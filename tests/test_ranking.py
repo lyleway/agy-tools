@@ -164,6 +164,27 @@ class ExpiryTest(unittest.TestCase):
         }
         self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
 
+    def test_a_5h_bottleneck_with_a_late_weekly_reset_gives_way_to_the_weekly_budget(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(99, 166.52), g5=(94, 4.41)),
+            "b": with_resets(NOW, gw=(71, 4.98), g5=(86, 4.17)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+
+    def test_a_5h_bottleneck_is_urgent_when_its_weekly_window_resets_soon(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(50, 1.0), g5=(20, 4.0)),
+            "b": with_resets(NOW, gw=(80, 24.0), g5=(80, 24.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
+
+    def test_a_plan_without_a_weekly_window_falls_back_to_the_bottleneck_reset(self) -> None:
+        cached = {
+            "a": with_resets(NOW, g5=(40, 1.0)),
+            "b": with_resets(NOW, g5=(90, 72.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
+
     def test_a_tied_bottleneck_follows_the_weekly_reset(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(20, 5.0), g5=(20, 1.0)),

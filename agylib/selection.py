@@ -42,7 +42,6 @@ Family = Literal["gemini", "claude"]
 MIN_GOOD_PCT = 20
 
 _FAMILY_KEYS: dict[Family, tuple[str, ...]] = {"gemini": ("gw", "g5"), "claude": ("cw", "c5")}
-_WEEKLY_KEYS: frozenset[str] = frozenset({"gw", "cw"})
 
 
 class Choice(NamedTuple):
@@ -158,30 +157,47 @@ def score(quota: AccountQuota, family: Family | None) -> int:
     return _bottleneck(quota, family)
 
 
-def _urgency(quota: AccountQuota, family: Family | None, now: float) -> float:
-    """Quota of the bottleneck window expiring per hour; 0 when it has no known deadline.
+def _weekly_deadline(key: str, quota: AccountQuota, now: float) -> float | None:
+    """When the weekly window of `key`'s family resets ahead; None without a known deadline.
 
-    When the weekly and 5-hour windows tie for the bottleneck, the weekly window (the long-term
-    budget) sets the deadline: a 5-hour reset only restores the rate at which that budget can be
-    spent, so it does not make the remaining quota expire sooner. A reset that is missing (a
-    window nobody has used), unreadable or already past says nothing about quota about to be
-    lost, so the account carries no urgency.
+    The weekly window is the family's long-term budget, so its reset is what makes remaining
+    budget about to be refreshed; a 5-hour window that resets sooner only restores the rate at
+    which that budget can be spent. A plan that lists no weekly window falls back to the bucket's
+    own reset. A reset that is missing (a window nobody has used), unreadable or already past
+    leaves no deadline.
+    """
+    weekly = quota.buckets.get("gw" if key.startswith("g") else "cw")
+    if weekly is not None and weekly.pct >= 0:
+        moment = reset_epoch(weekly.reset)
+        return moment if moment is not None and moment > now else None
+    own = quota.buckets.get(key)
+    if own is None:
+        return None
+    moment = reset_epoch(own.reset)
+    return moment if moment is not None and moment > now else None
+
+
+def _urgency(quota: AccountQuota, family: Family | None, now: float) -> float:
+    """Bottleneck quota per hour until the weekly budget holding it resets; 0 without a deadline.
+
+    The bottleneck bucket says how much of the family's budget the account can spend right now;
+    the weekly reset is when that budget is refreshed. When the bottleneck spans both families
+    (an unfamiliar model), the earliest weekly reset gives the urgency.
     """
     bottleneck = _bottleneck(quota, family)
     if bottleneck <= 0:
         return 0.0
-    keys = [key for key, pct in _family_pcts(quota, family).items() if pct == bottleneck]
-    weekly = [key for key in keys if key in _WEEKLY_KEYS]
-    if weekly:
-        keys = weekly
-    ends: list[float] = []
-    for key in keys:
-        moment = reset_epoch(quota.buckets[key].reset)
-        if moment is not None and moment > now:
-            ends.append(moment)
-    if not ends:
+    hours: list[float] = []
+    for key, pct in _family_pcts(quota, family).items():
+        if pct != bottleneck:
+            continue
+        deadline = _weekly_deadline(key, quota, now)
+        if deadline is None:
+            return 0.0
+        hours.append((deadline - now) / 3600.0)
+    if not hours:
         return 0.0
-    return bottleneck / ((min(ends) - now) / 3600.0)
+    return bottleneck / min(hours)
 
 
 def rank(
@@ -197,12 +213,12 @@ def rank(
 
     The weights are the user's preference (an account without one has the default weight). Among
     accounts the user weighs alike, those with enough last-known quota (`MIN_GOOD_PCT`) come
-    before the rest, and within a tier a window's quota that is about to expire per hour goes
-    first: quota that would be overwritten by an imminent reset is used while it is still there,
-    while an account with more quota and a later reset stays in reserve. Accounts with no known
-    deadline keep quota order. The cached order is only a guess that saves queries; the fresh
-    report decides. A refused account goes last whatever its weight, rather than away: the
-    refusal may have lifted since, and a caller left with no other candidate still needs one.
+    before the rest, and within a tier the bottleneck quota per hour until its family's weekly
+    window resets goes first: quota a weekly reset would refresh is used while it is still there,
+    while an account with more quota and a later weekly reset stays in reserve. Accounts with no
+    known weekly deadline keep quota order. The cached order is only a guess that saves queries;
+    the fresh report decides. A refused account goes last whatever its weight, rather than away:
+    the refusal may have lifted since, and a caller left with no other candidate still needs one.
     """
 
     def cached_score(email: str) -> int:

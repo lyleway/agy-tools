@@ -29,7 +29,6 @@ const FAMILY_KEYS: Record<Family, readonly [QuotaKey, QuotaKey]> = {
   claude: ['c5', 'cw'],
 };
 const ALL_KEYS: readonly QuotaKey[] = ['g5', 'gw', 'c5', 'cw'];
-const WEEKLY_KEYS: readonly QuotaKey[] = ['gw', 'cw'];
 
 /** Quota families in display order. */
 export const FAMILIES: readonly Family[] = ['gemini', 'claude'];
@@ -146,10 +145,19 @@ interface PickRank {
   pct: number;
 }
 
+/** When the weekly window of `key`'s family resets ahead, or null without a known deadline. */
+function weeklyDeadlineOf(key: QuotaKey, quota: Quota, now: number): number | null {
+  const weeklyKey: QuotaKey = key === 'gw' || key === 'g5' ? 'gw' : 'cw';
+  const weekly = quota.buckets?.[weeklyKey];
+  const bucket = weekly !== undefined && weekly.pct >= 0 ? weekly : quota.buckets?.[key];
+  if (bucket === undefined) return null;
+  const at = parseReset(bucket.reset);
+  return at !== null && at > now ? at : null;
+}
+
 /**
- * Quota of the bottleneck window about to expire per hour; 0 when it has no future reset.
- * When the weekly and 5-hour windows tie for the bottleneck, the weekly window (the long-term
- * budget) sets the deadline: a 5-hour reset only restores the rate it can be spent at.
+ * Bottleneck quota per hour until the weekly budget holding it resets; 0 without a deadline.
+ * A 5-hour reset only restores the rate at which the weekly budget can be spent.
  */
 function urgencyOf(quota: Quota, family: Family | null, now: number): number {
   if (quota.state !== 'ok') return 0;
@@ -161,13 +169,15 @@ function urgencyOf(quota: Quota, family: Family | null, now: number): number {
   if (shares.length === 0) return 0;
   const bottleneck = Math.min(...shares.map((share) => share.pct));
   if (bottleneck <= 0) return 0;
-  const tied = shares.filter((share) => share.pct === bottleneck);
-  const weekly = tied.filter((share) => WEEKLY_KEYS.includes(share.key));
-  const ends = (weekly.length > 0 ? weekly : tied)
-    .map((share) => parseReset(quota.buckets?.[share.key]?.reset ?? ''))
-    .filter((at): at is number => at !== null && at > now);
-  if (ends.length === 0) return 0;
-  return bottleneck / ((Math.min(...ends) - now) / 3_600_000);
+  const hours: number[] = [];
+  for (const share of shares) {
+    if (share.pct !== bottleneck) continue;
+    const deadline = weeklyDeadlineOf(share.key, quota, now);
+    if (deadline === null) return 0;
+    hours.push((deadline - now) / 3_600_000);
+  }
+  if (hours.length === 0) return 0;
+  return bottleneck / Math.min(...hours);
 }
 
 function rankOf(account: Account, family: Family | null, now: number): PickRank {
@@ -192,8 +202,8 @@ function better(candidate: PickRank, current: PickRank): boolean {
  * The account of `pool` automatic switching would prefer among those that can run `modelId`
  * (see `capable`; `everyone` is every listed account) and can be used; null when there is none.
  * As in the core `rank`: the heavier account comes first, then one with enough quota
- * (`LOW_PCT`), then the bottleneck window whose quota expires soonest per hour (quota / hours
- * until reset), then more quota left; ties keep list order.
+ * (`LOW_PCT`), then the bottleneck quota per hour until its family's weekly window resets, then
+ * more quota left; ties keep list order.
  */
 export function bestAccount(
   pool: readonly Account[],

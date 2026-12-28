@@ -104,6 +104,39 @@ describe('autoPick', () => {
     expect(autoPick([side, balanced], GROUP, 'gemini', NOW)?.email).toBe('balanced');
   });
 
+  it('lets the weekly budget about to reset win over a 5-hour bottleneck with a late weekly reset', () => {
+    const fiveHourHeavy = account('five-hour-heavy', {
+      quota: { state: 'ok', buckets: { gw: bucket(99, 166.52), g5: bucket(94, 4.41) } },
+    });
+    const weeklySoon = account('weekly-soon', {
+      quota: { state: 'ok', buckets: { gw: bucket(71, 4.98), g5: bucket(86, 4.17) } },
+    });
+
+    expect(autoPick([fiveHourHeavy, weeklySoon], GROUP, 'gemini', NOW)?.email).toBe('weekly-soon');
+  });
+
+  it('treats a 5-hour bottleneck as urgent when its weekly window resets soon', () => {
+    const weeklySoon = account('weekly-soon', {
+      quota: { state: 'ok', buckets: { gw: bucket(50, 1), g5: bucket(20, 4) } },
+    });
+    const balanced = account('balanced', {
+      quota: { state: 'ok', buckets: { gw: bucket(80, 24), g5: bucket(80, 24) } },
+    });
+
+    expect(autoPick([weeklySoon, balanced], GROUP, 'gemini', NOW)?.email).toBe('weekly-soon');
+  });
+
+  it('falls back to the bottleneck reset when the plan lists no weekly window', () => {
+    const shortWindow = account('short-window', {
+      quota: { state: 'ok', buckets: { g5: bucket(40, 1) } },
+    });
+    const later = account('later', {
+      quota: { state: 'ok', buckets: { g5: bucket(90, 72) } },
+    });
+
+    expect(autoPick([later, shortWindow], GROUP, 'gemini', NOW)?.email).toBe('short-window');
+  });
+
   it('treats a missing reset as no urgency', () => {
     const noReset = account('no-reset', { quota: quota({ gw: 50, g5: 50 }, '') });
     const soon = account('soon', {
