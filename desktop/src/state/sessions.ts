@@ -351,6 +351,13 @@ export const useSessions = create<SessionsState>()((set, get) => {
       }
       if (restored.length > 0) {
         set({ sessions: restored, activeId: restored[0]?.id ?? null });
+        for (const session of restored) {
+          const pending = early.get(session.id);
+          if (pending === undefined) continue;
+          early.delete(session.id);
+          if (pending.status) get().applyStatus(session.id, pending.status);
+          if (pending.exit) get().applyExit(session.id, pending.exit.code);
+        }
       }
     },
 
