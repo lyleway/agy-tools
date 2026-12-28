@@ -54,7 +54,8 @@ function AccountChip({ session }: { session: Session }) {
   const conversationId = session.status?.conversation_id ?? '';
   const display = displayStateOf(session);
   const busy = isMidTurn(display);
-  const canSwitch = conversationId !== '' && !busy;
+  const alive = session.exitCode === undefined;
+  const canSwitch = conversationId !== '' && !busy && display !== 'switching';
   const label = (
     <>
       {account !== '' && <span className="dot" style={{ background: color }} />}
@@ -75,8 +76,14 @@ function AccountChip({ session }: { session: Session }) {
       <button
         type="button"
         className="chip chip--button"
-        title="换个账号继续（将重开终端）"
+        title={
+          alive ? '换个账号（原地续接，不重开终端）' : '换个账号继续（将重开终端）'
+        }
         onClick={() => {
+          if (alive) {
+            openDialog({ kind: 'swap-account', sessionId: session.id });
+            return;
+          }
           openDialog({
             kind: 'new-session',
             preset: {

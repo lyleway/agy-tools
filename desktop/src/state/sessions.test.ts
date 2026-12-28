@@ -236,11 +236,12 @@ describe('account changes of an auto-rotating session', () => {
     useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), title: '重构认证' });
     expect(blank).not.toBe(id);
 
-    // Simulate app relaunch without clearing localStorage.
+    // Simulate app relaunch without clearing localStorage (a fresh backend has no live session).
     useSessions.setState(useSessions.getInitialState(), true);
     expect(sessions()).toEqual([]);
+    installBridge();
 
-    useSessions.getState().restoreSaved();
+    await useSessions.getState().restoreSaved();
     expect(sessions()).toHaveLength(1);
     expect(sessions()[0]).toMatchObject({
       id,
@@ -253,7 +254,49 @@ describe('account changes of an auto-rotating session', () => {
 
     useSessions.getState().close(id);
     useSessions.setState(useSessions.getInitialState(), true);
-    useSessions.getState().restoreSaved();
+    installBridge();
+    await useSessions.getState().restoreSaved();
+    expect(sessions()).toEqual([]);
+  });
+
+  it('restores live backend sessions after a window reload instead of showing them ended', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    await vi.advanceTimersByTimeAsync(1000);
+    const before = sessions()[0]?.status;
+    expect(before?.state).toBe('running');
+    const terminalsBefore = created.length;
+
+    // A window reload drops the in-memory store but leaves the backend process and PTYs alive.
+    useSessions.setState(useSessions.getInitialState(), true);
+    await useSessions.getState().restoreSaved();
+
+    expect(sessions()).toHaveLength(1);
+    expect(sessions()[0]).toMatchObject({
+      id,
+      status: {
+        state: 'running',
+        account: before?.account,
+        conversation_id: before?.conversation_id,
+      },
+    });
+    expect(sessions()[0]?.exitCode).toBeUndefined();
+    expect(created.length).toBe(terminalsBefore + 1);
+    expect(created.at(-1)?.disposed).toBe(false);
+    expect(bridge.controls.closed).toEqual([]);
+    stop();
+  });
+
+  it('closes backend sessions a reloaded window has no saved tab for', async () => {
+    const bridge = installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    expect(loadSavedSessions()).toEqual([]);
+
+    useSessions.setState(useSessions.getInitialState(), true);
+    await useSessions.getState().restoreSaved();
+
+    expect(bridge.controls.closed).toEqual([id]);
     expect(sessions()).toEqual([]);
   });
 
@@ -274,7 +317,8 @@ describe('account changes of an auto-rotating session', () => {
     expect(loadSavedSessions()[0]?.model).toBe('claude-sonnet-5-5-high');
 
     useSessions.setState(useSessions.getInitialState(), true);
-    useSessions.getState().restoreSaved();
+    installBridge();
+    await useSessions.getState().restoreSaved();
     expect(sessions()[0]?.model).toBe('claude-sonnet-5-5-high');
     expect(sessions()[0]?.status?.model).toBe('claude-sonnet-5-5-high');
   });
@@ -315,7 +359,7 @@ describe('account changes of an auto-rotating session', () => {
         },
       ]),
     );
-    useSessions.getState().restoreSaved();
+    await useSessions.getState().restoreSaved();
     await useSessions.getState().refreshModels((id) => bridge.conversationModel(id));
 
     expect(sessions()[0]?.model).toBe('claude-sonnet-5-5-high');
@@ -339,7 +383,7 @@ describe('account changes of an auto-rotating session', () => {
         },
       ]),
     );
-    useSessions.getState().restoreSaved();
+    await useSessions.getState().restoreSaved();
     await useSessions.getState().refreshModels(() => Promise.reject(new Error('unreadable')));
 
     expect(sessions()[0]?.model).toBe('claude-sonnet-5-5-medium');

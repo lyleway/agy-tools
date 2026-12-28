@@ -1,8 +1,11 @@
 //! Terminal sessions: one pseudo-terminal each, running `agy-core launch`.
 //!
 //! Terminal bytes travel to the window over a raw channel; status changes and the end of a
-//! session are events. The core process is the session leader, so ending a session means
-//! asking it to stop (it stops agy) and, failing that, killing its process group.
+//! session are events. The latest output is also kept in a bounded backlog so a reloaded window
+//! can reattach and replay it, and a window can leave a swap request beside the session's status
+//! file for the supervisor to move it to another account in place. The core process is the
+//! session leader, so ending a session means asking it to stop (it stops agy) and, failing that,
+//! killing its process group.
 
 // [INPUT]
 // - core::invocation_with_env (POS: Python 核心调用)
@@ -12,19 +15,21 @@
 // - shell_env::get, home (POS: 登录 shell 环境)
 // - status::path_for, Watch (POS: 会话状态文件)
 // [OUTPUT]
-// - Sessions: 创建、写入、调整大小、关闭会话，统计运行中的会话，退出时收尾
-// - NewSession: 新会话的参数（账号、模型、目录、续接对话、代理、终端尺寸）
+// - Sessions: 创建、写入、调整大小、关闭会话，统计/列出运行中的会话，重连活会话的输出，在原会话上请求换号，退出时收尾
+// - NewSession / Attached: 新会话的参数（账号、模型、目录、续接对话、代理、终端尺寸）；重连后报告的状态
 // [POS] 终端会话管理。每个会话一个伪终端，注入可选代理环境后运行 agy-core launch；终端字节经原始通道
-//       送到窗口，状态变化与会话结束以事件通知；结束会话先请核心停止 agy，不行再杀进程组。
+//       送到窗口并保留一段输出以便窗口重载后重放，状态变化与会话结束以事件通知；可在状态文件旁写换号请求，
+//       结束会话先请核心停止 agy，不行再杀进程组。
 
 use crate::pty::{self, Pty};
 use crate::{core, platform, proxy, shell_env, status};
 use portable_pty::MasterPty;
 use serde::Deserialize;
-use serde_json::json;
-use std::collections::HashMap;
+use serde_json::{json, Value};
+use std::collections::{HashMap, VecDeque};
+use std::fs;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -38,6 +43,8 @@ const STATUS_POLL: Duration = Duration::from_millis(250);
 const DRAIN: Duration = Duration::from_millis(150);
 const STOP_GRACE: Duration = Duration::from_secs(5);
 const READ_CHUNK: usize = 16 * 1024;
+/// How much recent terminal output is kept to replay into a window that reattaches.
+const BACKLOG_LIMIT: usize = 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,12 +77,29 @@ impl NewSession {
     }
 }
 
+/// Where a live session's terminal output goes and what it recently sent.
+struct Output {
+    sink: Option<Channel<InvokeResponseBody>>,
+    backlog: VecDeque<u8>,
+}
+
+/// What reattaching to a live session reports; `status` is its current status file, when readable.
+#[derive(serde::Serialize)]
+pub struct Attached {
+    status: Option<Value>,
+}
+
 struct Session {
     pid: u32,
     master: Mutex<Box<dyn MasterPty + Send>>,
     /// Keystrokes in order; a thread of its own feeds them to the terminal, so a full
     /// terminal buffer (a large paste) never blocks the caller.
     input: Sender<Vec<u8>>,
+    /// The window currently reading output and the recent bytes kept for reattaching.
+    output: Mutex<Output>,
+    /// Where the core writes this session's status; the window that asks for a swap puts its
+    /// request beside it.
+    status_file: PathBuf,
     /// The process has been reaped: its pid must not be signalled any more.
     reaped: AtomicBool,
     /// No more output is forwarded.
@@ -145,12 +169,17 @@ impl Sessions {
             pid,
             master: Mutex::new(master),
             input,
+            output: Mutex::new(Output {
+                sink: Some(on_data),
+                backlog: VecDeque::new(),
+            }),
+            status_file: status_file.clone(),
             reaped: AtomicBool::new(false),
             closed: AtomicBool::new(false),
         });
         lock(&self.live).insert(id.clone(), Arc::clone(&session));
 
-        forward_output(reader, on_data, Arc::clone(&session));
+        forward_output(reader, Arc::clone(&session));
         let poller = poll_status(
             app.clone(),
             id.clone(),
@@ -159,6 +188,57 @@ impl Sessions {
         );
         await_exit(app.clone(), id.clone(), child, session, poller);
         Ok(id)
+    }
+
+    /// Every session the backend still runs, in a stable order.
+    pub fn live_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = lock(&self.live).keys().cloned().collect();
+        ids.sort();
+        ids
+    }
+
+    /// Reconnects a window to a live session's output, replaying recent output first.
+    ///
+    /// `None` means the session has already ended. A live session with no readable status file
+    /// still attaches and reports no status.
+    pub fn attach(
+        &self,
+        id: &str,
+        on_data: Channel<InvokeResponseBody>,
+    ) -> Result<Option<Attached>, String> {
+        let Some(session) = self.get(id) else {
+            return Ok(None);
+        };
+        let mut output = lock(&session.output);
+        if !output.backlog.is_empty() {
+            let backlog: Vec<u8> = output.backlog.iter().copied().collect();
+            if on_data
+                .send(InvokeResponseBody::Raw(backlog))
+                .is_err()
+            {
+                return Err("没能恢复终端输出".into());
+            }
+        }
+        output.sink = Some(on_data);
+        drop(output);
+        let status = fs::read(&session.status_file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        Ok(Some(Attached { status }))
+    }
+
+    /// Asks the core supervising `id` to move it to `target` in place.
+    pub fn swap(&self, id: &str, target: &str) -> Result<(), String> {
+        let Some(session) = self.get(id) else {
+            return Err("会话已经结束，无法换号".into());
+        };
+        let path = session.status_file.with_extension("swap");
+        let temp = session.status_file.with_extension("swap.tmp");
+        let payload = serde_json::to_vec(&json!({ "target": target }))
+            .map_err(|error| format!("没能请求换号：{error}"))?;
+        fs::write(&temp, payload).map_err(|error| format!("没能请求换号：{error}"))?;
+        fs::rename(&temp, &path).map_err(|error| format!("没能请求换号：{error}"))?;
+        Ok(())
     }
 
     pub fn write(&self, id: &str, data: &str) {
@@ -253,11 +333,7 @@ fn feed_input(mut writer: Box<dyn Write + Send>, typed: mpsc::Receiver<Vec<u8>>)
     });
 }
 
-fn forward_output(
-    mut reader: Box<dyn Read + Send>,
-    on_data: Channel<InvokeResponseBody>,
-    session: Arc<Session>,
-) {
+fn forward_output(mut reader: Box<dyn Read + Send>, session: Arc<Session>) {
     thread::spawn(move || {
         let mut chunk = vec![0u8; READ_CHUNK];
         loop {
@@ -267,9 +343,21 @@ fn forward_output(
                     if session.closed.load(Ordering::Acquire) {
                         break;
                     }
-                    let body = InvokeResponseBody::Raw(chunk[..read].to_vec());
-                    if on_data.send(body).is_err() {
-                        break;
+                    let bytes = &chunk[..read];
+                    let mut output = lock(&session.output);
+                    output.backlog.extend(bytes);
+                    let excess = output.backlog.len().saturating_sub(BACKLOG_LIMIT);
+                    if excess > 0 {
+                        output.backlog.drain(..excess);
+                    }
+                    let failed = match output.sink.as_ref() {
+                        Some(sink) => sink
+                            .send(InvokeResponseBody::Raw(bytes.to_vec()))
+                            .is_err(),
+                        None => false,
+                    };
+                    if failed {
+                        output.sink = None;
                     }
                 }
             }
@@ -365,5 +453,12 @@ mod tests {
         }))
         .expect("parses with proxy");
         assert_eq!(with_proxy.proxy, "socks5://127.0.0.1:7890");
+    }
+
+    #[test]
+    fn no_live_sessions_means_nothing_to_reattach_or_swap() {
+        let sessions = Sessions::default();
+        assert!(sessions.live_ids().is_empty());
+        assert!(sessions.swap("missing", "b@x.com").is_err());
     }
 }

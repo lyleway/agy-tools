@@ -33,6 +33,11 @@ import type { UsageReports } from '../domain/usage';
 
 export type Unsubscribe = () => void;
 
+/** What reattaching to a live session reports: its status file, null when it cannot be read. */
+export interface SessionAttachment {
+  status: SessionStatus | null;
+}
+
 /**
  * How asking the Antigravity app to use an account ended. `needs_quit` changed nothing: the app is
  * running and was not allowed to be quit. `live` means the running app took the account without
@@ -154,6 +159,18 @@ export interface Bridge {
 
   /** Resolves with the session id once the terminal is running; `onOutput` gets its bytes. */
   createSession: (request: SessionRequest, onOutput: (bytes: Uint8Array) => void) => Promise<string>;
+  /** Ids of the sessions the backend process still runs, so a reloaded window can restore them. */
+  liveSessionIds: () => Promise<string[]>;
+  /**
+   * Reconnects to a live session's output, replaying its recent output first. Resolves with what
+   * the session reports now, or null once it has ended.
+   */
+  attachSession: (
+    id: string,
+    onOutput: (bytes: Uint8Array) => void,
+  ) => Promise<SessionAttachment | null>;
+  /** Asks a running session to move to another account in place. */
+  swapSession: (id: string, account: string) => Promise<void>;
   writeSession: (id: string, data: string) => void;
   resizeSession: (id: string, cols: number, rows: number) => void;
   closeSession: (id: string) => void;

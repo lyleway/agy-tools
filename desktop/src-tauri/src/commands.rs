@@ -6,7 +6,7 @@
 // [INPUT]
 // - core::run_json (POS: Python 核心调用)
 // - proxy::online_env (POS: 网络代理支持)
-// - sessions::NewSession, Sessions (POS: 终端会话管理)
+// - sessions::Attached, NewSession, Sessions (POS: 终端会话管理)
 // - shell_env::home (POS: 登录 shell 环境)
 // - stream::Kind, Started, Streams (POS: 流式核心命令)
 // - tray::show_main_window, TRAY_WINDOW_LABEL, TraySummary, update (POS: 状态栏托盘)
@@ -19,7 +19,8 @@
 // - set_app_auto_group: 选定 Antigravity 桌面应用自动换号用的轮换分组（空则关闭）
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
 // - start_app_auto / stop_app_auto: 开始、停止看管 Antigravity 应用账号额度的长任务
-// - create_session / write_session / resize_session / close_session / running_sessions: 终端会话
+// - create_session / write_session / resize_session / close_session / running_sessions /
+//   live_session_ids / attach_session / swap_session: 终端会话
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
 // - agy_version: 本机 agy CLI 版本与最新版（经核心，代理由核心的设置决定）
 // - default_directory / quit_app: 用户主目录与退出应用
@@ -29,7 +30,7 @@
 
 use crate::core;
 use crate::proxy;
-use crate::sessions::{NewSession, Sessions};
+use crate::sessions::{Attached, NewSession, Sessions};
 use crate::shell_env;
 use crate::stream::{Kind, Started, Streams};
 use crate::updater::{self, UpdateInfo, Updater};
@@ -307,6 +308,28 @@ pub fn close_session(sessions: State<'_, Sessions>, id: String) {
 #[tauri::command]
 pub fn running_sessions(sessions: State<'_, Sessions>) -> usize {
     sessions.running()
+}
+
+/// The ids of the sessions the backend still runs, so a reloaded window can restore them.
+#[tauri::command]
+pub fn live_session_ids(sessions: State<'_, Sessions>) -> Vec<String> {
+    sessions.live_ids()
+}
+
+/// Reconnects the window to a live session's output and reports its current status.
+#[tauri::command]
+pub fn attach_session(
+    sessions: State<'_, Sessions>,
+    id: String,
+    on_data: Channel<InvokeResponseBody>,
+) -> Result<Option<Attached>, String> {
+    sessions.attach(&id, on_data)
+}
+
+/// Asks a live session to move to another account in place.
+#[tauri::command]
+pub fn swap_session(sessions: State<'_, Sessions>, id: String, account: String) -> Result<(), String> {
+    sessions.swap(&id, &account)
 }
 
 #[tauri::command]

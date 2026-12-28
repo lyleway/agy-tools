@@ -24,6 +24,7 @@ export interface SessionPreset {
 
 export type Dialog =
   | { kind: 'new-session'; preset?: SessionPreset }
+  | { kind: 'swap-account'; sessionId: string }
   | { kind: 'accounts' }
   | { kind: 'add-account' }
   | { kind: 'terminal' }

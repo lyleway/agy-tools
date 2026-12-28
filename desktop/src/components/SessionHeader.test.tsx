@@ -31,15 +31,23 @@ beforeEach(() => {
 });
 
 describe('SessionHeader account chip', () => {
-  it('offers a new account while the session is not in the middle of a turn', () => {
+  it('offers a new account in place while the session is not in the middle of a turn', () => {
     for (const activity of ['idle', 'error'] as const) {
       const { unmount } = render(<SessionHeader session={runningSession(activity)} />);
       expect(screen.getByRole('button', { name: /自动轮换/ })).toHaveAttribute(
         'title',
-        '换个账号继续（将重开终端）',
+        '换个账号（原地续接，不重开终端）',
       );
       unmount();
     }
+  });
+
+  it('reattaches an ended conversation by reopening the terminal', () => {
+    render(<SessionHeader session={{ ...runningSession('idle'), exitCode: 0 }} />);
+    expect(screen.getByRole('button', { name: /自动轮换/ })).toHaveAttribute(
+      'title',
+      '换个账号继续（将重开终端）',
+    );
   });
 
   it('holds the account while a reply is under way', () => {

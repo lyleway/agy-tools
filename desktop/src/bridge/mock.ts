@@ -60,6 +60,8 @@ interface LiveSession {
   used: number;
   onOutput: (bytes: Uint8Array) => void;
   line: string;
+  /** The newest status reported for it, so a reloaded window can restore it. */
+  lastStatus?: SessionStatus;
 }
 
 const encoder = new TextEncoder();
@@ -143,6 +145,12 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     exits.emit(id, code);
   };
 
+  const emitStatus = (id: string, next: SessionStatus) => {
+    const session = live.get(id);
+    if (session) session.lastStatus = next;
+    status.emit(id, next);
+  };
+
   /** Like the core's: only a running session reports the prompt tokens it has used. */
   const statusOf = (session: LiveSession, state: SessionState = 'running', message = ''): SessionStatus => ({
     mode: autoGroup(session.request.account) === null ? 'pinned' : 'auto',
@@ -165,19 +173,19 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       write(id, '\r\n\x1b[2m再见。\x1b[0m\r\n');
       end(id, 0);
     } else if (command === '/fail') {
-      status.emit(id, statusOf(session, 'failed', '登录的账号与所选账号不一致，已取消启动'));
+      emitStatus(id, statusOf(session, 'failed', '登录的账号与所选账号不一致，已取消启动'));
       end(id, 2);
     } else if (command === '/exhaust') {
-      status.emit(id, statusOf(session, 'exhausted', `${session.email} 的额度已用完`));
+      emitStatus(id, statusOf(session, 'exhausted', `${session.email} 的额度已用完`));
       write(id, '\r\n\x1b[33m额度已用完。\x1b[0m\r\n> ');
     } else {
       if (command !== '' && session.title === '') session.title = command;
       if (command !== '') session.used += TOKENS_PER_MESSAGE;
-      status.emit(id, { ...statusOf(session), activity: 'working' });
+      emitStatus(id, { ...statusOf(session), activity: 'working' });
       later(250, () => {
         if (!live.has(id)) return;
         write(id, `\r\n\x1b[2m（模拟回复）\x1b[0m 收到：${command}\r\n> `);
-        status.emit(id, statusOf(session));
+        emitStatus(id, statusOf(session));
       });
     }
   };
@@ -336,10 +344,10 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       live.set(id, session);
       const base = statusOf({ ...session, email: '' });
       later(0, () => {
-        status.emit(id, { ...base, state: 'starting' });
+        emitStatus(id, { ...base, state: 'starting' });
       });
       later(900, () => {
-        status.emit(id, { ...base, account: email });
+        emitStatus(id, { ...base, account: email });
         write(
           id,
           `\x1b[1;36mAntigravity\x1b[0m \x1b[2m(模拟)\x1b[0m\r\n\x1b[2m${request.cwd}\x1b[0m\r\n\r\n` +
@@ -347,6 +355,27 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
         );
       });
       return answer(id);
+    },
+    liveSessionIds: () => answer([...live.keys()]),
+    attachSession: (id, onOutput) => {
+      const session = live.get(id);
+      if (!session) return answer(null);
+      session.onOutput = onOutput;
+      return answer({ status: session.lastStatus ?? statusOf(session) });
+    },
+    swapSession: (id, account) => {
+      const session = live.get(id);
+      if (!session) return Promise.reject(new Error('会话已经结束，无法换号'));
+      if (account !== session.email) {
+        emitStatus(id, { ...statusOf(session), state: 'switching' });
+        session.email = account;
+        later(20, () => {
+          if (!live.has(id)) return;
+          emitStatus(id, statusOf(session));
+          write(id, `\r\n\x1b[2m已切换到 ${account}\x1b[0m\r\n`);
+        });
+      }
+      return answer(undefined);
     },
     writeSession: (id, data) => {
       controls.typed.set(id, [...(controls.typed.get(id) ?? []), data]);

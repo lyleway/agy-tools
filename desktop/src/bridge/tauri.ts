@@ -36,6 +36,7 @@ import type {
   Bridge,
   MenuAction,
   RefreshEvent,
+  SessionAttachment,
   TraySummary,
   Unsubscribe,
 } from './types';
@@ -96,6 +97,12 @@ interface Commands {
     args: { request: SessionRequest; onData: Channel<ArrayBuffer | number[]> };
     result: string;
   };
+  live_session_ids: { args: undefined; result: string[] };
+  attach_session: {
+    args: { id: string; onData: Channel<ArrayBuffer | number[]> };
+    result: SessionAttachment | null;
+  };
+  swap_session: { args: { id: string; account: string }; result: undefined };
   write_session: { args: { id: string; data: string }; result: undefined };
   resize_session: { args: { id: string; cols: number; rows: number }; result: undefined };
   close_session: { args: { id: string }; result: undefined };
@@ -219,6 +226,15 @@ export const tauriBridge: Bridge = {
     };
     return call('create_session', { request, onData: channel });
   },
+  liveSessionIds: () => call('live_session_ids'),
+  attachSession: (id, onOutput) => {
+    const channel = new Channel<ArrayBuffer | number[]>();
+    channel.onmessage = (message) => {
+      onOutput(toBytes(message));
+    };
+    return call('attach_session', { id, onData: channel });
+  },
+  swapSession: (id, account) => call('swap_session', { id, account }),
   writeSession: (id, data) => {
     void call('write_session', { id, data }).catch(ignore);
   },

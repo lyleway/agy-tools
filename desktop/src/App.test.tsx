@@ -207,7 +207,7 @@ describe('sessions', () => {
     expect(useSessions.getState().sessions).toEqual([]);
   });
 
-  it('shows masked proxy chip in session header and keeps proxy when switching accounts', async () => {
+  it('switches accounts in place from the session header and keeps proxy', async () => {
     const { bridge, user } = launch();
     const [open] = await screen.findAllByRole('button', { name: /新建会话/ });
     await user.click(open as HTMLElement);
@@ -221,19 +221,22 @@ describe('sessions', () => {
 
     expect(screen.getByText('socks5://127.0.0.1:1080')).toBeInTheDocument();
     expect(screen.queryByText(/u:p/)).not.toBeInTheDocument();
+    const id = activeId();
 
+    const swap = vi.spyOn(bridge, 'swapSession');
     const create = vi.spyOn(bridge, 'createSession');
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: /自动轮换/ }));
-    const switchDialog = await screen.findByRole('dialog', { name: '换个账号继续' });
-    expect(within(switchDialog).getByRole('textbox', { name: '这个会话的代理（可选）' })).toHaveValue(
-      'socks5://u:p@127.0.0.1:1080',
-    );
-    await user.click(within(switchDialog).getByRole('button', { name: '继续对话' }));
+    const switchDialog = await screen.findByRole('dialog', { name: '换个账号（原地续接）' });
+    await user.click(within(switchDialog).getByRole('radio', { name: /carol/ }));
+    await user.click(within(switchDialog).getByRole('button', { name: '切换账号' }));
     await waitFor(() => {
-      expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({ proxy: 'socks5://u:p@127.0.0.1:1080' }),
-        expect.any(Function),
-      );
+      expect(swap).toHaveBeenCalledWith(id, 'carol@gmail.com');
+    });
+    expect(create).not.toHaveBeenCalled();
+    expect(activeId()).toBe(id);
+    expect(screen.getByText('socks5://127.0.0.1:1080')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('banner')).toHaveTextContent(/carol/);
     });
   });
 

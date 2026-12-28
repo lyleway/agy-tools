@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from unittest import mock
 
@@ -157,6 +158,48 @@ class SwapRequestTest(unittest.TestCase):
         self.assertEqual(len(s.launches()), 1)
         self.assertEqual(len(s.alerts), 1)
         self.assertIn("用不了当前会话的模型", s.alerts[0])
+
+
+class RequestFileTest(unittest.TestCase):
+    """A swap the desktop window asks for beside the session's status file."""
+
+    def _scenario(self, test: unittest.TestCase, launches: list[dict[str, object]]) -> Scenario:
+        s = Scenario(test, launches, anchor=A)
+        s.supervisor._tracker.set_conversation(CONVERSATION)
+        if s.supervisor._status is not None:
+            s.supervisor._status.update_conversation(conversation_id=CONVERSATION)
+        return s
+
+    def test_the_request_moves_the_session_in_place_and_is_taken_away(self) -> None:
+        s = self._scenario(self, [{"exit_after": 1.0}, {"exit_after": 0.2}])
+        request_file = s.status_file.with_suffix(".swap")
+        request_file.write_text(json.dumps({"target": B}), encoding="utf-8")
+        code, _ = s.run()
+        self.assertEqual(code, 0)
+        first, second = s.launches()
+        self.assertEqual((first["slot"], second["slot"]), (A, B))
+        self.assertEqual(second["argv"], REOPEN)
+        self.assertEqual((s.status()["state"], s.status()["account"]), ("running", B))
+        self.assertFalse(request_file.exists())
+
+    def test_an_empty_target_is_dropped_and_the_session_stays(self) -> None:
+        s = self._scenario(self, [{"exit_after": 0.3}])
+        request_file = s.status_file.with_suffix(".swap")
+        request_file.write_text(json.dumps({"target": ""}), encoding="utf-8")
+        code, _ = s.run()
+        self.assertEqual(code, 0)
+        self.assertEqual(len(s.launches()), 1)
+        self.assertFalse(request_file.exists())
+        self.assertEqual(s.status()["account"], A)
+
+    def test_a_request_before_the_conversation_is_known_is_dropped(self) -> None:
+        s = Scenario(self, [{"exit_after": 0.3}], anchor=A)
+        request_file = s.status_file.with_suffix(".swap")
+        request_file.write_text(json.dumps({"target": B}), encoding="utf-8")
+        code, _ = s.run()
+        self.assertEqual(code, 0)
+        self.assertEqual(len(s.launches()), 1)
+        self.assertFalse(request_file.exists())
 
 
 class DrainTest(unittest.TestCase):

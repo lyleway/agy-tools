@@ -69,7 +69,7 @@ interface SessionsState {
   dismissConnectionProblem: (id: string) => void;
   applyStatus: (id: string, status: SessionStatus) => void;
   applyExit: (id: string, code: number | null) => void;
-  restoreSaved: () => void;
+  restoreSaved: () => Promise<void>;
   /** Updates restored sessions with the model their conversation last actually ran on. */
   refreshModels: (lookup: (conversationId: string) => Promise<string>) => Promise<void>;
 }
@@ -269,30 +269,89 @@ export const useSessions = create<SessionsState>()((set, get) => {
       }));
     },
 
-    restoreSaved: () => {
+    restoreSaved: async () => {
       if (get().sessions.length > 0) return;
       const saved = loadSavedSessions();
-      if (saved.length === 0) return;
-      const restored: Session[] = saved.map((item) => ({
-        id: item.id,
-        title: item.title,
-        cwd: item.cwd,
-        account: item.account,
-        model: item.model,
-        ...(item.proxy ? { proxy: item.proxy } : {}),
-        exitCode: null,
-        status: {
-          mode: autoGroup(item.account) === null ? 'pinned' : 'auto',
-          model: item.model,
-          account: item.lastAccount,
-          state: 'running',
-          conversation_id: item.conversationId,
+      const bridge = getBridge();
+      let liveIds: string[];
+      try {
+        liveIds = await bridge.liveSessionIds();
+      } catch {
+        liveIds = [];
+      }
+      const live = new Set(liveIds);
+      const restored: Session[] = [];
+      for (const item of saved) {
+        const ended: Session = {
+          id: item.id,
           title: item.title,
-          message: '',
-          updated_at: 0,
-        },
-      }));
-      set({ sessions: restored, activeId: restored[0]?.id ?? null });
+          cwd: item.cwd,
+          account: item.account,
+          model: item.model,
+          ...(item.proxy ? { proxy: item.proxy } : {}),
+          exitCode: null,
+          status: {
+            mode: autoGroup(item.account) === null ? 'pinned' : 'auto',
+            model: item.model,
+            account: item.lastAccount,
+            state: 'running',
+            conversation_id: item.conversationId,
+            title: item.title,
+            message: '',
+            updated_at: 0,
+          },
+        };
+        if (!live.has(item.id)) {
+          restored.push(ended);
+          continue;
+        }
+        const fontSize = loadTerminalFontSize();
+        const { theme } = resolveTerminalTheme(loadTerminalAppearance(), systemPrefersDark());
+        const grid = estimateGrid(useUi.getState().stage, fontSize);
+        const terminal = new ManagedTerminal(
+          grid,
+          {
+            send: (data) => {
+              bridge.writeSession(item.id, data);
+            },
+            resize: (cols, rows) => {
+              bridge.resizeSession(item.id, cols, rows);
+            },
+            openLink: (url) => {
+              bridge.openUrl(url).catch(() => {
+                useUi.getState().notify('没能打开链接', 'error');
+              });
+            },
+          },
+          { fontSize, theme, gpu: loadTerminalGpu() },
+        );
+        try {
+          const attached = await bridge.attachSession(item.id, (bytes) => {
+            terminal.write(bytes);
+          });
+          if (attached === null) {
+            terminal.dispose();
+            restored.push(ended);
+            continue;
+          }
+          registerTerminal(item.id, terminal);
+          restored.push({
+            ...ended,
+            exitCode: undefined,
+            status: attached.status ?? ended.status,
+          });
+        } catch {
+          terminal.dispose();
+          bridge.closeSession(item.id);
+          restored.push(ended);
+        }
+      }
+      for (const id of liveIds) {
+        if (!saved.some((item) => item.id === id)) bridge.closeSession(id);
+      }
+      if (restored.length > 0) {
+        set({ sessions: restored, activeId: restored[0]?.id ?? null });
+      }
     },
 
     refreshModels: async (lookup) => {

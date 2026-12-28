@@ -185,7 +185,7 @@ describe('resumeSession', () => {
         },
       ]),
     );
-    useSessions.getState().restoreSaved();
+    await useSessions.getState().restoreSaved();
     const session = sessions()[0] as Session;
     expect(session).toMatchObject({ account: 'auto:默认', status: { mode: 'auto' } });
 

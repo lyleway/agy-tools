@@ -36,6 +36,8 @@ to take over: it stays where it is, and its status says what ran out and when it
 
 from __future__ import annotations
 
+import contextlib
+import json
 import signal
 import subprocess
 import sys
@@ -300,9 +302,42 @@ class Supervisor:
                 self._drain_updates(launch)
                 return None
             except subprocess.TimeoutExpired:
+                request = self._take_swap_request()
+                if request is not None:
+                    return request
                 if (incident := self._drain_updates(launch)) is not None:
                     return incident
         return None
+
+    def _take_swap_request(self) -> SwapRequest | None:
+        """A swap request the desktop window left beside the status file, once taken away.
+
+        The window writes `{"target": <account>}` to `<status file>.swap` (atomically) to move
+        a running session in place without reopening its terminal. Anything unreadable is
+        dropped; the request needs a conversation and an account to move to.
+        """
+        if self._status is None:
+            return None
+        path = self._status.path.with_suffix(".swap")
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            return None
+        with contextlib.suppress(OSError):
+            path.unlink()
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(payload, dict):
+            return None
+        target = payload.get("target")
+        if not isinstance(target, str) or not target:
+            return None
+        conversation = self._tracker.conversation_id or self._status.conversation_id
+        if not conversation:
+            return None
+        return SwapRequest(conversation, self._status.model, target)
 
     def _exhausted(self) -> bool:
         return self._status is not None and self._status.state == "exhausted"
