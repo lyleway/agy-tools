@@ -8,7 +8,13 @@ from datetime import datetime, timezone
 from agylib.account_probe import quota_from_result
 from agylib.account_weights import DEFAULT_WEIGHT
 from agylib.quota import AccountQuota, Bucket, Status
-from agylib.selection import rank, score
+from agylib.selection import (
+    EXPIRING_WEEKLY_SECONDS,
+    expiring_weekly_targets,
+    rank,
+    score,
+    weekly_reset_at,
+)
 from tests.probe_results import WEEKLY_ONLY
 from tests.quota_figures import ok, with_resets
 
@@ -122,6 +128,91 @@ class RankTest(unittest.TestCase):
         # (it follows the network) and an uncached account are all unknown, in file order.
         order = rank(["a", "b", "c", "d", "e"], "x", cached, "gemini", {}, now=NOW)
         self.assertEqual(order, ["a", "c", "d", "e", "b"])
+
+
+class ExpiringWeeklyTest(unittest.TestCase):
+    def test_only_a_weekly_window_within_six_hours_and_earlier_is_a_target(self) -> None:
+        cached = {
+            "cur": with_resets(NOW, gw=(80, 24.0), g5=(100, 2.0)),
+            "soon": with_resets(NOW, gw=(50, 1.0), g5=(100, 2.0)),
+            "boundary": with_resets(
+                NOW, gw=(50, EXPIRING_WEEKLY_SECONDS / 3600.0), g5=(100, 2.0)
+            ),
+            "later": with_resets(NOW, gw=(50, 48.0), g5=(100, 2.0)),
+            "low": with_resets(NOW, gw=(19, 1.0), g5=(100, 2.0)),
+            "past": with_resets(NOW, gw=(50, -1.0), g5=(100, 2.0)),
+            "missing": AccountQuota("ok", {"g5": Bucket(100)}),
+            "error": AccountQuota("error", with_resets(NOW, gw=(50, 1.0)).buckets),
+        }
+        self.assertEqual(
+            expiring_weekly_targets(
+                ["cur", "boundary", "later", "low", "past", "missing", "error", "soon"],
+                "cur",
+                cached,
+                "gemini",
+                NOW,
+            ),
+            ["soon"],
+        )
+        self.assertEqual(weekly_reset_at(cached["soon"], "gemini", NOW), NOW + 3600.0)
+        self.assertIsNone(weekly_reset_at(cached["soon"], "claude", NOW))
+
+    def test_a_current_account_that_already_resets_earlier_keeps_the_session(self) -> None:
+        cached = {
+            "cur": with_resets(NOW, gw=(80, 2.0), g5=(100, 1.0)),
+            "earlier": with_resets(NOW, gw=(50, 0.5), g5=(100, 1.0)),
+            "between": with_resets(NOW, gw=(50, 1.5), g5=(100, 1.0)),
+            "later": with_resets(NOW, gw=(50, 3.0), g5=(100, 1.0)),
+        }
+        self.assertEqual(
+            expiring_weekly_targets(
+                ["later", "between", "earlier", "cur"], "cur", cached, "gemini", NOW
+            ),
+            ["between", "earlier"],
+        )
+
+    def test_an_unknown_current_deadline_or_family_moves_nothing(self) -> None:
+        soon = with_resets(NOW, gw=(50, 1.0), g5=(100, 2.0))
+        for current in (
+            AccountQuota("ok", {"g5": Bucket(100)}),
+            with_resets(NOW, gw=(80, -1.0), g5=(100, 2.0)),
+        ):
+            cached = {"cur": current, "soon": soon}
+            self.assertEqual(expiring_weekly_targets(["soon"], "cur", cached, "gemini", NOW), [])
+        known = {"cur": with_resets(NOW, gw=(80, 24.0), g5=(100, 2.0)), "soon": soon}
+        self.assertEqual(expiring_weekly_targets(["soon"], "cur", known, None, NOW), [])
+        self.assertEqual(
+            expiring_weekly_targets(["soon"], "cur", known, "gemini", NOW), ["soon"]
+        )
+
+    def test_the_family_chooses_which_weekly_window_is_compared(self) -> None:
+        cached = {
+            "cur": with_resets(
+                NOW, gw=(80, 24.0), g5=(100, 2.0), cw=(80, 24.0), c5=(100, 2.0)
+            ),
+            "soon-claude": with_resets(
+                NOW, gw=(80, 48.0), g5=(100, 2.0), cw=(50, 1.0), c5=(100, 2.0)
+            ),
+        }
+        self.assertEqual(
+            expiring_weekly_targets(["soon-claude"], "cur", cached, "gemini", NOW), []
+        )
+        self.assertEqual(
+            expiring_weekly_targets(["soon-claude"], "cur", cached, "claude", NOW),
+            ["soon-claude"],
+        )
+
+    def test_the_real_soon_resetting_weekly_budget_is_offered(self) -> None:
+        cached = {
+            "yululiu2018": with_resets(NOW, gw=(75, 19.0), g5=(24, 1.7)),
+            "qyayun2023": with_resets(NOW, gw=(50, 0.6), g5=(0, -0.25)),
+        }
+        self.assertEqual(
+            expiring_weekly_targets(
+                ["yululiu2018", "qyayun2023"], "yululiu2018", cached, "gemini", NOW
+            ),
+            ["qyayun2023"],
+        )
 
 
 class ExpiryTest(unittest.TestCase):

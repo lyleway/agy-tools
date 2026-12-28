@@ -282,6 +282,7 @@ def make_supervisor(
         live=live,
         ledger=ledger,
         usage_accounts=usage_accounts,
+        cache_path=tmp / "quota.json",
     )
     return supervisor, store, keychain
 

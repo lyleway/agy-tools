@@ -4,9 +4,10 @@
 - agylib.events::Verdict, StopEvent, classify, reset_seconds (POS: Stop 事件解析)
 - agylib.selection::Choice (POS: 换号选择)
 [OUTPUT]
-- short / switching / switched / swapped / pinned_exhausted / third_party_exhausted / stuck_words:
-  提示的文案：切换提示说明剩余额度是否当场确认；用户要求换号时只说换了什么；Claude / GPT 额度
-  用尽时，用它自己的说法，并给出改用 Gemini 的办法；会话留在原账号时，原因写进日志
+- short / switching / switched / swapped / expiring_switched / pinned_exhausted /
+  third_party_exhausted / stuck_words: 提示的文案：切换提示说明剩余额度是否当场确认；用户要求换号
+  时只说换了什么；周额度临期主动切换说明到期时间与继续；Claude / GPT 额度用尽时，用它自己的说法，
+  并给出改用 Gemini 的办法；会话留在原账号时，原因写进日志
 [POS] 监管提示文案。额度用完或用户要求换号时，监管器对用户说的话。
 """
 
@@ -57,6 +58,21 @@ def switched(exhausted: str, choice: Choice, event: StopEvent) -> str:
 def swapped(current: str, target: str, conversation_id: str) -> str:
     """What is told when the session moves because the user asked for it."""
     return f"按你的要求从 {short(current)} 换到 {short(target)}，续接会话 {conversation_id[:8]}"
+
+
+def expiring_switched(
+    current: str, choice: Choice, conversation_id: str, left_seconds: int | None
+) -> str:
+    """What is told when an idle session moves to an account whose weekly window resets soon."""
+    when = (
+        f"周额度约 {_duration(left_seconds)}后重置"
+        if left_seconds is not None
+        else "周额度即将重置"
+    )
+    return (
+        f"{short(choice.email)} {when}，从 {short(current)} 主动切换过去"
+        f"（剩余 {choice.pct}%），续接会话 {conversation_id[:8]} 并继续"
+    )
 
 
 def pinned_exhausted(event: StopEvent) -> str:

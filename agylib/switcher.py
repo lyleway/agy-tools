@@ -17,19 +17,22 @@ continue, so the conversation is reopened and waits for the next message.
 - agylib.events::StopEvent, SwapRequest, classify (POS: 钩子事件解析)
 - agylib.exhaustion::QuotaIncidents, limit_family (POS: 额度报错处置)
 - agylib.journal::Journal (POS: 切换日志与提醒)
+- agylib.paths::QUOTA_CACHE (POS: 文件路径常量)
 - agylib.rotation_groups::RotationGroups (POS: 轮换分组)
-- agylib.selection::Picker, Shortfall, need_of (POS: 换号选择)
+- agylib.selection::MIN_GOOD_PCT, Picker, Shortfall, expiring_weekly_targets, need_of,
+  weekly_reset_at (POS: 换号选择)
 - agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
-- agylib.supervisor_messages::pinned_exhausted, short, stuck_words, swapped, switched, switching
-  (POS: 监管提示文案)
+- agylib.supervisor_messages::expiring_switched, pinned_exhausted, short, stuck_words, swapped,
+  switched, switching (POS: 监管提示文案)
 - agylib.supervisor_settings::Settings (POS: 监管时间参数)
 - agylib.turn_tracker::TurnTracker (POS: 会话活动追踪器)
 - agylib.usage_accounts::AccountRecorder (POS: 用量账号归属)
+- agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
-- Switcher: 会话当前所在的账号，以及额度用尽时把会话换到另一个账号
+- Switcher: 会话当前所在的账号，以及额度用尽、用户要求或周额度临期时把会话换到另一个账号
 - Report: 向会话状态汇报的函数类型
-[POS] 会话换号。记着监管中的会话在哪个账号上，额度用尽或用户要求时选出下一个账号并把会话续接
-      过去，固定账号的会话与找不到接手账号的会话则留在原处并说明原因。
+[POS] 会话换号。记着监管中的会话在哪个账号上，额度用尽、周额度临期或用户要求时选出下一个账号
+      并把会话续接过去，固定账号的会话与找不到接手账号的会话则留在原处并说明原因。
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Protocol
 
 from agylib.accounts import AccountError, AccountStore
@@ -47,10 +51,19 @@ from agylib.errors import ProbeCancelledError, with_detail
 from agylib.events import StopEvent, SwapRequest, classify
 from agylib.exhaustion import QuotaIncidents, limit_family
 from agylib.journal import Journal
+from agylib.paths import QUOTA_CACHE
 from agylib.rotation_groups import RotationGroups
-from agylib.selection import Picker, Shortfall, need_of
+from agylib.selection import (
+    MIN_GOOD_PCT,
+    Picker,
+    Shortfall,
+    expiring_weekly_targets,
+    need_of,
+    weekly_reset_at,
+)
 from agylib.session_status import SessionState, SessionStatus
 from agylib.supervisor_messages import (
+    expiring_switched,
     pinned_exhausted,
     short,
     stuck_words,
@@ -61,6 +74,7 @@ from agylib.supervisor_messages import (
 from agylib.supervisor_settings import Settings
 from agylib.turn_tracker import TurnTracker
 from agylib.usage_accounts import AccountRecorder
+from agylib.usage_cache import UsageCache
 
 _NO_CONVERSATION = "没能找到当前对话的记录，无法自动接着继续"
 _NO_CONVERSATION_TO_MOVE = "没能找到当前对话的记录，无法换号"
@@ -94,6 +108,7 @@ class Switcher:
         stop: threading.Event,
         pinned: bool,
         usage: AccountRecorder,
+        cache_path: Path = QUOTA_CACHE,
     ) -> None:
         self._store = store
         self._groups = groups
@@ -110,6 +125,7 @@ class Switcher:
         self._stop = stop
         self._pinned = pinned
         self._usage = usage
+        self._cache_path = cache_path
         # The account the running agy signed in as; empty until the session has started.
         self.account = ""
         # What the user is told once the session is over (a limit that left it where it was).
@@ -168,6 +184,68 @@ class Switcher:
                 self._report("running", problem)
             else:
                 self._report(*before)
+
+    def use_expiring_quota(self, args: Sequence[str], still_idle: Callable[[], bool]) -> bool:
+        """Move an idle automatic session to a group-mate whose weekly window resets soon.
+
+        The target's weekly window must reset within six hours and earlier than the current
+        account's, with enough quota for the session's family; the move reopens the conversation
+        and sends `continue_prompt`. `still_idle` is asked again just before stopping agy, so a
+        turn started while choosing is never interrupted. Returns whether the move was made;
+        quiet when there is no candidate or its quota could not be confirmed, so the next check
+        can try again.
+        """
+        if self._pinned or not self._session_alive() or not self.account:
+            return False
+        now_mono = time.monotonic()
+        if now_mono < self._cooldown_until:
+            return False
+        if (
+            self._relaunched_at is not None
+            and now_mono - self._relaunched_at < self._settings.expiring_cooldown_seconds
+        ):
+            return False
+        conversation = self._tracker.conversation_id
+        model = self._tracker.model_id or (self._status.model if self._status is not None else "")
+        if not conversation or not model:
+            return False
+        catalog = self._catalog()
+        need = need_of(model, catalog, [self.account])
+        if need.family is None:
+            return False
+        peers = self._groups().peers(self.account)
+        candidates = need.capable(peers.others, catalog)
+        if not candidates:
+            return False
+        now = time.time()
+        known = UsageCache.load(self._cache_path).last_known()
+        targets = expiring_weekly_targets(candidates, self.account, known, need.family, now)
+        if not targets:
+            return False
+        try:
+            choice = self._pick(self._store, targets, self.account, need.family, self._stop)
+        except (ProbeCancelledError, AccountError):
+            return False
+        if isinstance(choice, Shortfall) or not choice.confirmed or choice.pct < MIN_GOOD_PCT:
+            return False
+        if not still_idle():
+            return False
+        target_reset = weekly_reset_at(known.get(choice.email), need.family, now)
+        left = int(target_reset - now) if target_reset is not None else None
+        try:
+            with self._store.locked(self._settings.lock_timeout_seconds):
+                if not still_idle():
+                    return False
+                return self._move(
+                    choice.email,
+                    args,
+                    conversation_id=conversation,
+                    model=need.model_id,
+                    prompt=self._settings.continue_prompt,
+                    notice=expiring_switched(self.account, choice, conversation, left),
+                )
+        except AccountError:
+            return False
 
     def tell_stuck(self, reason: str, detail: str = "", *, event: StopEvent) -> str:
         """Tell why the session stays on its account; returns the words its status shows."""

@@ -7,6 +7,7 @@ import unittest
 from agylib.events import StopEvent
 from agylib.selection import Choice
 from agylib.supervisor_messages import (
+    expiring_switched,
     pinned_exhausted,
     short,
     stuck_words,
@@ -80,6 +81,18 @@ class MessagesTest(unittest.TestCase):
     def test_an_account_is_spoken_of_without_its_domain(self) -> None:
         self.assertEqual(
             (short("jinxiayang2025@gmail.com"), short("")), ("jinxiayang2025", "未知账号")
+        )
+
+    def test_an_expiring_weekly_switch_says_when_and_that_it_continues(self) -> None:
+        told = expiring_switched("a@x.com", Choice("qyayun2023@gmail.com", 50), "conv-0001", 2159)
+        self.assertEqual(
+            told,
+            "qyayun2023 周额度约 35 分钟后重置，从 a 主动切换过去（剩余 50%），"
+            "续接会话 conv-000 并继续",
+        )
+        self.assertIn(
+            "即将重置",
+            expiring_switched("a@x.com", Choice("b@x.com", 90), "conv-0001", None),
         )
 
 

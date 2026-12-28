@@ -15,6 +15,7 @@
 - UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 会话模型须由候选账号列出（capable），模型家族用于启动选号，没人能接手时说明原因
 - rank / score: 按用户设置的权重、剩余额度与窗口重置紧迫度给候选排序
+- weekly_reset_at / expiring_weekly_targets: 周额度重置时刻与即将重置的可切换目标
 - Family / family_of: 模型家族（gemini、claude）与模型名所属的家族
 [POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按权重与额度易腐度排序，查不清时
       据实说明。
@@ -41,6 +42,8 @@ Family = Literal["gemini", "claude"]
 # An account must have at least this much left in every bucket of the family it is judged by
 # to be worth switching to (same threshold agyq uses to flag an account as low).
 MIN_GOOD_PCT = 20
+# A weekly window resetting within this many seconds is worth using before it is refreshed.
+EXPIRING_WEEKLY_SECONDS = 6 * 3600.0
 
 _FAMILY_KEYS: dict[Family, tuple[str, ...]] = {"gemini": ("gw", "g5"), "claude": ("cw", "c5")}
 
@@ -157,6 +160,55 @@ def score(quota: AccountQuota, family: Family | None, now: float) -> int:
     whose reset time has passed by `now` counts as full.
     """
     return _bottleneck(quota, family, now)
+
+
+def weekly_reset_at(quota: AccountQuota | None, family: Family | None, now: float) -> float | None:
+    """When `quota`'s weekly window for `family` next resets; None when none is known ahead.
+
+    A plan without a weekly window, an unreadable or already passed reset and a report that was
+    not read give no future deadline.
+    """
+    if quota is None or quota.status != "ok" or family is None:
+        return None
+    weekly = quota.buckets.get("gw" if family == "gemini" else "cw")
+    if weekly is None or weekly.pct < 0:
+        return None
+    moment = reset_epoch(weekly.reset)
+    return moment if moment is not None and moment > now else None
+
+
+def expiring_weekly_targets(
+    accounts: Sequence[str],
+    current: str,
+    cached: Mapping[str, AccountQuota],
+    family: Family | None,
+    now: float,
+) -> list[str]:
+    """Candidates whose weekly window resets before `current`'s and within six hours.
+
+    Such an account still has a weekly budget that a reset is about to replace; moving an idle
+    automatic session there spends it instead of letting the refresh overwrite it. Only accounts
+    with at least `MIN_GOOD_PCT` left in the family are offered.
+    """
+    current_reset = weekly_reset_at(cached.get(current), family, now)
+    if current_reset is None:
+        return []
+    targets: list[str] = []
+    for email in accounts:
+        if email == current:
+            continue
+        quota = cached.get(email)
+        if quota is None:
+            continue
+        reset = weekly_reset_at(quota, family, now)
+        if reset is None or reset >= current_reset:
+            continue
+        if reset - now >= EXPIRING_WEEKLY_SECONDS:
+            continue
+        if score(quota, family, now) < MIN_GOOD_PCT:
+            continue
+        targets.append(email)
+    return targets
 
 
 def _weekly_deadline(key: str, quota: AccountQuota, now: float) -> float | None:

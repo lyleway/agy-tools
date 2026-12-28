@@ -72,6 +72,16 @@ class TurnTracker:
         self._model_label = ""
         self._model_id_for_label = model_id_for_label
 
+    @property
+    def model_id(self) -> str:
+        """The model the session last ran on, empty until one is known."""
+        return self._model
+
+    @property
+    def live_observed(self) -> bool:
+        """Whether agy has reported a status payload this launch."""
+        return self._live is not None
+
     def set_conversation(self, conversation_id: str) -> None:
         if conversation_id and conversation_id != self.conversation_id:
             self.conversation_id = conversation_id
@@ -178,10 +188,10 @@ class TurnTracker:
             self.poll_log()
         meta = self._summaries.read(self.conversation_id)
         title = (meta.title if meta is not None else "") or self._fallback_title
-        turn = self._resolve_activity(
-            status, self.conversation_id, meta.activity if meta is not None else None
-        )
         running = status.state == "running"
+        turn = self._resolve_activity(
+            running, self.conversation_id, meta.activity if meta is not None else None
+        )
         activity, subagents = activity_of(turn, self._live) if running else ("idle", 0)
         context = _context_of(self._live) if running else None
         model = self._model or None
@@ -205,10 +215,19 @@ class TurnTracker:
             if model is not None:
                 status.model = model
 
+    def idle(self) -> bool:
+        """Whether the session has no turn, background work, subagent or pending question."""
+        meta = self._summaries.read(self.conversation_id)
+        turn = self._resolve_activity(
+            True, self.conversation_id, meta.activity if meta is not None else None
+        )
+        activity, _ = activity_of(turn, self._live)
+        return activity == "idle"
+
     def _resolve_activity(
-        self, status: SessionStatus, conversation_id: str, db_activity: TurnActivity | None
+        self, running: bool, conversation_id: str, db_activity: TurnActivity | None
     ) -> TurnActivity:
-        if status.state != "running":
+        if not running:
             return "idle"
         if self._background_pids:
             self._background_pids = proctree.live_pids(self._background_pids)

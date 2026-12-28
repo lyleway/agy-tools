@@ -21,6 +21,7 @@ to take over: it stays where it is, and its status says what ran out and when it
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.launch::Anchor, LaunchError, put_back, wait_authenticated (POS: 会话启动)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)
+- agylib.paths::QUOTA_CACHE (POS: 文件路径常量)
 - agylib.rotation_groups::RotationGroups (POS: 轮换分组)
 - agylib.selection::Picker (POS: 换号选择)
 - agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
@@ -56,6 +57,7 @@ from agylib.exhaustion import QuotaIncidents, QuotaLedger
 from agylib.journal import Journal
 from agylib.launch import Anchor, LaunchError, put_back, wait_authenticated
 from agylib.live_quota import LiveQuota
+from agylib.paths import QUOTA_CACHE
 from agylib.rotation_groups import RotationGroups
 from agylib.selection import Picker
 from agylib.session_status import SessionState, SessionStatus
@@ -93,6 +95,7 @@ class Supervisor:
         live: LiveQuota | None = None,
         ledger: QuotaLedger | None = None,
         usage_accounts: AccountJournal | None = None,
+        cache_path: Path = QUOTA_CACHE,
     ) -> None:
         """`groups` is asked afresh at every switch, so changes to it apply to running sessions:
         a session only moves to another account of its current account's group.
@@ -120,6 +123,8 @@ class Supervisor:
         self._agy = AgyProcess(agy_bin, events_dir, self._settings, live)
         self._usage = AccountRecorder(usage_accounts)
         self._stop = threading.Event()
+        self._idle_since: float | None = None
+        self._next_expiring_check = 0.0
         self._incidents = QuotaIncidents(journal, ledger)
         self._tracker = TurnTracker(
             log_file=anchor.log_file if anchor is not None else None,
@@ -143,6 +148,7 @@ class Supervisor:
             stop=self._stop,
             pinned=pinned,
             usage=self._usage,
+            cache_path=cache_path,
         )
 
     @property
@@ -208,7 +214,7 @@ class Supervisor:
         else:
             self._start_anchored(args, self._anchor)
         while True:
-            incident = self._watch()
+            incident = self._watch(args)
             if incident is None:
                 return self._agy.exit_code()
             if isinstance(incident, SwapRequest):
@@ -293,7 +299,45 @@ class Supervisor:
         self._usage.bind(self._tracker.conversation_id)
         return None
 
-    def _watch(self) -> SessionEvent | None:
+    def _session_idle(self) -> bool:
+        """Whether the session is running and has no turn, subagent or pending question."""
+        if self._status is not None:
+            return self._status.state == "running" and self._status.activity == "idle"
+        if self._live is None:
+            return False
+        return self._tracker.live_observed and self._tracker.idle()
+
+    def _still_idle(self) -> bool:
+        """Refresh activity from agy and answer whether the session is still idle."""
+        self._observe_live()
+        self._tracker.poll_log()
+        if self._status is not None:
+            self._tracker.sync(self._status, write=True, poll_log=False)
+            return self._status.state == "running" and self._status.activity == "idle"
+        if self._live is None:
+            return False
+        return self._tracker.live_observed and self._tracker.idle()
+
+    def _maybe_use_expiring(self, args: Sequence[str]) -> bool:
+        """Move after staying idle long enough when a group-mate's weekly window is expiring."""
+        now = time.monotonic()
+        if not self._session_idle() or not self._tracker.conversation_id:
+            self._idle_since = None
+            return False
+        if self._idle_since is None:
+            self._idle_since = now
+            return False
+        if now - self._idle_since < self._settings.expiring_idle_seconds:
+            return False
+        if now < self._next_expiring_check:
+            return False
+        self._next_expiring_check = now + self._settings.expiring_check_interval_seconds
+        if not self._switcher.use_expiring_quota(args, self._still_idle):
+            return False
+        self._idle_since = None
+        return True
+
+    def _watch(self, args: Sequence[str]) -> SessionEvent | None:
         """Block until agy exits (None), reports an exhausted quota or is asked to swap."""
         launch = self._agy.current()
         while not self._stopping:
@@ -307,6 +351,8 @@ class Supervisor:
                     return request
                 if (incident := self._drain_updates(launch)) is not None:
                     return incident
+                if self._maybe_use_expiring(args):
+                    launch = self._agy.current()
         return None
 
     def _take_swap_request(self) -> SwapRequest | None:

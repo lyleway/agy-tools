@@ -58,6 +58,18 @@ class LiveActivityTest(_LiveTestCase):
         self.tracker.reset_for_switch(CONVERSATION)  # a turn is running on the new agy
         self.assertEqual(self.sync(), ("working", 0))
 
+    def test_idle_is_true_only_when_nothing_is_running_or_waiting(self) -> None:
+        self.assertTrue(self.tracker.idle())
+        for name in ("starting", "working", "confirm", "question", "review", "subagent_idle"):
+            self.tracker.observe_live(_live(name))
+            self.assertFalse(self.tracker.idle(), name)
+        self.tracker.observe_live(_live("idle"))
+        self.assertTrue(self.tracker.idle())
+        self.tracker.reset_for_switch(CONVERSATION)
+        self.assertFalse(self.tracker.idle())
+        self.tracker.observe_live(_live("idle"))
+        self.assertFalse(self.tracker.idle())  # a busy turn beats an idle payload
+
     def test_a_turn_that_runs_beats_an_idle_payload_but_not_a_question(self) -> None:
         self.tracker.reset_for_switch(CONVERSATION)
         self.tracker.observe_live(_live("idle"))

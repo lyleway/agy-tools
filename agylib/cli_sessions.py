@@ -131,6 +131,7 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
         ),
         ledger=QuotaLedger(accounts, env.cache_path),
         usage_accounts=AccountJournal(env.stats.accounts_file),
+        cache_path=env.cache_path,
     )
     agy_args = ["--model", args.model] if args.model else []
     if args.resume:

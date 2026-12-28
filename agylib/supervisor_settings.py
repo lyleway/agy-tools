@@ -26,6 +26,12 @@ class Settings:
     barrier_timeout_seconds: float = 120.0
     # How long a start waits for agy to confirm the account it signed in as.
     auth_timeout_seconds: float = 45.0
+    # How long an automatic session stays idle before it may move to an account whose weekly
+    # window is about to reset; how often that is checked while idle; and how long after any move
+    # before a proactive move is considered again.
+    expiring_idle_seconds: float = 30.0
+    expiring_check_interval_seconds: float = 60.0
+    expiring_cooldown_seconds: float = 300.0
     # After giving up, quota errors are not re-examined for this long: a look may probe every
     # candidate whose answer is not a fresh report, and an impatient retry must not start one each
     # time. Short, because what made it give up (the network, a refusal) can clear within a minute.
