@@ -87,6 +87,11 @@ class TurnTracker:
             self.conversation_id = conversation_id
             self._fallback_title = ""
 
+    def set_model(self, model_id: str) -> None:
+        """Record the model a cross-family move launched the session on."""
+        if model_id:
+            self._model = model_id
+
     def reset_for_switch(self, conversation_id: str) -> None:
         """Reset per-launch turn and log state when switching to a new agy process."""
         if conversation_id:

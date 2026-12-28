@@ -183,6 +183,7 @@ class Supervisor:
             self._agy.discard_events()
             if self._live is not None:
                 self._live.finish()
+            self._switcher.clear_wait(reset_cooldown=False)
             self._usage.bind(self._tracker.conversation_id)
             for signum, handler in previous:
                 if handler is not None:
@@ -289,8 +290,10 @@ class Supervisor:
                 # agy exited before the error was drained: there is no session left to move on.
                 self._switcher.tell_stuck("agy 已经退出，没有会话可以切换", event=event)
             elif verdict is Verdict.IGNORE and self._tracker.observe_ignored_stop(event):
-                if self._exhausted():
+                self._switcher.note_turn_completed()
+                if self._exhausted() or self._switcher.wait_due is not None:
                     # The agent got through a turn: whatever ran out has recovered.
+                    self._switcher.clear_wait()
                     self._report("running")
                 elif self._status is not None and self._status.message:
                     # The next normal turn completed: a failed /swap notice has been seen.
@@ -337,6 +340,34 @@ class Supervisor:
         self._idle_since = None
         return True
 
+    def _wait_idle(self) -> bool:
+        """Refresh the session's live activity and answer whether a wait may try again."""
+        self._observe_live()
+        self._tracker.poll_log()
+        if self._status is not None:
+            self._tracker.sync(self._status, write=False, poll_log=False)
+            return self._tracker.idle()
+        if self._live is None:
+            return False
+        return self._tracker.live_observed and self._tracker.idle()
+
+    def _still_wait_idle(self) -> bool:
+        self._observe_live()
+        self._tracker.poll_log()
+        return self._tracker.idle()
+
+    def _maybe_retry_exhausted(self, args: Sequence[str]) -> bool:
+        if self._switcher.wait_due is None:
+            return False
+        self._switcher.tick_wait()
+        due = self._switcher.wait_due
+        if due is None or time.time() < due or not self._wait_idle():
+            return False
+        if not self._switcher.retry_exhausted(args, self._still_wait_idle):
+            return False
+        self._idle_since = None
+        return True
+
     def _watch(self, args: Sequence[str]) -> SessionEvent | None:
         """Block until agy exits (None), reports an exhausted quota or is asked to swap."""
         launch = self._agy.current()
@@ -351,7 +382,7 @@ class Supervisor:
                     return request
                 if (incident := self._drain_updates(launch)) is not None:
                     return incident
-                if self._maybe_use_expiring(args):
+                if self._maybe_use_expiring(args) or self._maybe_retry_exhausted(args):
                     launch = self._agy.current()
         return None
 

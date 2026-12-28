@@ -71,8 +71,9 @@ flowchart LR
 | --- | --- |
 | Pinned startup | Fails with `LaunchError` if the target account's known catalog excludes the model; allowed when catalog is unknown |
 | Auto-rotation startup (`auto:<group>`) | Restricts candidates to the group's accounts supporting the model, failing if the group has fewer than two accounts or none qualifies; picks highest family quota |
-| Handoff on exhaustion | Derives constraint from the exhausted account's catalog and switches via `need.capable(peers.others, catalog)`, the other accounts of the exhausted account's group; keeps the session where it is, saying why, if none remain |
-| Resume | Explicitly passes `resume_args(..., model=need.model_id)` because the new account's default model may differ |
+| Handoff on exhaustion | Derives constraint from the exhausted account's catalog and switches via `need.capable(peers.others, catalog)`, the other accounts of the exhausted account's group; when that family has no usable quota, `failover.select_failover` tries the other family on the group including the current account, requiring a listed target model (`gemini-4-neon-xhigh` or `claude-sonnet-5-5-high`, else a listed same-family fallback) and at least 20% quota; keeps the session where it is, saying why, if neither family can take over |
+| Proactive weekly-expiry move | `failover.select_expiring` keeps the session's model on the current family, or switches to the mapped target model of the other family for a qualified (>=20%) target; only accounts whose catalog lists the chosen target model are candidates |
+| Resume | Explicitly passes `resume_args(..., model=need.model_id)` because the new account's default model may differ; a cross-family move writes the mapped model into `TurnTracker` and `SessionStatus.model` |
 | Desktop UI | `startCandidates`, `modelChoices`, `canStartOn`, `groupStart` and `quota.autoPick(…, group, …, modelId)` apply the exact same eligibility and count rules |
 
 ### UI Presentation
@@ -84,5 +85,5 @@ flowchart LR
 
 ## References
 
-- Tests: [test_catalog.py](../tests/test_catalog.py), [test_refresh_models.py](../tests/test_refresh_models.py), [test_selection.py](../tests/test_selection.py), [test_selection_need.py](../tests/test_selection_need.py), [test_launch.py](../tests/test_launch.py), [test_supervisor_models.py](../tests/test_supervisor_models.py); frontend `desktop/src/domain/*.test.ts` and `NewSessionDialog*.test.tsx`.
+- Tests: [test_catalog.py](../tests/test_catalog.py), [test_refresh_models.py](../tests/test_refresh_models.py), [test_ranking.py](../tests/test_ranking.py), [test_selection.py](../tests/test_selection.py), [test_selection_need.py](../tests/test_selection_need.py), [test_launch.py](../tests/test_launch.py), [test_supervisor_models.py](../tests/test_supervisor_models.py), [test_supervisor_cross_family.py](../tests/test_supervisor_cross_family.py), [test_supervisor_expiring.py](../tests/test_supervisor_expiring.py); frontend `desktop/src/domain/*.test.ts` and `NewSessionDialog*.test.tsx`.
 - Fixtures: [agy_models_standard.txt](../tests/fixtures/agy_models_standard.txt), [agy_models_gemini4.txt](../tests/fixtures/agy_models_gemini4.txt).

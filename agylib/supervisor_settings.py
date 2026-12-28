@@ -36,4 +36,9 @@ class Settings:
     # candidate whose answer is not a fresh report, and an impatient retry must not start one each
     # time. Short, because what made it give up (the network, a refusal) can clear within a minute.
     give_up_cooldown_seconds: float = 60.0
+    # After every account and family was confirmed out of usable quota, the session waits for the
+    # earliest 5-hour/weekly reset before trying again; without any known reset time it retries
+    # after a backoff that starts here and doubles up to the cap.
+    exhausted_wait_backoff_seconds: float = 60.0
+    exhausted_wait_backoff_max_seconds: float = 300.0
     continue_prompt: str = "继续"

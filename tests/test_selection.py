@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import threading
+import time
 import unittest
 from functools import partial
 from pathlib import Path
@@ -46,7 +47,7 @@ class PickTest(unittest.TestCase):
             # Like the real refresh, the answer is added to what the cache knew of the account.
             before = known.get(email)
             answered = UsageCache({email: before} if before else {})
-            answered.record(email, answers[email], 1.0)
+            answered.record(email, answers[email], selection.time.time())
             return answered
 
         known = (
@@ -235,11 +236,47 @@ class PickTest(unittest.TestCase):
         self.assertEqual(self._pick(answers, {}, "gemini"), Shortfall(shown))
         self.assertEqual(self._pick(answers, {}, "claude"), Choice("a", 90))
 
+    def test_a_stale_cached_low_choice_is_force_probed_and_confirmed(self) -> None:
+        cached_entry = advance(None, ok(gw=15), time.time() - 60.0)
+        cache = UsageCache({"b": cached_entry})
+        calls: list[dict[str, object]] = []
+
+        def refresh(_store: AccountStore, accounts: list[str], **options: object) -> UsageCache:
+            calls.append(options)
+            entry = advance(None, ok(gw=18), time.time()) if options.get("force") else cached_entry
+            return UsageCache({"b": entry})
+
+        with (
+            mock.patch.object(selection, "refresh_stale", side_effect=refresh),
+            mock.patch.object(selection, "load_accounts", return_value=["b"]),
+            mock.patch.object(selection, "load_weights", return_value={}),
+            mock.patch.object(UsageCache, "load", return_value=cache),
+        ):
+            choice = pick_account(self.store, ["b"], "cur", "gemini", self.cancel)
+        self.assertEqual(choice, Choice("b", 18))
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(calls[1].get("force"))
+
+    def test_a_low_report_with_a_future_timestamp_is_never_trusted(self) -> None:
+        future_entry = advance(None, ok(gw=10), time.time() + 3600.0)
+        cache = UsageCache({"b": future_entry})
+        with (
+            mock.patch.object(selection, "refresh_stale", return_value=cache),
+            mock.patch.object(selection, "load_accounts", return_value=["b"]),
+            mock.patch.object(selection, "load_weights", return_value={}),
+            mock.patch.object(UsageCache, "load", return_value=cache),
+            self.assertRaises(UnjudgedAccountsError) as caught,
+        ):
+            pick_account(self.store, ["b"], "cur", "gemini", self.cancel)
+        self.assertIn("时间异常", caught.exception.detail)
+
 
 class PickWithRefreshTest(RefreshHarness):
     """`pick_account` on the real refresh: only a recent quota report is not asked again."""
 
-    def _pick(self, accounts: list[str]) -> Choice | Shortfall:
+    def _pick(
+        self, accounts: list[str], weights: dict[str, int] | None = None
+    ) -> Choice | Shortfall:
         original_load = UsageCache.load
         asked = partial(
             refresh.refresh_stale,
@@ -251,6 +288,7 @@ class PickWithRefreshTest(RefreshHarness):
         with (
             mock.patch.object(selection, "refresh_stale", asked),
             mock.patch.object(selection, "load_accounts", return_value=ACCOUNTS),
+            mock.patch.object(selection, "load_weights", return_value=weights or {}),
             mock.patch.object(
                 UsageCache, "load", side_effect=lambda _path=None: original_load(self.cache_path)
             ),
@@ -339,6 +377,34 @@ class PickWithRefreshTest(RefreshHarness):
         shown = "Gemini 每周 80%, Gemini 5小时 0%"
         self.assertEqual(self._pick([B, C]), Shortfall(f"{B}: {shown}; {C}: {shown}"))
         self.assertEqual(self.probed, [B, C])
+
+    def test_cached_low_inside_ttl_is_force_probed_when_no_qualified_candidate_wins(self) -> None:
+        low = ok(gw=80, g5=15)
+        self._seed_cache(b=(low, NOW - 60))
+        self.script[B] = [AgyResult(0, REAL_USAGE.replace("0.30136486887931824", "0.12"), "")]
+        self.assertEqual(self._pick([B]), Choice(B, 12))
+        self.assertEqual(self.probed, [B])
+
+    def test_a_cached_low_candidate_is_not_force_probed_when_a_qualified_one_is_cached(
+        self,
+    ) -> None:
+        self._seed_cache(b=(ok(gw=80, g5=15), NOW - 60), c=(ok(gw=80, g5=40), NOW - 60))
+        self.assertEqual(self._pick([B, C], weights={B: 90}), Choice(C, 40))
+        self.assertEqual(self.probed, [])
+
+    def test_a_failed_forced_low_probe_is_reported_not_taken_as_quota(self) -> None:
+        self._seed_cache(b=(ok(gw=80, g5=15), NOW - 60))
+        self.script[B] = [TIMED_OUT, TIMED_OUT]
+        with self.assertRaises(UnjudgedAccountsError) as caught:
+            self._pick([B])
+        self.assertEqual(caught.exception.detail, f"{B}: timeout")
+        self.assertEqual(self.probed, [B, B])
+
+    def test_a_forced_low_probe_that_now_shows_nothing_is_a_shortfall(self) -> None:
+        self._seed_cache(b=(ok(gw=80, g5=15), NOW - 60))
+        self.script[B] = [AgyResult(0, REAL_USAGE.replace("0.30136486887931824", "0"), "")]
+        self.assertEqual(self._pick([B]), Shortfall(f"{B}: Gemini 每周 80%, Gemini 5小时 0%"))
+        self.assertEqual(self.probed, [B])
 
 
 if __name__ == "__main__":

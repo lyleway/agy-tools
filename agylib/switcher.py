@@ -1,38 +1,23 @@
 """Which account a supervised session is on, and its moves to another one.
 
-When the Stop hook reports a quota limit the session moves on to an account of its group that
-has quota left: the candidate is chosen, the login is put into the slot, agy is stopped, and a
-fresh agy reopens the same conversation (`--conversation=<id>`) and sends a first message. A
-session pinned to its account is never moved for want of quota, and a session that finds nobody
-to take over stays where it is: its status says what ran out and when it comes back. The user may
-also ask for another account from inside the session (`/swap`): the same move, with nothing to
-continue, so the conversation is reopened and waits for the next message.
+On a quota Stop the session moves to a same-family account with quota; when that family has no
+usable quota it tries the other family with the mapped default model (fallback: any listed
+same-family model). The chosen login is put into the slot, agy is stopped and a fresh agy
+reopens the conversation (`--conversation=<id>`) with a first message. Pinned sessions never move
+for quota; an automatic session with nothing usable stays in `exhausted`, shows the countdown and
+waits for the earliest 5-hour/weekly reset while agy stays alive. `/swap` reopens on the account
+the user asked for without a first message.
 
 [INPUT]
-- agylib.accounts::AccountError, AccountStore (POS: 账号与槽位仓库)
-- agylib.agy_process::AgyProcess (POS: agy 子进程)
-- agylib.argv::resume_args (POS: 命令行参数判定)
-- agylib.catalog::ModelCatalog (POS: 每账号模型清单)
-- agylib.errors::ProbeCancelledError, with_detail (POS: 面向用户的错误)
-- agylib.events::StopEvent, SwapRequest, classify (POS: 钩子事件解析)
-- agylib.exhaustion::QuotaIncidents, limit_family (POS: 额度报错处置)
-- agylib.journal::Journal (POS: 切换日志与提醒)
-- agylib.paths::QUOTA_CACHE (POS: 文件路径常量)
-- agylib.rotation_groups::RotationGroups (POS: 轮换分组)
-- agylib.selection::MIN_GOOD_PCT, Picker, Shortfall, expiring_weekly_targets, need_of,
-  weekly_reset_at (POS: 换号选择)
-- agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
-- agylib.supervisor_messages::expiring_switched, pinned_exhausted, short, stuck_words, swapped,
-  switched, switching (POS: 监管提示文案)
-- agylib.supervisor_settings::Settings (POS: 监管时间参数)
-- agylib.turn_tracker::TurnTracker (POS: 会话活动追踪器)
-- agylib.usage_accounts::AccountRecorder (POS: 用量账号归属)
-- agylib.usage_cache::UsageCache (POS: 额度缓存)
+- agylib.accounts、agylib.agy_process、agylib.argv、agylib.catalog、agylib.errors、agylib.events
+- agylib.exhausted_wait、agylib.exhaustion、agylib.failover、agylib.journal、agylib.paths
+- agylib.ranking、agylib.rotation_groups、agylib.selection、agylib.session_status
+- agylib.supervisor_messages、agylib.supervisor_settings、agylib.turn_tracker
+- agylib.usage_accounts、agylib.usage_cache
 [OUTPUT]
-- Switcher: 会话当前所在的账号，以及额度用尽、用户要求或周额度临期时把会话换到另一个账号
-- Report: 向会话状态汇报的函数类型
-[POS] 会话换号。记着监管中的会话在哪个账号上，额度用尽、周额度临期或用户要求时选出下一个账号
-      并把会话续接过去，固定账号的会话与找不到接手账号的会话则留在原处并说明原因。
+- Switcher: 会话当前账号与换号/临期/等待恢复动作；Report: 向会话状态汇报的函数类型
+[POS] 会话换号。额度用尽、周额度临期、等待恢复或用户要求时选出账号与模型并续接会话；固定或无
+      人接手的会话留在原处说明原因并等待恢复。
 """
 
 from __future__ import annotations
@@ -49,22 +34,19 @@ from agylib.argv import resume_args
 from agylib.catalog import ModelCatalog
 from agylib.errors import ProbeCancelledError, with_detail
 from agylib.events import StopEvent, SwapRequest, classify
+from agylib.exhausted_wait import WaitRecovery
 from agylib.exhaustion import QuotaIncidents, limit_family
+from agylib.failover import Failure, Target, select_expiring, select_failover, select_swap
 from agylib.journal import Journal
 from agylib.paths import QUOTA_CACHE
+from agylib.ranking import family_of, weekly_reset_at
 from agylib.rotation_groups import RotationGroups
-from agylib.selection import (
-    MIN_GOOD_PCT,
-    Picker,
-    Shortfall,
-    expiring_weekly_targets,
-    need_of,
-    weekly_reset_at,
-)
+from agylib.selection import Picker
 from agylib.session_status import SessionState, SessionStatus
 from agylib.supervisor_messages import (
     expiring_switched,
     pinned_exhausted,
+    recovered_after_wait,
     short,
     stuck_words,
     swapped,
@@ -131,12 +113,34 @@ class Switcher:
         # What the user is told once the session is over (a limit that left it where it was).
         self.notes: list[str] = []
         self._relaunched_at: float | None = None
+        self._failover_at: float | None = None
         self._fast_failures = 0
+        self._cross_family_moves = 0
         self._cooldown_until = 0.0
+        self._recovery = WaitRecovery(
+            settings=settings,
+            groups=groups,
+            journal=journal,
+            report_exhausted=lambda message: self._report("exhausted", message),
+            pinned=pinned,
+            stop=stop,
+            alive=self._session_alive,
+            account=lambda: self.account,
+            conversation=lambda: self._tracker.conversation_id,
+            model=self._current_model,
+            prepare=self._retry_decision,
+            move=self._retry_move,
+            cache_path=cache_path,
+        )
 
     @property
     def _stopping(self) -> bool:
         return self._stop.is_set()
+
+    @property
+    def wait_due(self) -> float | None:
+        """When the all-exhausted wait tries again; None when not waiting."""
+        return self._recovery.due
 
     def handle_quota(self, event: StopEvent, args: Sequence[str]) -> None:
         """Move the session on after `event`, an exhausted quota (or say why it stays)."""
@@ -160,15 +164,18 @@ class Switcher:
             self._give_up(f"切换失败: {exc}", exc.detail, event=event)
 
     def handle_swap(self, request: SwapRequest, args: Sequence[str]) -> None:
-        """Move the session because the user asked for it (`/swap`), not for want of quota.
+        """Move because the user asked (`/swap`, pinned sessions included), no first message.
 
-        The session goes to the account asked for, or else the best other account of its group,
-        and its conversation is reopened there without a first message. A session pinned to its
-        account may still be moved by the user. When it cannot be moved it stays where it is,
-        in the state it was in, and the user is told.
+        When it cannot be moved it stays in its previous state and the user is told. A user
+        action cancels any exhausted-wait timer so it never moves the session later.
         """
         self._tracker.set_conversation(request.conversation_id)
+        was_waiting = self._recovery.active
+        wait_base = self._recovery.base
         before = (self._status.state, self._status.message) if self._status is not None else None
+        if before is not None and was_waiting and before[0] == "exhausted":
+            before = (before[0], wait_base)
+        self.clear_wait()
         self._report("switching", _SWAPPING)
         problem = ""
         try:
@@ -186,14 +193,11 @@ class Switcher:
                 self._report(*before)
 
     def use_expiring_quota(self, args: Sequence[str], still_idle: Callable[[], bool]) -> bool:
-        """Move an idle automatic session to a group-mate whose weekly window resets soon.
+        """Move an idle automatic session to a soon-resetting weekly window, same or other family.
 
-        The target's weekly window must reset within six hours and earlier than the current
-        account's, with enough quota for the session's family; the move reopens the conversation
-        and sends `continue_prompt`. `still_idle` is asked again just before stopping agy, so a
-        turn started while choosing is never interrupted. Returns whether the move was made;
-        quiet when there is no candidate or its quota could not be confirmed, so the next check
-        can try again.
+        The current family keeps its model; the other family uses its mapped default model from
+        a >=20% confirmed target. A <20% tail is swept only for the current family when freshly
+        confirmed. `still_idle` is asked again just before stopping agy; quiet on no candidate.
         """
         if self._pinned or not self._session_alive() or not self.account:
             return False
@@ -206,46 +210,114 @@ class Switcher:
         ):
             return False
         conversation = self._tracker.conversation_id
-        model = self._tracker.model_id or (self._status.model if self._status is not None else "")
+        model = self._current_model()
         if not conversation or not model:
             return False
         catalog = self._catalog()
-        need = need_of(model, catalog, [self.account])
-        if need.family is None:
-            return False
-        peers = self._groups().peers(self.account)
-        candidates = need.capable(peers.others, catalog)
-        if not candidates:
-            return False
         now = time.time()
         known = UsageCache.load(self._cache_path).last_known()
-        targets = expiring_weekly_targets(candidates, self.account, known, need.family, now)
-        if not targets:
-            return False
         try:
-            choice = self._pick(self._store, targets, self.account, need.family, self._stop)
+            target = select_expiring(
+                store=self._store,
+                pick=self._pick,
+                cancel=self._stop,
+                groups=self._groups(),
+                catalog=catalog,
+                account=self.account,
+                model_name=model,
+                known=known,
+                now=now,
+            )
         except (ProbeCancelledError, AccountError):
             return False
-        if isinstance(choice, Shortfall) or not choice.confirmed or choice.pct < MIN_GOOD_PCT:
+        if target is None or not still_idle():
             return False
-        if not still_idle():
-            return False
-        target_reset = weekly_reset_at(known.get(choice.email), need.family, now)
+        target_reset = weekly_reset_at(known.get(target.email), target.family, now)
         left = int(target_reset - now) if target_reset is not None else None
         try:
             with self._store.locked(self._settings.lock_timeout_seconds):
                 if not still_idle():
                     return False
                 return self._move(
-                    choice.email,
+                    target.email,
                     args,
                     conversation_id=conversation,
-                    model=need.model_id,
+                    model=target.model_id,
                     prompt=self._settings.continue_prompt,
-                    notice=expiring_switched(self.account, choice, conversation, left),
+                    notice=expiring_switched(
+                        self.account,
+                        target.choice,
+                        conversation,
+                        left,
+                        model_label=target.model_label if target.cross_family else None,
+                    ),
+                    arms_breaker=False,
                 )
         except AccountError:
             return False
+
+    def clear_wait(self, *, reset_cooldown: bool = True) -> None:
+        """Cancel the all-exhausted wait (normal turn, user action, or a successful retry)."""
+        self._recovery.clear()
+        if reset_cooldown:
+            self._cooldown_until = 0.0
+
+    def tick_wait(self) -> None:
+        """Refresh the exhausted status countdown when its minute text changed."""
+        self._recovery.tick()
+
+    def retry_exhausted(self, args: Sequence[str], still_idle: Callable[[], bool]) -> bool:
+        """Try to reopen and continue the conversation once the waited-for reset arrived."""
+        moved = self._recovery.retry(args, still_idle)
+        if moved:
+            self._cooldown_until = 0.0
+            self.note_turn_completed()
+        return moved
+
+    def note_turn_completed(self) -> None:
+        """A normal turn went through: it is no longer a fast-failing switch chain."""
+        self._failover_at = None
+        self._fast_failures = 0
+        self._cross_family_moves = 0
+
+    def _current_model(self) -> str:
+        return self._tracker.model_id or (self._status.model if self._status is not None else "")
+
+    def _retry_decision(self, model: str) -> Target | Failure:
+        return select_failover(
+            store=self._store,
+            pick=self._pick,
+            cancel=self._stop,
+            groups=self._groups(),
+            catalog=self._catalog(),
+            exhausted=self.account,
+            model_name=model,
+            family=family_of(model),
+            include_current=True,
+        )
+
+    def _retry_move(
+        self, target: Target, args: Sequence[str], still_idle: Callable[[], bool]
+    ) -> bool:
+        before = self.account
+        conversation = self._tracker.conversation_id
+        with self._store.locked(self._settings.lock_timeout_seconds):
+            if not self._session_alive() or not still_idle():
+                return False
+            return self._move(
+                target.email,
+                args,
+                conversation_id=conversation,
+                model=target.model_id,
+                prompt=self._settings.continue_prompt,
+                notice=recovered_after_wait(
+                    before,
+                    target.choice,
+                    conversation,
+                    model_label=target.model_label if target.cross_family else None,
+                ),
+                arms_breaker=False,
+            )
 
     def tell_stuck(self, reason: str, detail: str = "", *, event: StopEvent) -> str:
         """Tell why the session stays on its account; returns the words its status shows."""
@@ -261,42 +333,57 @@ class Switcher:
     def _switch_budget_left(self) -> bool:
         """Each consecutive failure right after a switch spends one of the other accounts."""
         recent = (
-            self._relaunched_at is not None
-            and time.monotonic() - self._relaunched_at < self._settings.fast_fail_seconds
+            self._failover_at is not None
+            and time.monotonic() - self._failover_at < self._settings.fast_fail_seconds
         )
-        self._fast_failures = self._fast_failures + 1 if recent else 0
-        return self._fast_failures < max(1, len(self._groups().peers(self.account).others))
+        if recent:
+            self._fast_failures += 1
+        else:
+            self._fast_failures = 0
+            self._cross_family_moves = 0
+        budget = max(1, len(self._groups().peers(self.account).others)) + self._cross_family_moves
+        return self._fast_failures < budget
 
     def _switch(self, event: StopEvent, args: Sequence[str]) -> None:
         exhausted = self.account
         self._report("switching", switching(event))
-        catalog = self._catalog()
-        need = need_of(event.model_name, catalog, [exhausted])
-        family = limit_family(event, classify(event))
-        peers = self._groups().peers(exhausted)
-        candidates = need.capable(peers.others, catalog)
-        # Choosing may wait seconds on agy for a candidate's quota; the slot lock is held only to
-        # swap logins, so sessions starting meanwhile are not kept waiting.
         try:
-            choice = (
-                self._pick(self._store, candidates, exhausted, family, self._stop)
-                if candidates
-                else Shortfall()
+            decision = select_failover(
+                store=self._store,
+                pick=self._pick,
+                cancel=self._stop,
+                groups=self._groups(),
+                catalog=self._catalog(),
+                exhausted=exhausted,
+                model_name=event.model_name,
+                family=limit_family(event, classify(event)),
             )
         except ProbeCancelledError:
             return  # told to stop while choosing: nothing was decided, nothing to report
+        if isinstance(decision, Failure):
+            self._give_up(
+                decision.reason,
+                decision.detail,
+                event=event,
+                quota_exhausted=decision.quota_exhausted,
+            )
+            return
         with self._store.locked(self._settings.lock_timeout_seconds):
-            if isinstance(choice, Shortfall):
-                self._give_up(need.shortage(candidates, peers), choice.detail, event=event)
-            else:
-                self._move(
-                    choice.email,
-                    args,
-                    conversation_id=event.conversation_id,
-                    model=need.model_id,
-                    prompt=self._settings.continue_prompt,
-                    notice=switched(exhausted, choice, event),
-                )
+            self._move(
+                decision.email,
+                args,
+                conversation_id=event.conversation_id,
+                model=decision.model_id,
+                prompt=self._settings.continue_prompt,
+                notice=switched(
+                    exhausted,
+                    decision.choice,
+                    event,
+                    model_label=decision.model_label if decision.cross_family else None,
+                ),
+                arms_breaker=True,
+                cross_family=decision.cross_family,
+            )
 
     def _move(
         self,
@@ -307,12 +394,14 @@ class Switcher:
         model: str | None,
         prompt: str | None,
         notice: str,
+        arms_breaker: bool,
+        cross_family: bool = False,
     ) -> bool:
-        """Stop agy and start it again on `email`'s account, reopening the conversation.
+        """Stop agy and reopen the conversation on `email` (slot lock held by the caller).
 
-        The caller holds the slot lock. `prompt` is the first message of the reopened
-        conversation (none: just reopen it); `notice` tells the user what was done. False when
-        the session ended or was told to stop first, so nothing was moved.
+        `prompt` is the first message (none: just reopen); `notice` tells the user. `model`
+        replaces the launched model and is written into tracker and status; False when the
+        session ended or was told to stop first.
         """
         if not self._session_alive():
             return False
@@ -325,12 +414,23 @@ class Switcher:
         if self._stopping:
             return False
         self._announce(notice)
+        self._recovery.clear()
         self.account = email
         self._tracker.reset_for_switch(conversation_id)
+        if model is not None:
+            self._tracker.set_model(model)
         self._report("running", account=email)
+        if model is not None and self._status is not None:
+            self._status.update_conversation(model=model)
         self._usage.relaunched(email, conversation_id)
         self._agy.spawn(resume_args(args, conversation_id, prompt, model=model), email)
         self._relaunched_at = time.monotonic()
+        if arms_breaker:
+            self._failover_at = self._relaunched_at
+            if cross_family:
+                self._cross_family_moves += 1
+        else:
+            self.note_turn_completed()
         if self._status is not None:
             self._tracker.snapshot_startup_detached(self._agy.current())
         time.sleep(self._settings.credential_grace_seconds)
@@ -342,36 +442,33 @@ class Switcher:
         if not request.conversation_id:
             self._journal.alert(_NO_CONVERSATION_TO_MOVE)
             return False, _NO_CONVERSATION_TO_MOVE
-        catalog = self._catalog()
-        need = need_of(request.model_name, catalog, [current])
-        target = request.target
-        if not target:
-            peers = self._groups().peers(current)
-            candidates = need.capable(peers.others, catalog)
-            choice = (
-                self._pick(self._store, candidates, current, need.family, self._stop)
-                if candidates
-                else Shortfall()
-            )
-            if isinstance(choice, Shortfall):
-                reason = need.shortage(candidates, peers)
-                self._journal.alert(reason, choice.detail)
-                return False, reason
-            target = choice.email
-        if target == current:
+        if request.target == current:
             return False, ""
-        if not need.capable([target], catalog):
-            reason = f"{short(target)} 用不了当前会话的模型，没有换号"
-            self._journal.alert(reason)
-            return False, reason
+        decision = select_swap(
+            store=self._store,
+            pick=self._pick,
+            cancel=self._stop,
+            groups=self._groups(),
+            catalog=self._catalog(),
+            current=current,
+            model_name=request.model_name,
+            requested=request.target,
+        )
+        if isinstance(decision, Failure):
+            if decision.reason:
+                self._journal.alert(decision.reason, decision.detail)
+            return False, decision.reason
+        if decision.email == current:
+            return False, ""
         with self._store.locked(self._settings.lock_timeout_seconds):
             moved = self._move(
-                target,
+                decision.email,
                 args,
                 conversation_id=request.conversation_id,
-                model=need.model_id,
+                model=decision.model_id,
                 prompt=None,
-                notice=swapped(current, target, request.conversation_id),
+                notice=swapped(current, decision.email, request.conversation_id),
+                arms_breaker=False,
             )
         return moved, ""
 
@@ -379,9 +476,21 @@ class Switcher:
         self._journal.record(message)
         self._say(f"[agy-auto] {message}")
 
-    def _give_up(self, reason: str, detail: str = "", *, event: StopEvent) -> None:
+    def _give_up(
+        self,
+        reason: str,
+        detail: str = "",
+        *,
+        event: StopEvent,
+        quota_exhausted: bool = False,
+    ) -> None:
         self._cooldown_until = time.monotonic() + self._settings.give_up_cooldown_seconds
-        self._report("exhausted", self.tell_stuck(reason, detail, event=event))
+        base_words = self.tell_stuck(reason, detail, event=event)
+        if quota_exhausted and not self._pinned and self._session_alive():
+            message = self._recovery.arm(event, base_words, time.time())
+        else:
+            message = base_words
+        self._report("exhausted", message)
 
     def _session_alive(self) -> bool:
         """False once the user quit agy (or asked us to stop) while accounts were probed."""

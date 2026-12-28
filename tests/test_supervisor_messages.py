@@ -9,11 +9,13 @@ from agylib.selection import Choice
 from agylib.supervisor_messages import (
     expiring_switched,
     pinned_exhausted,
+    recovered_after_wait,
     short,
     stuck_words,
     switched,
     switching,
     third_party_exhausted,
+    waiting_words,
 )
 from tests.scenario import QUOTA, THIRD_PARTY
 
@@ -93,6 +95,44 @@ class MessagesTest(unittest.TestCase):
         self.assertIn(
             "即将重置",
             expiring_switched("a@x.com", Choice("b@x.com", 90), "conv-0001", None),
+        )
+
+    def test_cross_family_moves_name_the_new_model(self) -> None:
+        told = switched(
+            "a@x.com",
+            Choice("b@x.com", 80),
+            _event("Resets in 33m32s."),
+            model_label="Claude Sonnet 5.5 (High)",
+        )
+        self.assertEqual(
+            told,
+            "a 额度已用尽（约 33 分钟后恢复），切换到 b"
+            "（剩余 80%，改用 Claude Sonnet 5.5 (High)），续接会话 conv-000",
+        )
+        self.assertEqual(
+            expiring_switched(
+                "a@x.com",
+                Choice("b@x.com", 60),
+                "conv-0001",
+                3600,
+                model_label="Claude Sonnet 5.5 (High)",
+            ),
+            "b 周额度约 1 小时后重置，从 a 主动切换过去"
+            "（剩余 60%，改用 Claude Sonnet 5.5 (High)），续接会话 conv-000 并继续",
+        )
+
+    def test_waiting_and_recovery_wording(self) -> None:
+        self.assertEqual(
+            waiting_words("额度均不足", 125),
+            "额度均不足（约 2 分钟后自动重试）",
+        )
+        self.assertEqual(
+            recovered_after_wait("a@x.com", Choice("b@x.com", 80), "conv-0001"),
+            "等待的额度窗口已恢复，从 a 切换到 b（剩余 80%），续接会话 conv-000 并继续",
+        )
+        self.assertEqual(
+            recovered_after_wait("a@x.com", Choice("a@x.com", 80), "conv-0001"),
+            "等待的额度窗口已恢复，在 a（剩余 80%）续接会话 conv-000 并继续",
         )
 
 

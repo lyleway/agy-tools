@@ -194,6 +194,27 @@ class LiveContextTest(_LiveTestCase):
         self.assertNotIn("context", self.written())
 
 
+class ModelSyncTest(_LiveTestCase):
+    def test_a_cross_family_move_updates_the_model_id_and_the_synced_status(self) -> None:
+        tracker = TurnTracker(
+            log_file=None,
+            app_data_dir=None,
+            model_id_for_label=lambda label: {
+                "Gemini Neon": "gemini-4-neon-high",
+                "Claude Sonnet": "claude-sonnet-5-5-high",
+            }.get(label),
+        )
+        tracker.set_conversation(CONVERSATION)
+        tracker.observe_model_label("Gemini Neon")
+        self.assertEqual(tracker.model_id, "gemini-4-neon-high")
+        tracker.set_model("claude-sonnet-5-5-high")
+        self.assertEqual(tracker.model_id, "claude-sonnet-5-5-high")
+        tracker.observe_model_label("Claude Sonnet")
+        self.assertEqual(tracker.model_id, "claude-sonnet-5-5-high")
+        tracker.sync(self.status, write=True, poll_log=False)
+        self.assertEqual(self.written()["model"], "claude-sonnet-5-5-high")
+
+
 class LiveNoticeTest(_LiveTestCase):
     def test_a_running_sessions_message_is_not_cleared_by_tracker_sync(self) -> None:
         self.status.set("running", "分组「Pro」里的其它账号额度均不足，保持当前会话")

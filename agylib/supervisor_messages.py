@@ -4,10 +4,11 @@
 - agylib.events::Verdict, StopEvent, classify, reset_seconds (POS: Stop 事件解析)
 - agylib.selection::Choice (POS: 换号选择)
 [OUTPUT]
-- short / switching / switched / swapped / expiring_switched / pinned_exhausted /
-  third_party_exhausted / stuck_words: 提示的文案：切换提示说明剩余额度是否当场确认；用户要求换号
-  时只说换了什么；周额度临期主动切换说明到期时间与继续；Claude / GPT 额度用尽时，用它自己的说法，
-  并给出改用 Gemini 的办法；会话留在原账号时，原因写进日志
+- short / switching / switched / swapped / expiring_switched / recovered_after_wait /
+  waiting_words / pinned_exhausted / third_party_exhausted / stuck_words: 提示的文案：切换提示说明
+  剩余额度是否当场确认与跨家族改用的模型；用户要求换号时只说换了什么；周额度临期主动切换说明到期时间
+  与继续；全部耗尽后的等待显示倒计时；Claude / GPT 额度用尽时，用它自己的说法，并给出改用 Gemini
+  的办法；会话留在原账号时，原因写进日志
 [POS] 监管提示文案。额度用完或用户要求换号时，监管器对用户说的话。
 """
 
@@ -45,9 +46,16 @@ def switching(event: StopEvent) -> str:
     return f"{_limit_name(event)}已用尽，正在寻找额度充足的账号…"
 
 
-def switched(exhausted: str, choice: Choice, event: StopEvent) -> str:
-    left = (
-        f"剩余 {choice.pct}%" if choice.confirmed else f"上次查到剩余 {choice.pct}%，这次没能确认"
+def _with_model(left: str, model_label: str | None) -> str:
+    return f"{left}，改用 {model_label}" if model_label else left
+
+
+def switched(
+    exhausted: str, choice: Choice, event: StopEvent, *, model_label: str | None = None
+) -> str:
+    left = _with_model(
+        f"剩余 {choice.pct}%" if choice.confirmed else f"上次查到剩余 {choice.pct}%，这次没能确认",
+        model_label,
     )
     return (
         f"{short(exhausted)} {_limit_name(event)}已用尽{_recovery(event)}，"
@@ -61,7 +69,12 @@ def swapped(current: str, target: str, conversation_id: str) -> str:
 
 
 def expiring_switched(
-    current: str, choice: Choice, conversation_id: str, left_seconds: int | None
+    current: str,
+    choice: Choice,
+    conversation_id: str,
+    left_seconds: int | None,
+    *,
+    model_label: str | None = None,
 ) -> str:
     """What is told when an idle session moves to an account whose weekly window resets soon."""
     when = (
@@ -69,9 +82,38 @@ def expiring_switched(
         if left_seconds is not None
         else "周额度即将重置"
     )
+    left = _with_model(f"剩余 {choice.pct}%", model_label)
     return (
         f"{short(choice.email)} {when}，从 {short(current)} 主动切换过去"
-        f"（剩余 {choice.pct}%），续接会话 {conversation_id[:8]} 并继续"
+        f"（{left}），续接会话 {conversation_id[:8]} 并继续"
+    )
+
+
+def waiting_words(message: str, left_seconds: int) -> str:
+    """`message` with the countdown until the all-exhausted wait tries again."""
+    return f"{message}（约 {_duration(max(0, left_seconds))}后自动重试）"
+
+
+def recovered_after_wait(
+    current: str,
+    choice: Choice,
+    conversation_id: str,
+    *,
+    model_label: str | None = None,
+) -> str:
+    """What is told when a wait for quota recovery reopens and continues the conversation."""
+    left = _with_model(
+        f"剩余 {choice.pct}%" if choice.confirmed else f"上次查到剩余 {choice.pct}%，这次没能确认",
+        model_label,
+    )
+    if choice.email == current:
+        return (
+            f"等待的额度窗口已恢复，在 {short(choice.email)}（{left}）"
+            f"续接会话 {conversation_id[:8]} 并继续"
+        )
+    return (
+        f"等待的额度窗口已恢复，从 {short(current)} 切换到 {short(choice.email)}"
+        f"（{left}），续接会话 {conversation_id[:8]} 并继续"
     )
 
 

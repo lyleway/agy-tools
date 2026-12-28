@@ -7,10 +7,16 @@ from datetime import datetime, timezone
 
 from agylib.account_probe import quota_from_result
 from agylib.account_weights import DEFAULT_WEIGHT
+from agylib.catalog import Model, ModelCatalog
 from agylib.quota import AccountQuota, Bucket, Status
 from agylib.selection import (
     EXPIRING_WEEKLY_SECONDS,
+    MIN_TAIL_PCT,
+    cross_family_models,
+    earliest_window_reset,
+    expiring_weekly_plan,
     expiring_weekly_targets,
+    model_for_family,
     rank,
     score,
     weekly_reset_at,
@@ -135,9 +141,7 @@ class ExpiringWeeklyTest(unittest.TestCase):
         cached = {
             "cur": with_resets(NOW, gw=(80, 24.0), g5=(100, 2.0)),
             "soon": with_resets(NOW, gw=(50, 1.0), g5=(100, 2.0)),
-            "boundary": with_resets(
-                NOW, gw=(50, EXPIRING_WEEKLY_SECONDS / 3600.0), g5=(100, 2.0)
-            ),
+            "boundary": with_resets(NOW, gw=(50, EXPIRING_WEEKLY_SECONDS / 3600.0), g5=(100, 2.0)),
             "later": with_resets(NOW, gw=(50, 48.0), g5=(100, 2.0)),
             "low": with_resets(NOW, gw=(19, 1.0), g5=(100, 2.0)),
             "past": with_resets(NOW, gw=(50, -1.0), g5=(100, 2.0)),
@@ -173,33 +177,54 @@ class ExpiringWeeklyTest(unittest.TestCase):
 
     def test_an_unknown_current_deadline_or_family_moves_nothing(self) -> None:
         soon = with_resets(NOW, gw=(50, 1.0), g5=(100, 2.0))
-        for current in (
-            AccountQuota("ok", {"g5": Bucket(100)}),
-            with_resets(NOW, gw=(80, -1.0), g5=(100, 2.0)),
-        ):
+        missing = AccountQuota("ok", {"g5": Bucket(100)})
+        unreadable = AccountQuota("ok", {"gw": Bucket(80, "not a time"), "g5": Bucket(100)})
+        for current in (missing, unreadable, AccountQuota("error", soon.buckets)):
             cached = {"cur": current, "soon": soon}
             self.assertEqual(expiring_weekly_targets(["soon"], "cur", cached, "gemini", NOW), [])
         known = {"cur": with_resets(NOW, gw=(80, 24.0), g5=(100, 2.0)), "soon": soon}
         self.assertEqual(expiring_weekly_targets(["soon"], "cur", known, None, NOW), [])
-        self.assertEqual(
-            expiring_weekly_targets(["soon"], "cur", known, "gemini", NOW), ["soon"]
-        )
+        self.assertEqual(expiring_weekly_targets(["soon"], "cur", known, "gemini", NOW), ["soon"])
+
+    def test_an_expired_or_unused_new_cycle_current_account_is_safe_to_leave(self) -> None:
+        soon = with_resets(NOW, gw=(50, 1.0), g5=(100, 2.0))
+        for current in (
+            with_resets(NOW, gw=(80, -1.0), g5=(100, 2.0)),
+            AccountQuota("ok", {"gw": Bucket(100), "g5": Bucket(100)}),
+        ):
+            cached = {"cur": current, "soon": soon}
+            self.assertEqual(
+                expiring_weekly_targets(["soon"], "cur", cached, "gemini", NOW), ["soon"]
+            )
 
     def test_the_family_chooses_which_weekly_window_is_compared(self) -> None:
         cached = {
-            "cur": with_resets(
-                NOW, gw=(80, 24.0), g5=(100, 2.0), cw=(80, 24.0), c5=(100, 2.0)
-            ),
+            "cur": with_resets(NOW, gw=(80, 24.0), g5=(100, 2.0), cw=(80, 24.0), c5=(100, 2.0)),
             "soon-claude": with_resets(
                 NOW, gw=(80, 48.0), g5=(100, 2.0), cw=(50, 1.0), c5=(100, 2.0)
             ),
         }
-        self.assertEqual(
-            expiring_weekly_targets(["soon-claude"], "cur", cached, "gemini", NOW), []
-        )
+        self.assertEqual(expiring_weekly_targets(["soon-claude"], "cur", cached, "gemini", NOW), [])
         self.assertEqual(
             expiring_weekly_targets(["soon-claude"], "cur", cached, "claude", NOW),
             ["soon-claude"],
+        )
+
+    def test_the_plan_splits_qualified_targets_from_the_tail_below_twenty(self) -> None:
+        cached = {
+            "cur": with_resets(NOW, gw=(80, 24.0), g5=(100, 2.0)),
+            "good": with_resets(NOW, gw=(50, 2.0), g5=(100, 2.0)),
+            "tail": with_resets(NOW, gw=(12, 1.0), g5=(100, 2.0)),
+            "tiny": with_resets(NOW, gw=(MIN_TAIL_PCT - 1, 0.5), g5=(100, 2.0)),
+        }
+        plan = expiring_weekly_plan(["good", "tail", "tiny", "cur"], "cur", cached, "gemini", NOW)
+        self.assertEqual(plan.good, ("good",))
+        self.assertEqual(plan.tail, ("tail",))
+        self.assertEqual(plan.targets, ("good",))
+        del cached["good"]
+        self.assertEqual(
+            expiring_weekly_targets(["tail", "tiny", "cur"], "cur", cached, "gemini", NOW),
+            ["tail"],
         )
 
     def test_the_real_soon_resetting_weekly_budget_is_offered(self) -> None:
@@ -215,6 +240,40 @@ class ExpiringWeeklyTest(unittest.TestCase):
         )
 
 
+class ModelTargetTest(unittest.TestCase):
+    NEON_XHIGH = Model("gemini-4-neon-xhigh", "Gemini 4 Neon (XHigh)")
+    FLASH = Model("gemini-3.8-flash-high", "Gemini 3.8 Flash (High)")
+    SONNET = Model("claude-sonnet-5-5-high", "Claude Sonnet 5.5 (High)")
+    OPUS = Model("claude-opus-5-5-high", "Claude Opus 5.5 (High)")
+
+    def _catalog(self) -> ModelCatalog:
+        catalog = ModelCatalog()
+        catalog.record("a@x.com", [self.OPUS, self.FLASH], 0.0)
+        catalog.record("b@x.com", [self.SONNET, self.NEON_XHIGH], 0.0)
+        catalog.record("c@x.com", [self.OPUS, self.FLASH], 0.0)
+        return catalog
+
+    def test_the_preferred_default_model_wins_over_listing_order(self) -> None:
+        catalog = self._catalog()
+        self.assertEqual(model_for_family("b@x.com", "claude", catalog), self.SONNET)
+        self.assertEqual(model_for_family("b@x.com", "gemini", catalog), self.NEON_XHIGH)
+
+    def test_a_listed_same_family_model_is_the_fallback(self) -> None:
+        catalog = self._catalog()
+        self.assertEqual(model_for_family("a@x.com", "claude", catalog), self.OPUS)
+        self.assertEqual(model_for_family("a@x.com", "gemini", catalog), self.FLASH)
+
+    def test_an_unknown_list_or_missing_family_offers_no_model(self) -> None:
+        catalog = self._catalog()
+        self.assertIsNone(model_for_family("nobody@x.com", "claude", catalog))
+        catalog.record("d@x.com", [self.FLASH], 0.0)
+        self.assertIsNone(model_for_family("d@x.com", "claude", catalog))
+        self.assertEqual(
+            cross_family_models(["a@x.com", "b@x.com", "d@x.com"], "claude", catalog),
+            {"a@x.com": self.OPUS, "b@x.com": self.SONNET},
+        )
+
+
 class ExpiryTest(unittest.TestCase):
     def test_a_qualified_account_whose_window_resets_soon_goes_first(self) -> None:
         cached = {
@@ -222,6 +281,23 @@ class ExpiryTest(unittest.TestCase):
             "b": with_resets(NOW, gw=(90, 72.0), g5=(90, 72.0)),
         }
         self.assertEqual(rank(["b", "a"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
+
+    def test_outside_six_hours_user_weight_still_goes_first(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(30, 10.0)),
+            "b": with_resets(NOW, gw=(20, 20.0)),
+        }
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {"b": 80}, now=NOW), ["b", "a"])
+
+    def test_the_earliest_reset_among_both_families_sets_the_wait_deadline(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(0, 2.0), g5=(0, 0.5), cw=(0, 5.0), c5=(0, 3.0)),
+            "b": AccountQuota("error", with_resets(NOW, gw=(0, 0.1)).buckets),
+            "c": with_resets(NOW, cw=(0, 1.0)),
+        }
+        self.assertEqual(earliest_window_reset(["a", "b", "c"], cached, NOW), NOW + 0.5 * 3600)
+        self.assertIsNone(earliest_window_reset(["b", "missing"], cached, NOW))
+        self.assertIsNone(earliest_window_reset([], cached, NOW))
 
     def test_a_later_reset_does_not_lift_a_smaller_quota_over_a_larger_one(self) -> None:
         cached = {
@@ -329,13 +405,22 @@ class ExpiryTest(unittest.TestCase):
         }
         self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
 
-    def test_a_higher_weight_still_goes_first_whatever_the_reset(self) -> None:
+    def test_inside_six_hours_earliest_reset_beats_weight(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(40, 1.0)),
             "b": with_resets(NOW, gw=(40, 100.0)),
         }
         order = rank(["a", "b"], "x", cached, "gemini", {"b": 51}, now=NOW)
-        self.assertEqual(order, ["b", "a"])
+        self.assertEqual(order, ["a", "b"])
+
+    def test_expiring_ties_fall_back_to_weight_then_quota(self) -> None:
+        cached = {
+            "a": with_resets(NOW, gw=(30, 2.0)),
+            "b": with_resets(NOW, gw=(40, 2.0)),
+            "c": with_resets(NOW, gw=(20, 2.0)),
+        }
+        order = rank(["a", "b", "c"], "x", cached, "gemini", {"c": 80, "a": 60}, now=NOW)
+        self.assertEqual(order, ["c", "a", "b"])
 
     def test_a_refused_account_stays_last_whatever_its_reset(self) -> None:
         refused = with_resets(NOW, gw=(90, 1.0))

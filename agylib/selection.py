@@ -1,11 +1,11 @@
 """Choosing the account to move a session to when the current one is out of quota.
 
 [INPUT]
-- agylib.account_weights::DEFAULT_WEIGHT, load_weights (POS: 账号权重)
+- agylib.account_weights::load_weights (POS: 账号权重)
 - agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
-- agylib.quota::AccountQuota, BUCKET_KEYS, BUCKET_LABELS, bucket_pct, reset_epoch
-  (POS: 额度模型与解析)
+- agylib.quota::AccountQuota, BUCKET_LABELS, bucket_pct (POS: 额度模型与解析)
+- agylib.ranking (POS: 额度排序与周重置规则)
 - agylib.refresh::refresh_stale (POS: 额度与清单刷新)
 - agylib.rotation_groups::Peers (POS: 轮换分组)
 - agylib.usage_cache::Entry, UsageCache (POS: 额度缓存)
@@ -14,38 +14,74 @@
   还剩多少；选号函数的类型
 - UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 会话模型须由候选账号列出（capable），模型家族用于启动选号，没人能接手时说明原因
-- rank / score: 按用户设置的权重、剩余额度与窗口重置紧迫度给候选排序
-- weekly_reset_at / expiring_weekly_targets: 周额度重置时刻与即将重置的可切换目标
-- Family / family_of: 模型家族（gemini、claude）与模型名所属的家族
-[POS] 换号选择。额度用完时选出会话要切到的账号：按所需模型过滤、按权重与额度易腐度排序，查不清时
-      据实说明。
+- 重导出 ranking 的排序、临期与跨家族模型规则：分钟级选择规则只在一处维护
+[POS] 换号选择。额度用完时选出会话要切到的账号：按能力过滤、按权重与额度易腐度排序，查不清时
+      据实说明；低于 20% 的尾额度只在没有合格候选后才强制重新探测，且只信本次确认的报告。
 """
 
 from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
-from agylib.account_weights import DEFAULT_WEIGHT, load_weights
+from agylib.account_weights import load_weights
 from agylib.accounts import AccountError, AccountStore, load_accounts
 from agylib.catalog import Model, ModelCatalog
-from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota, bucket_pct, reset_epoch
+from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota, bucket_pct
+from agylib.ranking import (
+    DEFAULT_MODEL_IDS,
+    EXPIRING_WEEKLY_SECONDS,
+    MIN_GOOD_PCT,
+    MIN_TAIL_PCT,
+    ExpiringPlan,
+    Family,
+    cross_family_models,
+    earliest_window_reset,
+    expiring_weekly_plan,
+    expiring_weekly_targets,
+    family_of,
+    is_new_weekly_cycle,
+    model_for_family,
+    other_family,
+    rank,
+    score,
+    weekly_reset_at,
+)
 from agylib.refresh import refresh_stale
 from agylib.rotation_groups import Peers
 from agylib.usage_cache import Entry, UsageCache
 
-Family = Literal["gemini", "claude"]
+__all__ = [
+    "DEFAULT_MODEL_IDS",
+    "EXPIRING_WEEKLY_SECONDS",
+    "MIN_GOOD_PCT",
+    "MIN_TAIL_PCT",
+    "Choice",
+    "ExpiringPlan",
+    "Family",
+    "Need",
+    "Picker",
+    "Shortfall",
+    "UnjudgedAccountsError",
+    "cross_family_models",
+    "earliest_window_reset",
+    "expiring_weekly_plan",
+    "expiring_weekly_targets",
+    "family_of",
+    "is_new_weekly_cycle",
+    "model_for_family",
+    "need_of",
+    "other_family",
+    "pick_account",
+    "rank",
+    "score",
+    "weekly_reset_at",
+]
 
-# An account must have at least this much left in every bucket of the family it is judged by
-# to be worth switching to (same threshold agyq uses to flag an account as low).
-MIN_GOOD_PCT = 20
-# A weekly window resetting within this many seconds is worth using before it is refreshed.
-EXPIRING_WEEKLY_SECONDS = 6 * 3600.0
-
-_FAMILY_KEYS: dict[Family, tuple[str, ...]] = {"gemini": ("gw", "g5"), "claude": ("cw", "c5")}
+_CLOCK_EPSILON = 1e-6
 
 
 class Choice(NamedTuple):
@@ -71,16 +107,6 @@ class UnjudgedAccountsError(AccountError):
 Picker = Callable[
     [AccountStore, Sequence[str], str, Family | None, threading.Event], Choice | Shortfall
 ]
-
-
-def family_of(model_name: str) -> Family | None:
-    """Quota family a model draws from; None when the name is unfamiliar."""
-    name = model_name.lower()
-    if "gemini" in name:
-        return "gemini"
-    if "claude" in name or "gpt" in name:
-        return "claude"
-    return None
 
 
 @dataclass(frozen=True)
@@ -134,168 +160,6 @@ def need_of(model_id: str, catalog: ModelCatalog, listed_on: Sequence[str]) -> N
     return Need(family_of(model_id), listed)
 
 
-def _family_pcts(quota: AccountQuota, family: Family | None, now: float) -> dict[str, int]:
-    """Remaining share of each bucket the family draws from at `now`; -1 without a figure.
-
-    An unfamiliar model is judged by all four buckets: the tightest figure of either family
-    counts, the conservative choice.
-    """
-    keys = _FAMILY_KEYS[family] if family else BUCKET_KEYS
-    return {key: bucket_pct(quota.buckets.get(key), now) for key in keys}
-
-
-def _bottleneck(quota: AccountQuota, family: Family | None, now: float) -> int:
-    """Smallest remaining share across the family's buckets; -1 when unusable or unknown."""
-    if quota.status != "ok":
-        return -1
-    return min((pct for pct in _family_pcts(quota, family, now).values() if pct >= 0), default=-1)
-
-
-def score(quota: AccountQuota, family: Family | None, now: float) -> int:
-    """Smallest remaining share across the buckets the report has a figure for; -1 if none.
-
-    A plan may lack a window of some kind (a weekly-only one has no 5-hour window), so a bucket
-    without a figure says nothing: it neither limits the account nor rules it out. An account
-    that is not usable, or whose report has no figure at all for the family, scores -1. A window
-    whose reset time has passed by `now` counts as full.
-    """
-    return _bottleneck(quota, family, now)
-
-
-def weekly_reset_at(quota: AccountQuota | None, family: Family | None, now: float) -> float | None:
-    """When `quota`'s weekly window for `family` next resets; None when none is known ahead.
-
-    A plan without a weekly window, an unreadable or already passed reset and a report that was
-    not read give no future deadline.
-    """
-    if quota is None or quota.status != "ok" or family is None:
-        return None
-    weekly = quota.buckets.get("gw" if family == "gemini" else "cw")
-    if weekly is None or weekly.pct < 0:
-        return None
-    moment = reset_epoch(weekly.reset)
-    return moment if moment is not None and moment > now else None
-
-
-def expiring_weekly_targets(
-    accounts: Sequence[str],
-    current: str,
-    cached: Mapping[str, AccountQuota],
-    family: Family | None,
-    now: float,
-) -> list[str]:
-    """Candidates whose weekly window resets before `current`'s and within six hours.
-
-    Such an account still has a weekly budget that a reset is about to replace; moving an idle
-    automatic session there spends it instead of letting the refresh overwrite it. Only accounts
-    with at least `MIN_GOOD_PCT` left in the family are offered.
-    """
-    current_reset = weekly_reset_at(cached.get(current), family, now)
-    if current_reset is None:
-        return []
-    targets: list[str] = []
-    for email in accounts:
-        if email == current:
-            continue
-        quota = cached.get(email)
-        if quota is None:
-            continue
-        reset = weekly_reset_at(quota, family, now)
-        if reset is None or reset >= current_reset:
-            continue
-        if reset - now >= EXPIRING_WEEKLY_SECONDS:
-            continue
-        if score(quota, family, now) < MIN_GOOD_PCT:
-            continue
-        targets.append(email)
-    return targets
-
-
-def _weekly_deadline(key: str, quota: AccountQuota, now: float) -> float | None:
-    """When the weekly window of `key`'s family resets ahead; None without a known deadline.
-
-    The weekly window is the family's long-term budget, so its reset is what makes remaining
-    budget about to be refreshed; a 5-hour window that resets sooner only restores the rate at
-    which that budget can be spent. A plan that lists no weekly window falls back to the bucket's
-    own reset. A reset that is missing (a window nobody has used), unreadable or already past
-    leaves no deadline.
-    """
-    weekly = quota.buckets.get("gw" if key.startswith("g") else "cw")
-    if weekly is not None and weekly.pct >= 0:
-        moment = reset_epoch(weekly.reset)
-        return moment if moment is not None and moment > now else None
-    own = quota.buckets.get(key)
-    if own is None:
-        return None
-    moment = reset_epoch(own.reset)
-    return moment if moment is not None and moment > now else None
-
-
-def _urgency(quota: AccountQuota, family: Family | None, now: float) -> float:
-    """Bottleneck quota per hour until the weekly budget holding it resets; 0 without a deadline.
-
-    The bottleneck bucket says how much of the family's budget the account can spend right now;
-    the weekly reset is when that budget is refreshed. When the bottleneck spans both families
-    (an unfamiliar model), the earliest weekly reset gives the urgency.
-    """
-    bottleneck = _bottleneck(quota, family, now)
-    if bottleneck <= 0:
-        return 0.0
-    hours: list[float] = []
-    for key, pct in _family_pcts(quota, family, now).items():
-        if pct != bottleneck:
-            continue
-        deadline = _weekly_deadline(key, quota, now)
-        if deadline is None:
-            return 0.0
-        hours.append((deadline - now) / 3600.0)
-    if not hours:
-        return 0.0
-    return bottleneck / min(hours)
-
-
-def rank(
-    accounts: Sequence[str],
-    exclude: str,
-    cached: Mapping[str, AccountQuota],
-    family: Family | None,
-    weights: Mapping[str, int],
-    *,
-    now: float,
-) -> list[str]:
-    """Candidates ordered by the user's weights, then by quota and how soon it expires, best first.
-
-    The weights are the user's preference (an account without one has the default weight). Among
-    accounts the user weighs alike, those with enough last-known quota (`MIN_GOOD_PCT`) come
-    before the rest, and within a tier the bottleneck quota per hour until its family's weekly
-    window resets goes first: quota a weekly reset would refresh is used while it is still there,
-    while an account with more quota and a later weekly reset stays in reserve. Accounts with no
-    known weekly deadline keep quota order. The cached order is only a guess that saves queries;
-    the fresh report decides. A refused account goes last whatever its weight, rather than away:
-    the refusal may have lifted since, and a caller left with no other candidate still needs one.
-    """
-
-    def cached_score(email: str) -> int:
-        quota = cached.get(email)
-        if quota is None:
-            return 0
-        return -1 if quota.refused else max(score(quota, family, now), 0)
-
-    def order(email: str) -> tuple[bool, int, bool, float, int]:
-        quota = cached.get(email)
-        quota_score = cached_score(email)
-        urgency = _urgency(quota, family, now) if quota is not None else 0.0
-        return (
-            quota_score < 0,
-            -weights.get(email, DEFAULT_WEIGHT),
-            quota_score < MIN_GOOD_PCT,
-            -urgency,
-            -quota_score,
-        )
-
-    return sorted((a for a in accounts if a != exclude), key=order)
-
-
 def _assess(email: str, entry: Entry, family: Family | None, now: float) -> Choice | None:
     """What the newest answers say `email` has left at `now`; None when they cannot be relied on.
 
@@ -313,11 +177,34 @@ def _assess(email: str, entry: Entry, family: Family | None, now: float) -> Choi
     return None
 
 
+def _fresh_report(entry: Entry, started: float, checked_at: float) -> bool:
+    """Whether `entry`'s newest report is a healthy answer from this decision's probe.
+
+    A timestamp before `started` is a cached answer (`Choice.confirmed` may still be true); one
+    after `checked_at` is a clock-skewed/future report and is never trusted as fresh.
+    """
+    latest = entry.latest
+    if latest.quota.status != "ok":
+        return False
+    return started - _CLOCK_EPSILON <= latest.at <= checked_at + _CLOCK_EPSILON
+
+
+def _stale_reason(entry: Entry, checked_at: float) -> str:
+    return "额度报告时间异常" if entry.latest.at > checked_at + _CLOCK_EPSILON else "额度报告未刷新"
+
+
 def _shown(quota: AccountQuota, family: Family | None, now: float) -> str:
     """What `quota` shows in each bucket `family` draws from, as the journal words it."""
+    if family == "gemini":
+        keys: tuple[str, ...] = ("gw", "g5")
+    elif family == "claude":
+        keys = ("cw", "c5")
+    else:
+        keys = BUCKET_KEYS
     return ", ".join(
         f"{BUCKET_LABELS[key]} {pct}%" if pct >= 0 else f"{BUCKET_LABELS[key]} 无数据"
-        for key, pct in _family_pcts(quota, family, now).items()
+        for key in keys
+        for pct in (bucket_pct(quota.buckets.get(key), now),)
     )
 
 
@@ -330,46 +217,109 @@ def pick_account(
 ) -> Choice | Shortfall:
     """First account whose quota is at least MIN_GOOD_PCT, else the best one with any quota.
 
-    "First" is in the order of `rank`: the user's weights before quota. A recent quota report
-    stands as it is: nobody is using an idle account, so its quota can only have grown. Anything
-    else, a failure or a refusal however recent, is asked for again through the official agy,
-    since the network may have changed since; if that fails too, the last good report stands in
-    when it showed some quota (`Choice.confirmed` is then False). Candidates are asked one at a
-    time and best first, so the session waits for as few answers as possible. When nothing is
-    usable and some candidate could not be judged, that is raised: it does not mean every account
-    is short of quota. Only when every candidate gave a fresh report showing none is a
-    `Shortfall` returned, listing what each showed. Setting `cancel` gives the choice up: the
-    question under way is dropped and ProbeCancelledError is raised.
+    "First" is in the order of `rank`: expiry urgency inside six hours, otherwise the user's
+    weights before quota. A recent quota report stands as it is for qualified accounts; low
+    (<MIN_GOOD_PCT) candidates are different: once the whole list has shown no confirmed
+    qualified candidate, each low candidate's cached answer is force-probed and only a report
+    obtained fresh in this decision is trusted (confirmed=True alone does not mean fresh). This
+    keeps a stale low report from sending a session to an account whose remainder was already
+    spent, while deferring those extra probes until they can matter. Anything else, a failure or
+    a refusal however recent, is asked for again through the official agy. If that fails too,
+    the last good report stands in for a qualified account when it showed some quota
+    (`Choice.confirmed` is then False); low candidates require a fresh confirmation. Candidates
+    are asked one at a time and best first. When nothing is usable and some candidate could not
+    be judged, that is raised: it does not mean every account is short of quota. Only when every
+    candidate gave a fresh report showing none is a `Shortfall` returned, listing what each
+    showed. Setting `cancel` gives the choice up: the question under way is dropped and
+    ProbeCancelledError is raised.
     """
     known = UsageCache.load().last_known()
     listed = load_accounts()
-    now = time.time()
+    started = time.time()
+    now = started
     best: Choice | None = None
     unjudged: list[str] = []
     empty: list[str] = []
+    low: list[tuple[str, Entry]] = []
+
+    def ask(email: str, *, force: bool = False) -> Entry | None:
+        if force:
+            refreshed = refresh_stale(
+                store,
+                [email],
+                retain_accounts=listed,
+                force=True,
+                need_report=True,
+                with_models=False,
+                cancel=cancel,
+            )
+        else:
+            refreshed = refresh_stale(
+                store,
+                [email],
+                retain_accounts=listed,
+                need_report=True,
+                with_models=False,
+                cancel=cancel,
+            )
+        return refreshed.get(email)
+
+    def keep(choice: Choice) -> None:
+        nonlocal best
+        if best is None or choice.pct > best.pct:
+            best = choice
+
     for email in rank(accounts, current, known, family, load_weights(), now=now):
-        entry = refresh_stale(
-            store,
-            [email],
-            retain_accounts=listed,
-            need_report=True,
-            with_models=False,
-            cancel=cancel,
-        ).get(email)
+        entry = ask(email)
         if entry is None:
             unjudged.append(f"{email}: 没有结果")
             continue
         choice = _assess(email, entry, family, now)
         if choice is None:
             unjudged.append(f"{email}: {entry.latest.quota.status}")
-        elif choice.confirmed and choice.pct >= MIN_GOOD_PCT:
-            return choice
-        elif choice.pct <= 0:
+            continue
+        if choice.pct <= 0:
             # Only a fresh report gets here: an old one stands in for a failed look only when it
             # showed some quota.
             empty.append(f"{email}: {_shown(entry.latest.quota, family, now)}")
-        elif best is None or choice.pct > best.pct:
-            best = choice
+            continue
+        if choice.confirmed and entry.latest.at > time.time() + _CLOCK_EPSILON:
+            unjudged.append(f"{email}: 额度报告时间异常")
+            continue
+        if choice.confirmed and choice.pct >= MIN_GOOD_PCT:
+            return choice
+        if choice.pct < MIN_GOOD_PCT:
+            low.append((email, entry))
+        else:
+            keep(choice)
+
+    # No qualified candidate was confirmed: force-probe the stale low candidates now, and accept
+    # one only when the fresh report confirms a remainder.
+    for email, entry in low:
+        current_entry = entry
+        if not _fresh_report(entry, started, time.time()):
+            probed = ask(email, force=True)
+            if probed is None:
+                unjudged.append(f"{email}: 没有结果")
+                continue
+            current_entry = probed
+        if current_entry.latest.quota.status != "ok":
+            unjudged.append(f"{email}: {current_entry.latest.quota.status}")
+            continue
+        checked_at = time.time()
+        if not _fresh_report(current_entry, started, checked_at):
+            unjudged.append(f"{email}: {_stale_reason(current_entry, checked_at)}")
+            continue
+        choice = _assess(email, current_entry, family, now)
+        if choice is None:
+            unjudged.append(f"{email}: {current_entry.latest.quota.status}")
+            continue
+        if choice.confirmed and choice.pct >= MIN_GOOD_PCT:
+            return choice
+        if choice.pct <= 0:
+            empty.append(f"{email}: {_shown(current_entry.latest.quota, family, now)}")
+            continue
+        keep(choice)
     if best is not None:
         return best
     if unjudged:
