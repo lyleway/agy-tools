@@ -5,22 +5,23 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::ageLabel, localPart, refreshingLabel (POS: 文案格式化)
- * - domain/quota::orderByQuota (POS: 额度读取与自动选号)
+ * - domain/quota::sortAccounts (POS: 额度读取与自动选号)
  * - domain/updateCheck::ReleaseUpdate (POS: 更新检查的数据与节奏)
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - TrayPopover: 状态栏悬浮卡片视图
- * [POS] 状态栏悬浮卡片。展示当前槽位与各账号卡片（有额度的在前；会员等级、Gemini 4 标记、双窗口额度），
- *       并提供刷新、更新跳转与打开主窗口入口。
+ * [POS] 状态栏悬浮卡片。展示当前槽位与各账号卡片（按所选排序：有额度的在前或按周限重置时间；会员等级、
+ *       Gemini 4 标记、双窗口额度），并提供刷新、更新跳转与打开主窗口入口。
  */
 
 import { useEffect, useState } from 'react';
 import { getBridge, loadBridge } from '../bridge';
 import { ageLabel, localPart, refreshingLabel } from '../domain/format';
-import { orderByQuota } from '../domain/quota';
+import { sortAccounts } from '../domain/quota';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import { isWindowActive, useAccounts } from '../state/accounts';
+import { loadAccountSort } from '../state/prefs';
 import { useUi } from '../state/ui';
 import { PopoverAccountCard } from './PopoverAccountCard';
 import { Button } from './ui/Button';
@@ -35,6 +36,7 @@ export function TrayPopover() {
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [update, setUpdate] = useState<ReleaseUpdate | null>(null);
+  const [sort, setSort] = useState(loadAccountSort);
 
   useEffect(() => {
     let stopRefresh: (() => void) | undefined;
@@ -44,6 +46,7 @@ export function TrayPopover() {
 
     const refreshIfActive = () => {
       if (alive.current && loaded && isWindowActive()) {
+        setSort(loadAccountSort());
         void useAccounts.getState().refreshQuota(false);
       }
     };
@@ -148,7 +151,7 @@ export function TrayPopover() {
         ) : accounts.length === 0 ? (
           <div className="tray-empty">还没有添加任何账号，请打开主窗口添加。</div>
         ) : (
-          orderByQuota(accounts, null, now).map((account) => (
+          sortAccounts(accounts, null, now, sort).map((account) => (
             <PopoverAccountCard
               key={account.email}
               account={account}

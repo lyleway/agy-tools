@@ -1,7 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { account } from '../../bridge/mock-data';
 import type { MockBridge } from '../../bridge/mock-types';
+import type { AccountsSnapshot } from '../../domain/types';
 import { installBridge, resetApp } from '../../test/harness';
 import { statusOn } from '../../test/sessionStatus';
 import { useAccounts } from '../../state/accounts';
@@ -11,8 +13,9 @@ import { DialogHost } from '../DialogHost';
 
 async function openDialog(
   model = '',
+  snapshot?: AccountsSnapshot,
 ): Promise<{ id: string; user: ReturnType<typeof userEvent.setup>; bridge: MockBridge }> {
-  const bridge = installBridge();
+  const bridge = installBridge(snapshot ? { snapshot } : undefined);
   await useAccounts.getState().load();
   const id = await useSessions.getState().start({
     account: 'auto:Pro',
@@ -48,6 +51,35 @@ describe('SwapAccountDialog', () => {
       expect(swap).toHaveBeenCalledWith(id, 'carol@gmail.com');
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('lists the accounts by weekly reset time when that order is chosen', async () => {
+    useUi.getState().setAccountSort('weekly');
+    const withWeeklyReset = (pct: number, hours: number) => {
+      const reset = new Date(Date.now() + hours * 3_600_000).toISOString();
+      return {
+        state: 'ok' as const,
+        checked_at: Date.now() / 1000,
+        buckets: {
+          gw: { pct, reset },
+          g5: { pct, reset },
+          cw: { pct, reset },
+          c5: { pct, reset },
+        },
+      };
+    };
+    await openDialog('', {
+      slot_email: null,
+      accounts: [
+        account('alice@gmail.com', { quota: withWeeklyReset(100, 72) }),
+        account('bob@gmail.com', { quota: withWeeklyReset(10, 2) }),
+      ],
+    });
+    const dialog = await screen.findByRole('dialog', { name: '换个账号（原地续接）' });
+
+    const radios = within(dialog).getAllByRole('radio');
+    expect(radios[0]).toHaveTextContent('bob');
+    expect(radios[1]).toHaveTextContent('alice');
   });
 
   it('disables accounts that cannot run the model the conversation uses', async () => {

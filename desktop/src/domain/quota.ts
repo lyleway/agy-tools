@@ -9,13 +9,17 @@
  * - domain/types::Account, AccountsSnapshot, Bucket, Family, Quota, QuotaKey (POS: 领域类型)
  * [OUTPUT]
  * - familyOf / familyKeys / remaining / bucketPct / toneOf / unlistedWindowNote: 额度读取与无数据窗口的说明
- * - healthOf / selectable / isSpent / bestAccount / autoPick / orderByQuota / staleReason / verifyUrlOf:
- *   健康度、额度是否全部用尽、按权重与额度重置紧迫度自动选号、有额度账号优先的排序、失败说明与账号验证链接
+ * - healthOf / selectable / isSpent / bestAccount / autoPick / orderByQuota / sortAccounts /
+ *   weeklyResetAt / staleReason / verifyUrlOf:
+ *   健康度、额度是否全部用尽、按权重与周额度重置紧迫度自动选号、有额度优先或按周限重置时间排序、
+ *   失败说明与账号验证链接
+ * - AccountSort: 账号列表排序方式
  * - Tone / AccountHealth / StaleReason / HEALTH_TEXT: 额度档位、账号健康度、旧额度的失败说明与各健康度的说明文案
  * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
  * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，选出自动轮换会话应开始的账号（只在所选分组里
- *       选，只考虑能运行所选模型的账号），并把还有额度的账号排到列表前面（只用于显示，不参与选号）。
+ *       选，只考虑能运行所选模型的账号），并把账号按还有额度优先或周限重置时间从近到远排好（只用于显示，
+ *       不参与选号）。
  */
 
 import { capable } from './catalog';
@@ -278,6 +282,55 @@ export function orderByQuota(
   return accounts
     .map((account) => ({ account, left: familiesLeft(account) }))
     .sort((a, b) => b.left - a.left)
+    .map(({ account }) => account);
+}
+
+/** How account lists are ordered: the default quota-first display order, or by weekly reset time. */
+export type AccountSort = 'quota' | 'weekly';
+
+/** The weekly window of each family; the long-term budget that refreshes at its reset. */
+const WEEKLY_KEY: Record<Family, QuotaKey> = { gemini: 'gw', claude: 'cw' };
+
+/**
+ * The next weekly reset of an account's scope (both families when none is given), in epoch ms;
+ * null when no weekly window in the scope has a reset ahead (missing, unreadable or already past).
+ */
+export function weeklyResetAt(account: Account, family: Family | null, now: number): number | null {
+  if (account.quota.state !== 'ok') return null;
+  const keys: readonly QuotaKey[] = family ? [WEEKLY_KEY[family]] : [WEEKLY_KEY.gemini, WEEKLY_KEY.claude];
+  let earliest: number | null = null;
+  for (const key of keys) {
+    const bucket = account.quota.buckets?.[key];
+    if (bucket === undefined || bucket.pct < 0) continue;
+    const at = parseReset(bucket.reset);
+    if (at === null || at <= now) continue;
+    if (earliest === null || at < earliest) earliest = at;
+  }
+  return earliest;
+}
+
+/**
+ * Accounts in the chosen display order, always leaving the given list alone. `quota` keeps
+ * accounts with quota left first (see `orderByQuota`); `weekly` puts the account whose weekly
+ * window resets soonest first, accounts without a future weekly reset last and ties in list
+ * order, all judged by the clock at `now`.
+ */
+export function sortAccounts(
+  accounts: readonly Account[],
+  family: Family | null,
+  now: number,
+  sort: AccountSort = 'quota',
+): Account[] {
+  if (sort !== 'weekly') return orderByQuota(accounts, family, now);
+  return accounts
+    .map((account, index) => ({ account, index, at: weeklyResetAt(account, family, now) }))
+    .sort((a, b) => {
+      if (a.at === null || b.at === null) {
+        if (a.at !== b.at) return a.at === null ? 1 : -1;
+        return a.index - b.index;
+      }
+      return a.at === b.at ? a.index - b.index : a.at - b.at;
+    })
     .map(({ account }) => account);
 }
 

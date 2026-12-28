@@ -10,8 +10,10 @@
  */
 
 import { create } from 'zustand';
+import type { AccountSort } from '../domain/quota';
 import type { ReleaseUpdate } from '../domain/updateCheck';
 import type { Box } from '../terminal/geometry';
+import { loadAccountSort, saveAccountSort } from './prefs';
 
 export interface SessionPreset {
   cwd?: string;
@@ -70,6 +72,8 @@ interface UiState {
   updateState: UpdateState | null;
   dismissedUpdateVersion: string | null;
   home: string;
+  /** How account lists are ordered, kept across runs. */
+  accountSort: AccountSort;
   setBoot: (boot: Boot) => void;
   open: (dialog: Dialog) => void;
   /** Closes the top dialog. */
@@ -81,6 +85,7 @@ interface UiState {
   setUpdateState: (updateState: UpdateState | null) => void;
   dismissUpdate: () => void;
   setHome: (home: string) => void;
+  setAccountSort: (sort: AccountSort) => void;
 }
 
 export const useUi = create<UiState>()((set) => ({
@@ -92,6 +97,7 @@ export const useUi = create<UiState>()((set) => ({
   updateState: null,
   dismissedUpdateVersion: null,
   home: '',
+  accountSort: loadAccountSort(),
   setBoot: (boot) => {
     set({ boot });
   },
@@ -128,6 +134,10 @@ export const useUi = create<UiState>()((set) => ({
   },
   setHome: (home) => {
     set({ home });
+  },
+  setAccountSort: (accountSort) => {
+    saveAccountSort(accountSort);
+    set({ accountSort });
   },
 }));
 

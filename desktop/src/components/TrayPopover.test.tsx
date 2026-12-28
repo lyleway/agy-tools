@@ -209,6 +209,46 @@ describe('TrayPopover', () => {
     expect(follows('spent', 'login')).toBe(true);
   });
 
+  it('lists the accounts by weekly reset time when that order was chosen', async () => {
+    localStorage.setItem('agy.accountSort', JSON.stringify('weekly'));
+    const withWeeklyReset = (email: string, pct: number, hours: number) => {
+      const reset = new Date(Date.now() + hours * 3_600_000).toISOString();
+      return account(email, {
+        quota: {
+          state: 'ok',
+          checked_at: Date.now() / 1000,
+          buckets: {
+            gw: { pct, reset },
+            g5: { pct, reset },
+            cw: { pct, reset },
+            c5: { pct, reset },
+          },
+        },
+      });
+    };
+    installBridge({
+      snapshot: {
+        slot_email: null,
+        accounts: [
+          withWeeklyReset('full-later@gmail.com', 100, 72),
+          withWeeklyReset('low-soon@gmail.com', 10, 2),
+        ],
+      },
+    });
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('low-soon')).toBeInTheDocument();
+    });
+
+    const follows = (first: string, second: string) =>
+      Boolean(
+        screen.getByText(first).compareDocumentPosition(screen.getByText(second)) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    expect(follows('low-soon', 'full-later')).toBe(true);
+  });
+
   it('says on hover that the report leaves a window out', async () => {
     const quota: Quota = {
       state: 'ok',

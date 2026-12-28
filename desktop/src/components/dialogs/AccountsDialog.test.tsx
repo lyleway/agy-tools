@@ -291,6 +291,41 @@ describe('AccountsDialog', () => {
     expect(await screen.findByText('自动识别 · 没有找到代理')).toBeInTheDocument();
   });
 
+  it('orders the cards by weekly reset time when toggled and remembers the choice', async () => {
+    const withWeeklyReset = (email: string, pct: number, hours: number) => {
+      const reset = new Date(Date.now() + hours * 3_600_000).toISOString();
+      return account(email, {
+        quota: {
+          state: 'ok',
+          checked_at: Date.now() / 1000,
+          buckets: {
+            gw: { pct, reset },
+            g5: { pct, reset },
+            cw: { pct, reset },
+            c5: { pct, reset },
+          },
+        },
+      });
+    };
+    const { user } = await openDialog({
+      slot_email: null,
+      accounts: [
+        withWeeklyReset('full-later@gmail.com', 100, 72),
+        withWeeklyReset('low-soon@gmail.com', 10, 2),
+      ],
+    });
+    const follows = (first: string, second: string) =>
+      Boolean(card(first).compareDocumentPosition(card(second)) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const toggle = screen.getByRole('button', { name: '按周限时间排序' });
+    expect(toggle).toHaveTextContent('按周限排序');
+    expect(follows('full-later@gmail.com', 'low-soon@gmail.com')).toBe(true);
+
+    await user.click(toggle);
+
+    expect(follows('low-soon@gmail.com', 'full-later@gmail.com')).toBe(true);
+    expect(localStorage.getItem('agy.accountSort')).toBe('"weekly"');
+  });
+
   it('lists the accounts with quota left before the ones without', async () => {
     await openDialog({
       slot_email: null,

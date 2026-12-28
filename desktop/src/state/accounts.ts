@@ -194,7 +194,7 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     if (!snapshot) return;
     const updateVersion = useUi.getState().updateState?.update.version;
     void getBridge()
-      .updateTray(traySummary(snapshot, Date.now(), updateVersion))
+      .updateTray(traySummary(snapshot, Date.now(), updateVersion, useUi.getState().accountSort))
       .catch(() => undefined);
   };
 

@@ -5,6 +5,7 @@ import { account, quotaOf } from '../../bridge/mock-data';
 import { autoTarget } from '../../domain/rotation';
 import type { Account, Family } from '../../domain/types';
 import { resetApp } from '../../test/harness';
+import { useUi } from '../../state/ui';
 import { AccountChoice } from './AccountChoice';
 
 const geminiSpent = (email: string) =>
@@ -46,6 +47,33 @@ describe('AccountChoice', () => {
     show([geminiSpent('half@gmail.com'), account('full@gmail.com')], 'gemini');
 
     expect(shown()).toEqual([PRO, 'full@gmail.com', 'half@gmail.com']);
+  });
+
+  it('lists the accounts by weekly reset time when that order is chosen', () => {
+    useUi.getState().setAccountSort('weekly');
+    const withWeeklyReset = (email: string, pct: number, hours: number) => {
+      const reset = new Date(Date.now() + hours * 3_600_000).toISOString();
+      return account(email, {
+        quota: {
+          state: 'ok',
+          buckets: {
+            gw: { pct, reset },
+            g5: { pct, reset },
+            cw: { pct, reset },
+            c5: { pct, reset },
+          },
+        },
+      });
+    };
+    show(
+      [
+        withWeeklyReset('full-later@gmail.com', 100, 72),
+        withWeeklyReset('low-soon@gmail.com', 10, 2),
+      ],
+      null,
+    );
+
+    expect(shown()).toEqual([PRO, 'low-soon@gmail.com', 'full-later@gmail.com']);
   });
 
   it('leaves the order alone when the chosen family is not spent anywhere', () => {

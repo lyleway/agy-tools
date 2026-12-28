@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - components/dialogs/AccountCard::AccountCard (POS: 账号卡片)
+ * - components/AccountSortToggle::AccountSortToggle (POS: 账号排序切换)
  * - components/dialogs/AppAutoBar::AppAutoBar (POS: 桌面应用自动换号设置条)
  * - components/dialogs/ProxyBar::ProxyBar (POS: 网络代理配置条)
  * - components/ui/Button::Button (POS: 按钮)
@@ -9,25 +10,26 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::refreshingLabel (POS: 文案格式化)
  * - domain/gemini4::countGemini4 (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
- * - domain/quota::orderByQuota (POS: 额度读取与自动选号)
+ * - domain/quota::sortAccounts (POS: 额度读取与自动选号)
  * - domain/rotation::groupNames (POS: 轮换分组)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsDialog: 账号管理对话框
- * [POS] 账号管理对话框。网络代理配置、Antigravity 桌面应用的自动换号设置、有额度的在前的账号卡片列表
- *       （可设置各账号的轮换分组）、立即刷新额度（只刷新某一个账号时页脚点名它，这个按钮不转圈）
- *       与添加账号入口。
+ * [POS] 账号管理对话框。网络代理配置、Antigravity 桌面应用的自动换号设置、有额度的在前（或按周限
+ *       重置时间从近到远）的账号卡片列表（可设置各账号的轮换分组）、立即刷新额度（只刷新某一个账号时
+ *       页脚点名它，这个按钮不转圈）与添加账号入口。
  */
 
 import { refreshingLabel } from '../../domain/format';
 import { countGemini4 } from '../../domain/gemini4';
-import { orderByQuota } from '../../domain/quota';
+import { sortAccounts } from '../../domain/quota';
 import { groupNames } from '../../domain/rotation';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { useNow } from '../../state/useNow';
+import { AccountSortToggle } from '../AccountSortToggle';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Gemini4Badge } from '../ui/Gemini4Badge';
@@ -46,6 +48,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
   /** Whose quota alone is being refreshed; unset when nothing is, or when every account's is. */
   const refreshTarget = useAccounts((state) => state.refresh?.targetEmail);
   const refreshQuota = useAccounts((state) => state.refreshQuota);
+  const accountSort = useUi((state) => state.accountSort);
   const now = useNow(30_000);
 
   return (
@@ -87,6 +90,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
                   label={`${String(gemini4Accounts)} 个支持 Gemini 4 Neon, Gemini 4 Carbon`}
                 />
               )}
+              <AccountSortToggle />
             </p>
           )}
         </div>
@@ -106,7 +110,7 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
         <p className="notice">还没有账号。点「添加账号」，用浏览器登录一次 Google 账号即可。</p>
       ) : (
         <ul className="account-cards">
-          {orderByQuota(accounts, null, now).map((account) => (
+          {sortAccounts(accounts, null, now, accountSort).map((account) => (
             <AccountCard key={account.email} account={account} groups={groups} now={now} />
           ))}
         </ul>

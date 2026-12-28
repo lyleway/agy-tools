@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   forgetLegacyProxy,
+  loadAccountSort,
   loadLaunch,
   loadSavedSessions,
   loadTerminalGpu,
   rememberRecentProxy,
+  saveAccountSort,
   saveLaunch,
   saveSavedSessions,
   saveTerminalGpu,
@@ -130,6 +132,23 @@ describe('the proxy an earlier version kept only in this app', () => {
 
   it('is nothing where none was kept', () => {
     expect(takeLegacyProxy()).toBe('');
+  });
+});
+
+describe('how account lists are ordered', () => {
+  it('starts with quota-first order and remembers weekly reset sorting', () => {
+    expect(loadAccountSort()).toBe('quota');
+
+    saveAccountSort('weekly');
+
+    expect(loadAccountSort()).toBe('weekly');
+    expect(stored('accountSort')).toBe('weekly');
+  });
+
+  it('falls back to quota-first order when what was stored is not a known order', () => {
+    store('accountSort', 'alphabetical');
+
+    expect(loadAccountSort()).toBe('quota');
   });
 });
 

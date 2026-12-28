@@ -28,6 +28,7 @@
  */
 
 import type { ColorAssignments } from '../domain/palette';
+import type { AccountSort } from '../domain/quota';
 import { migrateStoredTarget } from '../domain/rotation';
 import {
   clampTerminalFontSize,
@@ -181,6 +182,15 @@ export const saveMigrationDeclined = (declined: boolean): void => {
 export const loadColors = (): ColorAssignments => read('colors', isColorMap, {});
 export const saveColors = (colors: ColorAssignments): void => {
   write('colors', colors);
+};
+
+const isAccountSort = (value: unknown): value is AccountSort =>
+  value === 'quota' || value === 'weekly';
+
+/** How account lists are ordered: the default quota-first display order, or by weekly reset time. */
+export const loadAccountSort = (): AccountSort => read('accountSort', isAccountSort, 'quota');
+export const saveAccountSort = (sort: AccountSort): void => {
+  write('accountSort', sort);
 };
 
 export interface SavedSession {

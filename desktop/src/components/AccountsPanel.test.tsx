@@ -421,6 +421,48 @@ describe('AccountsPanel', () => {
     expect(rowOrder(['spent', 'login', 'fine'])).toEqual(['fine', 'spent', 'login']);
   });
 
+  it('orders by weekly reset time when toggled, updates the tray and remembers the choice', async () => {
+    const withWeeklyReset = (email: string, pct: number, hours: number) => {
+      const reset = new Date(Date.now() + hours * HOUR).toISOString();
+      const short = new Date(Date.now() + HOUR).toISOString();
+      return withQuota(email, {
+        state: 'ok',
+        checked_at: Date.now() / 1000,
+        buckets: {
+          g5: { pct, reset: short },
+          gw: { pct, reset },
+          c5: { pct, reset: short },
+          cw: { pct, reset },
+        },
+      });
+    };
+    const { bridge, user } = await showPanel({
+      slot_email: null,
+      accounts: [
+        withWeeklyReset('full-later@gmail.com', 100, 72),
+        withWeeklyReset('low-soon@gmail.com', 10, 2),
+      ],
+    });
+    const names = ['full-later', 'low-soon'];
+    const toggle = screen.getByRole('button', { name: '按周限时间排序' });
+    expect(toggle).toHaveTextContent('按周限');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(rowOrder(names)).toEqual(['full-later', 'low-soon']);
+
+    const updateTray = vi.spyOn(bridge, 'updateTray');
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(rowOrder(names)).toEqual(['low-soon', 'full-later']);
+    expect(updateTray).toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem('agy.accountSort') ?? 'null')).toBe('weekly');
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(rowOrder(names)).toEqual(['full-later', 'low-soon']);
+  });
+
   it('moves an account back up once its spent windows have reset, without a new snapshot', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(Date.parse('2026-11-18T12:00:00Z'));

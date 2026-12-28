@@ -1,10 +1,11 @@
 /**
  * [INPUT]
  * - components/AccountRow::AccountRow (POS: 账号行)
+ * - components/AccountSortToggle::AccountSortToggle (POS: 账号排序切换)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::ageLabel, refreshingLabel (POS: 文案格式化)
- * - domain/quota::WINDOW_LABELS, healthOf, orderByQuota, remaining, toneOf (POS: 额度读取与自动选号)
+ * - domain/quota::WINDOW_LABELS, healthOf, remaining, sortAccounts, toneOf (POS: 额度读取与自动选号)
  * - domain/session::currentAccount, displayStateOf, isWorking (POS: 会话状态语义)
  * - domain/types::Account (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -16,14 +17,14 @@
  * - state/useNow::useNow (POS: 当前时间钩子)
  * [OUTPUT]
  * - AccountsPanel: 账号概览
- * [POS] 账号概览。侧栏底部：默认收起为单行摘要栏，展开后按有额度的在前列出两个家族的额度详情与数据
- *       新鲜度，可刷新额度（只刷新某一个账号时页脚点名它，刷新全部的按钮不转圈）、进入账号管理；
- *       没有账号时引导添加。
+ * [POS] 账号概览。侧栏底部：默认收起为单行摘要栏，展开后按有额度的在前（或按周限重置时间从近到远）
+ *       列出两个家族的额度详情与数据新鲜度，可刷新额度（只刷新某一个账号时页脚点名它，刷新全部的按钮
+ *       不转圈）、进入账号管理；没有账号时引导添加。
  */
 
 import { useState } from 'react';
 import { ageLabel, refreshingLabel } from '../domain/format';
-import { WINDOW_LABELS, healthOf, orderByQuota, remaining, toneOf } from '../domain/quota';
+import { WINDOW_LABELS, healthOf, remaining, sortAccounts, toneOf } from '../domain/quota';
 import { currentAccount, displayStateOf, isWorking } from '../domain/session';
 import type { Account } from '../domain/types';
 import { useAccounts } from '../state/accounts';
@@ -38,6 +39,7 @@ import { useSessions } from '../state/sessions';
 import { useNow } from '../state/useNow';
 import { useUi } from '../state/ui';
 import { AccountRow } from './AccountRow';
+import { AccountSortToggle } from './AccountSortToggle';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
 
@@ -83,6 +85,7 @@ export function AccountsPanel() {
   const sessions = useSessions((state) => state.sessions);
   const activeId = useSessions((state) => state.activeId);
   const openDialog = useUi((state) => state.open);
+  const accountSort = useUi((state) => state.accountSort);
   const now = useNow();
   const [compact, setCompact] = useState(loadAccountsCompact);
   const [collapsed, setCollapsed] = useState(loadAccountsCollapsed);
@@ -149,14 +152,17 @@ export function AccountsPanel() {
         )}
         <div className="panel__tools">
           {accounts.length > 0 && !collapsed && (
-            <Button
-              variant="ghost"
-              small
-              aria-label={compact ? '展开账号详情' : '精简账号信息'}
-              onClick={toggleCompact}
-            >
-              {compact ? '展开' : '精简'}
-            </Button>
+            <>
+              <AccountSortToggle compact />
+              <Button
+                variant="ghost"
+                small
+                aria-label={compact ? '展开账号详情' : '精简账号信息'}
+                onClick={toggleCompact}
+              >
+                {compact ? '展开' : '精简'}
+              </Button>
+            </>
           )}
           <Button
             variant="ghost"
@@ -192,7 +198,7 @@ export function AccountsPanel() {
             <div className="account-scroll">
               {!compact && accounts.some((account) => healthOf(account) === 'ok') && <WindowHeads />}
               <ul className="account-list">
-                {orderByQuota(accounts, null, now).map((account) => (
+                {sortAccounts(accounts, null, now, accountSort).map((account) => (
                   <AccountRow
                     key={account.email}
                     account={account}

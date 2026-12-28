@@ -41,6 +41,36 @@ describe('traySummary', () => {
     ]);
   });
 
+  it('orders the lines by weekly reset time when that order is chosen', () => {
+    const at = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();
+    const withWeeklyReset = (email: string, reset: string) =>
+      account(email, {
+        quota: {
+          state: 'ok',
+          buckets: {
+            gw: { pct: 80, reset },
+            g5: { pct: 80, reset: at(1) },
+            cw: { pct: 80, reset },
+            c5: { pct: 80, reset: at(1) },
+          },
+        },
+      });
+    const snapshot = {
+      slot_email: null,
+      accounts: [
+        account('no-reset@x.com', { quota: { state: 'ok', buckets: {} } }),
+        withWeeklyReset('later@x.com', at(72)),
+        withWeeklyReset('soon@x.com', at(2)),
+      ],
+    };
+
+    expect(traySummary(snapshot, NOW, undefined, 'weekly').lines).toEqual([
+      '○ soon@x.com · G 80% · C 80%',
+      '○ later@x.com · G 80% · C 80%',
+      '○ no-reset@x.com · G — · C —',
+    ]);
+  });
+
   it('reads an account whose plan lists only the weekly window by that window', () => {
     const weeklyOnly = account('starter@gmail.com', {
       quota: { state: 'ok', buckets: { gw: { pct: 99, reset: '2026-11-25T00:00:00Z' } } },

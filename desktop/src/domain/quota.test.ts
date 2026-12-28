@@ -10,13 +10,16 @@ import {
   orderByQuota,
   remaining,
   selectable,
+  sortAccounts,
   staleReason,
   toneOf,
   verifyUrlOf,
+  weeklyResetAt,
   WINDOW_LABELS,
 } from './quota';
 import type { Account, AccountsSnapshot, Quota, QuotaKey } from './types';
 
+const HOUR = 3_600_000;
 const NOW = Date.parse('2026-11-18T00:00:00Z');
 const LATER = '2026-11-18T05:00:00Z';
 const EARLIER = '2026-11-17T20:00:00Z';
@@ -226,6 +229,105 @@ describe('orderByQuota', () => {
     orderByQuota(list, null, NOW);
 
     expect(emails(list)).toEqual(['spent', 'full']);
+  });
+});
+
+describe('sortAccounts', () => {
+  const emails = (accounts: readonly Account[]) => accounts.map((item) => item.email);
+  const at = (hours: number) => new Date(NOW + hours * HOUR).toISOString();
+  const bucket = (pct: number, reset: string) => ({ pct, reset });
+  const weeklyAccount = (email: string, gw: string, cw = gw) =>
+    account(email, {
+      quota: {
+        state: 'ok',
+        buckets: { gw: bucket(80, gw), g5: bucket(80, at(1)), cw: bucket(80, cw), c5: bucket(80, at(1)) },
+      },
+    });
+
+  it('reads the next weekly reset of the chosen family, or the earliest of both', () => {
+    const both = weeklyAccount('both', at(48), at(6));
+
+    expect(weeklyResetAt(both, 'gemini', NOW)).toBe(NOW + 48 * HOUR);
+    expect(weeklyResetAt(both, 'claude', NOW)).toBe(NOW + 6 * HOUR);
+    expect(weeklyResetAt(both, null, NOW)).toBe(NOW + 6 * HOUR);
+  });
+
+  it('has no weekly deadline for a missing, unlisted, unreadable, past or unread window', () => {
+    const missing = account('missing', {
+      quota: { state: 'ok', buckets: { g5: bucket(80, at(2)) } },
+    });
+    const unlisted = account('unlisted', {
+      quota: { state: 'ok', buckets: { gw: bucket(-1, at(2)) } },
+    });
+    const unreadable = account('unreadable', {
+      quota: { state: 'ok', buckets: { gw: bucket(80, 'soon') } },
+    });
+    const past = account('past', {
+      quota: { state: 'ok', buckets: { gw: bucket(80, EARLIER) } },
+    });
+    const unknown = account('unknown', { quota: { state: 'unknown' } });
+
+    for (const item of [missing, unlisted, unreadable, past, unknown]) {
+      expect(weeklyResetAt(item, null, NOW)).toBeNull();
+    }
+  });
+
+  it('puts the account whose weekly window resets soonest first, using the requested family', () => {
+    const list = [
+      weeklyAccount('later', at(48), at(48)),
+      weeklyAccount('soon-claude', at(100), at(2)),
+      weeklyAccount('soon-gemini', at(1), at(100)),
+    ];
+
+    expect(emails(sortAccounts(list, null, NOW, 'weekly'))).toEqual([
+      'soon-gemini',
+      'soon-claude',
+      'later',
+    ]);
+    expect(emails(sortAccounts(list, 'gemini', NOW, 'weekly'))).toEqual([
+      'soon-gemini',
+      'later',
+      'soon-claude',
+    ]);
+  });
+
+  it('puts accounts without a future weekly reset last, keeps ties and leaves the input alone', () => {
+    const list = [
+      account('unknown', { quota: { state: 'unknown' } }),
+      weeklyAccount('later', at(48)),
+      weeklyAccount('past', EARLIER),
+      weeklyAccount('tied-1', at(6)),
+      weeklyAccount('tied-2', at(6)),
+      account('missing', { quota: { state: 'ok', buckets: {} } }),
+    ];
+
+    expect(emails(sortAccounts(list, null, NOW, 'weekly'))).toEqual([
+      'tied-1',
+      'tied-2',
+      'later',
+      'unknown',
+      'past',
+      'missing',
+    ]);
+    expect(emails(list)).toEqual([
+      'unknown',
+      'later',
+      'past',
+      'tied-1',
+      'tied-2',
+      'missing',
+    ]);
+  });
+
+  it('keeps the quota-first display order unless weekly sorting is chosen', () => {
+    const list = [
+      account('spent', { quota: quota({ gw: 0, g5: 0, cw: 0, c5: 0 }) }),
+      account('full'),
+    ];
+
+    expect(emails(sortAccounts(list, null, NOW))).toEqual(
+      emails(orderByQuota(list, null, NOW)),
+    );
   });
 });
 

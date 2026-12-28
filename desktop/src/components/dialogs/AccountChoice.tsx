@@ -9,7 +9,7 @@
  * - domain/gemini4::hasGemini4 (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
  * - domain/modelChoices::canStartOn, groupStart (POS: 新会话候选与模型选项)
  * - domain/quota::FAMILIES, FAMILY_LABEL, FAMILY_SHORT_LABEL, HEALTH_TEXT, healthOf,
- *   orderByQuota, remaining, selectable, toneOf (POS: 额度读取与自动选号)
+ *   remaining, selectable, sortAccounts, toneOf (POS: 额度读取与自动选号)
  * - domain/rotation::autoTarget, groupNames, membersOf (POS: 轮换分组)
  * - domain/types::Account, Family (POS: 领域类型)
  * [OUTPUT]
@@ -28,13 +28,14 @@ import {
   FAMILY_SHORT_LABEL,
   HEALTH_TEXT,
   healthOf,
-  orderByQuota,
   remaining,
   selectable,
+  sortAccounts,
   toneOf,
 } from '../../domain/quota';
 import { autoTarget, groupNames, membersOf } from '../../domain/rotation';
 import type { Account, Family } from '../../domain/types';
+import { useUi } from '../../state/ui';
 import { Avatar } from '../ui/Avatar';
 import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
@@ -126,13 +127,14 @@ export function AccountChoice({
   modelLocked,
   now,
 }: AccountChoiceProps) {
-  // Only what is shown follows the order of quota; which account a group starts on does not.
+  // Only what is shown follows the chosen account sort; which account a group starts on does not.
+  const accountSort = useUi((state) => state.accountSort);
   const groups = groupNames(accounts).map((group) => ({
     group,
     target: autoTarget(group),
     pick: groupStart(accounts, group, model, modelLocked, now),
   }));
-  const ordered = orderByQuota(accounts, family, now);
+  const ordered = sortAccounts(accounts, family, now, accountSort);
   const options: Option[] = [
     ...groups.map(({ target, pick }) => ({ value: target, enabled: pick !== null })),
     ...ordered.map((account) => ({

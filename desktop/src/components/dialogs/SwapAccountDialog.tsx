@@ -5,8 +5,8 @@
  * - domain/catalog::modelName (POS: 账号模型清单判定)
  * - domain/format::localPart (POS: 文案格式化)
  * - domain/modelChoices::canStartOn (POS: 新会话候选与模型选项)
- * - domain/quota::FAMILIES, FAMILY_SHORT_LABEL, familyOf, healthOf, orderByQuota, remaining,
- *   selectable (POS: 额度读取与自动选号)
+ * - domain/quota::FAMILIES, FAMILY_SHORT_LABEL, familyOf, healthOf, remaining, selectable,
+ *   sortAccounts (POS: 额度读取与自动选号)
  * - domain/types::Account, Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/sessions::useSessions (POS: 会话状态)
@@ -29,9 +29,9 @@ import {
   HEALTH_TEXT,
   familyOf,
   healthOf,
-  orderByQuota,
   remaining,
   selectable,
+  sortAccounts,
 } from '../../domain/quota';
 import type { Account } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
@@ -66,6 +66,7 @@ export function SwapAccountDialog({ sessionId, inert }: { sessionId: string; ine
   const accounts = useAccounts((state) => state.snapshot?.accounts) ?? NO_ACCOUNTS;
   const notify = useUi((state) => state.notify);
   const close = useUi((state) => state.close);
+  const accountSort = useUi((state) => state.accountSort);
   const now = useNow(60_000);
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,7 +74,7 @@ export function SwapAccountDialog({ sessionId, inert }: { sessionId: string; ine
   if (session === undefined) return null;
   const current = currentAccount(session);
   const family = familyOf(session.model);
-  const ordered = orderByQuota(accounts, family, now);
+  const ordered = sortAccounts(accounts, family, now, accountSort);
   const usable = ordered.filter((account) => troubleOf(account, session.model, current) === '');
   const selected = usable.some((account) => account.email === choice);
 
