@@ -247,7 +247,7 @@ class DualFamilyExpiringSwitchTest(unittest.TestCase):
 
     def test_an_idle_claude_session_drains_an_expiring_gemini_window(self) -> None:
         catalog = _catalog_of(a=[SONNET], b=[FLASH])
-        steps = [
+        steps: list[dict[str, object]] = [
             {"events": [{"after": 0.05, "reason": "NO_TOOL_CALL", "model_name": SONNET.id}]},
             {"exit_after": 0.2},
         ]

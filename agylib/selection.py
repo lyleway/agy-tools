@@ -23,7 +23,7 @@
 from __future__ import annotations
 
 import threading
-import time
+import time as time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
