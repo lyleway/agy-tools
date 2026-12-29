@@ -144,7 +144,10 @@ class AccountStore:
         return bool(getattr(self._lock_state, "held", False))
 
     def _migrate_initial_slot(self) -> str | None:
-        """One-time Day-1 migration seeding the CLI file slot without touching IDE Keychain."""
+        """Seed the CLI file slot on first run from the app login, else the first roster backup.
+
+        The IDE Keychain is read only, never written.
+        """
         with contextlib.suppress(AccountError):
             legacy = self._keychain.read(APP_LOGIN_SERVICE, APP_LOGIN_ACCOUNT)
             if legacy:

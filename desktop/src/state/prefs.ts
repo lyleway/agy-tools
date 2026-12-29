@@ -8,9 +8,9 @@
  * - terminal/theme::clampTerminalFontSize, TERMINAL_FONT_SIZE, TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
  * - loadLaunch / saveLaunch / LaunchPrefs: 上次启动的目录、账号与模型，及最近用过的目录与代理；
- *   读出的账号里，旧写法 `auto` 已是 `auto:默认`
+ *   读出的账号里，存储的裸 `auto` 已读作 `auto:默认`
  * - rememberRecentProxy: 把一个代理记进最近用过的代理
- * - takeLegacyProxy / forgetLegacyProxy: 旧版本只存在本应用里的默认代理，交给核心之后就忘掉
+ * - takeLegacyProxy / forgetLegacyProxy: 本应用里保存的默认代理（`defaultProxy`），交给核心之后就忘掉
  * - loadMigrationDeclined / saveMigrationDeclined: 用户是否选了不再主动提示从 agy-bar 迁移
  * - loadColors / saveColors: 账号颜色
  * - loadSidebarWidth / saveSidebarWidth / clampSidebarWidth: 侧栏宽度，夹在 SIDEBAR_WIDTH_MIN 与
@@ -21,10 +21,10 @@
  *   终端外观与字号
  * - loadTerminalGpu / saveTerminalGpu: 终端是否允许用 GPU 绘制（默认允许）
  * - loadSavedSessions / saveSavedSessions / SavedSession: 上次运行时有对话的会话，供下次启动时恢复；
- *   读出的会话里，旧写法 `auto` 已是 `auto:默认`
+ *   读出的会话里，存储的裸 `auto` 已读作 `auto:默认`
  * [POS] 本地偏好。用 localStorage 记住上次的启动选择、最近用过的代理、账号颜色、界面布局、终端外观与
  *       GPU 绘制、是否不再提示迁移与待恢复的会话；读不出来就用默认值，绝不阻止应用启动。保存下来的账号目标在这里
- *       统一读成现在的写法，下次保存时落盘的就是新写法。
+ *       统一读成带分组名的写法，下次保存时落盘的就是该写法。
  */
 
 import type { ColorAssignments } from '../domain/palette';
@@ -123,8 +123,8 @@ export const saveTerminalFontSize = (size: number): void => {
 };
 
 /**
- * The proxy an earlier version kept only in this app, as the default for everything it did online.
- * The network proxy is a setting of the core now, shared with the terminal.
+ * The default proxy this app keeps in localStorage, handed to the core at start.
+ * The network proxy is a setting of the core, shared with the terminal.
  */
 export const takeLegacyProxy = (): string => read('defaultProxy', isString, '');
 

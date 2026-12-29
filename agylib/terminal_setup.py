@@ -62,7 +62,7 @@ class TerminalError(UserFacingError):
 class LinkState(str, Enum):
     LINKED = "linked"
     MISSING = "missing"
-    # A link to another copy of the command, such as the one from before the app moved.
+    # A link to another copy of the command that is still on disk.
     STALE = "stale"
     # Something else is in the way: never replaced.
     BLOCKED = "blocked"

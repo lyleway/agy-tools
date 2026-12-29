@@ -1,4 +1,19 @@
-"""Ledgers and reports built from rows directly, for the tests of what usage statistics show."""
+"""Ledgers and reports built from rows directly, for the tests of what usage statistics show.
+
+[INPUT]
+- agylib.stats_ledger::Entry, Ledger (POS: 用量账本)
+- agylib.stats_query::Query (POS: 用量报告的选项)
+- agylib.stats_rates::Prices (POS: 模型价目)
+- agylib.stats_records::ModelName (POS: 用量记录的含义)
+- agylib.stats_scan::BUCKET_MS, AccountRows, Row (POS: 对话库的读取)
+- agylib.stats_totals::Report, build_report (POS: 用量统计的聚合)
+[OUTPUT]
+- UTC / EAST / INDIA / TODAY / NEON / SONNET / NO_PRICES: 测试用的时区、基准日期、模型与空价目
+- bucket_at / days_ago: 某天所在的刻钟桶；相对基准日期的日期
+- row / entry_of / ledger_of: 造一行记录、一个账号的账本条目与整份账本
+- report / report_at: 按给定账本、选项、时区与价目造出报告
+[POS] 用量报告测试用的账本。直接由行构造账本与报告，供用量统计加总与展示测试使用。
+"""
 
 from __future__ import annotations
 

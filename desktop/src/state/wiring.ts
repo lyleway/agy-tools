@@ -20,7 +20,7 @@
  * - connect / boot / checkForUpdate / checkForUpdateNow / startQuotaTimer / startUpdateTimer /
  *   repairHook: 订阅、启动、定时器、修复钩子
  * [POS] 后端接线。连接应用与后端：订阅事件（会话报告额度用尽时立即重读账号额度）、让桌面应用自动换号的任务
- *       跟随所选分组、启动检查与旧版默认代理交给核心、额度定时刷新、更新检查与钩子修复；macOS 上启动后还会
+ *       跟随所选分组、启动检查与本应用默认代理交给核心、额度定时刷新、更新检查与钩子修复；macOS 上启动后还会
  *       接上失效的终端命令，并看一眼 agy-bar 有没有留下可以迁移的内容。
  */
 

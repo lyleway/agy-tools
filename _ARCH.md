@@ -19,7 +19,8 @@ CLI entrypoints live in `bin`, automated tests live in `tests`, and full archite
 | `assets/` | Asset | Preview screenshots referenced in repository documentation. | — |
 | `install.ps1` | Script | Windows one-line installer: downloads and installs the per-user NSIS installer from Releases or builds from source with `-Build`. | — |
 | `install.sh` | Script | macOS one-line installer: downloads and installs the prebuilt app bundle to `/Applications` by default, or builds from source with `--build`. | — |
-| `pyproject.toml` | Config | Python project configuration: version floor, `ruff`, and `mypy` rules. | — |
+| `pyproject.toml` | Config | Python project configuration: declared product version, Python version floor, `ruff`, and `mypy` rules. | — |
+| `uv.lock` | Config | Locked `uv` metadata for the Python project, carrying the same declared product version. | — |
 | `agylib/` | Submodule | `agylib` — Python core (stdlib-only): cross-platform credential slot & quotas, per-account model catalogs, session supervision & rotation, hooks, and CLI core. | [_ARCH.md](agylib/_ARCH.md) |
 | `bin/` | Submodule | `bin` — CLI entrypoints: puts repo root on `sys.path` and dispatches into `agylib`; `agy-core` is bundled inside the desktop app. | [_ARCH.md](bin/_ARCH.md) |
 | `desktop/` | Submodule | `desktop` — Tauri v2 desktop app: React frontend (`src`) communicating via Tauri commands/events with the Rust shell (`src-tauri`), which drives `agy-core`. | [_ARCH.md](desktop/_ARCH.md) |

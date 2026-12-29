@@ -21,6 +21,7 @@ Tauri application shell managing native windows, menus, tray icon, capabilities,
 | `icons/icon.icns` | Asset | macOS `.icns` bundle icon. | — |
 | `icons/icon.ico` | Asset | `.ico` icon asset. | — |
 | `icons/icon.png` | Asset | Master PNG icon asset. | — |
+| `icons/tray.png` | Asset | Tray icon embedded by `src/tray.rs` (`include_bytes!`). | — |
 | `tauri.conf.json` | Config | Base window geometry, CSP/security rules, tray icon metadata, and bundled Python core resources (`bin/agy-core`, `agylib/*.py`, `agylib/_platform/*.py`). | — |
 | `tauri.macos.conf.json` | Config | macOS bundle overrides (`Overlay` titlebar, `acceptFirstMouse`, `macOSPrivateApi`, `.app` target). | — |
 | `tauri.windows.bundle.conf.json` | Config | Release Windows NSIS extra resources bundling `agy-hook.exe` and staged portable `python/` runtime. | — |

@@ -133,7 +133,7 @@ def _remove(path: Path) -> None:
 
 
 def install(skills_dir: Path) -> bool:
-    """Write the skills, replacing what an older version wrote; True if anything changed."""
+    """Write the skills, replacing outdated files of ours; True if anything changed."""
     changed = False
     for skill in SKILLS:
         path = _path(skills_dir, skill)

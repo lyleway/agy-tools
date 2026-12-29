@@ -7,11 +7,11 @@
  * - domain/types::Account, AccountsSnapshot (POS: 领域类型)
  * [OUTPUT]
  * - autoTarget / autoGroup: 会话目标 `auto:<分组>` 的组成与解析
- * - migrateStoredTarget: 把本地保存里的旧写法 `auto`（没有分组名的「在全部账号间轮换」）读成 `auto:默认`
+ * - migrateStoredTarget: 把本地保存里的裸 `auto`（没有分组名的「在全部账号间轮换」）读成 `auto:默认`
  * - groupNames / membersOf / switchableGroups: 在用的分组、其账号、以及能用来自动换号的分组
  * - withAppAutoGroup: 设定或清除快照里桌面应用自动换号用的分组
  * - GROUP_NAME_MAX: 分组名的长度上限
- * [POS] 轮换分组。把账号按用户命名的分组归拢，并约定自动轮换会话的目标写法（含本地保存里旧写法的读法）；
+ * [POS] 轮换分组。把账号按用户命名的分组归拢，并约定自动轮换会话的目标写法（含本地保存里裸 `auto` 的读法）；
  *       不在任何分组里的账号不参与自动轮换。
  */
 
@@ -24,7 +24,7 @@ const WHOLE_POOL_TARGET = 'auto';
 
 /**
  * Where the core puts the accounts of that pool on its first read of the groups
- * (`rotation_groups._MIGRATED_GROUP`).
+ * (`rotation_groups.DEFAULT_GROUP`).
  */
 const WHOLE_POOL_GROUP = '默认';
 

@@ -7,7 +7,7 @@
  * [OUTPUT]
  * - useProxy: 网络代理设置的状态仓库
  * [POS] 网络代理设置。代理由核心保存，终端和本应用共用同一份：这里读取它此刻会让会话走哪个代理、
- *       按用户的选择修改它，并在启动时把旧版本只存在本应用里的默认代理交给核心。
+ *       按用户的选择修改它，并在启动时把本应用里保存的默认代理交给核心。
  */
 
 import { create } from 'zustand';
@@ -25,7 +25,7 @@ interface ProxyState {
   load: () => Promise<void>;
   /** Rejects with the reason when the core refuses a change; the setting is read again then. */
   apply: (change: ProxyChange) => Promise<void>;
-  /** Hands the default proxy an earlier version kept here over to the core, once. */
+  /** Hands the app-local default proxy over to the core, once. */
   adoptLegacy: () => Promise<void>;
 }
 

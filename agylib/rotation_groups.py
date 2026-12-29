@@ -12,7 +12,8 @@ fact that cannot contradict itself.
 - agylib.state_file::read_object, replace_object, try_exclusive (POS: 共享状态文件)
 [OUTPUT]
 - RotationGroups / Peers: 各分组及其账号；一个账号可以换到的同组账号
-- load_rotation_groups: 读取分组（分组文件不存在时，一次性接管旧的手动账号名单）
+- load_rotation_groups: 读取分组（分组文件不存在时，以 agy-manual-only.txt 定出默认分组的账号，
+  写入分组文件后移除该名单）
 - assign / forget: 设置或取消一个账号的分组、账号移除时一并清掉
 - clean_name: 把用户给的话整理成分组名，不合要求就报错
 - GroupError / MAX_NAME_LENGTH / DEFAULT_GROUP: 分组名不合要求或没能保存；默认分组的名字
@@ -86,12 +87,12 @@ def _seed(accounts_file: Path, groups_file: Path) -> dict[str, str]:
 
 
 def _take_over_manual_only(accounts_file: Path, groups_file: Path) -> None:
-    """Once, when there is no groups file yet: group the seeded accounts, then retire the old list.
+    """When there is no groups file yet: seed the `默认` group, then remove `agy-manual-only.txt`.
 
     It happens under the edit lock and is checked again there, so of several processes starting
-    together one does it, and none reads a list another has retired or saves over an edit. The old
-    file goes only once the new one is written; when that cannot be done (the disk, or the lock
-    for too long) the same answer is worked out again at the next read.
+    together one does it, and none reads a list another has removed or saves over an edit. The
+    manual-only list goes only once the groups file is written; when that cannot be done (the
+    disk, or the lock for too long) the same answer is worked out again at the next read.
     """
     if os.path.lexists(groups_file):
         return
@@ -107,7 +108,7 @@ def _stored(accounts_file: Path, groups_file: Path) -> dict[str, str]:
     """The `{e-mail: group}` on disk. A file that is there but unreadable means no groups.
 
     Reading it as empty rather than seeding anew keeps accounts that were kept apart from being
-    put together by a damaged file. Without any file the take-over's answer stands in for it.
+    put together by a damaged file. Without any file the seeded answer stands in for it.
     """
     if not os.path.lexists(groups_file):
         return _seed(accounts_file, groups_file)
