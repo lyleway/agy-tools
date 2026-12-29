@@ -2,22 +2,37 @@
 
 On a quota Stop the session moves to a same-family account with quota; when that family has no
 usable quota it tries the other family with the mapped default model (fallback: any listed
-same-family model). The chosen login is put into the slot, agy is stopped and a fresh agy
-reopens the conversation (`--conversation=<id>`) with a first message. Pinned sessions never move
-for quota; an automatic session with nothing usable stays in `exhausted`, shows the countdown and
-waits for the earliest 5-hour/weekly reset while agy stays alive. `/swap` reopens on the account
-the user asked for without a first message.
+same-family model). agy is stopped and a fresh agy reopens the conversation with a first message.
+An automatic session with nothing usable waits in `exhausted` for the earliest 5-hour/weekly
+reset while agy stays alive; `/swap` reopens on the requested account without a first message.
 
 [INPUT]
-- agylib.accounts、agylib.agy_process、agylib.argv、agylib.catalog、agylib.errors、agylib.events
-- agylib.exhausted_wait、agylib.exhaustion、agylib.failover、agylib.journal、agylib.paths
-- agylib.ranking、agylib.rotation_groups、agylib.selection、agylib.session_status
-- agylib.supervisor_messages、agylib.supervisor_settings、agylib.turn_tracker
-- agylib.usage_accounts、agylib.usage_cache
+- agylib.accounts::AccountError, AccountStore (POS: 账号与槽位仓库)
+- agylib.agy_process::AgyProcess (POS: agy 进程)
+- agylib.argv::resume_args (POS: 命令行参数判定)
+- agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.errors::ProbeCancelledError, with_detail (POS: 面向用户的错误)
+- agylib.events::StopEvent, SwapRequest, classify (POS: 钩子事件解析)
+- agylib.exhausted_wait::WaitRecovery (POS: 额度耗尽等待)
+- agylib.exhaustion::QuotaIncidents, limit_family (POS: 额度报错处置)
+- agylib.failover::Failure, Target, select_expiring, select_failover, select_swap
+  (POS: 换号目标决策)
+- agylib.journal::Journal (POS: 切换日志与提醒)
+- agylib.paths::QUOTA_CACHE (POS: 文件路径常量)
+- agylib.ranking::family_of, weekly_reset_at (POS: 额度排序规则)
+- agylib.rotation_groups::RotationGroups (POS: 轮换分组)
+- agylib.selection::Picker (POS: 换号选择)
+- agylib.session_status::SessionState, SessionStatus (POS: 会话状态文件)
+- agylib.supervisor_messages::expiring_switched, pinned_exhausted, recovered_after_wait, short,
+  stuck_words, swapped, switched, switching (POS: 监管提示文案)
+- agylib.supervisor_settings::Settings (POS: 监管时间参数)
+- agylib.turn_tracker::TurnTracker (POS: 会话活动追踪器)
+- agylib.usage_accounts::AccountRecorder (POS: 用量账号归属)
+- agylib.usage_cache::UsageCache (POS: 额度缓存)
 [OUTPUT]
-- Switcher: 会话当前账号与换号/临期/等待恢复动作；Report: 向会话状态汇报的函数类型
-[POS] 会话换号。额度用尽、周额度临期、等待恢复或用户要求时选出账号与模型并续接会话；固定或无
-      人接手的会话留在原处说明原因并等待恢复。
+- Switcher: 会话当前账号及换号/临期/等待恢复动作；Report: 会话状态汇报函数类型
+[POS] 会话换号。额度用尽、周额度临期、等待恢复或用户要求时选出账号与模型并续接会话；固定或无人
+      接手的会话留在原处说明原因并等待恢复。
 """
 
 from __future__ import annotations
@@ -164,11 +179,7 @@ class Switcher:
             self._give_up(f"切换失败: {exc}", exc.detail, event=event)
 
     def handle_swap(self, request: SwapRequest, args: Sequence[str]) -> None:
-        """Move because the user asked (`/swap`, pinned sessions included), no first message.
-
-        When it cannot be moved it stays in its previous state and the user is told. A user
-        action cancels any exhausted-wait timer so it never moves the session later.
-        """
+        """Move because the user asked (`/swap`, pinned included), no first message; cancel wait."""
         self._tracker.set_conversation(request.conversation_id)
         was_waiting = self._recovery.active
         wait_base = self._recovery.base
@@ -193,12 +204,8 @@ class Switcher:
                 self._report(*before)
 
     def use_expiring_quota(self, args: Sequence[str], still_idle: Callable[[], bool]) -> bool:
-        """Move an idle automatic session to a soon-resetting weekly window, same or other family.
-
-        The current family keeps its model; the other family uses its mapped default model from
-        a >=20% confirmed target. A <20% tail is swept only for the current family when freshly
-        confirmed. `still_idle` is asked again just before stopping agy; quiet on no candidate.
-        """
+        """Move an idle session to an expiring weekly window; qualified other-family targets use
+        the mapped model, and only a freshly confirmed <20% same-family tail is swept."""
         if self._pinned or not self._session_alive() or not self.account:
             return False
         now_mono = time.monotonic()
@@ -397,12 +404,7 @@ class Switcher:
         arms_breaker: bool,
         cross_family: bool = False,
     ) -> bool:
-        """Stop agy and reopen the conversation on `email` (slot lock held by the caller).
-
-        `prompt` is the first message (none: just reopen); `notice` tells the user. `model`
-        replaces the launched model and is written into tracker and status; False when the
-        session ended or was told to stop first.
-        """
+        """Stop agy and reopen on `email`; `model` replaces and syncs tracker/status model."""
         if not self._session_alive():
             return False
         self._usage.bind(conversation_id)

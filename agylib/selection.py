@@ -5,7 +5,7 @@
 - agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
 - agylib.quota::AccountQuota, BUCKET_LABELS, bucket_pct (POS: 额度模型与解析)
-- agylib.ranking (POS: 额度排序与周重置规则)
+- agylib.ranking (POS: 额度排序规则)
 - agylib.refresh::refresh_stale (POS: 额度与清单刷新)
 - agylib.rotation_groups::Peers (POS: 轮换分组)
 - agylib.usage_cache::Entry, UsageCache (POS: 额度缓存)
@@ -15,8 +15,9 @@
 - UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 会话模型须由候选账号列出（capable），模型家族用于启动选号，没人能接手时说明原因
 - 重导出 ranking 的排序、临期与跨家族模型规则：分钟级选择规则只在一处维护
-[POS] 换号选择。额度用完时选出会话要切到的账号：按能力过滤、按权重与额度易腐度排序，查不清时
-      据实说明；低于 20% 的尾额度只在没有合格候选后才强制重新探测，且只信本次确认的报告。
+[POS] 换号选择。额度用完时选出会话要切到的账号：按 ranking 规则（6 小时内最早周重置优先，之外
+      权重优先）排序，查不清时据实说明；低于 20% 的尾额度只在没有合格候选后才强制重新探测，且只信
+      本次确认的报告。
 """
 
 from __future__ import annotations
@@ -217,8 +218,9 @@ def pick_account(
 ) -> Choice | Shortfall:
     """First account whose quota is at least MIN_GOOD_PCT, else the best one with any quota.
 
-    "First" is in the order of `rank`: expiry urgency inside six hours, otherwise the user's
-    weights before quota. A recent quota report stands as it is for qualified accounts; low
+    "First" is in the order of `rank`: qualified accounts expiring inside six hours by earliest
+    reset first, otherwise the user's weight/qualified tier/weekly urgency/quota. A recent quota
+    report stands as it is for qualified accounts; low
     (<MIN_GOOD_PCT) candidates are different: once the whole list has shown no confirmed
     qualified candidate, each low candidate's cached answer is force-probed and only a report
     obtained fresh in this decision is trusted (confirmed=True alone does not mean fresh). This

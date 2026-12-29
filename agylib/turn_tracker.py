@@ -10,7 +10,8 @@
 - agylib.session_activity::activity_of (POS: 会话活动判定)
 - agylib.session_status::ContextUsage, SessionStatus (POS: 会话状态文件)
 [OUTPUT]
-- TurnTracker: 维护当前会话 ID、标题、会话活动、上下文用量、后台脚本进程与连接异常
+- TurnTracker: 维护当前会话 ID、模型 id（含跨家族切换同步）、标题、会话活动、上下文用量、后台脚本
+  进程与连接异常
 [POS] 会话活动追踪器。融合 agy 日志、SQLite 摘要、状态栏载荷与独立子进程组状态，驱动 SessionStatus
       同步。
 """

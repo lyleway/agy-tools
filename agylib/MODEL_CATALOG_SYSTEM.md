@@ -5,7 +5,7 @@
 ## Design Goals
 
 - **Sessions must match accounts with supported models.** Available models vary by account subscription (for instance, only certain accounts include Gemini 4 Neon/Carbon). `agy` refuses to start on an account that lacks the requested model (`choose_account` in [launch.py](launch.py)), so catalogs are stored per account rather than globally.
-- **One consistent rule across all selection points**: initial auto-rotation pick (within the chosen rotation group), exhaustion handoff (within the exhausted account's group), conversation resume, and desktop New Session / Model pickers.
+- **Capability checked at every backend selection point**: initial auto-rotation pick (within the chosen rotation group), same-family exhaustion failover, cross-family fallback and wait recovery (within the exhausted account's group, target model listed by the candidate), proactive weekly-expiry moves, swap requests, conversation resume, and desktop New Session / Model pickers (eligibility and counts).
 - **Never block when a catalog is unknown.** Accounts without a recorded catalog are treated as unchecked; UI surfaces distinguish "unknown yet" from "supports nothing".
 - **No session slot involved.** The list is the output of the official `agy models`, run in the account's private probe home right after the quota probe (`agy usage --json`) whenever the account's catalog is due; sessions and `slot.lock` are never touched.
 
@@ -18,8 +18,9 @@ flowchart LR
     catalog --> inventory["inventory.snapshot<br/>available_models"]
     catalog --> need["selection: need_of / Need.capable"]
     need --> launch["launch.choose_account"]
-    need --> switch["Supervisor._switch"]
-    switch --> resume["argv.resume_args --model"]
+    catalog --> failover["failover: select_failover / select_expiring / select_swap"]
+    need --> failover
+    failover --> resume["argv.resume_args --model"]
     inventory --> rust["Rust commands::accounts"]
     rust --> front["Frontend Account.available_models"]
     front --> domain["domain: catalog / modelChoices / quota.autoPick"]
@@ -36,11 +37,11 @@ flowchart LR
 | `probe_account` | [account_probe.py](account_probe.py) | Runs `agy models` after the quota is known, when `models_due` says the list is due (and only for an account whose quota is ok) |
 | `_Run` | [refresh.py](refresh.py) | Decides when the list is due (catalog entry due, or quota members not covered by the cached catalog) and records the outcome |
 | `need_of` / `Need` | [selection.py](selection.py) | Encapsulates required model ID and family constraints during handoff |
-| `choose_account` | [launch.py](launch.py) | Validates or selects the starting account against model capability |
-| `Supervisor._switch` | [supervisor.py](supervisor.py) | Restricts exhaustion handoffs to accounts that offer the active session model |
-| `resume_args` | [argv.py](argv.py) | Passes `--model` explicitly on resume since fallback accounts may have different defaults |
+| `choose_account` | [launch.py](launch.py) | Validates or selects the starting account against model capability using `ranking.rank` |
+| `select_failover` / `select_expiring` / `select_swap` | [failover.py](failover.py) | Restricts same-family handoffs to listed model capability, maps other-family targets to a listed default/fallback model, and checks swap targets |
+| `resume_args` | [argv.py](argv.py) | Passes `--model` explicitly on resume and replaces it on cross-family fallback |
 | `snapshot` | [inventory.py](inventory.py) | Exposes per-account catalogs to the desktop app |
-| Frontend | [desktop/src/domain](../desktop/src/domain/_ARCH.md) | `catalog`, `modelChoices`, and `quota.autoPick` mirror the exact core rules |
+| Frontend | [desktop/src/domain](../desktop/src/domain/_ARCH.md) | `catalog` and `modelChoices` mirror eligibility/count rules; `quota.autoPick` previews the start account by weight, qualified quota, weekly urgency and quota (the core `ranking.rank` adds six-hour earliest-reset priority and cross-family fallback) |
 
 ## Technical Details
 
@@ -70,11 +71,11 @@ flowchart LR
 | Scenario | Rule |
 | --- | --- |
 | Pinned startup | Fails with `LaunchError` if the target account's known catalog excludes the model; allowed when catalog is unknown |
-| Auto-rotation startup (`auto:<group>`) | Restricts candidates to the group's accounts supporting the model, failing if the group has fewer than two accounts or none qualifies; picks highest family quota |
-| Handoff on exhaustion | Derives constraint from the exhausted account's catalog and switches via `need.capable(peers.others, catalog)`, the other accounts of the exhausted account's group; when that family has no usable quota, `failover.select_failover` tries the other family on the group including the current account, requiring a listed target model (`gemini-4-neon-xhigh` or `claude-sonnet-5-5-high`, else a listed same-family fallback) and at least 20% quota; keeps the session where it is, saying why, if neither family can take over |
+| Auto-rotation startup (`auto:<group>`) | Restricts candidates to the group's accounts supporting the model, failing if the group has fewer than two accounts or none qualifies; picks the first in `ranking.rank` (qualified expiring within six hours by earliest reset, otherwise weight, qualified quota, weekly urgency and remaining quota; refused last) |
+| Handoff on exhaustion | Derives constraint from the exhausted account's catalog and switches via `need.capable(peers.others, catalog)`, the other accounts of the exhausted account's group; when that family has no usable quota and the account has a group-mate, `failover.select_failover` tries the other family on the group including the current account, requiring a listed target model (`gemini-4-neon-xhigh` or `claude-sonnet-5-5-high`, else a listed same-family fallback) and at least 20% quota; keeps the session where it is, saying why, if neither family can take over (wait recovery includes the current account after a confirmed shortfall) |
 | Proactive weekly-expiry move | `failover.select_expiring` keeps the session's model on the current family, or switches to the mapped target model of the other family for a qualified (>=20%) target; only accounts whose catalog lists the chosen target model are candidates |
 | Resume | Explicitly passes `resume_args(..., model=need.model_id)` because the new account's default model may differ; a cross-family move writes the mapped model into `TurnTracker` and `SessionStatus.model` |
-| Desktop UI | `startCandidates`, `modelChoices`, `canStartOn`, `groupStart` and `quota.autoPick(…, group, …, modelId)` apply the exact same eligibility and count rules |
+| Desktop UI | `startCandidates`, `modelChoices`, `canStartOn` and `groupStart` apply the same eligibility and count rules as the core; `quota.autoPick(…, group, …, modelId)` is a UI start-account preview (weight-first with qualified quota and weekly urgency), while actual backend selection uses `ranking.rank` |
 
 ### UI Presentation
 

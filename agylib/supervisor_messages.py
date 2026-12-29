@@ -1,7 +1,7 @@
 """What the supervisor tells the user when an account runs out of quota, or the session moves.
 
 [INPUT]
-- agylib.events::Verdict, StopEvent, classify, reset_seconds (POS: Stop 事件解析)
+- agylib.events::Verdict, StopEvent, classify, reset_seconds (POS: 钩子事件解析)
 - agylib.selection::Choice (POS: 换号选择)
 [OUTPUT]
 - short / switching / switched / swapped / expiring_switched / recovered_after_wait /
@@ -9,7 +9,7 @@
   剩余额度是否当场确认与跨家族改用的模型；用户要求换号时只说换了什么；周额度临期主动切换说明到期时间
   与继续；全部耗尽后的等待显示倒计时；Claude / GPT 额度用尽时，用它自己的说法，并给出改用 Gemini
   的办法；会话留在原账号时，原因写进日志
-[POS] 监管提示文案。额度用完或用户要求换号时，监管器对用户说的话。
+[POS] 监管提示文案。额度用完、等待恢复、周额度临期或用户要求换号时，监管器对用户说的话。
 """
 
 from __future__ import annotations

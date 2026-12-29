@@ -1,7 +1,7 @@
 """The wait state and retry loop after every account and both families were out of usable quota.
 
 [INPUT]
-- agylib.accounts::AccountError (POS: 面向用户的错误)
+- agylib.accounts::AccountError (POS: 账号与槽位仓库)
 - agylib.errors::ProbeCancelledError, with_detail (POS: 面向用户的错误)
 - agylib.events::StopEvent, reset_seconds (POS: 钩子事件解析)
 - agylib.failover::Failure, Target (POS: 换号目标决策)

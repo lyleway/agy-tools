@@ -1,6 +1,6 @@
 /**
- * Reading an account's quota: what is left, how healthy the account is, and which one an
- * automatic session in a rotation group would start on.
+ * Reading an account's quota: what is left, how healthy the account is, and a UI preview of
+ * which one an automatic session in a rotation group would start on.
  *
  * [INPUT]
  * - domain/catalog::capable (POS: 账号模型清单判定)
@@ -11,15 +11,15 @@
  * - familyOf / familyKeys / remaining / bucketPct / toneOf / unlistedWindowNote: 额度读取与无数据窗口的说明
  * - healthOf / selectable / isSpent / bestAccount / autoPick / orderByQuota / sortAccounts /
  *   weeklyResetAt / staleReason / verifyUrlOf:
- *   健康度、额度是否全部用尽、按权重与周额度重置紧迫度自动选号、有额度优先或按周限重置时间排序、
- *   失败说明与账号验证链接
+ *   健康度、额度是否全部用尽、按权重与周额度重置紧迫度估算起始账号（界面预览，实际启动由核心
+ *   ranking 决定）、有额度优先或按周限重置时间排序、失败说明与账号验证链接
  * - AccountSort: 账号列表排序方式
  * - Tone / AccountHealth / StaleReason / HEALTH_TEXT: 额度档位、账号健康度、旧额度的失败说明与各健康度的说明文案
  * - AUTO_REFRESH_COOLDOWN_MS / hasDueAccount / needsAutoRefresh: 自动刷新冷却与缓存到期判定
  * - FAMILIES / FAMILY_LABEL / FAMILY_SHORT_LABEL / WINDOW_LABELS / LOW_PCT / HEALTHY_PCT: 文案与阈值
- * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，选出自动轮换会话应开始的账号（只在所选分组里
- *       选，只考虑能运行所选模型的账号），并把账号按还有额度优先或周限重置时间从近到远排好（只用于显示，
- *       不参与选号）。
+ * [POS] 额度读取与自动选号。读取账号还剩多少额度与健康度，在界面里估算自动轮换会话的起始账号
+ *       （只在所选分组里选，只考虑能运行所选模型的账号；实际启动/切换以核心 ranking 为准），
+ *       并把账号按还有额度优先或周限重置时间从近到远排好（只用于显示，不参与选号）。
  */
 
 import { capable } from './catalog';
@@ -141,7 +141,7 @@ export function selectable(account: Account): boolean {
   return !REFUSED.includes(healthOf(account));
 }
 
-/** What automatic switching compares between accounts, in the core `rank`'s order. */
+/** What the domain preview compares between accounts: weight, qualified quota, urgency, quota. */
 interface PickRank {
   weight: number;
   qualified: boolean;
@@ -203,11 +203,12 @@ function better(candidate: PickRank, current: PickRank): boolean {
 }
 
 /**
- * The account of `pool` automatic switching would prefer among those that can run `modelId`
+ * The account of `pool` the domain preview prefers among those that can run `modelId`
  * (see `capable`; `everyone` is every listed account) and can be used; null when there is none.
- * As in the core `rank`: the heavier account comes first, then one with enough quota
- * (`LOW_PCT`), then the bottleneck quota per hour until its family's weekly window resets, then
- * more quota left; ties keep list order.
+ * The heavier account comes first, then one with enough quota (`LOW_PCT`), then the bottleneck
+ * quota per hour until its family's weekly window resets, then more quota left; ties keep list
+ * order. The core's actual start/handoff ranking (`ranking.py`) adds the six-hour earliest-reset
+ * priority and cross-family failover.
  */
 export function bestAccount(
   pool: readonly Account[],
@@ -229,8 +230,9 @@ export function bestAccount(
 }
 
 /**
- * The account an automatic session in `group` starts on: its best member (see `bestAccount`).
- * Null when the group has fewer than two accounts, as there is nothing to rotate between.
+ * The account the New Session preview shows the automatic group starting on: its best member
+ * (see `bestAccount`). Null when the group has fewer than two accounts, as there is nothing to
+ * rotate between. The core's `launch.choose_account` makes the actual start decision.
  */
 export function autoPick(
   accounts: readonly Account[],

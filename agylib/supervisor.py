@@ -1,15 +1,15 @@
-"""Run agy under supervision; when its account runs out of quota, continue on another.
+"""Run agy under supervision; when its account runs out of quota, continue or wait.
 
 agy reads its login once at startup, so a running session cannot change account. The
 supervisor is agy's parent: when the Stop hook reports a quota limit (the account's own, or
-the one its Claude and GPT models share) it picks an account with quota left for that limit,
-stops agy, and starts a fresh agy that reopens the same conversation (`--conversation=<id>`)
-and sends a first message. The same move is made when the user asks for it from inside the
-session (`/swap`).
+the one its Claude and GPT models share) it picks a same-family account with quota, or falls
+back to the other family's mapped model, stops agy and starts a fresh agy that reopens the
+conversation (`--conversation=<id>`) with a first message. The same move is made for `/swap`.
 
 A session may instead be anchored to one account (see `launch`), and pinned to it: then
-an exhausted quota is reported, never worked around. So is a session that finds no account
-to take over: it stays where it is, and its status says what ran out and when it comes back.
+an exhausted quota is reported, never worked around. An automatic session with no usable quota
+in either family stays in `exhausted` with a countdown and retries at the earliest 5-hour/weekly
+reset while agy stays alive; a normal completed turn or user action clears that wait.
 
 [INPUT]
 - agylib._platform (POS: 平台分发入口)
@@ -32,7 +32,7 @@ to take over: it stays where it is, and its status says what ran out and when it
 [OUTPUT]
 - Supervisor: 监管一个 agy 会话直到它结束
 [POS] 会话监管器。在监管下运行 agy，盯着它的事件，额度用完或用户要求换号时交给 Switcher 换账号
-      续接；确认起始账号，止损并为交互场景让出槽位。
+      续接，全部耗尽时在 _watch 中驱动倒计时与到期重试；确认起始账号，止损并为交互场景让出槽位。
 """
 
 from __future__ import annotations

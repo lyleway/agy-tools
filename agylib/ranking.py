@@ -8,9 +8,10 @@
 - Family / family_of / other_family: 模型家族（gemini、claude）及另一家族
 - MIN_GOOD_PCT / MIN_TAIL_PCT / EXPIRING_WEEKLY_SECONDS: 可用额度、尾额度与周重置紧急窗口阈值
 - DEFAULT_MODEL_IDS / model_for_family / cross_family_models: 跨家族目标模型（默认模型与同家族兜底）
-- score / rank / weekly_reset_at / is_new_weekly_cycle / expiring_weekly_plan /
+- score / rank / weekly_reset_at / is_new_weekly_cycle / ExpiringPlan / expiring_weekly_plan /
   expiring_weekly_targets / earliest_window_reset: 剩余额度、权重与周重置优先级、临期目标与恢复时刻
-[POS] 额度排序规则。按用户权重、家族剩余额度、周重置紧急程度与跨家族模型映射算出候选顺序与临期目标。
+[POS] 额度排序规则。按周重置紧急度、用户权重、家族剩余额度与跨家族模型映射算出候选顺序、临期
+      目标与恢复时刻。
 """
 
 from __future__ import annotations
@@ -298,17 +299,17 @@ def rank(
     *,
     now: float,
 ) -> list[str]:
-    """Candidates ordered by expiry urgency, user weight, quota tier and urgency.
+    """Candidates ordered by expiry urgency, user weight, quota tier and bottleneck urgency.
 
-    Inside the six-hour weekly-reset window the earliest weekly reset comes first, whatever the
-    user's weight; ties fall back to the weight and then the remaining quota. Outside that
-    window the user's weight stays first: among accounts weighed alike, those with enough
-    last-known quota (`MIN_GOOD_PCT`) come before the rest, then the bottleneck quota per hour
-    until the family's weekly budget refreshes goes first, then more quota left. Accounts with
-    no known weekly deadline keep quota order. The cached order is only a guess that saves
-    queries; the fresh report decides. A refused account goes last whatever its weight, rather
-    than away: the refusal may have lifted since, and a caller left with no other candidate
-    still needs one.
+    Qualified accounts (`>=MIN_GOOD_PCT`) whose weekly reset falls inside the six-hour window
+    lead by earliest reset, whatever the user's weight; ties fall back to weight and then
+    remaining quota. All other accounts keep the normal weight-first order: weight, qualified
+    tier, bottleneck quota per hour until the family's weekly budget refreshes, then more quota
+    left. The <20% expiring tail follows non-expiring candidates, ordered by earliest reset then
+    weight/quota. Accounts with no known weekly deadline keep quota order. The cached order is
+    only a guess that saves queries; the fresh report decides. A refused account goes last
+    whatever its weight, rather than away: the refusal may have lifted since, and a caller left
+    with no other candidate still needs one.
     """
 
     def cached_score(email: str) -> int:

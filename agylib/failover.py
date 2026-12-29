@@ -4,9 +4,10 @@
 - agylib.accounts::AccountStore (POS: 账号与槽位仓库)
 - agylib.catalog::Model, ModelCatalog (POS: 每账号模型清单)
 - agylib.quota::AccountQuota (POS: 额度模型与解析)
-- agylib.ranking (POS: 额度排序、周重置与跨家族模型规则)
+- agylib.ranking (POS: 额度排序规则)
 - agylib.rotation_groups::RotationGroups (POS: 轮换分组)
-- agylib.selection::Choice, Need, Picker, Shortfall, need_of (POS: 换号选择)
+- agylib.selection::Choice, Need, Picker, need_of (POS: 换号选择)
+- agylib.supervisor_messages::short (POS: 监管提示文案)
 [OUTPUT]
 - Target / Failure: 选中的账号、模型与切换理由；失败时说明原因及是否已确认额度耗尽
 - select_failover: 额度耗尽或等待恢复后的选号：先同家族，无可用额度再跨家族（映射目标模型）
