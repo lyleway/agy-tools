@@ -6,7 +6,6 @@
  * - components/dialogs/ConfirmDialogs::ApplyUpdateDialog, CloseSessionDialog, QuitDialog, SwitchAppDialog (POS: 确认对话框)
  * - components/dialogs/MigrationDialog::MigrationDialog (POS: 迁移对话框)
  * - components/dialogs/NewSessionDialog::NewSessionDialog (POS: 新建会话对话框)
- * - components/dialogs/ReleaseNotesDialog::ReleaseNotesDialog (POS: 更新内容对话框)
  * - components/dialogs/SwapAccountDialog::SwapAccountDialog (POS: 原地换号对话框)
  * - components/dialogs/TerminalDialog::TerminalDialog (POS: 终端设置对话框)
  * - components/dialogs/UsageDialog::UsageDialog (POS: 用量统计对话框)
@@ -29,7 +28,6 @@ import {
 } from './dialogs/ConfirmDialogs';
 import { MigrationDialog } from './dialogs/MigrationDialog';
 import { NewSessionDialog } from './dialogs/NewSessionDialog';
-import { ReleaseNotesDialog } from './dialogs/ReleaseNotesDialog';
 import { SwapAccountDialog } from './dialogs/SwapAccountDialog';
 import { TerminalDialog } from './dialogs/TerminalDialog';
 import { UsageDialog } from './dialogs/UsageDialog';
@@ -60,8 +58,6 @@ function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
       return <QuitDialog inert={inert} />;
     case 'apply-update':
       return <ApplyUpdateDialog inert={inert} />;
-    case 'release-notes':
-      return <ReleaseNotesDialog update={dialog.update} inert={inert} />;
   }
 }
 

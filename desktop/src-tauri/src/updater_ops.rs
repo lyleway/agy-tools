@@ -5,8 +5,8 @@
 // - proc::run (POS: 带期限的子进程)
 // [OUTPUT]
 // - current_install_target / bundle_from_exe: 定位当前安装目标（macOS 的 .app 包、Windows 的可执行文件）
-// - verify_sha256 / finalize_download: 校验 SHA-256；下载并校验安装包，落成可应用的更新（解包后的 .app
-//   或格式正确的安装器）
+// - verify_sha256 / finalize_download: 校验 SHA-256；下载并强制校验安装包，落成可应用的更新（解包后的
+//   .app 或格式正确的安装器）
 // - build_apply_command: 构造在应用退出后替换安装并按需重新启动的命令
 // [POS] 应用内更新平台后端。负责定位当前安装目标、校验 SHA-256、解包或校验安装器与构造应用替换命令。
 
@@ -90,18 +90,16 @@ pub fn current_install_target() -> Result<PathBuf, String> {
 }
 
 pub fn verify_sha256(file: &Path, expected: &str) -> Result<(), String> {
-    let mut reader = File::open(file)
-        .map_err(|_| "无法校验安装包完整性，请重试或前往下载页手动安装".to_string())?;
+    let mut reader = File::open(file).map_err(|_| "无法校验安装包完整性，请重试".to_string())?;
     let mut hasher = Sha256::new();
-    io::copy(&mut reader, &mut hasher)
-        .map_err(|_| "无法校验安装包完整性，请重试或前往下载页手动安装".to_string())?;
+    io::copy(&mut reader, &mut hasher).map_err(|_| "无法校验安装包完整性，请重试".to_string())?;
     let actual: String = hasher
         .finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
     if !actual.eq_ignore_ascii_case(expected) {
-        return Err("安装包校验未通过，请重试或前往下载页手动安装".to_string());
+        return Err("安装包校验未通过，请重试".to_string());
     }
     Ok(())
 }
@@ -109,27 +107,27 @@ pub fn verify_sha256(file: &Path, expected: &str) -> Result<(), String> {
 #[cfg(not(windows))]
 pub fn finalize_download(
     stage_dir: &Path,
-    expected_sha256: Option<&str>,
+    expected_sha256: &str,
     download_fn: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<PathBuf, String> {
     let archive_path = stage_dir.join("update.tar.gz");
     download_fn(&archive_path)?;
-    if let Some(expected) = expected_sha256 {
-        verify_sha256(&archive_path, expected)?;
-    }
+    verify_sha256(&archive_path, expected_sha256)?;
     let mut tar = Command::new("/usr/bin/tar");
     tar.arg("-xzf").arg(&archive_path).arg("-C").arg(stage_dir);
     let tar_out =
         proc::run(&mut tar, TOOL_TIMEOUT).map_err(|_| "解压安装包超时，请重试".to_string())?;
     if !tar_out.status.success() {
-        return Err("解压安装包失败，请重试或前往下载页手动安装".to_string());
+        return Err("解压安装包失败，请重试".to_string());
     }
     let _ = fs::remove_file(&archive_path);
     let app_dir = stage_dir.join(APP_BUNDLE_NAME);
     if !app_dir.join("Contents/MacOS/agy-manager").is_file()
-        || !app_dir.join("Contents/Resources/core/bin/agy-core").is_file()
+        || !app_dir
+            .join("Contents/Resources/core/bin/agy-core")
+            .is_file()
     {
-        return Err("下载的安装包内容不完整，请重试或前往下载页手动安装".to_string());
+        return Err("下载的安装包内容不完整，请重试".to_string());
     }
     Ok(app_dir)
 }
@@ -137,20 +135,18 @@ pub fn finalize_download(
 #[cfg(windows)]
 pub fn finalize_download(
     stage_dir: &Path,
-    expected_sha256: Option<&str>,
+    expected_sha256: &str,
     download_fn: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<PathBuf, String> {
     let _ = proc::run;
     let setup_path = stage_dir.join("Agy-Manager-setup.exe");
     download_fn(&setup_path)?;
-    if let Some(expected) = expected_sha256 {
-        verify_sha256(&setup_path, expected)?;
-    }
+    verify_sha256(&setup_path, expected_sha256)?;
     let header = fs::read(&setup_path)
         .map(|b| b.get(..2).unwrap_or(&[]).to_vec())
         .unwrap_or_default();
     if header != b"MZ" {
-        return Err("下载的安装包格式无效，请前往下载页手动安装".to_string());
+        return Err("下载的安装包格式无效，请重试".to_string());
     }
     Ok(setup_path)
 }

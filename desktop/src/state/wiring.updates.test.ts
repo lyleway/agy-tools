@@ -21,6 +21,7 @@ describe('update checks', () => {
       version: '1.0.2',
       url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',
       download_url: 'https://github.com/lyleway/agy-tools/releases/download/v1.0.2/app.tar.gz',
+      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     };
     const bridge = installBridge({ update: release });
     const check = vi.spyOn(bridge, 'checkUpdate');
@@ -98,6 +99,7 @@ describe('update checks', () => {
       version: '1.0.2',
       url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',
       download_url: 'https://github.com/lyleway/agy-tools/releases/download/v1.0.2/app.tar.gz',
+      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     };
     const bridge = installBridge({ update: release });
 

@@ -77,8 +77,7 @@ export type MenuAction =
   | 'previous-session'
   | 'next-session'
   | 'refresh-quota'
-  | 'terminal-settings'
-  | 'open-update';
+  | 'terminal-settings';
 
 export interface TraySummary {
   slot_label: string;

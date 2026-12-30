@@ -19,7 +19,6 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | `dialog.css` | Helper | Shared modal dialog container, backdrop, header/footer, and form field styles. Also the footer button that sits at the start. | — |
 | `dialogs.css` | Helper | Dialog-specific styling for the boot splash, the New Session pickers (directory, recent conversations, choices), Account Choice cards, notices and the sign-in steps. | — |
 | `proxy.css` | Helper | The network proxy's way choice and the checkbox that makes a session's proxy the network proxy. | — |
-| `release-notes.css` | Helper | Release notes dialog text: headings, lists, bold text, and inline code. | — |
 | `setting-bar.css` | Helper | The one-line setting in a dialog (what it is now and the way to change it) and its editing form, shared by the network proxy and the Antigravity auto-switch. | — |
 | `sidebar.css` | Helper | Left sidebar, the session list, the account summary panel's frame, and the footer with the usage statistics, terminal settings and about entries. | — |
 | `stage.css` | Helper | Main workspace stage, empty guide, banners, and terminal container styles. | — |

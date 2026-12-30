@@ -3,12 +3,12 @@
 // [INPUT]
 // - platform::curl_command (POS: 跨平台原生原语层)
 // - proc::run (POS: 带期限的子进程)
-// - release::parse_release, UpdateInfo (POS: 发布元数据解析)
+// - release::parse_manifest, UpdateInfo (POS: 发布元数据解析)
 // - shell_env::EnvMap (POS: 登录 shell 环境)
 // - updater_ops (POS: 应用内更新平台后端)
 // [OUTPUT]
 // - UpdateInfo / Updater: 更新检查、下载校验与重启安装器
-// [POS] 应用内更新器。检查 GitHub Releases 新版本、下载并校验安装包，在用户确认重启后应用更新。
+// [POS] 应用内更新器。读取最新 Release 的更新清单，下载并校验安装包，在用户确认重启后应用更新。
 
 pub use crate::release::UpdateInfo;
 use crate::shell_env::EnvMap;
@@ -18,15 +18,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const RELEASES_API_URL: &str = "https://api.github.com/repos/lyleway/agy-tools/releases/latest";
-const RELEASES_PAGE_URL: &str = "https://github.com/lyleway/agy-tools/releases/latest";
-const HTTP_STATUS_MARKER: &str = "\n__AGY_HTTP_STATUS__";
+const UPDATE_MANIFEST_URL: &str =
+    "https://github.com/lyleway/agy-tools/releases/latest/download/latest.json";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(12);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(180);
-#[cfg(windows)]
-const NULL_DEVICE: &str = "NUL";
-#[cfg(not(windows))]
-const NULL_DEVICE: &str = "/dev/null";
 
 #[derive(Clone, Debug)]
 struct StagedUpdate {
@@ -96,88 +91,30 @@ fn download_to(env: &EnvMap, url: &str, dest: &Path) -> Result<(), String> {
     let dl_out = proc::run(&mut dl, DOWNLOAD_TIMEOUT)
         .map_err(|_| "下载更新超时，请检查网络或代理设置后重试".to_string())?;
     if !dl_out.status.success() {
-        return Err("下载更新失败，请检查网络后重试或前往下载页手动安装".to_string());
+        return Err("下载更新失败，请检查网络或代理设置后重试".to_string());
     }
     Ok(())
 }
 
-/// The HTTP status and body of a curl response written with `HTTP_STATUS_MARKER`.
-fn split_http_status(stdout: &[u8]) -> (Vec<u8>, u16) {
-    let text = String::from_utf8_lossy(stdout);
-    match text.rsplit_once(HTTP_STATUS_MARKER) {
-        Some((body, status)) => (
-            body.as_bytes().to_vec(),
-            status.trim().parse::<u16>().unwrap_or(0),
-        ),
-        None => (stdout.to_vec(), 0),
-    }
-}
-
-/// The new version when the anonymous API is unavailable, read from where the release page leads.
-fn release_page_lookup(env: &EnvMap) -> Result<Option<UpdateInfo>, String> {
-    let mut cmd = platform::curl_command(env);
-    cmd.args([
-        "-sSL",
-        "--max-time",
-        "8",
-        "-o",
-        NULL_DEVICE,
-        "-w",
-        "%{url_effective}",
-        RELEASES_PAGE_URL,
-    ]);
-    let output = proc::run(&mut cmd, CHECK_TIMEOUT)
-        .map_err(|_| "检查更新连接超时，请稍后再试".to_string())?;
-    if !output.status.success() {
-        return Err("检查更新失败，请检查网络或代理设置".to_string());
-    }
-    Ok(release::release_page_update(
-        env!("CARGO_PKG_VERSION"),
-        &String::from_utf8_lossy(&output.stdout),
-    ))
-}
-
 /// Looks for a newer release, going online with `env`.
 ///
-/// The API supplies the asset digest and notes. When it is rate-limited or refuses the anonymous
-/// request, the release page still tells which tag is newest, so the update is offered for a
-/// manual download instead of failing silently.
+/// The latest release's `latest.json` is the only update source: it names the version and the
+/// verified download for the running platform. A missing or invalid manifest is reported as a
+/// failed check rather than as being up to date.
 pub fn check(env: &EnvMap) -> Result<Option<UpdateInfo>, String> {
     let mut cmd = platform::curl_command(env);
-    cmd.args([
-        "-sSL",
-        "--max-time",
-        "10",
-        "-H",
-        "Accept: application/vnd.github+json",
-        "-H",
-        "User-Agent: agy-manager",
-        "-w",
-        &format!("{HTTP_STATUS_MARKER}%{{http_code}}"),
-        RELEASES_API_URL,
-    ]);
+    cmd.args(["-fsSL", "--max-time", "10", UPDATE_MANIFEST_URL]);
     let output = proc::run(&mut cmd, CHECK_TIMEOUT)
         .map_err(|_| "检查更新连接超时，请稍后再试".to_string())?;
     if !output.status.success() {
-        return Err("检查更新失败，请检查网络或代理设置".to_string());
+        return Err("检查更新失败，请检查网络或代理设置后重试".to_string());
     }
-    let (body, status) = split_http_status(&output.stdout);
-    if status == 200 {
-        return Ok(release::parse_release(
-            env!("CARGO_PKG_VERSION"),
-            std::env::consts::OS,
-            std::env::consts::ARCH,
-            &body,
-        ));
-    }
-    let limited = status == 403 || status == 429;
-    match release_page_lookup(env) {
-        Ok(found) => Ok(found),
-        Err(_) if limited => {
-            Err("检查更新被 GitHub 暂时限流，请稍后再试或前往发布页查看".to_string())
-        }
-        Err(error) => Err(error),
-    }
+    release::parse_manifest(
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        &output.stdout,
+    )
 }
 
 impl Updater {
@@ -203,10 +140,10 @@ impl Updater {
             }
         }
 
-        let download_url = info
-            .download_url
-            .filter(|u| u.starts_with("https://"))
-            .ok_or_else(|| "当前版本未提供自动更新包，请点击「更新内容」手动下载".to_string())?;
+        if !info.download_url.starts_with("https://") || !release::is_valid_sha256(&info.sha256) {
+            return Err("更新清单中的安装包信息无效，请稍后再试".to_string());
+        }
+        let download_url = info.download_url.as_str();
         let target = updater_ops::current_install_target()?;
         let parent_dir = target
             .parent()
@@ -223,10 +160,9 @@ impl Updater {
             .map_err(|_| "无法创建临时更新目录，请检查磁盘空间".to_string())?;
         let mut guard = StageDirGuard(Some(stage_dir.clone()));
 
-        let payload_path =
-            updater_ops::finalize_download(&stage_dir, info.sha256.as_deref(), |dest| {
-                download_to(env, &download_url, dest)
-            })?;
+        let payload_path = updater_ops::finalize_download(&stage_dir, &info.sha256, |dest| {
+            download_to(env, download_url, dest)
+        })?;
         let staged = StagedUpdate {
             version: info.version.clone(),
             stage_dir,
@@ -278,7 +214,7 @@ impl Updater {
         );
         cmd.spawn().map_err(|_| {
             *self.staged.lock().unwrap_or_else(|p| p.into_inner()) = Some(staged);
-            "无法启动更新替换程序，请前往下载页手动安装".to_string()
+            "无法启动更新替换程序，请重新尝试更新".to_string()
         })?;
         Ok(())
     }
@@ -319,15 +255,6 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
-    }
-
-    #[test]
-    fn reads_the_http_status_after_the_body() {
-        let raw = format!("{{\"ok\":true}}{HTTP_STATUS_MARKER}200");
-        let (body, status) = split_http_status(raw.as_bytes());
-        assert_eq!(status, 200);
-        assert_eq!(body, b"{\"ok\":true}");
-        assert_eq!(split_http_status(b"{\"message\":\"limited\"}").1, 0);
     }
 
     #[test]

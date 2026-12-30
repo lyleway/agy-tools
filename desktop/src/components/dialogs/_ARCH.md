@@ -4,7 +4,7 @@
 
 ## Overview
 
-Modal dialogs for starting sessions, managing accounts, signing in new accounts, terminal settings, usage statistics, moving from the other tool, viewing app info, reading what a new version changes, and confirming destructive actions.
+Modal dialogs for starting sessions, managing accounts, signing in new accounts, terminal settings, usage statistics, moving from the other tool, viewing app info, and confirming destructive actions.
 New Session dialogs delegate account/model compatibility rules to `domain` so only valid combinations can launch.
 
 ## File Inventory
@@ -52,8 +52,6 @@ New Session dialogs delegate account/model compatibility rules to `domain` so on
 | `ProxyEditor.tsx` | Helper | The form of the network proxy: automatic search, a manual address (checked before it is saved), or none, with the hosts that skip the proxy; saving answers with a toast and keeps the form open with what was typed when the core refuses. | ✅ |
 | `ProxyField.tsx` | Helper | Optional per-session proxy input that only overrides the network proxy: validation, recent proxy chips, clear action, and the checkbox that also makes it the network proxy. | ✅ |
 | `RecentConversationPicker.tsx` | Helper | Searchable picker of recent `agy` conversations inside New Session for resuming prior context. | ✅ |
-| `ReleaseNotesDialog.test.tsx` | Test | Release notes modal tests: headings, list items, bold text and code render as text, markup and links in the notes never become elements, GitHub shortcut, and closing. | — |
-| `ReleaseNotesDialog.tsx` | Core | Modal showing a new version's release notes in the app (read through `domain/releaseNotes`), with a shortcut to the release page on GitHub. | ✅ |
 | `SessionDisplaySection.tsx` | Helper | The two switches of what sessions show (the info bar below agy's status line, the terminal title), with the note that running sessions follow when agy starts next. | ✅ |
 | `TerminalCommandsSection.tsx` | Helper | The state of the `agy` command in terminals (on, off, needs repair, the user's own kept, an own command that already runs agy-auto, unsupported) with set up, repair, complete-links and stop actions as they apply, and the hints that would otherwise puzzle (a command something else occupies, a folder not on PATH, the file the setting was written in). | ✅ |
 | `TerminalDialog.test.tsx` | Test | The terminal settings: commands off to begin with and turned on and off, a repair offered for a stopped link, the user's own `agy` command kept and how to use agy-auto with it, an own command that already runs agy-auto recognized with missing links completed and no stop button, the hints, unsupported systems, no change while another is under way, the display switches (kept where they were when saving fails), a failed read with a retry, and the way into the move from the other tool. | — |

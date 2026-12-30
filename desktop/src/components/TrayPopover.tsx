@@ -12,7 +12,7 @@
  * [OUTPUT]
  * - TrayPopover: 状态栏悬浮卡片视图
  * [POS] 状态栏悬浮卡片。展示当前槽位与各账号卡片（按所选排序：有额度的在前或按周限重置时间；会员等级、
- *       Gemini 4 标记、双窗口额度），并提供刷新、更新跳转与打开主窗口入口。
+ *       Gemini 4 标记、双窗口额度），并提供刷新、新版本提示（打开主窗口）与打开主窗口入口。
  */
 
 import { useEffect, useState } from 'react';
@@ -167,11 +167,11 @@ export function TrayPopover() {
           type="button"
           className="tray-update"
           onClick={() => {
-            void (getBridge().showMain?.() ?? getBridge().openUrl(update.url));
+            void (getBridge().showMain?.() ?? Promise.resolve());
           }}
         >
           <Icon name="spark" size={13} />
-          <span>发现新版本 v{update.version} · 前往更新</span>
+          <span>发现新版本 v{update.version}</span>
         </button>
       )}
 

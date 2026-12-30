@@ -4,7 +4,7 @@
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
  * - state/accounts::useAccounts (POS: 账号状态)
- * - state/commands::downloadUpdate, requestApplyUpdate, showReleaseNotes (POS: 用户命令)
+ * - state/commands::downloadUpdate, requestApplyUpdate (POS: 用户命令)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - UpdateBanner: 新版本提醒与一键更新横幅
@@ -13,7 +13,7 @@
 
 import { getBridge } from '../bridge';
 import { useAccounts } from '../state/accounts';
-import { downloadUpdate, requestApplyUpdate, showReleaseNotes } from '../state/commands';
+import { downloadUpdate, requestApplyUpdate } from '../state/commands';
 import { useUi } from '../state/ui';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
@@ -28,8 +28,8 @@ export function UpdateBanner() {
     dismissUpdate();
     useAccounts.getState().syncTray();
   };
-  const showNotes = () => {
-    showReleaseNotes(update);
+  const openReleasePage = () => {
+    void getBridge().openUrl(update.url);
   };
 
   if (updateState.kind === 'error') {
@@ -37,13 +37,8 @@ export function UpdateBanner() {
       <div className="session-banner session-banner--warn" role="status">
         <Icon name="spark" size={15} />
         <span className="session-banner__text">更新 v{update.version} 未成功：{updateState.message}</span>
-        {update.download_url && (
-          <Button variant="primary" small onClick={() => void downloadUpdate()}>
-            重试
-          </Button>
-        )}
-        <Button small onClick={() => void getBridge().openUrl(update.url)}>
-          前往下载
+        <Button variant="primary" small onClick={() => void downloadUpdate()}>
+          重试
         </Button>
         <Button variant="ghost" small onClick={dismiss}>
           稍后
@@ -60,7 +55,7 @@ export function UpdateBanner() {
         <Button variant="primary" small busy>
           下载中…
         </Button>
-        <Button variant="ghost" small onClick={showNotes}>
+        <Button variant="ghost" small onClick={openReleasePage}>
           更新内容
         </Button>
       </div>
@@ -80,7 +75,7 @@ export function UpdateBanner() {
         </Button>
         {!restarting && (
           <>
-            <Button small onClick={showNotes}>
+            <Button small onClick={openReleasePage}>
               更新内容
             </Button>
             <Button variant="ghost" small onClick={dismiss}>
@@ -96,20 +91,12 @@ export function UpdateBanner() {
     <div className="session-banner" role="status">
       <Icon name="spark" size={15} />
       <span className="session-banner__text">发现新版本 v{update.version}</span>
-      {update.download_url ? (
-        <>
-          <Button variant="primary" small onClick={() => void downloadUpdate()}>
-            立即更新
-          </Button>
-          <Button small onClick={showNotes}>
-            更新内容
-          </Button>
-        </>
-      ) : (
-        <Button variant="primary" small onClick={() => void getBridge().openUrl(update.url)}>
-          前往下载
-        </Button>
-      )}
+      <Button variant="primary" small onClick={() => void downloadUpdate()}>
+        立即更新
+      </Button>
+      <Button small onClick={openReleasePage}>
+        更新内容
+      </Button>
       <Button variant="ghost" small onClick={dismiss}>
         稍后
       </Button>

@@ -1,25 +1,22 @@
-//! Pure GitHub Releases metadata parsing and semver comparison for updates.
+//! Pure GitHub Releases update manifest parsing and semver comparison.
 
 // [INPUT] 无项目内依赖
 // [OUTPUT]
-// - UpdateInfo / parse_release / is_newer_version: 最新版本解析与架构安装包匹配
-// [POS] 发布元数据解析。把 GitHub Releases API 响应解析为目标架构安装包信息、SHA-256 校验值与发布说明。
+// - UpdateInfo / parse_manifest: 最新版本、发布页地址、安装包地址与 SHA-256
+// - is_valid_sha256 / is_newer_version / release_page_url: 校验值与版本比较
+// [POS] 发布元数据解析。解析最新 Release 的 latest.json 清单，校验版本号、HTTPS 安装包地址与 SHA-256。
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Longest release description handed to the update prompt, counted in characters.
-const MAX_NOTES_CHARS: usize = 4000;
 const RELEASE_TAG_URL: &str = "https://github.com/lyleway/agy-tools/releases/tag/";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UpdateInfo {
     pub version: String,
     pub url: String,
-    pub download_url: Option<String>,
-    pub sha256: Option<String>,
-    /// What the release changes, as written in its description; shown in the update prompt.
-    pub notes: Option<String>,
+    pub download_url: String,
+    pub sha256: String,
 }
 
 fn expected_asset_name(os: &str, arch: &str) -> Option<&'static str> {
@@ -56,317 +53,201 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
-/// The release description, trimmed. The API's `body` is nullable, so a missing, null, blank or
-/// non-text `body` all mean there are no notes; a long one is cut with a trailing `…`.
-fn extract_notes(root: &Value) -> Option<String> {
-    let body = root.get("body")?.as_str()?.trim();
-    if body.is_empty() {
-        return None;
-    }
-    let mut chars = body.chars();
-    let mut notes: String = chars.by_ref().take(MAX_NOTES_CHARS).collect();
-    if chars.next().is_some() {
-        notes.push('…');
-    }
-    Some(notes)
+pub fn is_valid_sha256(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-fn extract_sha256(asset: &Value) -> Option<String> {
-    let raw = asset.get("digest")?.as_str()?.trim();
-    let hex = raw.strip_prefix("sha256:")?;
-    if hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        Some(hex.to_ascii_lowercase())
-    } else {
-        None
-    }
+pub fn release_page_url(version: &str) -> String {
+    format!("{RELEASE_TAG_URL}v{version}")
 }
 
-pub fn parse_release(
+/// Reads the update manifest. `Ok(None)` means the manifest is valid and not newer than the
+/// running version; malformed manifests and missing or unverified platform assets are errors.
+pub fn parse_manifest(
     current_version: &str,
     os: &str,
     arch: &str,
     bytes: &[u8],
-) -> Option<UpdateInfo> {
-    let root: Value = serde_json::from_slice(bytes).ok()?;
-    if root.get("draft").and_then(Value::as_bool) == Some(true)
-        || root.get("prerelease").and_then(Value::as_bool) == Some(true)
-    {
-        return None;
-    }
-    let tag = root.get("tag_name").and_then(Value::as_str)?.trim();
-    let html_url = root.get("html_url").and_then(Value::as_str)?.trim();
-    let version = tag.trim_start_matches(['v', 'V']).trim();
-    if version.is_empty() || !html_url.starts_with("https://") {
-        return None;
-    }
+) -> Result<Option<UpdateInfo>, String> {
+    let root: Value =
+        serde_json::from_slice(bytes).map_err(|_| "更新清单格式无效，请稍后再试".to_string())?;
+    let version = root
+        .get("version")
+        .and_then(Value::as_str)
+        .map(|raw| raw.trim().trim_start_matches(['v', 'V']).trim())
+        .filter(|version| !version.is_empty() && parse_semver(version).is_some())
+        .ok_or_else(|| "更新清单中的版本号无效，请稍后再试".to_string())?;
     if !is_newer_version(current_version, version) {
-        return None;
+        return Ok(None);
     }
 
-    let wanted_asset = expected_asset_name(os, arch);
-    let mut download_url = None;
-    let mut sha256 = None;
-    if let (Some(target_name), Some(assets)) = (wanted_asset, root.get("assets")?.as_array()) {
-        for asset in assets {
-            let name = asset.get("name").and_then(Value::as_str).unwrap_or("");
-            if name == target_name {
-                if let Some(url) = asset
-                    .get("browser_download_url")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|u| u.starts_with("https://"))
-                {
-                    download_url = Some(url.to_string());
-                    sha256 = extract_sha256(asset);
-                }
-                break;
-            }
-        }
-    }
+    let asset_name = expected_asset_name(os, arch)
+        .ok_or_else(|| "当前系统架构暂不支持应用内更新".to_string())?;
+    let asset = root
+        .get("assets")
+        .and_then(Value::as_object)
+        .and_then(|assets| assets.get(asset_name))
+        .ok_or_else(|| "更新清单中没有当前平台的安装包，请稍后再试".to_string())?;
+    let download_url = asset
+        .get("url")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|url| url.starts_with("https://"))
+        .ok_or_else(|| "更新清单中的安装包地址无效，请稍后再试".to_string())?;
+    let sha256 = asset
+        .get("sha256")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|digest| is_valid_sha256(digest))
+        .map(str::to_ascii_lowercase)
+        .ok_or_else(|| "更新清单中的安装包校验值无效，请稍后再试".to_string())?;
 
-    Some(UpdateInfo {
+    Ok(Some(UpdateInfo {
         version: version.to_string(),
-        url: html_url.to_string(),
-        download_url,
+        url: release_page_url(version),
+        download_url: download_url.to_string(),
         sha256,
-        notes: extract_notes(&root),
-    })
-}
-
-/// An update found from where the release page redirects, when the API cannot be asked.
-///
-/// Without the API response there is no asset digest or notes, so only the release page is
-/// offered for a manual download; the app never downloads an unverified package from this.
-pub fn release_page_update(current_version: &str, final_url: &str) -> Option<UpdateInfo> {
-    let path = final_url
-        .trim()
-        .split(['?', '#'])
-        .next()
-        .unwrap_or("")
-        .trim_end_matches('/');
-    let tag = path.strip_prefix(RELEASE_TAG_URL)?;
-    if tag.is_empty() || tag.contains('/') {
-        return None;
-    }
-    let version = tag.trim_start_matches(['v', 'V']);
-    if version.is_empty() || !is_newer_version(current_version, version) {
-        return None;
-    }
-    Some(UpdateInfo {
-        version: version.to_string(),
-        url: format!("{RELEASE_TAG_URL}{tag}"),
-        download_url: None,
-        sha256: None,
-        notes: None,
-    })
+    }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sample_release_json(tag: &str, include_assets: bool) -> Vec<u8> {
-        let assets = if include_assets {
-            serde_json::json!([
-                {
-                    "name": "Agy-Manager-macOS-arm64.tar.gz",
-                    "browser_download_url": "https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-arm64.tar.gz",
-                    "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-                },
-                {
-                    "name": "Agy-Manager-macOS-x64.tar.gz",
-                    "browser_download_url": "https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-x64.tar.gz"
-                },
-                {
-                    "name": "Agy-Manager-Windows-x64-setup.exe",
-                    "browser_download_url": "https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-Windows-x64-setup.exe",
-                    "digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-                }
-            ])
-        } else {
-            serde_json::json!([])
-        };
+    const ARM_SHA: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const X64_SHA: &str = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+    const WIN_SHA: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
+    fn sample_manifest(version: &str) -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
-            "tag_name": tag,
-            "html_url": format!("https://github.com/lyleway/agy-tools/releases/tag/{tag}"),
-            "draft": false,
-            "prerelease": false,
-            "assets": assets
+            "version": version,
+            "assets": {
+                "Agy-Manager-macOS-arm64.tar.gz": {
+                    "url": format!("https://github.com/lyleway/agy-tools/releases/download/v{version}/Agy-Manager-macOS-arm64.tar.gz"),
+                    "sha256": ARM_SHA
+                },
+                "Agy-Manager-macOS-x64.tar.gz": {
+                    "url": format!("https://github.com/lyleway/agy-tools/releases/download/v{version}/Agy-Manager-macOS-x64.tar.gz"),
+                    "sha256": X64_SHA
+                },
+                "Agy-Manager-Windows-x64-setup.exe": {
+                    "url": format!("https://github.com/lyleway/agy-tools/releases/download/v{version}/Agy-Manager-Windows-x64-setup.exe"),
+                    "sha256": WIN_SHA
+                }
+            }
         }))
         .unwrap()
     }
 
     #[test]
     fn selects_architecture_asset_and_sha256_for_newer_release() {
-        let arm = parse_release(
-            "1.0.1",
-            "macos",
-            "aarch64",
-            &sample_release_json("v1.0.2", true),
-        )
-        .expect("should detect update for arm64");
-        assert_eq!(arm.version, "1.0.2");
+        let bytes = sample_manifest("1.2.3");
+        let arm = parse_manifest("1.2.2", "macos", "aarch64", &bytes)
+            .expect("valid manifest")
+            .expect("should detect update for arm64");
         assert_eq!(
-            arm.download_url.as_deref(),
-            Some("https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-arm64.tar.gz")
-        );
-        assert_eq!(
-            arm.sha256.as_deref(),
-            Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
-        );
-
-        let x64 = parse_release(
-            "1.0.1",
-            "macos",
-            "x86_64",
-            &sample_release_json("v1.0.2", true),
-        )
-        .expect("should detect update for x64");
-        assert_eq!(
-            x64.download_url.as_deref(),
-            Some("https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-x64.tar.gz")
-        );
-        assert_eq!(x64.sha256, None);
-
-        let win = parse_release(
-            "1.0.1",
-            "windows",
-            "x86_64",
-            &sample_release_json("v1.0.2", true),
-        )
-        .expect("should detect update for windows x64");
-        assert_eq!(
-            win.download_url.as_deref(),
-            Some("https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-Windows-x64-setup.exe")
-        );
-        assert_eq!(
-            win.sha256.as_deref(),
-            Some("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210")
-        );
-    }
-
-    #[test]
-    fn ignores_same_or_older_releases_and_missing_assets_still_surface_url() {
-        assert_eq!(
-            parse_release(
-                "1.0.2",
-                "macos",
-                "aarch64",
-                &sample_release_json("v1.0.2", true)
-            ),
-            None
-        );
-        assert_eq!(
-            parse_release(
-                "1.1.0",
-                "macos",
-                "aarch64",
-                &sample_release_json("v1.0.2", true)
-            ),
-            None
-        );
-        let no_asset = parse_release(
-            "1.0.1",
-            "macos",
-            "aarch64",
-            &sample_release_json("v1.0.2", false),
-        )
-        .expect("missing asset still yields release url fallback");
-        assert_eq!(no_asset.download_url, None);
-    }
-
-    /// The notes `parse_release` finds when the sample release's `body` is `body`.
-    fn notes_for_body(body: Value) -> Option<String> {
-        let mut root: Value = serde_json::from_slice(&sample_release_json("v1.0.2", true)).unwrap();
-        root["body"] = body;
-        let bytes = serde_json::to_vec(&root).unwrap();
-        parse_release("1.0.1", "macos", "aarch64", &bytes)
-            .expect("newer release")
-            .notes
-    }
-
-    #[test]
-    fn carries_the_trimmed_release_description_as_notes() {
-        let body = serde_json::json!("\r\n### What's new\r\n- Faster refresh\r\n\r\n");
-        assert_eq!(
-            notes_for_body(body).as_deref(),
-            Some("### What's new\r\n- Faster refresh")
-        );
-    }
-
-    #[test]
-    fn has_no_notes_without_a_usable_description() {
-        // The API's `body` is nullable: a release published without a description has null.
-        for body in [
-            Value::Null,
-            serde_json::json!(" \r\n\t "),
-            serde_json::json!(42),
-        ] {
-            assert_eq!(notes_for_body(body), None);
-        }
-        let sample = sample_release_json("v1.0.2", true);
-        let release = parse_release("1.0.1", "macos", "aarch64", &sample).expect("newer release");
-        assert_eq!(release.notes, None);
-    }
-
-    #[test]
-    fn a_release_page_redirect_names_the_version_and_page_but_offers_no_unverified_download() {
-        let found = release_page_update(
-            "1.2.0",
-            "https://github.com/lyleway/agy-tools/releases/tag/v1.2.1/?from=redirect\n",
-        )
-        .expect("newer release from the release page");
-        assert_eq!(
-            found,
+            arm,
             UpdateInfo {
-                version: "1.2.1".to_string(),
-                url: "https://github.com/lyleway/agy-tools/releases/tag/v1.2.1".to_string(),
-                download_url: None,
-                sha256: None,
-                notes: None,
+                version: "1.2.3".to_string(),
+                url: "https://github.com/lyleway/agy-tools/releases/tag/v1.2.3".to_string(),
+                download_url: "https://github.com/lyleway/agy-tools/releases/download/v1.2.3/Agy-Manager-macOS-arm64.tar.gz".to_string(),
+                sha256: ARM_SHA.to_string(),
             }
         );
+
+        let x64 = parse_manifest("1.2.2", "macos", "x86_64", &bytes)
+            .expect("valid manifest")
+            .expect("should detect update for x64");
+        assert_eq!(
+            x64.download_url,
+            "https://github.com/lyleway/agy-tools/releases/download/v1.2.3/Agy-Manager-macOS-x64.tar.gz"
+        );
+        assert_eq!(x64.sha256, X64_SHA);
+
+        let win = parse_manifest("1.2.2", "windows", "x86_64", &bytes)
+            .expect("valid manifest")
+            .expect("should detect update for windows x64");
+        assert_eq!(
+            win.download_url,
+            "https://github.com/lyleway/agy-tools/releases/download/v1.2.3/Agy-Manager-Windows-x64-setup.exe"
+        );
+        assert_eq!(win.sha256, WIN_SHA);
     }
 
     #[test]
-    fn the_release_page_fallback_ignores_same_older_and_foreign_urls() {
+    fn normalizes_an_uppercase_digest_and_a_prefixed_version() {
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "version": "v1.2.3",
+            "assets": {
+                "Agy-Manager-macOS-arm64.tar.gz": {
+                    "url": "https://github.com/lyleway/agy-tools/releases/download/v1.2.3/Agy-Manager-macOS-arm64.tar.gz",
+                    "sha256": ARM_SHA.to_uppercase()
+                }
+            }
+        }))
+        .unwrap();
+        let found = parse_manifest("1.2.2", "macos", "aarch64", &bytes)
+            .expect("valid manifest")
+            .expect("newer version");
+        assert_eq!(found.version, "1.2.3");
+        assert_eq!(found.sha256, ARM_SHA);
+    }
+
+    #[test]
+    fn ignores_same_or_older_releases() {
         assert_eq!(
-            release_page_update(
-                "1.2.0",
-                "https://github.com/lyleway/agy-tools/releases/tag/v1.2.0"
-            ),
-            None
+            parse_manifest("1.2.3", "macos", "aarch64", &sample_manifest("1.2.3")),
+            Ok(None)
         );
         assert_eq!(
-            release_page_update(
-                "1.2.0",
-                "https://github.com/lyleway/agy-tools/releases/tag/v1.1.9"
-            ),
-            None
-        );
-        assert_eq!(
-            release_page_update(
-                "1.2.0",
-                "https://github.com/someone/else/releases/tag/v9.0.0"
-            ),
-            None
-        );
-        assert_eq!(
-            release_page_update(
-                "1.2.0",
-                "https://github.com/lyleway/agy-tools/releases/tag/v1.2.0/extra"
-            ),
-            None
+            parse_manifest("1.3.0", "macos", "aarch64", &sample_manifest("1.2.3")),
+            Ok(None)
         );
     }
 
     #[test]
-    fn cuts_a_long_description_between_characters_and_marks_the_cut() {
-        let limit = "更".repeat(MAX_NOTES_CHARS);
-        let at_limit = notes_for_body(serde_json::json!(limit));
-        assert_eq!(at_limit.as_deref(), Some(limit.as_str()));
+    fn rejects_malformed_manifests_and_missing_or_unverified_assets() {
+        assert!(parse_manifest("1.2.2", "macos", "aarch64", b"<html>404</html>").is_err());
 
-        let over_limit = notes_for_body(serde_json::json!(format!("{limit}更")));
-        assert_eq!(over_limit, Some(format!("{limit}…")));
+        let mut missing_version =
+            serde_json::from_slice::<Value>(&sample_manifest("1.2.3")).unwrap();
+        missing_version.as_object_mut().unwrap().remove("version");
+        let bytes = serde_json::to_vec(&missing_version).unwrap();
+        assert!(parse_manifest("1.2.2", "macos", "aarch64", &bytes).is_err());
+
+        let mut missing_asset = serde_json::from_slice::<Value>(&sample_manifest("1.2.3")).unwrap();
+        missing_asset["assets"]
+            .as_object_mut()
+            .unwrap()
+            .remove("Agy-Manager-macOS-arm64.tar.gz");
+        let bytes = serde_json::to_vec(&missing_asset).unwrap();
+        assert!(parse_manifest("1.2.2", "macos", "aarch64", &bytes).is_err());
+
+        let mut insecure_url = serde_json::from_slice::<Value>(&sample_manifest("1.2.3")).unwrap();
+        insecure_url["assets"]["Agy-Manager-macOS-arm64.tar.gz"]["url"] =
+            serde_json::json!("http://example.test/update.tar.gz");
+        let bytes = serde_json::to_vec(&insecure_url).unwrap();
+        assert!(parse_manifest("1.2.2", "macos", "aarch64", &bytes).is_err());
+
+        for sha in [
+            Value::Null,
+            serde_json::json!("abc"),
+            serde_json::json!("z".repeat(64)),
+        ] {
+            let mut bad_sha = serde_json::from_slice::<Value>(&sample_manifest("1.2.3")).unwrap();
+            bad_sha["assets"]["Agy-Manager-macOS-arm64.tar.gz"]["sha256"] = sha;
+            let bytes = serde_json::to_vec(&bad_sha).unwrap();
+            assert!(parse_manifest("1.2.2", "macos", "aarch64", &bytes).is_err());
+        }
+
+        assert!(parse_manifest("1.2.2", "linux", "x86_64", &sample_manifest("1.2.3")).is_err());
+    }
+
+    #[test]
+    fn builds_the_release_page_url_from_the_version() {
+        assert_eq!(
+            release_page_url("1.2.3"),
+            "https://github.com/lyleway/agy-tools/releases/tag/v1.2.3"
+        );
     }
 }

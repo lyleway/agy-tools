@@ -2,15 +2,14 @@ name: Release
 
 # To release, set the new version in every file that scripts/check_versions.py lists and push the
 # tag vX.Y.Z. The tagged commit is built on clean runners and its macOS app bundles and Windows
-# setup are attached to a draft release. Replace the generated notes with a description written for
-# users, in Chinese: what changes for them, never how it works inside. The in-app update prompt
-# shows it, and reads `###` headings, `-` list items, `**bold**` and `code` (anything else appears
-# as written).
-# Publish the draft once its assets have been checked. install.sh and install.ps1 download from the
-# latest published release, so a release that lacks one of the assets breaks that installer.
-# A manual run (workflow_dispatch) builds and verifies the archives and the setup and keeps them as
-# workflow artifacts only: nothing is published. The asset names are what the install scripts and
-# the in-app updater look for.
+# setup are attached to a draft release together with latest.json, the update manifest the in-app
+# updater reads (version, asset URLs and SHA-256 digests).
+# Publish the draft once its assets have been checked. install.sh, install.ps1 and the in-app
+# updater download from the latest published release, so a release that lacks one of the assets
+# breaks that installer or updater.
+# A manual run (workflow_dispatch) builds and verifies the archives, the setup and latest.json and
+# keeps them as workflow artifacts only: nothing is published. The asset names are what the install
+# scripts and the in-app updater look for.
 on:
   push:
     tags:
@@ -140,15 +139,28 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # Also runs on a manual dispatch, so that collecting the assets is exercised before a tag.
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
+      - name: Generate the update manifest
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(python3 -c 'import json; print(json.load(open("desktop/package.json"))["version"])')"
+          fi
+          python3 scripts/make_update_manifest.py --version "$version" --output latest.json \
+            Agy-Manager-macOS-*.tar.gz Agy-Manager-Windows-*-setup.exe
       - name: Create the draft release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" Agy-Manager-macOS-*.tar.gz Agy-Manager-Windows-*-setup.exe \
+          gh release create "$GITHUB_REF_NAME" Agy-Manager-macOS-*.tar.gz Agy-Manager-Windows-*-setup.exe latest.json \
             --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

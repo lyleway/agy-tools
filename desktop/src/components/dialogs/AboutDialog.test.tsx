@@ -187,6 +187,7 @@ describe('AboutDialog', () => {
         version: '9.9.9',
         url: 'https://github.com/lyleway/agy-tools/releases/tag/v9.9.9',
         download_url: 'https://example.test/app.tar.gz',
+        sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
       },
     });
     const { dialog, user } = await openAbout();

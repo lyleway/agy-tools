@@ -36,8 +36,7 @@ export type Dialog =
   | { kind: 'close-session'; id: string }
   | { kind: 'switch-app'; email: string }
   | { kind: 'quit' }
-  | { kind: 'apply-update' }
-  | { kind: 'release-notes'; update: ReleaseUpdate };
+  | { kind: 'apply-update' };
 
 export type UpdateState =
   | { kind: 'available'; update: ReleaseUpdate }
