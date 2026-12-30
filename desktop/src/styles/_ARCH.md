@@ -17,7 +17,7 @@ Ordered global CSS stylesheets imported in sequence by `main.tsx`: design tokens
 | `base.css` | Helper | Global base typography, reset rules, and top-level flex layout. | — |
 | `context.css` | Helper | The context of a session: the ring, the header chip's share, the card of figures behind it (the bar to the length `agy` compacts at, its rows and note), and the ring in the session list. | — |
 | `dialog.css` | Helper | Shared modal dialog container, backdrop, header/footer, and form field styles. Also the footer button that sits at the start. | — |
-| `dialogs.css` | Helper | Dialog-specific styling for the boot splash, the New Session pickers (directory, recent conversations, choices), Account Choice cards, notices and the sign-in steps. | — |
+| `dialogs.css` | Helper | Dialog-specific styling for the boot splash, the New Session pickers (directory, recent conversations, choices), Account Choice cards, the per-session auto-resume checkbox list of the quit and update-restart confirmations, notices and the sign-in steps. | — |
 | `proxy.css` | Helper | The network proxy's way choice and the checkbox that makes a session's proxy the network proxy. | — |
 | `setting-bar.css` | Helper | The one-line setting in a dialog (what it is now and the way to change it) and its editing form, shared by the network proxy and the Antigravity auto-switch. | — |
 | `sidebar.css` | Helper | Left sidebar, the session list, the account summary panel's frame, and the footer with the usage statistics, terminal settings and about entries. | — |

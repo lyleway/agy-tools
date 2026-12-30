@@ -22,9 +22,10 @@
  * - loadTerminalGpu / saveTerminalGpu: 终端是否允许用 GPU 绘制（默认允许）
  * - loadSavedSessions / saveSavedSessions / SavedSession: 上次运行时有对话的会话，供下次启动时恢复；
  *   读出的会话里，存储的裸 `auto` 已读作 `auto:默认`
+ * - loadPendingResume / savePendingResume / takePendingResume: 下次启动时自动续聊的会话 id，只生效一次
  * [POS] 本地偏好。用 localStorage 记住上次的启动选择、最近用过的代理、账号颜色、界面布局、终端外观与
- *       GPU 绘制、是否不再提示迁移与待恢复的会话；读不出来就用默认值，绝不阻止应用启动。保存下来的账号目标在这里
- *       统一读成带分组名的写法，下次保存时落盘的就是该写法。
+ *       GPU 绘制、是否不再提示迁移、待恢复的会话与待自动续聊的会话；读不出来就用默认值，绝不阻止应用启动。
+ *       保存下来的账号目标在这里统一读成带分组名的写法，下次保存时落盘的就是该写法。
  */
 
 import type { ColorAssignments } from '../domain/palette';
@@ -232,4 +233,18 @@ export const loadSavedSessions = (): SavedSession[] =>
   }));
 export const saveSavedSessions = (sessions: readonly SavedSession[]): void => {
   write('sessions', sessions.slice(0, MAX_SAVED_SESSIONS));
+};
+
+/** Ids of the sessions the user chose to continue automatically at the next launch. */
+export const loadPendingResume = (): string[] => read('pendingResume', isStringArray, []);
+export const savePendingResume = (ids: readonly string[]): void => {
+  const unique = [...new Set(ids.filter((id) => id !== ''))];
+  if (unique.length === 0) forget('pendingResume');
+  else write('pendingResume', unique);
+};
+/** Reads and clears the pending choice in one step, so each selection resumes only once. */
+export const takePendingResume = (): string[] => {
+  const ids = loadPendingResume();
+  forget('pendingResume');
+  return ids;
 };

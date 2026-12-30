@@ -110,6 +110,7 @@ pub fn run() {
             commands::attach_session,
             commands::swap_session,
             commands::quit_app,
+            commands::request_quit,
             commands::update_tray,
             commands::show_main,
             commands::check_update,

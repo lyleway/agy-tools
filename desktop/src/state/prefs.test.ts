@@ -3,14 +3,17 @@ import {
   forgetLegacyProxy,
   loadAccountSort,
   loadLaunch,
+  loadPendingResume,
   loadSavedSessions,
   loadTerminalGpu,
   rememberRecentProxy,
   saveAccountSort,
   saveLaunch,
+  savePendingResume,
   saveSavedSessions,
   saveTerminalGpu,
   takeLegacyProxy,
+  takePendingResume,
 } from './prefs';
 import type { SavedSession } from './prefs';
 
@@ -95,6 +98,38 @@ describe('the sessions an older version saved as rotating in the whole pool', ()
     store('sessions', [saved('s1', 'auto'), { id: 's2' }]);
 
     expect(loadSavedSessions()).toEqual([]);
+  });
+});
+
+describe('the sessions chosen to continue at the next launch', () => {
+  it('keeps the chosen ids unique and in order', () => {
+    savePendingResume(['s1', '', 's2', 's1']);
+
+    expect(loadPendingResume()).toEqual(['s1', 's2']);
+    expect(stored('pendingResume')).toEqual(['s1', 's2']);
+  });
+
+  it('is taken only once', () => {
+    savePendingResume(['s1']);
+
+    expect(takePendingResume()).toEqual(['s1']);
+    expect(loadPendingResume()).toEqual([]);
+    expect(localStorage.getItem('agy.pendingResume')).toBeNull();
+  });
+
+  it('falls back to nothing and clears a damaged choice', () => {
+    store('pendingResume', ['s1', 3]);
+
+    expect(takePendingResume()).toEqual([]);
+    expect(localStorage.getItem('agy.pendingResume')).toBeNull();
+  });
+
+  it('forgets the key when nothing is chosen', () => {
+    savePendingResume(['s1']);
+    savePendingResume([]);
+
+    expect(loadPendingResume()).toEqual([]);
+    expect(localStorage.getItem('agy.pendingResume')).toBeNull();
   });
 });
 

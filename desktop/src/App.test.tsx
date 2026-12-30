@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { MockBridge, MockOptions } from './bridge/mock-types';
 import { account, sampleSnapshot } from './bridge/mock-data';
+import { loadPendingResume } from './state/prefs';
 import { useSessions } from './state/sessions';
 import { useUi } from './state/ui';
 import { created } from './test/fakeTerminal';
 import { installBridge, resetApp } from './test/harness';
+import { statusOn } from './test/sessionStatus';
 
 vi.mock('./terminal/managed', () => import('./test/fakeTerminal'));
 
@@ -353,8 +355,67 @@ describe('menu and window', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '退出 Agy 管家？' });
     expect(within(dialog).getByText('还有 1 个会话在运行，退出后它们都会结束。')).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox')).toBeChecked();
     await user.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(useUi.getState().dialogs).toEqual([]);
+  });
+
+  it('lets the user choose which running sessions continue after quitting', async () => {
+    const { bridge, user } = launch();
+    await startSession(user);
+    const first = activeId();
+    useSessions.getState().applyStatus(first, {
+      ...statusOn('alice@gmail.com'),
+      conversation_id: 'conv-first',
+      title: '会话一',
+    });
+    await startSession(user);
+    const second = activeId();
+    useSessions.getState().applyStatus(second, {
+      ...statusOn('bob.work@gmail.com'),
+      conversation_id: 'conv-second',
+      title: '会话二',
+    });
+    const quit = vi.spyOn(bridge, 'quit');
+
+    act(() => {
+      bridge.controls.requestClose();
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: '退出 Agy 管家？' });
+    const boxes = within(dialog).getAllByRole('checkbox');
+    expect(boxes).toHaveLength(2);
+    expect(within(dialog).getByRole('checkbox', { name: /会话一/ })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /会话二/ })).toBeChecked();
+
+    await user.click(within(dialog).getByRole('checkbox', { name: /会话一/ }));
+    await user.click(within(dialog).getByRole('button', { name: '退出' }));
+
+    await waitFor(() => {
+      expect(quit).toHaveBeenCalledTimes(1);
+    });
+    expect(loadPendingResume()).toEqual([second]);
+  });
+
+  it('keeps the pending choice untouched when quitting is cancelled', async () => {
+    const { bridge, user } = launch();
+    await startSession(user);
+    const id = activeId();
+    useSessions.getState().applyStatus(id, {
+      ...statusOn('alice@gmail.com'),
+      conversation_id: 'conv-one',
+      title: '会话一',
+    });
+
+    act(() => {
+      bridge.controls.requestClose();
+    });
+    const dialog = await screen.findByRole('dialog', { name: '退出 Agy 管家？' });
+    await user.click(within(dialog).getByRole('checkbox', { name: /会话一/ }));
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+
+    expect(useUi.getState().dialogs).toEqual([]);
+    expect(loadPendingResume()).toEqual([]);
   });
 
   it('closes the window at once when nothing is running', async () => {

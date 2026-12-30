@@ -2,9 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DialogHost } from './DialogHost';
 import { UpdateBanner } from './UpdateBanner';
+import { loadPendingResume } from '../state/prefs';
 import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
 import { installBridge, resetApp } from '../test/harness';
+import { statusOn } from '../test/sessionStatus';
 
 vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
 
@@ -76,11 +78,60 @@ describe('UpdateBanner', () => {
     const dialog = screen.getByRole('dialog', { name: '重启并更新到 v1.0.2？' });
     expect(dialog).toBeInTheDocument();
     expect(screen.getByText(/还有 1 个会话正在运行/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox')).toBeDisabled();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '重启并更新' }));
     await waitFor(() => {
       expect(apply).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('checks resumable sessions by default and keeps only the checked ones for the next launch', async () => {
+    const bridge = installBridge({ update: RELEASE });
+    const apply = vi.spyOn(bridge, 'applyUpdate').mockResolvedValue(undefined);
+    const first = await useSessions.getState().start({
+      account: 'auto:Pro',
+      model: '',
+      cwd: '/Users/me/demo',
+    });
+    useSessions.getState().applyStatus(first, {
+      ...statusOn('alice@gmail.com'),
+      conversation_id: 'conv-first',
+      title: '会话一',
+    });
+    const second = await useSessions.getState().start({
+      account: 'auto:Pro',
+      model: '',
+      cwd: '/Users/me/demo',
+    });
+    useSessions.getState().applyStatus(second, {
+      ...statusOn('bob.work@gmail.com'),
+      conversation_id: 'conv-second',
+      title: '会话二',
+    });
+    useUi.getState().setUpdateState({ kind: 'ready', update: RELEASE });
+
+    render(
+      <>
+        <UpdateBanner />
+        <DialogHost />
+      </>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '重启并更新' }));
+    const dialog = screen.getByRole('dialog', { name: '重启并更新到 v1.0.2？' });
+    const firstBox = within(dialog).getByRole('checkbox', { name: /会话一/ });
+    const secondBox = within(dialog).getByRole('checkbox', { name: /会话二/ });
+    expect(firstBox).toBeChecked();
+    expect(secondBox).toBeChecked();
+
+    fireEvent.click(firstBox);
+    fireEvent.click(within(dialog).getByRole('button', { name: '重启并更新' }));
+
+    await waitFor(() => {
+      expect(apply).toHaveBeenCalledTimes(1);
+    });
+    expect(loadPendingResume()).toEqual([second]);
   });
 
   it('shows retry and dismiss when downloading fails, with no manual download fallback', async () => {

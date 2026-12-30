@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '../domain/types';
-import { loadLaunch } from './prefs';
+import { loadLaunch, loadPendingResume, savePendingResume } from './prefs';
 import { installBridge, resetApp } from '../test/harness';
 import {
+  applyUpdateNow,
   handleMenu,
+  quitNow,
   requestCloseSession,
   requestQuit,
+  resumePendingSessions,
   resumeSession,
   startSession,
 } from './commands';
@@ -88,14 +91,16 @@ describe('requestCloseSession', () => {
 });
 
 describe('requestQuit', () => {
-  it('quits straight away when nothing is running', () => {
+  it('quits straight away when nothing is running and clears any pending choice', () => {
     const bridge = installBridge();
     const quit = vi.spyOn(bridge, 'quit');
+    savePendingResume(['old']);
 
     requestQuit();
 
     expect(quit).toHaveBeenCalledTimes(1);
     expect(dialogs()).toEqual([]);
+    expect(loadPendingResume()).toEqual([]);
   });
 
   it('asks first when sessions are running, and only once', async () => {
@@ -108,6 +113,168 @@ describe('requestQuit', () => {
 
     expect(dialogs()).toEqual([{ kind: 'quit' }]);
     expect(quit).not.toHaveBeenCalled();
+  });
+});
+
+describe('exit choices', () => {
+  it('stores the chosen sessions before quitting', async () => {
+    const bridge = installBridge();
+    const quit = vi.spyOn(bridge, 'quit').mockResolvedValue(undefined);
+
+    await quitNow(['s1', 's2']);
+
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(loadPendingResume()).toEqual(['s1', 's2']);
+  });
+
+  it('clears the choice and says why when quitting fails', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'quit').mockRejectedValueOnce(new Error('退出失败'));
+
+    await quitNow(['s1']);
+
+    expect(loadPendingResume()).toEqual([]);
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['退出失败']);
+  });
+
+  it('stores the chosen sessions before an update restart, and clears them when it fails', async () => {
+    const RELEASE = {
+      version: '1.0.2',
+      url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',
+      download_url:
+        'https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-arm64.tar.gz',
+      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    };
+    const bridge = installBridge();
+    const apply = vi.spyOn(bridge, 'applyUpdate').mockResolvedValue(undefined);
+    useUi.getState().setUpdateState({ kind: 'ready', update: RELEASE });
+
+    await applyUpdateNow(['s1']);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(loadPendingResume()).toEqual(['s1']);
+
+    apply.mockRejectedValueOnce(new Error('更新失败'));
+    useUi.getState().setUpdateState({ kind: 'ready', update: RELEASE });
+    await applyUpdateNow(['s2']);
+
+    expect(loadPendingResume()).toEqual([]);
+    expect(useUi.getState().updateState).toEqual({
+      kind: 'error',
+      update: RELEASE,
+      message: '更新失败',
+    });
+  });
+});
+
+describe('resumePendingSessions', () => {
+  it('continues only the chosen saved sessions and consumes the choice once', async () => {
+    localStorage.setItem(
+      'agy.sessions',
+      JSON.stringify([
+        {
+          id: 's1',
+          title: '新会话',
+          cwd: '/Users/me/a',
+          account: 'alice@gmail.com',
+          model: 'claude-sonnet-4-6',
+          proxy: 'socks5://127.0.0.1:1080',
+          conversationId: 'conv-1',
+          lastAccount: 'alice@gmail.com',
+        },
+        {
+          id: 's2',
+          title: '旧会话',
+          cwd: '/Users/me/b',
+          account: 'auto:Pro',
+          model: '',
+          conversationId: 'conv-2',
+          lastAccount: 'bob.work@gmail.com',
+        },
+      ]),
+    );
+    savePendingResume(['s1', 'missing']);
+    const bridge = installBridge();
+    const create = vi.spyOn(bridge, 'createSession');
+    await useSessions.getState().restoreSaved();
+
+    await resumePendingSessions();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        account: 'alice@gmail.com',
+        model: 'claude-sonnet-4-6',
+        cwd: '/Users/me/a',
+        resume: 'conv-1',
+        proxy: 'socks5://127.0.0.1:1080',
+      }),
+      expect.any(Function),
+    );
+    expect(sessions().some((session) => session.id === 's1')).toBe(false);
+    expect(sessions().find((session) => session.id === 's2')).toMatchObject({ exitCode: null });
+    expect(sessions().find((session) => session.id !== 's2')?.exitCode).toBeUndefined();
+    expect(loadPendingResume()).toEqual([]);
+
+    await resumePendingSessions();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a failed session as an ended placeholder and still continues the others', async () => {
+    localStorage.setItem(
+      'agy.sessions',
+      JSON.stringify([
+        {
+          id: 'bad',
+          title: '坏会话',
+          cwd: '/missing',
+          account: 'alice@gmail.com',
+          model: '',
+          conversationId: 'conv-bad',
+          lastAccount: 'alice@gmail.com',
+        },
+        {
+          id: 'good',
+          title: '好会话',
+          cwd: '/Users/me/demo',
+          account: 'bob.work@gmail.com',
+          model: '',
+          conversationId: 'conv-good',
+          lastAccount: 'bob.work@gmail.com',
+        },
+      ]),
+    );
+    savePendingResume(['bad', 'good']);
+    const bridge = installBridge();
+    const create = vi.spyOn(bridge, 'createSession');
+    await useSessions.getState().restoreSaved();
+
+    await resumePendingSessions();
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(sessions().find((session) => session.id === 'bad')).toMatchObject({ exitCode: null });
+    expect(sessions().some((session) => session.id === 'good')).toBe(false);
+    expect(sessions().find((session) => session.id !== 'bad')?.exitCode).toBeUndefined();
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['找不到工作目录']);
+    expect(loadPendingResume()).toEqual([]);
+  });
+
+  it('does not resume a session the backend still runs after a window reload', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    const id = await useSessions.getState().start(OPTIONS);
+    await vi.advanceTimersByTimeAsync(1000);
+    savePendingResume([id]);
+    const create = vi.spyOn(bridge, 'createSession');
+    useSessions.setState(useSessions.getInitialState(), true);
+    await useSessions.getState().restoreSaved();
+
+    await resumePendingSessions();
+
+    expect(create).not.toHaveBeenCalled();
+    expect(sessions()).toHaveLength(1);
+    expect(sessions()[0]).toMatchObject({ id, exitCode: undefined });
+    expect(loadPendingResume()).toEqual([]);
+    stop();
   });
 });
 

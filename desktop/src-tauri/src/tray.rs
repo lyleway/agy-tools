@@ -8,6 +8,7 @@
 // - update: 更新托盘图标的提示文字（悬浮窗在打开时自行同步）
 // - handle_window_event: 处理悬浮窗失焦自动隐藏与关闭拦截
 // - show_main_window: 唤起主窗口（还原最小化、显示并聚焦）
+// - request_quit: 收起悬浮窗，唤起主窗口并让它执行统一的退出确认流程
 // [POS] 状态栏托盘。左键点击图标弹出精美的账号额度悬浮卡片，右键提供快捷菜单。
 
 use serde::Deserialize;
@@ -36,6 +37,16 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+/// The main window owns the quit confirmation and auto-resume choice, so tray entry points
+/// bring it forward and hand the request over instead of quitting directly.
+pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(TRAY_WINDOW_LABEL) {
+        let _ = window.hide();
+    }
+    show_main_window(app);
+    let _ = app.emit("menu", "quit");
 }
 
 fn ensure_tray_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::WebviewWindow<R>> {
@@ -157,8 +168,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
                 let _ = app.emit("menu", "accounts");
             }
             "tray-quit" => {
-                show_main_window(app);
-                let _ = app.emit("menu", "quit");
+                request_quit(app);
             }
             _ => {}
         })

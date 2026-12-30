@@ -108,6 +108,7 @@ interface Commands {
   close_session: { args: { id: string }; result: undefined };
   running_sessions: { args: undefined; result: number };
   quit_app: { args: undefined; result: undefined };
+  request_quit: { args: undefined; result: undefined };
   show_main: { args: undefined; result: undefined };
   update_tray: { args: { summary: TraySummary }; result: undefined };
   check_update: { args: undefined; result: ReleaseUpdate | null };
@@ -246,6 +247,7 @@ export const tauriBridge: Bridge = {
   },
   runningSessions: () => call('running_sessions'),
   quit: () => call('quit_app'),
+  requestQuit: () => call('request_quit'),
   showMain: () => call('show_main'),
   updateTray: (summary) => call('update_tray', { summary }),
   checkUpdate: () => call('check_update'),

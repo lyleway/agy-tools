@@ -249,6 +249,22 @@ describe('TrayPopover', () => {
     expect(follows('low-soon', 'full-later')).toBe(true);
   });
 
+  it('hands quitting to the main window so it can ask which sessions to continue', async () => {
+    const bridge = installBridge();
+    const requestQuit = vi.spyOn(bridge, 'requestQuit');
+    const quit = vi.spyOn(bridge, 'quit');
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('槽位：alice')).toBeInTheDocument();
+    });
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '退出' }));
+
+    expect(requestQuit).toHaveBeenCalledTimes(1);
+    expect(quit).not.toHaveBeenCalled();
+  });
+
   it('says on hover that the report leaves a window out', async () => {
     const quota: Quota = {
       state: 'ok',

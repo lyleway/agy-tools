@@ -175,6 +175,8 @@ export interface Bridge {
   closeSession: (id: string) => void;
   runningSessions: () => Promise<number>;
   quit: () => Promise<void>;
+  /** Brings the main window forward to run the shared quit confirmation flow (tray popover). */
+  requestQuit: () => Promise<void>;
   showMain?: () => Promise<void>;
   updateTray: (summary: TraySummary) => Promise<void>;
   checkUpdate: () => Promise<ReleaseUpdate | null>;

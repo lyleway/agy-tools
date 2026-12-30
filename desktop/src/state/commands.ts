@@ -6,17 +6,17 @@
  * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/migration::useMigration (POS: 从 agy-bar 迁移)
- * - state/prefs::saveLaunch (POS: 本地偏好)
+ * - state/prefs::saveLaunch, savePendingResume, takePendingResume (POS: 本地偏好)
  * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
  * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
  * - state/usage::useUsage (POS: 用量统计)
  * [OUTPUT]
  * - openNewSession / openAccounts / openAbout / openTerminalSettings / openUsage / openMigration /
- *   requestCloseSession / requestQuit: 打开对话框
- * - startSession / resumeSession: 启动、续接会话
+ *   requestCloseSession / requestQuit / quitNow: 打开对话框、退出应用
+ * - startSession / resumeSession / resumePendingSessions: 启动、续接会话，以及启动时自动续聊
  * - downloadUpdate / requestApplyUpdate / applyUpdateNow: 应用内下载并重启更新
  * - handleMenu: 响应菜单
- * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认与版本更新。
+ * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认、自动续聊与版本更新。
  */
 
 import { getBridge } from '../bridge';
@@ -24,7 +24,7 @@ import type { MenuAction } from '../bridge';
 import type { Session } from '../domain/types';
 import { useAccounts } from './accounts';
 import { useMigration } from './migration';
-import { saveLaunch } from './prefs';
+import { saveLaunch, savePendingResume, takePendingResume } from './prefs';
 import { isAlive, useSessions } from './sessions';
 import type { StartOptions } from './sessions';
 import { useTerminal } from './terminal';
@@ -68,11 +68,22 @@ export function requestCloseSession(id: string): void {
   else useSessions.getState().close(id);
 }
 
+/** Saves the chosen sessions and quits; a failed quit clears the choice so it cannot leak. */
+export async function quitNow(autoResumeIds: readonly string[] = []): Promise<void> {
+  savePendingResume(autoResumeIds);
+  try {
+    await getBridge().quit();
+  } catch (error) {
+    savePendingResume([]);
+    useUi.getState().notify(errorMessage(error), 'error');
+  }
+}
+
 export function requestQuit(): void {
   const ui = useUi.getState();
   if (ui.dialogs.some((dialog) => dialog.kind === 'quit')) return;
   if (useSessions.getState().sessions.some(isAlive)) ui.open({ kind: 'quit' });
-  else void getBridge().quit();
+  else void quitNow();
 }
 
 export async function downloadUpdate(): Promise<void> {
@@ -89,15 +100,17 @@ export async function downloadUpdate(): Promise<void> {
   }
 }
 
-export async function applyUpdateNow(): Promise<void> {
+export async function applyUpdateNow(autoResumeIds: readonly string[] = []): Promise<void> {
   const ui = useUi.getState();
   const current = ui.updateState;
   if (!current || current.kind !== 'ready') return;
   const { update } = current;
+  savePendingResume(autoResumeIds);
   ui.setUpdateState({ kind: 'restarting', update });
   try {
     await getBridge().applyUpdate();
   } catch (error) {
+    savePendingResume([]);
     useUi.getState().setUpdateState({ kind: 'error', update, message: errorMessage(error) });
   }
 }
@@ -115,10 +128,11 @@ export function requestApplyUpdate(): void {
 }
 
 /** Starts a session and remembers the choice for next time. */
-export async function startSession(options: StartOptions): Promise<void> {
+export async function startSession(options: StartOptions): Promise<string> {
   try {
-    await useSessions.getState().start(options);
+    const id = await useSessions.getState().start(options);
     saveLaunch(options);
+    return id;
   } catch (error) {
     useUi.getState().notify(errorMessage(error), 'error');
     throw error;
@@ -126,9 +140,9 @@ export async function startSession(options: StartOptions): Promise<void> {
 }
 
 /** Reopens a session's conversation, optionally on another account, replacing the session. */
-export async function resumeSession(session: Session, account: string): Promise<void> {
+export async function resumeSession(session: Session, account: string): Promise<string> {
   const conversation = session.status?.conversation_id ?? '';
-  await startSession({
+  const id = await startSession({
     account,
     model: session.model,
     cwd: session.cwd,
@@ -136,6 +150,30 @@ export async function resumeSession(session: Session, account: string): Promise<
     ...(session.proxy ? { proxy: session.proxy } : {}),
   });
   useSessions.getState().close(session.id);
+  return id;
+}
+
+/** Continues the sessions selected at the last quit or update restart, once per selection. */
+export async function resumePendingSessions(): Promise<void> {
+  const ids = takePendingResume();
+  if (ids.length === 0) return;
+  const selected = new Set(ids);
+  const targets = useSessions.getState().sessions.filter(
+    (session) =>
+      selected.has(session.id) &&
+      !isAlive(session) &&
+      (session.status?.conversation_id ?? '') !== '',
+  );
+  let firstResumed: string | undefined;
+  for (const session of targets) {
+    try {
+      const id = await resumeSession(session, session.account);
+      firstResumed ??= id;
+    } catch {
+      // startSession already showed the error; keep the ended placeholder for a manual retry.
+    }
+  }
+  if (firstResumed !== undefined) useSessions.getState().activate(firstResumed);
 }
 
 export function handleMenu(action: MenuAction): void {

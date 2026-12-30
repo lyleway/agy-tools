@@ -401,6 +401,10 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     },
     runningSessions: () => answer(live.size),
     quit: () => answer(undefined),
+    requestQuit: () => {
+      controls.emitMenu('quit');
+      return answer(undefined);
+    },
     updateTray: () => answer(undefined),
     checkUpdate: () => answer(options.update ?? null),
     prepareUpdate: (info) => answer(info.version),

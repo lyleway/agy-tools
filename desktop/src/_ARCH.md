@@ -11,7 +11,7 @@ UI layers communicate with the backend exclusively through `bridge` (Tauri bridg
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `App.test.tsx` | Test | Application lifecycle, sessions, menu actions, window behavior, and click handling. | — |
+| `App.test.tsx` | Test | Application lifecycle, sessions, menu actions, window behavior (including the quit confirmation's default-checked auto-resume choices, saving only the checked sessions and leaving them untouched on cancel), and click handling. | — |
 | `App.tsx` | Core | Root application component routing startup state vs. main workspace (sidebar, stage, dialogs, toasts), wiring backend events, quota timers, platform `⌘`/`Ctrl` `1…9` tab shortcuts, adaptive titlebar spacing, and macOS trackpad click fixes. | ✅ |
 | `main.tsx` | Helper | Frontend entrypoint loading ordered stylesheets and mounting `<App />` or `<TrayPopover />` into `#root`. | ✅ |
 | `bridge/` | Submodule | `bridge` — Backend bridge: sole boundary to backend via `types`, Tauri implementation (`tauri`), and browser mock (`mock`, `mock-data`). | [_ARCH.md](bridge/_ARCH.md) |

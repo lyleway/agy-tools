@@ -10,7 +10,7 @@
  * - state/accounts::isWindowActive, useAccounts (POS: 账号状态)
  * - state/appAuto::useAppAuto (POS: 桌面应用自动换号)
  * - platform/env::isMacOS (POS: 前端平台工具)
- * - state/commands::handleMenu, requestQuit (POS: 用户命令)
+ * - state/commands::handleMenu, requestQuit, resumePendingSessions (POS: 用户命令)
  * - state/migration::useMigration (POS: 从 agy-bar 迁移)
  * - state/proxy::useProxy (POS: 网络代理设置)
  * - state/sessions::useSessions (POS: 会话状态)
@@ -37,7 +37,7 @@ import type { ReleaseUpdate } from '../domain/updateCheck';
 import { isMacOS } from '../platform/env';
 import { isWindowActive, useAccounts } from './accounts';
 import { useAppAuto } from './appAuto';
-import { handleMenu, requestQuit } from './commands';
+import { handleMenu, requestQuit, resumePendingSessions } from './commands';
 import { useMigration } from './migration';
 import { useProxy } from './proxy';
 import { useSessions } from './sessions';
@@ -100,6 +100,7 @@ export async function boot(bridge: Bridge): Promise<void> {
     await useAccounts.getState().load();
     await useSessions.getState().restoreSaved();
     await useSessions.getState().refreshModels((id) => bridge.conversationModel(id));
+    await resumePendingSessions();
     ui.setBoot({ phase: 'ready' });
     void useAccounts.getState().refreshQuota(false);
     if (isMacOS()) {
