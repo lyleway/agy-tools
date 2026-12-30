@@ -14,6 +14,16 @@ beforeEach(() => {
   invoke.mockReset();
 });
 
+describe('requestQuit', () => {
+  it('hands quitting to the main window through the backend', async () => {
+    invoke.mockResolvedValue(undefined);
+
+    await expect(tauriBridge.requestQuit()).resolves.toBeUndefined();
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('request_quit', undefined);
+  });
+});
+
 describe('switchApp', () => {
   it('asks the backend, saying whether the user agreed to quit the app, and gives the outcome', async () => {
     invoke.mockResolvedValue({ status: 'reopened' });

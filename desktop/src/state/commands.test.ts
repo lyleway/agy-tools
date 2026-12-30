@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '../domain/types';
-import { loadLaunch, loadPendingResume, savePendingResume } from './prefs';
+import { loadLaunch, loadPendingResume, loadSavedSessions, savePendingResume } from './prefs';
 import { installBridge, resetApp } from '../test/harness';
 import {
   applyUpdateNow,
@@ -91,7 +91,7 @@ describe('requestCloseSession', () => {
 });
 
 describe('requestQuit', () => {
-  it('quits straight away when nothing is running and clears any pending choice', () => {
+  it('quits straight away when nothing is running, without consuming an unchosen pending list', () => {
     const bridge = installBridge();
     const quit = vi.spyOn(bridge, 'quit');
     savePendingResume(['old']);
@@ -100,7 +100,7 @@ describe('requestQuit', () => {
 
     expect(quit).toHaveBeenCalledTimes(1);
     expect(dialogs()).toEqual([]);
-    expect(loadPendingResume()).toEqual([]);
+    expect(loadPendingResume()).toEqual(['old']);
   });
 
   it('asks first when sessions are running, and only once', async () => {
@@ -127,13 +127,35 @@ describe('exit choices', () => {
     expect(loadPendingResume()).toEqual(['s1', 's2']);
   });
 
-  it('clears the choice and says why when quitting fails', async () => {
+  it('clears an explicitly chosen list when quitting fails, and says why', async () => {
     const bridge = installBridge();
     vi.spyOn(bridge, 'quit').mockRejectedValueOnce(new Error('退出失败'));
 
     await quitNow(['s1']);
 
     expect(loadPendingResume()).toEqual([]);
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['退出失败']);
+  });
+
+  it('records an empty explicit choice, meaning no session continues next time', async () => {
+    const bridge = installBridge();
+    const quit = vi.spyOn(bridge, 'quit').mockResolvedValue(undefined);
+    savePendingResume(['old']);
+
+    await quitNow([]);
+
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(loadPendingResume()).toEqual([]);
+  });
+
+  it('leaves an unchosen pending list alone when a direct quit fails', async () => {
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'quit').mockRejectedValueOnce(new Error('退出失败'));
+    savePendingResume(['old']);
+
+    await quitNow();
+
+    expect(loadPendingResume()).toEqual(['old']);
     expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['退出失败']);
   });
 
@@ -163,6 +185,24 @@ describe('exit choices', () => {
       update: RELEASE,
       message: '更新失败',
     });
+  });
+
+  it('keeps an unconsumed choice when updating without running sessions', async () => {
+    const RELEASE = {
+      version: '1.0.2',
+      url: 'https://github.com/lyleway/agy-tools/releases/tag/v1.0.2',
+      download_url:
+        'https://github.com/lyleway/agy-tools/releases/download/v1.0.2/Agy-Manager-macOS-arm64.tar.gz',
+      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    };
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'applyUpdate').mockResolvedValue(undefined);
+    useUi.getState().setUpdateState({ kind: 'ready', update: RELEASE });
+    savePendingResume(['s1']);
+
+    await applyUpdateNow();
+
+    expect(loadPendingResume()).toEqual(['s1']);
   });
 });
 
@@ -214,6 +254,17 @@ describe('resumePendingSessions', () => {
     expect(sessions().find((session) => session.id === 's2')).toMatchObject({ exitCode: null });
     expect(sessions().find((session) => session.id !== 's2')?.exitCode).toBeUndefined();
     expect(loadPendingResume()).toEqual([]);
+    expect(loadSavedSessions().some((session) => session.id === 's1')).toBe(false);
+    expect(loadSavedSessions()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          conversationId: 'conv-1',
+          account: 'alice@gmail.com',
+          model: 'claude-sonnet-4-6',
+          proxy: 'socks5://127.0.0.1:1080',
+        }),
+      ]),
+    );
 
     await resumePendingSessions();
     expect(create).toHaveBeenCalledTimes(1);
@@ -303,6 +354,16 @@ describe('resumeSession', () => {
     expect(sessions().map((item) => item.account)).toEqual(['carol@gmail.com']);
     expect(sessions().map((item) => item.proxy)).toEqual(['socks5://127.0.0.1:1080']);
     expect(sessions().some((item) => item.id === id)).toBe(false);
+    const resumed = sessions()[0] as Session;
+    expect(resumed.status).toBeNull();
+    expect(loadSavedSessions()).toEqual([
+      expect.objectContaining({
+        id: resumed.id,
+        conversationId: conversation,
+        account: 'carol@gmail.com',
+        proxy: 'socks5://127.0.0.1:1080',
+      }),
+    ]);
     stop();
   });
 

@@ -211,6 +211,24 @@ mod tests {
     use tauri::test::{mock_builder, mock_context, noop_assets};
     use tauri::Listener;
 
+    #[test]
+    fn request_quit_asks_the_main_window_to_run_the_shared_confirmation() {
+        let app = mock_builder()
+            .build(mock_context(noop_assets()))
+            .expect("mock app");
+        let heard = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&heard);
+        app.listen_any("menu", move |event| {
+            if event.payload() == "\"quit\"" {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+
+        request_quit(app.handle());
+
+        assert_eq!(heard.load(Ordering::SeqCst), 1);
+    }
+
     /// The popover pushes summaries too, so telling it about each push makes every reload of
     /// the popover start the next one.
     #[test]

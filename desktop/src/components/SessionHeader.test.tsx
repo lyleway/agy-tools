@@ -73,6 +73,23 @@ describe('SessionHeader account chip', () => {
     expect(screen.getByTitle('对话尚未开始，暂不可换号')).toBeInTheDocument();
   });
 
+  it('knows the conversation of a session reopened before its first status arrives', () => {
+    const session: Session = {
+      id: 's-1',
+      title: 'demo',
+      cwd: '/Users/me/demo',
+      account: 'auto:Pro',
+      model: '',
+      resumeConversationId: 'conv-1',
+      status: null,
+    };
+    render(<SessionHeader session={session} />);
+    expect(screen.getByRole('button', { name: /自动轮换/ })).toHaveAttribute(
+      'title',
+      '换个账号（原地续接，不重开终端）',
+    );
+  });
+
   it('shows the state of the session beside its title', () => {
     render(<SessionHeader session={runningSession('confirm')} />);
     expect(screen.getByText('待确认')).toBeInTheDocument();

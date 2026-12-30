@@ -3,6 +3,7 @@
  *
  * [INPUT]
  * - bridge::getBridge, MenuAction (POS: 后端桥入口)
+ * - domain/session::conversationOf (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/migration::useMigration (POS: 从 agy-bar 迁移)
@@ -21,6 +22,7 @@
 
 import { getBridge } from '../bridge';
 import type { MenuAction } from '../bridge';
+import { conversationOf } from '../domain/session';
 import type { Session } from '../domain/types';
 import { useAccounts } from './accounts';
 import { useMigration } from './migration';
@@ -68,13 +70,16 @@ export function requestCloseSession(id: string): void {
   else useSessions.getState().close(id);
 }
 
-/** Saves the chosen sessions and quits; a failed quit clears the choice so it cannot leak. */
-export async function quitNow(autoResumeIds: readonly string[] = []): Promise<void> {
-  savePendingResume(autoResumeIds);
+/**
+ * Quits, recording the user's session choice when one was made (an empty list included).
+ * A failed quit clears that choice; quitting without a new choice leaves an unconsumed one alone.
+ */
+export async function quitNow(autoResumeIds?: readonly string[]): Promise<void> {
+  if (autoResumeIds !== undefined) savePendingResume(autoResumeIds);
   try {
     await getBridge().quit();
   } catch (error) {
-    savePendingResume([]);
+    if (autoResumeIds !== undefined) savePendingResume([]);
     useUi.getState().notify(errorMessage(error), 'error');
   }
 }
@@ -100,17 +105,17 @@ export async function downloadUpdate(): Promise<void> {
   }
 }
 
-export async function applyUpdateNow(autoResumeIds: readonly string[] = []): Promise<void> {
+export async function applyUpdateNow(autoResumeIds?: readonly string[]): Promise<void> {
   const ui = useUi.getState();
   const current = ui.updateState;
   if (!current || current.kind !== 'ready') return;
   const { update } = current;
-  savePendingResume(autoResumeIds);
+  if (autoResumeIds !== undefined) savePendingResume(autoResumeIds);
   ui.setUpdateState({ kind: 'restarting', update });
   try {
     await getBridge().applyUpdate();
   } catch (error) {
-    savePendingResume([]);
+    if (autoResumeIds !== undefined) savePendingResume([]);
     useUi.getState().setUpdateState({ kind: 'error', update, message: errorMessage(error) });
   }
 }
@@ -141,7 +146,7 @@ export async function startSession(options: StartOptions): Promise<string> {
 
 /** Reopens a session's conversation, optionally on another account, replacing the session. */
 export async function resumeSession(session: Session, account: string): Promise<string> {
-  const conversation = session.status?.conversation_id ?? '';
+  const conversation = conversationOf(session);
   const id = await startSession({
     account,
     model: session.model,
@@ -162,7 +167,7 @@ export async function resumePendingSessions(): Promise<void> {
     (session) =>
       selected.has(session.id) &&
       !isAlive(session) &&
-      (session.status?.conversation_id ?? '') !== '',
+      conversationOf(session) !== '',
   );
   let firstResumed: string | undefined;
   for (const session of targets) {

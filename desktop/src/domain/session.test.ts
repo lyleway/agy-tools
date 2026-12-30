@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   connectionProblemOf,
+  conversationOf,
   currentAccount,
   displayStateOf,
   isMidTurn,
@@ -119,6 +120,27 @@ describe('sessionTitle', () => {
     expect(sessionTitle(session({ status: status('running', '', { title: '优化会话列表' }) }))).toBe(
       '优化会话列表',
     );
+  });
+});
+
+describe('conversationOf', () => {
+  it('prefers the conversation reported by status', () => {
+    expect(
+      conversationOf(
+        session({
+          status: status('running', '', { conversation_id: 'conv-reported' }),
+          resumeConversationId: 'conv-resume',
+        }),
+      ),
+    ).toBe('conv-reported');
+  });
+
+  it('falls back to the conversation asked for while reopening before any status arrives', () => {
+    expect(conversationOf(session({ resumeConversationId: 'conv-resume' }))).toBe('conv-resume');
+    expect(conversationOf(session({ status: status('running'), resumeConversationId: 'conv-resume' }))).toBe(
+      'conv-resume',
+    );
+    expect(conversationOf(session())).toBe('');
   });
 });
 

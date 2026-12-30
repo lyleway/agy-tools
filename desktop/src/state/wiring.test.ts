@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBridge, resetApp } from '../test/harness';
 import { useAccounts } from './accounts';
+import { loadPendingResume, savePendingResume } from './prefs';
 import { useProxy } from './proxy';
 import { useSessions } from './sessions';
 import { useUi } from './ui';
@@ -90,6 +91,46 @@ describe('boot', () => {
     await boot(bridge);
 
     expect(useSessions.getState().sessions[0]?.model).toBe('claude-sonnet-5-5-high');
+  });
+
+  it('continues the sessions chosen at the last exit with their refreshed models before opening', async () => {
+    localStorage.setItem(
+      'agy.sessions',
+      JSON.stringify([
+        {
+          id: 's-old',
+          title: '旧会话',
+          cwd: '/Users/me/demo',
+          account: 'auto:Pro',
+          model: '',
+          conversationId: 'conv-old',
+          lastAccount: 'alice@gmail.com',
+        },
+      ]),
+    );
+    savePendingResume(['s-old']);
+    const bridge = installBridge({
+      conversationModels: { 'conv-old': 'claude-sonnet-5-5-high' },
+    });
+    const create = vi.spyOn(bridge, 'createSession');
+
+    await boot(bridge);
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        account: 'auto:Pro',
+        model: 'claude-sonnet-5-5-high',
+        cwd: '/Users/me/demo',
+        resume: 'conv-old',
+      }),
+      expect.any(Function),
+    );
+    expect(useSessions.getState().sessions).toHaveLength(1);
+    expect(useSessions.getState().sessions[0]?.id).not.toBe('s-old');
+    expect(useSessions.getState().activeId).toBe(useSessions.getState().sessions[0]?.id);
+    expect(useSessions.getState().sessions[0]?.exitCode).toBeUndefined();
+    expect(loadPendingResume()).toEqual([]);
+    expect(bootState()).toEqual({ phase: 'ready' });
   });
 
   it('stops with the reason when something cannot be read', async () => {

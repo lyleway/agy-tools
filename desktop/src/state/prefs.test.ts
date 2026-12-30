@@ -99,6 +99,15 @@ describe('the sessions an older version saved as rotating in the whole pool', ()
 
     expect(loadSavedSessions()).toEqual([]);
   });
+
+  it('keep every saved tab, including more than a dozen, in order', () => {
+    const sessions = Array.from({ length: 16 }, (_, index) => saved(`s${String(index)}`, 'auto:Pro'));
+
+    saveSavedSessions(sessions);
+
+    expect(stored('sessions')).toEqual(sessions);
+    expect(loadSavedSessions()).toEqual(sessions);
+  });
 });
 
 describe('the sessions chosen to continue at the next launch', () => {

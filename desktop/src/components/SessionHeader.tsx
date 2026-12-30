@@ -9,8 +9,8 @@
  * - domain/format::localPart, tildePath (POS: 文案格式化)
  * - domain/palette::colorOf (POS: 账号配色)
  * - domain/proxy::maskProxyCredentials, proxyLabel (POS: 网络代理规则)
- * - domain/session::currentAccount, displayStateOf, isMidTurn, isRotating, modeLabel, needsUser
- *   (POS: 会话状态语义)
+ * - domain/session::conversationOf, currentAccount, displayStateOf, isMidTurn, isRotating, modeLabel,
+ *   needsUser (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - platform/env::modShortcut (POS: 前端平台工具)
  * - state/accounts::useAccounts (POS: 账号状态)
@@ -27,6 +27,7 @@ import { contextOf } from '../domain/context';
 import { localPart, tildePath } from '../domain/format';
 import { maskProxyCredentials, proxyLabel } from '../domain/proxy';
 import {
+  conversationOf,
   currentAccount,
   displayStateOf,
   isMidTurn,
@@ -51,7 +52,7 @@ function AccountChip({ session }: { session: Session }) {
   const account = currentAccount(session);
   const color = useAccounts((state) => colorOf(state.colors, account));
   const rotating = isRotating(session);
-  const conversationId = session.status?.conversation_id ?? '';
+  const conversationId = conversationOf(session);
   const display = displayStateOf(session);
   const busy = isMidTurn(display);
   const alive = session.exitCode === undefined;

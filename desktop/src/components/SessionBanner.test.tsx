@@ -98,6 +98,33 @@ describe('SessionBanner connectionProblem', () => {
     expect(updated && connectionProblemOf(updated)).toBeNull();
   });
 
+  it('continues an ended conversation being reopened before its first status arrives', async () => {
+    const bridge = installBridge();
+    const session: Session = {
+      id: 's-1',
+      title: 'demo',
+      cwd: '/Users/me/demo',
+      account: 'auto:Pro',
+      model: 'gemini-4-neon-high',
+      resumeConversationId: 'conv-42',
+      status: null,
+      exitCode: null,
+    };
+    useSessions.setState({ sessions: [session], activeId: session.id });
+    const createSpy = vi.spyOn(bridge, 'createSession');
+    const user = userEvent.setup();
+
+    render(<SessionBanner session={session} />);
+    await user.click(screen.getByRole('button', { name: '继续这个对话' }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ resume: 'conv-42' }),
+        expect.any(Function),
+      );
+    });
+  });
+
   it('preserves session proxy across account switch and network reconnect', async () => {
     const bridge = installBridge();
     await useAccounts.getState().load();

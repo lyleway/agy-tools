@@ -3,8 +3,8 @@
  * - bridge::getBridge (POS: 后端桥入口)
  * - domain/format::folderName, localPart (POS: 文案格式化)
  * - domain/rotation::autoGroup (POS: 轮换分组)
- * - domain/session::currentAccount, displayStateOf, isMidTurn, isRotating, isWorking, needsUser,
- *   phaseOf, sessionTitle (POS: 会话状态语义)
+ * - domain/session::conversationOf, currentAccount, displayStateOf, isMidTurn, isRotating, isWorking,
+ *   needsUser, phaseOf, sessionTitle (POS: 会话状态语义)
  * - domain/types::Session, SessionStatus (POS: 领域类型)
  * - state/prefs::loadSavedSessions, loadTerminalAppearance, loadTerminalFontSize, loadTerminalGpu,
  *   saveSavedSessions (POS: 本地偏好)
@@ -25,6 +25,7 @@ import { getBridge } from '../bridge';
 import { folderName, localPart } from '../domain/format';
 import { autoGroup } from '../domain/rotation';
 import {
+  conversationOf,
   currentAccount,
   displayStateOf,
   isMidTurn,
@@ -89,7 +90,7 @@ const closed = new Set<string>();
 const persistSessions = (sessions: readonly Session[]): void => {
   const saved: SavedSession[] = [];
   for (const session of sessions) {
-    const conversationId = session.status?.conversation_id ?? '';
+    const conversationId = conversationOf(session);
     if (conversationId === '') continue;
     saved.push({
       id: session.id,
@@ -167,6 +168,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
             account: options.account,
             model: options.model,
             ...(proxy !== '' ? { proxy } : {}),
+            ...(options.resume ? { resumeConversationId: options.resume } : {}),
             status: null,
           },
         ],
@@ -289,6 +291,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
           account: item.account,
           model: item.model,
           ...(item.proxy ? { proxy: item.proxy } : {}),
+          resumeConversationId: item.conversationId,
           exitCode: null,
           status: {
             mode: autoGroup(item.account) === null ? 'pinned' : 'auto',
@@ -365,7 +368,7 @@ export const useSessions = create<SessionsState>()((set, get) => {
       const restored = get().sessions;
       const found = await Promise.all(
         restored.map(async (session): Promise<[string, string]> => {
-          const conversation = session.status?.conversation_id ?? '';
+          const conversation = conversationOf(session);
           if (conversation === '') return [session.id, ''];
           try {
             return [session.id, (await lookup(conversation)).trim()];

@@ -205,8 +205,6 @@ export interface SavedSession {
   lastAccount: string;
 }
 
-const MAX_SAVED_SESSIONS = 12;
-
 function isSavedSession(value: unknown): value is SavedSession {
   if (typeof value !== 'object' || value === null) return false;
   const item = value as Record<string, unknown>;
@@ -232,7 +230,7 @@ export const loadSavedSessions = (): SavedSession[] =>
     account: migrateStoredTarget(session.account),
   }));
 export const saveSavedSessions = (sessions: readonly SavedSession[]): void => {
-  write('sessions', sessions.slice(0, MAX_SAVED_SESSIONS));
+  write('sessions', sessions);
 };
 
 /** Ids of the sessions the user chose to continue automatically at the next launch. */

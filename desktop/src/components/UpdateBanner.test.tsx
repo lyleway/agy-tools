@@ -134,6 +134,37 @@ describe('UpdateBanner', () => {
     expect(loadPendingResume()).toEqual([second]);
   });
 
+  it('checks a conversation reopened before its first status arrives', async () => {
+    const bridge = installBridge({ update: RELEASE });
+    const apply = vi.spyOn(bridge, 'applyUpdate').mockResolvedValue(undefined);
+    await useSessions.getState().start({
+      account: 'auto:Pro',
+      model: '',
+      cwd: '/Users/me/demo',
+      resume: 'conv-existing',
+    });
+    useUi.getState().setUpdateState({ kind: 'ready', update: RELEASE });
+
+    render(
+      <>
+        <UpdateBanner />
+        <DialogHost />
+      </>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '重启并更新' }));
+    const dialog = screen.getByRole('dialog', { name: '重启并更新到 v1.0.2？' });
+    const box = within(dialog).getByRole('checkbox');
+    expect(box).toBeEnabled();
+    expect(box).toBeChecked();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '重启并更新' }));
+    await waitFor(() => {
+      expect(apply).toHaveBeenCalledTimes(1);
+    });
+    expect(loadPendingResume()).toHaveLength(1);
+  });
+
   it('shows retry and dismiss when downloading fails, with no manual download fallback', async () => {
     const bridge = installBridge({ update: RELEASE });
     const prepare = vi

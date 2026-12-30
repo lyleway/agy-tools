@@ -2,6 +2,7 @@
  * [INPUT]
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Dialog::Dialog (POS: 对话框外壳)
+ * - domain/session::conversationOf (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::applyUpdateNow, quitNow (POS: 用户命令)
@@ -14,6 +15,7 @@
  */
 
 import { useState } from 'react';
+import { conversationOf } from '../../domain/session';
 import type { Session } from '../../domain/types';
 import { useAccounts } from '../../state/accounts';
 import { applyUpdateNow, quitNow } from '../../state/commands';
@@ -87,8 +89,6 @@ export function SwitchAppDialog({ email, inert }: { email: string; inert: boolea
     </Dialog>
   );
 }
-
-const conversationOf = (session: Session): string => session.status?.conversation_id ?? '';
 
 function useAutoResumeSelection() {
   const sessions = useSessions((state) => state.sessions);

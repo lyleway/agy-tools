@@ -173,6 +173,8 @@ export interface Session {
   model: string;
   /** Optional proxy URL configured for this session. */
   proxy?: string;
+  /** Conversation asked for when reopening a saved session, kept until status reports one. */
+  resumeConversationId?: string;
   status: SessionStatus | null;
   /** Set once the process has ended; `null` when it left no exit code. */
   exitCode?: number | null;

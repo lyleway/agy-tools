@@ -9,6 +9,7 @@
  * - phaseOf / displayStateOf / statePresentation: 会话处于生命周期的哪一段；显示状态；该状态的文案、色调与标记
  * - isWorking / isMidTurn / needsUser: 显示状态里：在干活；在一轮对话中途；等用户处理或出了错
  * - sessionTitle / currentAccount: 会话标题（核心报告的优先，否则用文件夹名）；会话此刻在用的账号
+ * - conversationOf: 会话的对话 id（核心状态里的优先，否则用续接时请求的对话 id）
  * - isRotating / modeLabel: 会话是否按轮换分组自动换号；「固定账号」或「自动轮换 · 分组名」的标签
  * - connectionProblemOf: 核心报告且用户没有忽略的连接问题
  * - reportsQuotaLimit: 一次状态汇报是否带来新的额度用尽消息
@@ -96,6 +97,11 @@ export function sessionTitle(session: Session): string {
 /** The account the session is on right now; empty while auto rotation has not chosen one. */
 export function currentAccount(session: Session): string {
   return session.status?.account || (isRotating(session) ? '' : session.account);
+}
+
+/** The conversation this session belongs to, from the latest status or the resume request. */
+export function conversationOf(session: Session): string {
+  return session.status?.conversation_id || session.resumeConversationId || '';
 }
 
 export function isRotating(session: Session): boolean {
