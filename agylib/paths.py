@@ -13,7 +13,7 @@
   KEYRING_UNAVAILABLE_MARKER / CLI_CONVERSATIONS_DIR / APP_CONVERSATIONS_DIR /
   HOOKS_FILE / APP_DAEMON_DIR: agy 本体、agy-auto 与 agy-core 启动脚本、钩子与守卫程序、agy
   自身数据与全局技能、两处对话库、桌面应用语言服务登记目录的位置
-- STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
+- STATE_DIR / CLI_SLOT_SEEDED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
   EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / WARMUP_FILE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN /
   HUD_BIN / JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE /
   STATS_LEDGER_FILE / USAGE_ACCOUNTS_FILE / STATS_LOCK_FILE / QUOTA_OBSERVATIONS_FILE:
@@ -83,7 +83,8 @@ HOOKS_FILE = REAL_GEMINI_DIR / "config/hooks.json"
 APP_DAEMON_DIR = REAL_GEMINI_DIR / "antigravity/daemon"
 
 STATE_DIR = _PATHS.state_dir
-CLI_MIGRATED_FLAG = STATE_DIR / "cli-slot-migrated"
+# Existing installations already have this marker under this file name; keep it stable.
+CLI_SLOT_SEEDED_FLAG = STATE_DIR / "cli-slot-migrated"
 PROBE_BIN_DIR = STATE_DIR / "probe-bin"
 LOCK_FILE = STATE_DIR / "slot.lock"
 # Held while the Antigravity app is being checked for a switch, so two managers never both do it.

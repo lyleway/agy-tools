@@ -42,8 +42,8 @@ from agylib._platform.win32_cred import WinCredKeychain
 from agylib.app_login import APP_LOGIN_ACCOUNT, APP_LOGIN_SERVICE
 from agylib.paths import (
     ACCOUNTS_FILE,
-    CLI_MIGRATED_FLAG,
     CLI_OAUTH_TOKEN_FILE,
+    CLI_SLOT_SEEDED_FLAG,
     KEYRING_UNAVAILABLE_MARKER,
     LOCK_FILE,
 )
@@ -135,15 +135,15 @@ class AccountStore:
             self._slot = FileTokenSlot(
                 CLI_OAUTH_TOKEN_FILE,
                 marker_path=KEYRING_UNAVAILABLE_MARKER,
-                migrate_once=self._migrate_initial_slot,
-                migrated_flag=CLI_MIGRATED_FLAG,
+                seed_once=self._seed_initial_slot,
+                seeded_flag=CLI_SLOT_SEEDED_FLAG,
                 lock_fn=self.locked,
             )
 
     def _is_held(self) -> bool:
         return bool(getattr(self._lock_state, "held", False))
 
-    def _migrate_initial_slot(self) -> str | None:
+    def _seed_initial_slot(self) -> str | None:
         """Seed the CLI file slot on first run from the app login, else the first roster backup.
 
         The IDE Keychain is read only, never written.

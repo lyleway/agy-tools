@@ -39,8 +39,7 @@ MAX_NAME_LENGTH = 24
 # An edit is one read and one write of a small file, so another one waits only a moment.
 _EDIT_WAIT_SECONDS = 5.0
 _EDIT_POLL_SECONDS = 0.02
-# The group accounts land in when nothing says otherwise: the first time the groups are read, and
-# when accounts come from another tool that rotated them.
+# The group accounts land in when nothing says otherwise: the first time groups are read.
 DEFAULT_GROUP = "默认"
 _MANUAL_ONLY_NAME = "agy-manual-only.txt"
 _NOT_SAVED = "没能保存分组设置，请确认磁盘可以写入后再试"

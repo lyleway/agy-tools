@@ -4,7 +4,7 @@ import {
   autoTarget,
   groupNames,
   membersOf,
-  migrateStoredTarget,
+  normalizeStoredTarget,
   switchableGroups,
   withAppAutoGroup,
 } from './rotation';
@@ -41,15 +41,15 @@ describe('autoTarget and autoGroup', () => {
   });
 });
 
-describe('migrateStoredTarget', () => {
+describe('normalizeStoredTarget', () => {
   it('reads the bare auto older versions stored as rotating in the group their pool became', () => {
-    expect(migrateStoredTarget('auto')).toBe('auto:默认');
-    expect(autoGroup(migrateStoredTarget('auto'))).toBe('默认');
+    expect(normalizeStoredTarget('auto')).toBe('auto:默认');
+    expect(autoGroup(normalizeStoredTarget('auto'))).toBe('默认');
   });
 
   it('leaves every other target as it was', () => {
     for (const target of ['alice@gmail.com', 'auto:Pro', 'auto:默认', 'auto:auto', 'Auto', '']) {
-      expect(migrateStoredTarget(target)).toBe(target);
+      expect(normalizeStoredTarget(target)).toBe(target);
     }
   });
 });

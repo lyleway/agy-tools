@@ -2,8 +2,8 @@
 
 agy reads the keychain slot once, at startup, so a session is pinned to an account by
 putting that login into the slot, starting agy, and waiting until agy's own log says it
-signed in as the expected e-mail. Only then is the slot given back: other tools (and other
-sessions starting at the same time) see the slot exactly as they left it.
+signed in as the expected e-mail. Only then is the slot given back: other sessions starting at
+the same time see the slot exactly as they left it.
 
 [INPUT]
 - agylib.accounts::AccountStore (POS: 账号与槽位仓库)

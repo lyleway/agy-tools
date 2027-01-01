@@ -66,7 +66,7 @@ _TAB_CELLS = 26
 
 
 class Activity(enum.Enum):
-    """What a session is doing, as the user would put it. The values are what other tools store."""
+    """What a session is doing, as the user would put it; the values are agy's own words."""
 
     STARTING = "starting"
     IDLE = "idle"

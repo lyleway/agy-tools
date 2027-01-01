@@ -190,7 +190,7 @@ def add_stats_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
     )
     stats.add_argument("--plain", action="store_true", help="print no colours")
     stats.add_argument(
-        "--json", action="store_true", help="print JSON, for scripts and other tools"
+        "--json", action="store_true", help="print JSON, for scripts and automation"
     )
     stats.add_argument(
         "--all-periods",

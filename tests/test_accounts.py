@@ -201,19 +201,19 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(slot_path.stat().st_mode & 0o777, 0o600)
         self.assertGreater(marker_path.stat().st_mtime, time.time() + 365 * 86400)
 
-    def test_day1_migration_runs_once_even_across_instances_after_clear(self) -> None:
-        slot_path = self.tmp / "migrated-slot" / "antigravity-oauth-token"
-        marker_path = self.tmp / "migrated-slot" / "cache" / "antigravity-keyring-unavailable"
+    def test_day1_seeding_runs_once_even_across_instances_after_clear(self) -> None:
+        slot_path = self.tmp / "seeded-slot" / "antigravity-oauth-token"
+        marker_path = self.tmp / "seeded-slot" / "cache" / "antigravity-keyring-unavailable"
         flag_path = self.tmp / "state" / "cli-slot-migrated"
         calls = 0
 
-        def migrate() -> str:
+        def seed() -> str:
             nonlocal calls
             calls += 1
             return make_token("ide@x.com")
 
         first = FileTokenSlot(
-            slot_path, marker_path=marker_path, migrate_once=migrate, migrated_flag=flag_path
+            slot_path, marker_path=marker_path, seed_once=seed, seeded_flag=flag_path
         )
         self.assertIsNotNone(first.read())
         self.assertEqual(calls, 1)
@@ -221,19 +221,19 @@ class StoreTest(unittest.TestCase):
         first.clear()
 
         second = FileTokenSlot(
-            slot_path, marker_path=marker_path, migrate_once=migrate, migrated_flag=flag_path
+            slot_path, marker_path=marker_path, seed_once=seed, seeded_flag=flag_path
         )
         self.assertIsNone(second.read())
         self.assertEqual(calls, 1)
 
-    def test_day1_migration_under_lock_prevents_concurrent_race(self) -> None:
+    def test_day1_seeding_under_lock_prevents_concurrent_race(self) -> None:
         slot_path = self.tmp / "race-slot" / "antigravity-oauth-token"
         marker_path = self.tmp / "race-slot" / "cache" / "antigravity-keyring-unavailable"
         flag_path = self.tmp / "race-state" / "cli-slot-migrated"
         store = AccountStore(FakeKeychain(), self.tmp / "race.lock")
         calls = 0
 
-        def slow_migrate() -> str:
+        def slow_seed() -> str:
             nonlocal calls
             calls += 1
             time.sleep(0.05)
@@ -242,15 +242,15 @@ class StoreTest(unittest.TestCase):
         slot_a = FileTokenSlot(
             slot_path,
             marker_path=marker_path,
-            migrate_once=slow_migrate,
-            migrated_flag=flag_path,
+            seed_once=slow_seed,
+            seeded_flag=flag_path,
             lock_fn=store.locked,
         )
         slot_b = FileTokenSlot(
             slot_path,
             marker_path=marker_path,
-            migrate_once=slow_migrate,
-            migrated_flag=flag_path,
+            seed_once=slow_seed,
+            seeded_flag=flag_path,
             lock_fn=store.locked,
         )
         barrier = threading.Barrier(2)

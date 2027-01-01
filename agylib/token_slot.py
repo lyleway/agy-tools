@@ -190,26 +190,26 @@ class FileTokenSlot:
         path: Path = CLI_OAUTH_TOKEN_FILE,
         *,
         marker_path: Path | None = None,
-        migrate_once: Callable[[], str | None] | None = None,
-        migrated_flag: Path | None = None,
+        seed_once: Callable[[], str | None] | None = None,
+        seeded_flag: Path | None = None,
         lock_fn: Callable[[], contextlib.AbstractContextManager[None]] | None = None,
     ) -> None:
         self.path = path
         self._marker_path = marker_path
-        self._migrate_once = migrate_once
-        self._migrated_flag = migrated_flag
+        self._seed_once = seed_once
+        self._seeded_flag = seeded_flag
         self._lock_fn = lock_fn
-        self._migrated = False
+        self._seeded = False
 
-    def _mark_migrated(self) -> None:
-        self._migrated = True
-        if self._migrated_flag is not None and not self._migrated_flag.exists():
+    def _mark_seeded(self) -> None:
+        self._seeded = True
+        if self._seeded_flag is not None and not self._seeded_flag.exists():
             with contextlib.suppress(OSError):
-                self._migrated_flag.parent.mkdir(parents=True, exist_ok=True)
-                self._migrated_flag.touch()
+                self._seeded_flag.parent.mkdir(parents=True, exist_ok=True)
+                self._seeded_flag.touch()
 
-    def _migration_done(self) -> bool:
-        return self._migrated or (self._migrated_flag is not None and self._migrated_flag.exists())
+    def _seeding_done(self) -> bool:
+        return self._seeded or (self._seeded_flag is not None and self._seeded_flag.exists())
 
     def _read_unlocked(self) -> str:
         try:
@@ -222,22 +222,22 @@ class FileTokenSlot:
     def read(self) -> str | None:
         raw = self._read_unlocked()
         if raw:
-            self._mark_migrated()
+            self._mark_seeded()
             return raw
-        if self._migration_done() or self._migrate_once is None:
+        if self._seeding_done() or self._seed_once is None:
             return None
         lock_ctx = self._lock_fn() if self._lock_fn is not None else contextlib.nullcontext()
         with lock_ctx:
             raw = self._read_unlocked()
             if raw:
-                self._mark_migrated()
+                self._mark_seeded()
                 return raw
-            if self._migration_done():
+            if self._seeding_done():
                 return None
-            seeded = self._migrate_once()
+            seeded = self._seed_once()
             if seeded:
                 return self.write(seeded)
-            self._mark_migrated()
+            self._mark_seeded()
         return None
 
     def write(self, raw: str) -> str:
@@ -245,7 +245,7 @@ class FileTokenSlot:
         if self._marker_path is not None:
             ensure_keyring_bypass_marker(self._marker_path)
         _atomic_write_private_text(self.path, normalized)
-        self._mark_migrated()
+        self._mark_seeded()
         verified = self.read()
         if verified != normalized:
             raise AccountError(_NOT_SAVED, "the CLI login file differs right after writing")
@@ -256,7 +256,7 @@ class FileTokenSlot:
             self.path.unlink(missing_ok=True)
         except OSError as exc:
             raise AccountError(_FILE_WRITE_FAILED, f"clearing {self.path} failed: {exc}") from exc
-        self._mark_migrated()
+        self._mark_seeded()
         if self.path.exists():
             raise AccountError(
                 _NOT_SAVED, "the CLI login file is still present right after clearing"

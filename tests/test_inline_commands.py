@@ -124,7 +124,6 @@ class NotOursTest(unittest.TestCase):
             "/usage",
             "/resume",
             "/my-own-skill now",
-            "/agy-bar swap 2",
             "/swapx",
             "/ swap",
             "//swap",

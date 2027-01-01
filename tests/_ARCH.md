@@ -91,7 +91,6 @@
 | `test_conversation_delete.py` | Test | Real deletion of one conversation: removes its database and sidecars, transcript folder, summary row, attribution records and ledger entry while keeping other conversations; refuses an invalid id and aborts before deleting content when the attribution lock is busy. | — |
 | `test_conversation_meta.py` | Test | Conversation ID, title, status, and error tracking from logs and summary databases. | — |
 | `test_curl_binary.py` | Test | The `curl` that fetches the release manifest: the system's own on POSIX whatever the search path holds, the one in `System32` on Windows when it is there and a search-path lookup when it is not. | — |
-| `test_docs.py` | Test | The documents of the repository and the help texts of `agy-core` tell what Agy 管家 does and name no other tool. | — |
 | `test_entrypoint.py` | Test | Verification of `bin/agy-core` behavior and Tauri bundling configuration. | — |
 | `test_events.py` | Test | Stop event and swap request parsing, classification (the account's own limit, the limit the Claude and GPT models share, an unrecognised wording), the reset time an error names, and incremental reading in the order written. | — |
 | `test_exhausted_wait.py` | Test | The all-exhausted wait timer: known deadline countdown and refresh, initial backoff and doubling cap without a reset time, reset-based failure falling back to initial backoff, and waiting for a later reset. | — |

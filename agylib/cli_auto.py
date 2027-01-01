@@ -135,13 +135,13 @@ def _launch(args: Sequence[str]) -> int:
         usage_accounts=AccountJournal(),
     )
     # An account outside every group, or alone in its group, is neither rotated to nor away from:
-    # the user chose it, so a session on it is plain agy. The slot is read once other tools have
-    # finished switching accounts, as it is for the agy about to start; a transient login must
-    # not decide this. An unreadable slot is left to the supervisor.
+    # the user chose it, so a session on it is plain agy. The slot is read once any switch under
+    # way has finished, as it is for the agy about to start; a transient login must not decide
+    # this. An unreadable slot is left to the supervisor.
     try:
         current = supervisor.settled_account()
     except KeyboardInterrupt:
-        # Cancelled while waiting for another tool; agy was never started.
+        # Cancelled while waiting for the slot; agy was never started.
         return _EXIT_INTERRUPTED
     peers = load_rotation_groups().peers(current)
     if current and not peers.others:

@@ -4,7 +4,7 @@
  *
  * [INPUT]
  * - domain/palette::ColorAssignments (POS: 账号配色)
- * - domain/rotation::migrateStoredTarget (POS: 轮换分组)
+ * - domain/rotation::normalizeStoredTarget (POS: 轮换分组)
  * - domain/session::normalizeSessionName (POS: 会话状态语义)
  * - terminal/theme::clampTerminalFontSize, TERMINAL_FONT_SIZE, TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
@@ -34,13 +34,13 @@
  *   （含用户自定义的会话名与可选的最近活跃时间）；读出的会话里，存储的裸 `auto` 已读作 `auto:默认`
  * - loadPendingResume / savePendingResume / takePendingResume: 下次启动时自动续聊的会话 id，只生效一次
  * [POS] 本地偏好。用 localStorage 记住上次的启动选择、最近用过的代理、账号颜色、会话栏与额度栏的宽度和显隐、
- *       终端外观与 GPU 绘制、是否不再提示迁移、待恢复的会话（含自定义会话名）与待自动续聊的会话；读不出来就用默认值，
+ *       终端外观与 GPU 绘制、待恢复的会话（含自定义会话名）与待自动续聊的会话；读不出来就用默认值，
  *       绝不阻止应用启动。保存下来的账号目标在这里统一读成带分组名的写法，下次保存时落盘的就是该写法。
  */
 
 import type { ColorAssignments } from '../domain/palette';
 import type { AccountSort } from '../domain/quota';
-import { migrateStoredTarget } from '../domain/rotation';
+import { normalizeStoredTarget } from '../domain/rotation';
 import { normalizeSessionName } from '../domain/session';
 import {
   clampTerminalFontSize,
@@ -235,7 +235,7 @@ export function loadLaunch(): LaunchPrefs {
   return {
     cwd: read('cwd', isString, ''),
     recent: read('recent', isStringArray, []),
-    account: migrateStoredTarget(read('account', isString, '')),
+    account: normalizeStoredTarget(read('account', isString, '')),
     model: read('model', isString, ''),
     recentProxies: read('recentProxies', isStringArray, []),
   };
@@ -314,7 +314,7 @@ export const loadSavedSessions = (): SavedSession[] =>
     const normalized = normalizeSessionName(customTitle ?? '');
     return {
       ...rest,
-      account: migrateStoredTarget(session.account),
+      account: normalizeStoredTarget(session.account),
       ...(normalized !== '' ? { customTitle: normalized } : {}),
     };
   });

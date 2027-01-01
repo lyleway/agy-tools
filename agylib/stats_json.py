@@ -1,4 +1,4 @@
-"""The usage report as JSON for scripts and other tools, with the per-account windows.
+"""The usage report as JSON for scripts and automation, with the per-account windows.
 
 [INPUT]
 - agylib.stats_ledger::Ledger (POS: 用量账本)
