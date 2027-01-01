@@ -2,7 +2,7 @@
 
 [INPUT] 无项目内依赖
 [OUTPUT]
-- parse_usage / Usage: 解析额度报告
+- UsageRow / parse_usage / Usage: 报告里的一行窗口数据与解析额度报告
 - percent_of: 0..1 比例换算成整数百分比
 - AccountQuota / Bucket: 单账号额度与各窗口额度
 - BUCKET_KEYS / BUCKET_LABELS: 四个额度窗口的键与显示名

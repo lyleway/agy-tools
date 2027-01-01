@@ -6,6 +6,7 @@
  * - domain/usage::UsageReport (POS: 用量报告的数据)
  * - domain/usageFormat::count, money, shortDate (POS: 用量数字的写法)
  * [OUTPUT]
+ * - Emptiness: 报告为空时的原因分类
  * - emptiness: 整份报告没有用量时，说明为什么
  * - periodRange: 一个时间范围的起止日期
  * - pendingNote / coverageNotes: 数字还不完整、没统计在内的部分

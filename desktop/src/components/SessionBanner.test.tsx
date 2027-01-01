@@ -52,6 +52,17 @@ describe('SessionBanner connectionProblem', () => {
     expect(screen.getByRole('status')).toHaveTextContent('分组「Pro」里的其它账号额度均不足，保持当前会话');
   });
 
+  it('opens Account Management focused on the session account from the auth banner', async () => {
+    installBridge();
+    const session = runningSession({ connection_problem: 'auth', connection_problem_at: 100 });
+    render(<SessionBanner session={session} />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: '账号管理' }));
+
+    expect(useUi.getState().dialogs).toEqual([{ kind: 'accounts', focus: 'alice@gmail.com' }]);
+  });
+
   it('offers account switch and accounts dialog on 401 auth failure', async () => {
     installBridge();
     const session = runningSession({ connection_problem: 'auth', connection_problem_at: 100 });

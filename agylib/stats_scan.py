@@ -10,7 +10,7 @@ and a long conversation stays a few dozen rows.
 
 [INPUT]
 - agylib.stats_records::ModelName, read_call, read_model_name (POS: 用量记录的含义)
-- agylib.stats_wire::WireError (POS: protobuf 字段读取)
+- agylib.stats_wire::WireError (POS: 用量统计的最底层)
 [OUTPUT]
 - BUCKET_MS / Row / AccountRows: 汇总的时间粒度、一行汇总与某个账号的全部汇总行
 - DatabaseUsage / Unreadable: 读出的用量，或读不了的原因（暂时的，还是格式不认识）

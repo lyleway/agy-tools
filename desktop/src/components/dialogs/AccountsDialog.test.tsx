@@ -1,11 +1,12 @@
-import { screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within, act, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { account, quotaOf, sampleSnapshot } from '../../bridge/mock-data';
 import type { Quota } from '../../domain/types';
-import { accountOf } from '../../state/accounts';
+import { accountOf, useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { card, openDialog } from '../../test/accountsDialog';
-import { resetApp } from '../../test/harness';
+import { installBridge, resetApp } from '../../test/harness';
+import { DialogHost } from '../DialogHost';
 
 beforeEach(() => {
   resetApp();
@@ -86,6 +87,28 @@ describe('AccountsDialog', () => {
     expect(within(card('carol@gmail.com')).getByText('无 Gemini 4 Neon, Gemini 4 Carbon')).toBeInTheDocument();
     expect(within(card('dave@gmail.com')).queryByText(/Gemini 4 Neon/)).not.toBeInTheDocument();
     expect(within(card('erin@gmail.com')).queryByText(/Gemini 4 Neon/)).not.toBeInTheDocument();
+  });
+
+  it('shows per-family warmup status on the account card', async () => {
+    const active = quotaOf({ gw: 80, g5: 80, cw: 80, c5: 80 });
+    const snapshot = {
+      slot_email: null,
+      accounts: [
+        account('alice@gmail.com', {
+          quota: active,
+          warmup: { gemini: { status: 'pending' }, claude: { status: 'warmed' } },
+        }),
+        account('bob.work@gmail.com', {
+          quota: active,
+          warmup: { claude: { status: 'warming' } },
+        }),
+      ],
+    };
+    await openDialog(snapshot);
+    const alice = within(card('alice@gmail.com'));
+    expect(alice.getByText('待预热')).toBeInTheDocument();
+    expect(alice.getByText('已自动预热')).toBeInTheDocument();
+    expect(within(card('bob.work@gmail.com')).getByText('预热中')).toBeInTheDocument();
   });
 
   it('counts the accounts and how many of them can use Gemini 4 Neon and Carbon', async () => {
@@ -340,5 +363,90 @@ describe('AccountsDialog', () => {
       Boolean(card(first).compareDocumentPosition(card(second)) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows('fine@gmail.com', 'spent@gmail.com')).toBe(true);
     expect(follows('spent@gmail.com', 'login@gmail.com')).toBe(true);
+  });
+});
+
+describe('locating an account', () => {
+  const scroll = vi.fn();
+  beforeEach(() => {
+    scroll.mockReset();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scroll,
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('scrolls to the account asked for and highlights it', async () => {
+    await openDialog(sampleSnapshot(), 'bob.work@gmail.com');
+
+    expect(card('bob.work@gmail.com')).toHaveClass('is-located');
+    expect(card('alice@gmail.com')).not.toHaveClass('is-located');
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+  });
+
+  it('does not scroll or highlight when opened without an account', async () => {
+    await openDialog();
+
+    expect(scroll).not.toHaveBeenCalled();
+    expect(card('alice@gmail.com')).not.toHaveClass('is-located');
+    expect(card('bob.work@gmail.com')).not.toHaveClass('is-located');
+  });
+
+  it('fades the highlight after a moment', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await openDialog(sampleSnapshot(), 'bob.work@gmail.com');
+    expect(card('bob.work@gmail.com')).toHaveClass('is-located');
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+
+    expect(card('bob.work@gmail.com')).not.toHaveClass('is-located');
+  });
+
+  it('jumps without smooth scrolling when reduced motion is preferred', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
+    await openDialog(sampleSnapshot(), 'bob.work@gmail.com');
+
+    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
+  });
+
+  it('follows the account again if a background refresh reorders the list while located', async () => {
+    const low = account('low@gmail.com', { quota: quotaOf({ gw: 0, g5: 0, cw: 10, c5: 10 }) });
+    const high = account('high@gmail.com', { quota: quotaOf({ gw: 90, g5: 90, cw: 90, c5: 90 }) });
+    await openDialog({ slot_email: null, accounts: [low, high] }, 'high@gmail.com');
+    expect(scroll).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      useAccounts.setState({
+        snapshot: {
+          slot_email: null,
+          accounts: [
+            account('low@gmail.com', { quota: quotaOf({ gw: 100, g5: 100, cw: 100, c5: 100 }) }),
+            high,
+          ],
+        },
+      });
+    });
+
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(card('high@gmail.com')).toHaveClass('is-located');
+  });
+
+  it('passes the focus from the dialog stack through DialogHost', async () => {
+    installBridge();
+    await useAccounts.getState().load();
+    useUi.getState().open({ kind: 'accounts', focus: 'bob.work@gmail.com' });
+    render(<DialogHost />);
+
+    expect(card('bob.work@gmail.com')).toHaveClass('is-located');
+    expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
   });
 });

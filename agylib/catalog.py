@@ -9,6 +9,7 @@ account whose list contains the session's model.
 - agylib.paths::MODELS_CACHE (POS: 文件路径常量)
 [OUTPUT]
 - ModelCatalog: 按账号查询、记录、合并与保存模型清单
+- Listing: 一个账号的模型清单记录（最近一次尝试、模型与连续失败次数）
 - parse_models: 解析 agy models 的输出
 - Model: 模型 id 与显示名
 [POS] 每账号模型清单。记录每个账号可选的模型（agy models 的结果）、取得时间与失败退避，并落盘缓存。

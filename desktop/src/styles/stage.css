@@ -1,10 +1,15 @@
 .stage {
   position: relative;
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   background: var(--bg-app);
+}
+/* With the session column hidden, macOS traffic lights overlay the top-left of the workbench. */
+.app--mac.is-left-collapsed .stage > :first-child {
+  padding-left: 86px;
 }
 .stage__titlebar {
   height: 46px;
@@ -31,24 +36,76 @@
 }
 .session-header__where {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 10px;
   min-width: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 .session-header__title {
-  overflow: hidden;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   max-width: 340px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
   font-size: 14px;
   font-weight: 650;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+.session-header__title:hover,
+.session-header__title:focus-visible {
+  background: var(--bg-hover);
+}
+.session-header__title-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.session-header__title svg {
+  flex: none;
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--fast) var(--ease);
+}
+.session-header__title:hover svg,
+.session-header__title:focus-visible svg {
+  opacity: 1;
+}
+.session-header__rename {
+  flex: 0 1 240px;
+  min-width: 0;
+  pointer-events: auto;
+}
+.session-header__rename .input {
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.session-header.is-compact .session-header__rename {
+  flex-basis: 180px;
+}
+.session-header.is-tight .session-header__rename {
+  flex-basis: 140px;
+}
 .session-header__path {
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 5px;
   min-width: 0;
+  max-width: 180px;
   padding: 3px 7px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -62,6 +119,7 @@
     color var(--fast) var(--ease);
 }
 .session-header__path span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -84,6 +142,82 @@
   align-items: center;
   gap: 8px;
   flex: none;
+}
+.session-header__chips > * {
+  flex: none;
+}
+.session-header__account {
+  min-width: 0;
+  max-width: 170px;
+}
+.session-header__account-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-header__account-text svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+.session-header__model {
+  min-width: 0;
+  max-width: 180px;
+}
+.session-header__model-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Densities for the three-column workspace: drop secondary chips before the title loses its room. */
+.session-header.is-compact {
+  gap: 12px;
+}
+.session-header.is-compact .session-header__title {
+  max-width: 180px;
+}
+.session-header.is-compact .session-header__path {
+  max-width: 90px;
+}
+.session-header.is-compact .session-header__chips {
+  gap: 6px;
+}
+.session-header.is-compact .session-header__account {
+  max-width: 145px;
+}
+.session-header.is-compact .session-header__model {
+  max-width: 105px;
+}
+.session-header.is-compact .session-header__proxy {
+  display: none;
+}
+.session-header.is-compact .session-header__appearance {
+  padding: 0 6px;
+}
+.session-header.is-compact .session-header__appearance-text {
+  display: none;
+}
+.session-header.is-tight {
+  gap: 10px;
+  padding: 0 10px 0 16px;
+}
+.session-header.is-tight .session-header__title {
+  max-width: 160px;
+}
+.session-header.is-tight .session-header__path,
+.session-header.is-tight .context {
+  display: none;
+}
+.session-header.is-tight .session-header__chips {
+  gap: 5px;
+}
+.session-header.is-tight .session-header__account {
+  max-width: 130px;
+}
+.session-header.is-tight .session-header__model {
+  max-width: 95px;
 }
 
 .session-banner {
@@ -166,6 +300,23 @@
 .terminal-host__frame.is-light .terminal-host__overlay {
   background: rgba(250, 251, 254, 0.88);
   color: #3a3d52;
+}
+.terminal-host__drop {
+  position: absolute;
+  inset: 10px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg-app) 78%, transparent);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  color: var(--accent-hover);
+  font-weight: 600;
+  pointer-events: none;
 }
 
 .term-search {

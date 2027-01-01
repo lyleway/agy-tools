@@ -6,11 +6,12 @@
 - agylib.probe_home::ProbeHome (POS: 探测专用配置目录)
 - agylib.quota::AccountQuota, parse_usage (POS: 额度模型与解析)
 [OUTPUT]
-- probe_account: 查一个账号的额度与（需要时）模型清单
+- probe_account: 查一个账号的额度与（需要时）模型清单，并在锁内执行可选的预热回调
 - usage_of: 只查一个账号的额度并返回 agy 的原始结果
 - quota_from_result / models_from_result: 把单次 agy 输出解析为结构化结果
 - ProbeResult: 一次探测的额度与模型清单
-[POS] 单账号探测。在该账号的私有配置目录里运行官方 agy，并把输出判定为额度状态与模型清单。
+[POS] 单账号探测。在该账号的私有配置目录里运行官方 agy，把输出判定为额度状态与模型清单，
+      并在持锁期间执行调用方的预热回调。
 """
 
 from __future__ import annotations
@@ -89,6 +90,8 @@ def probe_account(
     login_raw: str,
     *,
     models_due: Callable[[AccountQuota], bool],
+    warm: Callable[[ProbeHome, AccountQuota, tuple[Model, ...] | None], AccountQuota]
+    | None = None,
     on_wait: Callable[[], None] | None = None,
     still_due: Callable[[], bool] | None = None,
     cancel: threading.Event | None = None,
@@ -96,16 +99,24 @@ def probe_account(
     """Quota of the account behind `login_raw`, plus its model list when `models_due` says so.
 
     The quota is known before the list is asked for, so `models_due` can judge the list against
-    the models the quota names. `still_due` is asked once the home is held: another process may
-    have answered while this one waited for it, and then None is returned. Setting `cancel` ends
-    the probe with ProbeCancelledError.
+    the models the quota names. `warm`, when given, may run work needing the held home after the
+    quota and list are read and returns the quota to report. `still_due` is asked once the home is
+    held: another process may have answered while this one waited for it, and then None is
+    returned. Setting `cancel` ends the probe with ProbeCancelledError.
     """
     with home.exclusive(on_wait, cancel):
         if still_due is not None and not still_due():
             return None
         home.prepare(login_raw)
         quota = quota_from_result(_usage_with_retry(home, cancel))
-        if quota.status != "ok" or not models_due(quota):
+        if quota.status != "ok":
             return ProbeResult(quota)
-        models = models_from_result(probe.query_models(home.path, cancel))
-        return ProbeResult(quota, tuple(models) if models else None, models_fetched=True)
+        models: tuple[Model, ...] | None = None
+        models_fetched = False
+        if models_due(quota):
+            fetched = models_from_result(probe.query_models(home.path, cancel))
+            models = tuple(fetched) if fetched else None
+            models_fetched = True
+        if warm is not None:
+            quota = warm(home, quota, models)
+        return ProbeResult(quota, models, models_fetched)

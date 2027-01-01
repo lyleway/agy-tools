@@ -11,7 +11,7 @@
  * - familyOf / familyKeys / remaining / bucketPct / toneOf / unlistedWindowNote: 额度读取与无数据窗口的说明
  * - healthOf / selectable / isSpent / bestAccount / autoPick / orderByQuota / sortAccounts /
  *   weeklyResetAt / staleReason / verifyUrlOf:
- *   健康度、额度是否全部用尽、按权重与周额度重置紧迫度估算起始账号（界面预览，实际启动由核心
+ *   健康度、额度是否全部用尽、按权重/周额度最早到期估算起始账号（界面预览，实际启动由核心
  *   ranking 决定）、有额度优先或按周限重置时间排序、失败说明与账号验证链接
  * - AccountSort: 账号列表排序方式
  * - Tone / AccountHealth / StaleReason / HEALTH_TEXT: 额度档位、账号健康度、旧额度的失败说明与各健康度的说明文案
@@ -141,11 +141,10 @@ export function selectable(account: Account): boolean {
   return !REFUSED.includes(healthOf(account));
 }
 
-/** What the domain preview compares between accounts: weight, qualified quota, urgency, quota. */
+/** What the domain preview compares between accounts: weight, deadline, quota. */
 interface PickRank {
   weight: number;
-  qualified: boolean;
-  urgency: number;
+  deadline: number | null;
   pct: number;
 }
 
@@ -160,55 +159,53 @@ function weeklyDeadlineOf(key: QuotaKey, quota: Quota, now: number): number | nu
 }
 
 /**
- * Bottleneck quota per hour until the weekly budget holding it resets; 0 without a deadline.
- * A 5-hour reset only restores the rate at which the weekly budget can be spent.
+ * Earliest future weekly reset holding the account's bottleneck; null when none is known.
+ * A plan without a usable weekly window falls back to the bottleneck window's own reset.
  */
-function urgencyOf(quota: Quota, family: Family | null, now: number): number {
-  if (quota.state !== 'ok') return 0;
+function deadlineOf(quota: Quota, family: Family | null, now: number): number | null {
+  if (quota.state !== 'ok') return null;
   const shares: { key: QuotaKey; pct: number }[] = [];
   for (const key of family ? FAMILY_KEYS[family] : ALL_KEYS) {
     const pct = bucketPct(quota.buckets?.[key], now);
     if (pct !== null) shares.push({ key, pct });
   }
-  if (shares.length === 0) return 0;
+  if (shares.length === 0) return null;
   const bottleneck = Math.min(...shares.map((share) => share.pct));
-  if (bottleneck <= 0) return 0;
-  const hours: number[] = [];
+  if (bottleneck <= 0) return null;
+  const moments: number[] = [];
   for (const share of shares) {
     if (share.pct !== bottleneck) continue;
-    const deadline = weeklyDeadlineOf(share.key, quota, now);
-    if (deadline === null) return 0;
-    hours.push((deadline - now) / 3_600_000);
+    const moment = weeklyDeadlineOf(share.key, quota, now);
+    if (moment !== null) moments.push(moment);
   }
-  if (hours.length === 0) return 0;
-  return bottleneck / Math.min(...hours);
+  return moments.length > 0 ? Math.min(...moments) : null;
 }
 
 function rankOf(account: Account, family: Family | null, now: number): PickRank {
-  const pct = remaining(account.quota, family, now) ?? 0;
   return {
     weight: account.weight,
-    qualified: pct >= LOW_PCT,
-    urgency: urgencyOf(account.quota, family, now),
-    pct,
+    deadline: deadlineOf(account.quota, family, now),
+    pct: remaining(account.quota, family, now) ?? 0,
   };
 }
 
-/** Whether `candidate` beats `current` by weight, enough quota, expiry urgency, then quota. */
+/** Whether `candidate` beats `current` by weight, earliest deadline, then quota. */
 function better(candidate: PickRank, current: PickRank): boolean {
   if (candidate.weight !== current.weight) return candidate.weight > current.weight;
-  if (candidate.qualified !== current.qualified) return candidate.qualified;
-  if (candidate.urgency !== current.urgency) return candidate.urgency > current.urgency;
+  if (candidate.deadline !== current.deadline) {
+    if (candidate.deadline === null) return false;
+    if (current.deadline === null) return true;
+    return candidate.deadline < current.deadline;
+  }
   return candidate.pct > current.pct;
 }
 
 /**
  * The account of `pool` the domain preview prefers among those that can run `modelId`
  * (see `capable`; `everyone` is every listed account) and can be used; null when there is none.
- * The heavier account comes first, then one with enough quota (`LOW_PCT`), then the bottleneck
- * quota per hour until its family's weekly window resets, then more quota left; ties keep list
- * order. The core's actual start/handoff ranking (`ranking.py`) adds the six-hour earliest-reset
- * priority and cross-family failover.
+ * The heavier account comes first, then the earliest weekly reset, then more quota left; ties
+ * keep list order. The core's actual start/handoff ranking (`ranking.py`) uses the same order
+ * and adds cross-family failover.
  */
 export function bestAccount(
   pool: readonly Account[],

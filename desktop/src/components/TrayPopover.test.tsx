@@ -60,6 +60,26 @@ describe('TrayPopover', () => {
     expect(screen.getByText('明天续费')).toBeInTheDocument();
   });
 
+  it('shows each family warmup status in the tray card and keeps it while collapsed', async () => {
+    const snapshot = sampleSnapshot();
+    const alice = snapshot.accounts[0];
+    if (alice === undefined) throw new Error('sample snapshot has no alice');
+    alice.warmup = { claude: { status: 'warming' }, gemini: { status: 'warmed' } };
+    installBridge({ snapshot });
+    const user = userEvent.setup();
+
+    render(<TrayPopover />);
+    await waitFor(() => {
+      expect(screen.getByText('槽位：alice')).toBeInTheDocument();
+    });
+    expect(screen.getByText('预热中')).toBeInTheDocument();
+    expect(screen.getByText('已自动预热')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '收起 alice' }));
+    expect(screen.getByText('预热中')).toBeInTheDocument();
+    expect(screen.getByText('已自动预热')).toBeInTheDocument();
+  });
+
   it('allows collapsing and expanding account cards with compact summary', async () => {
     installBridge();
     const user = userEvent.setup();

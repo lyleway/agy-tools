@@ -6,7 +6,7 @@
 - agylib.inline_actions::Session (POS: 会话内账号命令的执行)
 - agylib.inline_accounts::Roster (POS: 会话内看到的账号)
 - agylib.inline_view::paint and the colours (POS: 会话内命令的文案与排版)
-- agylib.agy_bar_wiring::hooks_without_bar (POS: agy-bar 接入 agy 的位置；只在 /doctor 时才加载)
+- agylib.agy_bar_wiring::hooks_without_bar (POS: agy-bar 接入 agy 的位置)
 - agylib.paths::CLI_SKILLS_DIR, HOOK_BIN, HOOKS_FILE, HUD_FILE, TITLE_FILE (POS: 文件路径常量)
 - agylib.proxy::environment_proxy (POS: 代理设置)
 - agylib.proxy_address::mask (POS: 代理地址)

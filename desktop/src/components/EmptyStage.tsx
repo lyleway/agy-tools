@@ -36,7 +36,13 @@ export function EmptyStage() {
             }}>
               新建会话 <kbd className="empty-stage__kbd">{modShortcut('N')}</kbd>
             </Button>
-            <Button onClick={openAccounts}>管理账号</Button>
+            <Button
+              onClick={() => {
+                openAccounts();
+              }}
+            >
+              管理账号
+            </Button>
           </div>
         </>
       ) : (

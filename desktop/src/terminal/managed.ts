@@ -4,6 +4,7 @@
  *
  * [INPUT]
  * - platform/env::isMacOS (POS: 前端平台工具)
+ * - terminal/clipboard::decodeBase64Utf8, encodeBase64Utf8, MEDIA_PASTE_KEY (POS: 终端剪贴板工具)
  * - terminal/geometry::Grid (POS: 终端尺寸估算)
  * - terminal/gpu::GpuRenderer (POS: 终端 GPU 渲染)
  * - terminal/search::findBufferMatches, SearchMatch (POS: 终端搜索)
@@ -16,13 +17,15 @@
  *   开关一次应用到所有终端
  * - TerminalIo / TerminalOptions: 终端接口与配置项
  * [POS] 托管终端。每个会话一个 xterm 实例并放在 React 之外，使视图出现前的输出与后台会话的滚动内容
- *       都不丢失，并提供搜索、字号、主题与滚动控制；屏幕上的那一个终端交给 GPU 绘制，其余用 DOM 渲染器。
+ *       都不丢失，并提供搜索、字号、主题、滚动控制、媒体粘贴（Ctrl+V）、OSC 52 剪贴板读写与 OSC 9 通知；
+ *       屏幕上的那一个终端交给 GPU 绘制，其余用 DOM 渲染器。
  */
 
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import { isMacOS } from '../platform/env';
+import { decodeBase64Utf8, encodeBase64Utf8, MEDIA_PASTE_KEY } from './clipboard';
 import type { Grid } from './geometry';
 import { GpuRenderer } from './gpu';
 import { findBufferMatches, type SearchMatch } from './search';
@@ -38,6 +41,12 @@ export interface TerminalIo {
   send: (data: string) => void;
   resize: (cols: number, rows: number) => void;
   openLink: (url: string) => void;
+  /** Stores text the terminal program copies with OSC 52. */
+  writeClipboard?: (text: string) => void;
+  /** Reads clipboard text for an OSC 52 query; empty when unavailable. */
+  readClipboard?: () => Promise<string>;
+  /** Shows an OSC 9 terminal notification from the running program. */
+  notify?: (message: string) => void;
 }
 
 export interface TerminalOptions {
@@ -84,6 +93,17 @@ export class ManagedTerminal {
         io.openLink(url);
       }),
     );
+    this.terminal.parser.registerOscHandler(52, (data) => {
+      this.handleClipboardOsc(data);
+      return true;
+    });
+    this.terminal.parser.registerOscHandler(9, (data) => {
+      if (!data.startsWith('4;')) {
+        const message = data.trim();
+        if (message !== '') this.io.notify?.(message);
+      }
+      return true;
+    });
     this.terminal.attachCustomKeyEventHandler((event) => {
       // On Windows, let Ctrl+C copy when text is selected, otherwise preserve SIGINT (\x03).
       if (
@@ -224,6 +244,34 @@ export class ManagedTerminal {
     if (this.disposed || text === '') return;
     if (this.opened) this.terminal.paste(text);
     else this.io.send(text);
+  }
+
+  /** Sends Ctrl+V so agy attaches the image, video or files on the system clipboard itself. */
+  pasteMedia(): void {
+    if (!this.disposed) this.io.send(MEDIA_PASTE_KEY);
+  }
+
+  private handleClipboardOsc(data: string): void {
+    const separator = data.indexOf(';');
+    if (separator < 0) return;
+    const selection = data.slice(0, separator);
+    if (selection !== '' && selection !== 'c') return;
+    const payload = data.slice(separator + 1);
+    if (payload === '') return;
+    if (payload === '?') {
+      const read = this.io.readClipboard;
+      if (!read) return;
+      void read()
+        .then((text) => {
+          if (this.disposed) return;
+          const base64 = encodeBase64Utf8(text);
+          this.io.send(`\x1b]52;${selection === '' ? 'c' : selection};${base64}\x07`);
+        })
+        .catch(() => undefined);
+      return;
+    }
+    const text = decodeBase64Utf8(payload);
+    if (text !== null) this.io.writeClipboard?.(text);
   }
 
   private syncGpu(): void {

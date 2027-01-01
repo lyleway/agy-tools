@@ -50,6 +50,7 @@ describe('the context chip', () => {
     expect(screen.getByRole('button', OPEN)).toHaveAttribute('aria-expanded', 'true');
     expect(within(card).getByText('1.4万')).toBeInTheDocument();
     expect(within(card).getByText('/ 51.2万')).toBeInTheDocument();
+    expect(within(card).getByText('占自动压缩线')).toBeInTheDocument();
     expect(within(card).getByText('3%')).toBeInTheDocument();
     expect(within(card).getByText('充裕')).toBeInTheDocument();
     expect(within(card).getByText('距自动压缩线')).toBeInTheDocument();

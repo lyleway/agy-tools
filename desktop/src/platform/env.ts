@@ -3,6 +3,7 @@
  *
  * [INPUT] 无项目内依赖
  * [OUTPUT]
+ * - ModifierKeyState: 主修饰键状态
  * - isMacOS / isPrimaryMod / modShortcut: 跨平台主修饰键判定与快捷键标签生成
  * [POS] 前端平台工具。统一识别 macOS (`⌘`) 与 Windows (`Ctrl+`)，避免组件硬编码修饰键。
  */

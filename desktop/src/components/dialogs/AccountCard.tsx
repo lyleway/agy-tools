@@ -7,11 +7,12 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - components/ui/QuotaBar::QuotaBar (POS: 额度条)
  * - components/ui/TierBadge::TierBadge (POS: 会员等级徽标)
- * - components/dialogs/AccountQuotaEstimate::AccountQuotaEstimate (POS: 卡片里的实验性额度估算)
- * - components/dialogs/AccountSubscription::AccountSubscriptionPanel (POS: 卡片里的订阅与付款)
+ * - components/dialogs/AccountQuotaEstimate::AccountQuotaEstimate (POS: 账号额度估算)
+ * - components/dialogs/AccountSubscription::AccountSubscriptionPanel (POS: 账号订阅与支付)
  * - components/dialogs/AccountTraits::AccountTraits (POS: 卡片里的别名与权重)
  * - components/dialogs/AppAccount::AppInUseNote, AppInUseTag, UseInAppButton (POS: 卡片里的 Antigravity 桌面应用部分)
  * - components/dialogs/GroupPicker::GroupPicker (POS: 轮换分组选择)
+ * - components/ui/WarmupBadge::WarmupBadge (POS: 预热状态标签)
  * - domain/format::localPart, resetLabel (POS: 文案格式化)
  * - domain/gemini4::hasGemini4, isGemini4, modelsOf (POS: Gemini 4 Neon, Gemini 4 Carbon 支持判定)
  * - domain/quota::bucketPct, FAMILIES, FAMILY_LABEL, familyKeys, HEALTH_TEXT, healthOf, remaining,
@@ -20,12 +21,14 @@
  * - domain/region::REGION_MARK, regionOf, RESTRICTED_NOTE (POS: 账号地区)
  * - domain/subscription::renewalReminder (POS: 账号订阅档案)
  * - domain/types::Account, Family (POS: 领域类型)
+ * - domain/warmup::warmupStateOf (POS: 每周额度预热状态)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AccountCard: 账号卡片
- * [POS] 账号卡片。一个账号的卡片：会员类型、续费提醒与地区受限提示、Gemini 4 Neon/Carbon 标记、各家族额度、
- *       轮换分组、别名与权重、订阅与付款信息、Antigravity 桌面应用的使用标记与切换、重新登录与移除。
+ * [POS] 账号卡片。一个账号的卡片：会员类型、续费提醒与地区受限提示、Gemini 4 Neon/Carbon 标记、
+ *       各家族额度与待预热/预热中/已自动预热状态、轮换分组、别名与权重、订阅与付款信息、
+ *       Antigravity 桌面应用的使用标记与切换、重新登录与移除；被定位时短暂高亮。
  */
 
 import { Fragment, useState } from 'react';
@@ -49,6 +52,7 @@ import {
 import { REGION_MARK, RESTRICTED_NOTE, regionOf } from '../../domain/region';
 import { renewalReminder } from '../../domain/subscription';
 import type { Account, Family } from '../../domain/types';
+import { warmupStateOf } from '../../domain/warmup';
 import { useAccounts } from '../../state/accounts';
 import { useUi } from '../../state/ui';
 import { Avatar } from '../ui/Avatar';
@@ -57,6 +61,7 @@ import { Gemini4Badge } from '../ui/Gemini4Badge';
 import { Icon } from '../ui/Icon';
 import { QuotaBar } from '../ui/QuotaBar';
 import { TierBadge } from '../ui/TierBadge';
+import { WarmupBadge } from '../ui/WarmupBadge';
 import { AccountQuotaEstimate } from './AccountQuotaEstimate';
 import { AccountSubscriptionPanel } from './AccountSubscription';
 import { AccountTraits } from './AccountTraits';
@@ -107,7 +112,10 @@ function Quotas({ account, now }: { account: Account; now: number }) {
     <div className="quotas">
       {FAMILIES.map((family) => (
         <div key={family} className="quotas__family">
-          <span className="quotas__name">{FAMILY_LABEL[family]}</span>
+          <span className="quotas__name">
+            {FAMILY_LABEL[family]}
+            <WarmupBadge state={warmupStateOf(account, family, now)} now={now} />
+          </span>
           <Models names={modelsOf(account, family)} />
           <QuotaRow account={account} family={family} index={0} now={now} />
           <QuotaRow account={account} family={family} index={1} now={now} />
@@ -121,11 +129,14 @@ export function AccountCard({
   account,
   groups,
   now,
+  located = false,
 }: {
   account: Account;
   /** The rotation groups in use, to pick from. */
   groups: readonly string[];
   now: number;
+  /** Briefly highlight this card as the account Account Management was opened for. */
+  located?: boolean;
 }) {
   const remove = useAccounts((state) => state.remove);
   const openCountryPage = useAccounts((state) => state.openCountryPage);
@@ -148,7 +159,7 @@ export function AccountCard({
   const reminder = renewalReminder(account.subscription, now);
 
   return (
-    <li className="account-card">
+    <li className={`account-card${located ? ' is-located' : ''}`} data-account={account.email}>
       <div className="account-card__head">
         <Avatar email={account.email} size={32} />
         <div className="account-card__who">
@@ -172,6 +183,10 @@ export function AccountCard({
             )}
             <Gemini4Badge support={hasGemini4(account)} />
             {account.alias !== '' && <span className="account-card__alias">别名 {account.alias}</span>}
+            {collapsed &&
+              FAMILIES.map((family) => (
+                <WarmupBadge key={family} state={warmupStateOf(account, family, now)} now={now} />
+              ))}
             {collapsed && (
               <span className="account-card__summary">
                 {showQuota

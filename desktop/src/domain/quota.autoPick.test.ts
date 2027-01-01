@@ -65,7 +65,7 @@ describe('autoPick', () => {
     expect(autoPick([later, soon], GROUP, 'gemini', NOW)?.email).toBe('soon');
   });
 
-  it('keeps a far reset with little quota behind one with more quota', () => {
+  it('lets an earlier reset lift a smaller quota over a larger one', () => {
     const little = account('little', {
       quota: { state: 'ok', buckets: { gw: bucket(21, 100), g5: bucket(21, 100) } },
     });
@@ -73,10 +73,10 @@ describe('autoPick', () => {
       quota: { state: 'ok', buckets: { gw: bucket(90, 101), g5: bucket(90, 101) } },
     });
 
-    expect(autoPick([little, plenty], GROUP, 'gemini', NOW)?.email).toBe('plenty');
+    expect(autoPick([little, plenty], GROUP, 'gemini', NOW)?.email).toBe('little');
   });
 
-  it('does not let a low-quota account about to reset jump a qualified one', () => {
+  it('lets a low-quota account about to reset go first', () => {
     const nearlyEmpty = account('nearly-empty', {
       quota: { state: 'ok', buckets: { gw: bucket(10, 0.1), g5: bucket(10, 0.1) } },
     });
@@ -84,10 +84,10 @@ describe('autoPick', () => {
       quota: { state: 'ok', buckets: { gw: bucket(30, 100), g5: bucket(30, 100) } },
     });
 
-    expect(autoPick([nearlyEmpty, enough], GROUP, 'gemini', NOW)?.email).toBe('enough');
+    expect(autoPick([nearlyEmpty, enough], GROUP, 'gemini', NOW)?.email).toBe('nearly-empty');
   });
 
-  it('reads the urgency from the bottleneck window, not a side window that resets sooner', () => {
+  it('reads the deadline from the bottleneck window, not a side window that resets sooner', () => {
     const side = account('side', {
       quota: {
         state: 'ok',
@@ -137,7 +137,7 @@ describe('autoPick', () => {
     expect(autoPick([later, shortWindow], GROUP, 'gemini', NOW)?.email).toBe('short-window');
   });
 
-  it('treats a missing reset as no urgency', () => {
+  it('treats a missing reset as no deadline', () => {
     const noReset = account('no-reset', { quota: quota({ gw: 50, g5: 50 }, '') });
     const soon = account('soon', {
       quota: { state: 'ok', buckets: { gw: bucket(50, 10), g5: bucket(50, 10) } },

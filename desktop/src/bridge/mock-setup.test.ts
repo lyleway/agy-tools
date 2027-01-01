@@ -56,6 +56,30 @@ describe('the simulated switches of what sessions show', () => {
   });
 });
 
+describe('the simulated compaction threshold', () => {
+  it('starts at the recommendation and keeps a change', async () => {
+    const bridge = createMockBridge();
+    await expect(bridge.compactionSettings()).resolves.toBe('recommended');
+
+    await expect(bridge.setCompaction('default')).resolves.toBe('default');
+
+    await expect(bridge.compactionSettings()).resolves.toBe('default');
+    expect(bridge.controls.compaction()).toBe('default');
+  });
+});
+
+describe('the simulated clipboard', () => {
+  it('reports the configured content and keeps text written to it', async () => {
+    const bridge = createMockBridge({ clipboard: { kind: 'media' } });
+    await expect(bridge.clipboardRead()).resolves.toEqual({ kind: 'media' });
+
+    await bridge.clipboardWrite('hello');
+
+    await expect(bridge.clipboardRead()).resolves.toEqual({ kind: 'text', text: 'hello' });
+    expect(bridge.controls.clipboard()).toEqual({ kind: 'text', text: 'hello' });
+  });
+});
+
 describe('the simulated move from agy-bar', () => {
   it('finds nothing where agy-bar never was, and then has nothing to do', async () => {
     const bridge = createMockBridge();

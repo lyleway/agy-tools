@@ -9,7 +9,7 @@
  * - state/sessions::isAlive, useSessions (POS: 会话状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
- * - CloseSessionDialog / SwitchAppDialog / QuitDialog / ApplyUpdateDialog: 确认对话框
+ * - CloseSessionDialog / DeleteSessionDialog / SwitchAppDialog / QuitDialog / ApplyUpdateDialog: 确认对话框
  * [POS] 确认对话框。结束会话、让正在运行的 Antigravity 退出并改用另一个账号、退出应用与重启更新前的确认，
  *       并在退出/重启前勾选下次启动时自动续聊的运行中会话。
  */
@@ -52,6 +52,51 @@ export function CloseSessionDialog({ id, inert }: { id: string; inert: boolean }
       <p className="muted">
         「{title ?? '会话'}」还在运行。结束后，里面正在进行的任务会中断。
       </p>
+    </Dialog>
+  );
+}
+
+export function DeleteSessionDialog({ id, inert }: { id: string; inert: boolean }) {
+  const close = useUi((state) => state.close);
+  const session = useSessions((state) => state.sessions.find((item) => item.id === id));
+  const [busy, setBusy] = useState(false);
+  const title = session ? session.title : '会话';
+  const hasConversation = session !== undefined && conversationOf(session) !== '';
+  return (
+    <Dialog
+      title="删除这个会话？"
+      inert={inert}
+      onClose={close}
+      width={460}
+      footer={
+        <>
+          <Button onClick={close}>取消</Button>
+          <Button
+            variant="danger"
+            busy={busy}
+            data-autofocus
+            onClick={() => {
+              setBusy(true);
+              void useSessions
+                .getState()
+                .delete(id)
+                .then((done) => {
+                  setBusy(false);
+                  if (done) close();
+                });
+            }}
+          >
+            删除会话
+          </Button>
+        </>
+      }
+    >
+      <p>
+        {hasConversation
+          ? `「${title}」会从列表移除，并删除本地 agy 对话记录、转录和用量归属记录，无法恢复。`
+          : `「${title}」还没有开始对话，只会移除列表里的标签。`}
+      </p>
+      {hasConversation && <p className="muted">如果会话还在运行，会先停止它。</p>}
     </Dialog>
   );
 }

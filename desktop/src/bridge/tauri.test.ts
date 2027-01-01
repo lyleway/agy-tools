@@ -14,6 +14,19 @@ beforeEach(() => {
   invoke.mockReset();
 });
 
+describe('clipboard', () => {
+  it('reads rich clipboard content and writes text through the backend', async () => {
+    invoke.mockResolvedValueOnce({ kind: 'media' });
+    await expect(tauriBridge.clipboardRead()).resolves.toEqual({ kind: 'media' });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('clipboard_read', undefined);
+
+    invoke.mockReset();
+    invoke.mockResolvedValueOnce(undefined);
+    await expect(tauriBridge.clipboardWrite('hello')).resolves.toBeUndefined();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('clipboard_write', { text: 'hello' });
+  });
+});
+
 describe('requestQuit', () => {
   it('hands quitting to the main window through the backend', async () => {
     invoke.mockResolvedValue(undefined);
@@ -343,6 +356,24 @@ describe('what sessions show', () => {
     await expect(tauriBridge.setDisplay('hud', false)).resolves.toBe(false);
 
     expect(invoke).toHaveBeenCalledExactlyOnceWith('set_display', { item: 'hud', enabled: false });
+  });
+});
+
+describe('the auto-compaction threshold', () => {
+  it('reads the chosen mode', async () => {
+    invoke.mockResolvedValue({ mode: 'recommended' });
+
+    await expect(tauriBridge.compactionSettings()).resolves.toBe('recommended');
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('compaction_settings', undefined);
+  });
+
+  it('sets it and returns the mode the core kept', async () => {
+    invoke.mockResolvedValue({ mode: 'default' });
+
+    await expect(tauriBridge.setCompaction('default')).resolves.toBe('default');
+
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('set_compaction', { mode: 'default' });
   });
 });
 

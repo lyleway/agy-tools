@@ -4,19 +4,20 @@
 - agylib._platform::app_paths (POS: 平台分发入口)
 [OUTPUT]
 - SPARKLE_DIR / ACCOUNTS_FILE / ROTATION_GROUPS_FILE / ACCOUNT_WEIGHTS_FILE /
-  ACCOUNT_ALIASES_FILE / ACCOUNT_SUBSCRIPTIONS_FILE / APP_AUTO_FILE / HUD_FILE / PROXY_FILE /
-  STATS_RATES_FILE / PROBE_HOMES_DIR: 账号名册、轮换分组、账号权重、账号别名、账号订阅档案、
-  桌面应用的自动换号分组、会话 HUD 的开关、代理设置、用户自定的模型价格与各账号私有探测目录的位置
+  ACCOUNT_ALIASES_FILE / ACCOUNT_SUBSCRIPTIONS_FILE / APP_AUTO_FILE / HUD_FILE / TITLE_FILE /
+  COMPACTION_FILE / PROXY_FILE / STATS_RATES_FILE / PROBE_HOMES_DIR: 账号名册、轮换分组、账号权重、
+  账号别名、账号订阅档案、桌面应用的自动换号分组、会话 HUD 与终端标题的开关、上下文压缩阈值设置、
+  代理设置、用户自定的模型价格与各账号私有探测目录的位置
 - AGY_BIN / AGY_AUTO_BIN / AGY_CORE_BIN / HOOK_BIN / GUARD_BIN / REAL_GEMINI_DIR /
   CLI_DATA_DIR / COMMAND_DIR / CLI_SKILLS_DIR / CLI_OAUTH_TOKEN_FILE / INSTALLATION_ID_FILE /
   KEYRING_UNAVAILABLE_MARKER / CLI_CONVERSATIONS_DIR / APP_CONVERSATIONS_DIR /
   HOOKS_FILE / APP_DAEMON_DIR: agy 本体、agy-auto 与 agy-core 启动脚本、钩子与守卫程序、agy
   自身数据与全局技能、两处对话库、桌面应用语言服务登记目录的位置
 - STATE_DIR / CLI_MIGRATED_FLAG / PROBE_BIN_DIR / LOCK_FILE / APP_AUTO_LOCK / QUOTA_CACHE /
-  EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN / HUD_BIN /
-  JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE / MIGRATIONS_DIR / STATS_LEDGER_FILE /
-  USAGE_ACCOUNTS_FILE / STATS_LOCK_FILE / QUOTA_OBSERVATIONS_FILE: 运行状态、缓存、日志、
-  迁移记录、用量账本、账号归属记录与额度观察记录的位置
+  EVENTS_DIR / LAUNCH_LOG_DIR / MODELS_CACHE / WARMUP_FILE / GUARD_DIR / LIVE_DIR / STATUSLINE_BIN /
+  HUD_BIN / JOURNAL_FILE / BUILD_RECORD_FILE / UPDATE_NOTICE_FILE / MIGRATIONS_DIR /
+  STATS_LEDGER_FILE / USAGE_ACCOUNTS_FILE / STATS_LOCK_FILE / QUOTA_OBSERVATIONS_FILE:
+  运行状态、缓存、日志、迁移记录、用量账本、账号归属记录与额度观察记录的位置
 [POS] 文件路径常量。所有 agy 工具共用的文件与目录位置。
 """
 
@@ -40,6 +41,8 @@ APP_AUTO_FILE = SPARKLE_DIR / "agy-app-auto.json"
 HUD_FILE = SPARKLE_DIR / "agy-hud.json"
 # Whether sessions set the terminal title to what they are doing (`{"enabled": false}` when off).
 TITLE_FILE = SPARKLE_DIR / "agy-title.json"
+# Which auto-compaction threshold sessions use (`{"mode": "recommended" | "default"}`).
+COMPACTION_FILE = SPARKLE_DIR / "agy-compaction.json"
 # The proxy agy goes through (`{"mode": "auto" | "manual" | "off", "url": ..., "bypass": [...]}`).
 PROXY_FILE = SPARKLE_DIR / "agy-proxy.json"
 # The price per million tokens the user gave a model, which wins over the built-in price.
@@ -89,6 +92,8 @@ QUOTA_CACHE = STATE_DIR / "quota_cache.json"
 EVENTS_DIR = STATE_DIR / "events"
 LAUNCH_LOG_DIR = STATE_DIR / "launch-logs"
 MODELS_CACHE = STATE_DIR / "models.json"
+# Tracks when each account/family last received a warmup request.
+WARMUP_FILE = STATE_DIR / "warmup.json"
 GUARD_DIR = STATE_DIR / "guard"
 # Each supervised session leaves the newest status payload agy gave it here.
 LIVE_DIR = STATE_DIR / "live"

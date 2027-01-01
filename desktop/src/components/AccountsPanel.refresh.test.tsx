@@ -1,5 +1,4 @@
 import { act, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RefreshEvent } from '../bridge';
 import { sampleSnapshot } from '../bridge/mock-data';
@@ -17,7 +16,6 @@ async function showPanel() {
   vi.spyOn(bridge, 'startRefresh').mockResolvedValue(undefined);
   await useAccounts.getState().load();
   render(<AccountsPanel />);
-  await userEvent.setup().click(screen.getByRole('button', { name: '展开账号面板' }));
 }
 
 const refreshAll = () => screen.getByRole('button', { name: '刷新额度' });

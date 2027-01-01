@@ -132,7 +132,7 @@ export function UsageAccounts({ report }: { report: UsageReport }) {
       {rows.length > 0 && (
         <p className="usage-accounts__note usage-accounts__note--windows">
           <Icon name="info" size={12} />
-          近 5 小时为滚动窗口，不是额度重置周期；各账号当前额度仍在侧栏查看。
+          近 5 小时为滚动窗口，不是额度重置周期；各账号当前额度仍在额度栏查看。
         </p>
       )}
     </section>

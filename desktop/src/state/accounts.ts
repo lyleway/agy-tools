@@ -4,6 +4,7 @@
  * - domain/format::localPart (POS: 文案格式化)
  * - domain/palette::assignColors, ColorAssignments (POS: 账号配色)
  * - domain/quota::hasDueAccount, healthOf, needsAutoRefresh, staleReason (POS: 额度读取与自动选号)
+ * - domain/warmup::warmupNeedsRefresh (POS: 每周额度预热状态)
  * - domain/region::countryPageUrl (POS: 账号地区)
  * - domain/tray::traySummary (POS: 状态栏摘要)
  * - domain/types::Account, AccountSubscription, AccountsSnapshot (POS: 领域类型)
@@ -14,6 +15,7 @@
  * - accountOf: 按邮箱取账号
  * - isWindowActive: 当前窗口是否处于前台可见且聚焦状态
  * [POS] 账号状态。账号快照、账号颜色与额度刷新进度（单个账号的刷新记着是哪一个，结束时的提示只说它）；
+ *       发现待预热或周限刚到期时立即刷新、收到预热开始事件时重读账号快照；
  *       刷新、立即核对某个账号、设置轮换分组、权重、别名与订阅档案、移除账号、让 Antigravity 桌面应用改用某个账号都经桥完成。
  */
 
@@ -26,6 +28,7 @@ import type { ColorAssignments } from '../domain/palette';
 import { hasDueAccount, healthOf, needsAutoRefresh, staleReason } from '../domain/quota';
 import { countryPageUrl } from '../domain/region';
 import { traySummary } from '../domain/tray';
+import { warmupNeedsRefresh } from '../domain/warmup';
 import type { Account, AccountSubscription, AccountsSnapshot } from '../domain/types';
 import { loadColors, saveColors } from './prefs';
 import { errorMessage, useUi } from './ui';
@@ -236,11 +239,13 @@ export const useAccounts = create<AccountsState>()((set, get) => {
     const { refresh, snapshot, refreshedAt } = get();
     if (refresh) return;
     if (!force) {
-      if (!isWindowActive()) return;
       const nowMs = Date.now();
+      const warmupDue = warmupNeedsRefresh(snapshot, nowMs);
+      if (!warmupDue && !isWindowActive()) return;
       const ready = bypassCooldown
-        ? snapshot === null || (snapshot.accounts.length > 0 && hasDueAccount(snapshot, nowMs))
-        : needsAutoRefresh(snapshot, refreshedAt, nowMs);
+        ? snapshot === null ||
+          (snapshot.accounts.length > 0 && (hasDueAccount(snapshot, nowMs) || warmupDue))
+        : warmupDue || needsAutoRefresh(snapshot, refreshedAt, nowMs);
       if (!ready) return;
     }
     clearYieldRetry();
@@ -299,6 +304,9 @@ export const useAccounts = create<AccountsState>()((set, get) => {
               ...(state.refresh?.targetEmail ? { targetEmail: state.refresh.targetEmail } : {}),
             },
           }));
+          void get().reload();
+          break;
+        case 'warmup':
           void get().reload();
           break;
         case 'yielded':

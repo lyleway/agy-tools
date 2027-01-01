@@ -5,6 +5,7 @@ import { installBridge, resetApp } from '../test/harness';
 import {
   applyUpdateNow,
   handleMenu,
+  openAccounts,
   quitNow,
   requestCloseSession,
   requestQuit,
@@ -31,6 +32,17 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('openAccounts', () => {
+  it('opens Account Management focused on the account asked for, or unfocused', () => {
+    openAccounts(' bob@example.com ');
+    expect(dialogs()).toEqual([{ kind: 'accounts', focus: 'bob@example.com' }]);
+
+    useUi.setState({ dialogs: [] });
+    openAccounts();
+    expect(dialogs()).toEqual([{ kind: 'accounts' }]);
+  });
 });
 
 describe('startSession', () => {
@@ -214,6 +226,7 @@ describe('resumePendingSessions', () => {
         {
           id: 's1',
           title: '新会话',
+          customTitle: '自动续聊',
           cwd: '/Users/me/a',
           account: 'alice@gmail.com',
           model: 'claude-sonnet-4-6',
@@ -252,6 +265,10 @@ describe('resumePendingSessions', () => {
     );
     expect(sessions().some((session) => session.id === 's1')).toBe(false);
     expect(sessions().find((session) => session.id === 's2')).toMatchObject({ exitCode: null });
+    expect(sessions().find((session) => session.id !== 's2')).toMatchObject({
+      title: '自动续聊',
+      customTitle: '自动续聊',
+    });
     expect(sessions().find((session) => session.id !== 's2')?.exitCode).toBeUndefined();
     expect(loadPendingResume()).toEqual([]);
     expect(loadSavedSessions().some((session) => session.id === 's1')).toBe(false);
@@ -262,6 +279,7 @@ describe('resumePendingSessions', () => {
           account: 'alice@gmail.com',
           model: 'claude-sonnet-4-6',
           proxy: 'socks5://127.0.0.1:1080',
+          customTitle: '自动续聊',
         }),
       ]),
     );
@@ -307,6 +325,41 @@ describe('resumePendingSessions', () => {
     expect(sessions().find((session) => session.id !== 'bad')?.exitCode).toBeUndefined();
     expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['找不到工作目录']);
     expect(loadPendingResume()).toEqual([]);
+  });
+
+  it('keeps saved tab order when several sessions resume on top at boot', async () => {
+    localStorage.setItem(
+      'agy.sessions',
+      JSON.stringify([
+        {
+          id: 's-one',
+          title: '第一个',
+          cwd: '/Users/me/demo',
+          account: 'auto:Pro',
+          model: '',
+          conversationId: 'conv-one',
+          lastAccount: 'alice@gmail.com',
+        },
+        {
+          id: 's-two',
+          title: '第二个',
+          cwd: '/Users/me/demo',
+          account: 'auto:Pro',
+          model: '',
+          conversationId: 'conv-two',
+          lastAccount: 'alice@gmail.com',
+        },
+      ]),
+    );
+    savePendingResume(['s-one', 's-two']);
+    installBridge();
+    await useSessions.getState().restoreSaved();
+
+    await resumePendingSessions();
+
+    expect(sessions()).toHaveLength(2);
+    expect(sessions().map((session) => session.resumeConversationId)).toEqual(['conv-one', 'conv-two']);
+    expect(useSessions.getState().activeId).toBe(sessions()[0]?.id);
   });
 
   it('does not resume a session the backend still runs after a window reload', async () => {
@@ -362,6 +415,33 @@ describe('resumeSession', () => {
         conversationId: conversation,
         account: 'carol@gmail.com',
         proxy: 'socks5://127.0.0.1:1080',
+      }),
+    ]);
+    stop();
+  });
+
+  it('carries the custom name to the reopened session without sending it to the backend', async () => {
+    const bridge = installBridge();
+    const stop = connect(bridge);
+    const create = vi.spyOn(bridge, 'createSession');
+    const id = await useSessions.getState().start(OPTIONS);
+    await vi.advanceTimersByTimeAsync(1000);
+    useSessions.getState().rename(id, '登录排查');
+    const session = sessions()[0] as Session;
+
+    const resumedId = await resumeSession(session, 'carol@gmail.com');
+
+    expect(create.mock.calls.at(-1)?.[0]).not.toHaveProperty('customTitle');
+    expect(sessions().find((item) => item.id === resumedId)).toMatchObject({
+      title: '登录排查',
+      customTitle: '登录排查',
+    });
+    expect(loadSavedSessions()).toEqual([
+      expect.objectContaining({
+        id: resumedId,
+        title: 'demo',
+        customTitle: '登录排查',
+        conversationId: session.status?.conversation_id,
       }),
     ]);
     stop();

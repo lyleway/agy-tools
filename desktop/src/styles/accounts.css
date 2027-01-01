@@ -31,10 +31,20 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-sunken);
-  transition: border-color var(--fast) var(--ease);
+  scroll-margin-top: 8px;
+  transition:
+    border-color var(--fast) var(--ease),
+    background var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
 }
 .account-card:hover {
   border-color: var(--border-strong);
+}
+.account-card.is-located,
+.account-card.is-located:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-sunken));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 .account-card__head {
   display: flex;
@@ -203,6 +213,9 @@
   row-gap: 7px;
 }
 .quotas__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--text-2);
   font-size: 12px;
   font-weight: 650;

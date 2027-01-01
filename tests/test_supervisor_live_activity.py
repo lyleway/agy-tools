@@ -21,7 +21,20 @@ class LiveActivityTest(unittest.TestCase):
             write(status)
             seen.append((status.activity, status.subagents, status.context))
 
-        payload = recorded_status("subagent_idle", email="a@x.com")
+        payload = recorded_status(
+            "subagent_idle",
+            email="a@x.com",
+            context_window={
+                "total_input_tokens": 15_049,
+                "context_window_size": 1_048_576,
+                "used_percentage": 15_049 / (512_000 / 100),
+                "current_usage": {
+                    "input_tokens": 15_049,
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 0,
+                },
+            },
+        )
         s = Scenario(
             self,
             [{"status_payload": payload, "exit_after": 0.6}],

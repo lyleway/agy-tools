@@ -359,7 +359,7 @@ class DualFamilyExpiringSwitchTest(unittest.TestCase):
         self.assertEqual(s.pick_pools, [[B]])
         self.assertEqual(s.launches()[1]["slot"], B)
 
-    def test_a_tiny_tail_below_the_cost_floor_is_left_to_reset(self) -> None:
+    def test_a_tiny_tail_is_still_swept_before_it_resets(self) -> None:
         s = Scenario(
             self,
             [{"events": [{"after": 0.05, "reason": "NO_TOOL_CALL"}], "exit_after": 0.4}],
@@ -370,9 +370,11 @@ class DualFamilyExpiringSwitchTest(unittest.TestCase):
         _put(s, A, gw=80, gw_hours=24.0)
         _put(s, B, gw=4, gw_hours=1.0)
         s.run()
-        self.assertEqual((len(s.launches()), s.pick_calls), (1, []))
+        self.assertEqual(s.pick_calls, [(A, "gemini")])
+        self.assertEqual(s.pick_pools, [[B]])
+        self.assertEqual(s.launches()[1]["slot"], B)
 
-    def test_a_low_other_family_tail_is_never_chased_cross_family(self) -> None:
+    def test_a_low_other_family_tail_is_chased_cross_family(self) -> None:
         catalog = _catalog_of(a=[FLASH], b=[SONNET])
         s = Scenario(
             self,
@@ -398,7 +400,9 @@ class DualFamilyExpiringSwitchTest(unittest.TestCase):
             {"cw": Bucket(10, _reset_after(1.0)), "c5": Bucket(100, _reset_after(2.0))},
         )
         s.run()
-        self.assertEqual((len(s.launches()), s.pick_calls), (1, []))
+        self.assertEqual(s.pick_calls, [(A, "claude")])
+        self.assertEqual(s.pick_pools, [[B]])
+        self.assertEqual(s.launches()[1]["slot"], B)
 
     def test_an_expired_or_unused_current_weekly_window_is_safe_to_leave(self) -> None:
         for current_bucket in (

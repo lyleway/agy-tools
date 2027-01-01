@@ -4,6 +4,8 @@
  * [INPUT] 无项目内依赖
  * [OUTPUT]
  * - UsagePeriod / USAGE_PERIODS / PERIOD_TAB / PERIOD_TITLE: 统计的时间范围及其在标签与标题里的叫法
+ * - UsageAccountWindow / USAGE_ACCOUNT_WINDOWS / USAGE_ACCOUNT_WINDOW_LABEL: 账号滚动窗口与名称
+ * - UsageQuotaWindowName: 实验性额度估算的三个窗口名（5h / week / month）
  * - UsageTotals / UsageModel / UsageAccountWindowTotals / UsageAccount / UsageQuotaWindow /
  *   UsageQuotaModel / UsageQuotaEstimate / UsageCost / UsageOverview / UsageCoverage /
  *   UsageReport / UsageReports: 核心报告里界面用到的部分

@@ -228,10 +228,11 @@ class WhenNobodyCanTakeOverTest(AppAutoTest):
         self.event()
         self.assertEqual(len(self.notices), 2)
 
-    def test_a_candidate_with_too_little_left_is_not_worth_the_switch(self) -> None:
+    def test_a_candidate_with_a_small_remainder_is_still_used(self) -> None:
         self.choice = Choice(B, 10)
-        self.assertEqual(self.event().kind, "stuck")
-        self.assertEqual(app_login_of(self.keychain), self.app_login)
+        event = self.event()
+        self.assertEqual((event.kind, event.email), ("switched", B))
+        self.assertEqual(app_login_of(self.keychain), self.backups[B])
 
     def test_candidates_that_could_not_be_judged_are_reported_in_their_own_words(self) -> None:
         self.choice = UnjudgedAccountsError("没能确认其余账号的额度，请检查网络", "b: failed")

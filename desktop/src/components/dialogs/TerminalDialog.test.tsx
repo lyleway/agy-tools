@@ -187,7 +187,56 @@ describe('the terminal commands', () => {
     await user.click(await within(panel).findByRole('button', { name: '停用' }));
 
     expect(within(panel).getByRole('button', { name: '停用' })).toBeDisabled();
+    expect(within(panel).getByRole('radio', { name: /70%/ })).toBeDisabled();
     expect(within(panel).getByRole('checkbox', { name: /会话信息条/ })).toBeDisabled();
+  });
+});
+
+describe('the auto-compaction threshold', () => {
+  it('starts at the recommendation, explains the trade-offs, and switches to agy default when asked', async () => {
+    const { bridge, user } = showDialogs();
+    openTerminal();
+    const panel = await dialog();
+    expect(within(panel).getByRole('radiogroup', { name: '上下文自动压缩阈值' })).toBeInTheDocument();
+    const recommended = await within(panel).findByRole('radio', { name: /70%/ });
+    const agyDefault = within(panel).getByRole('radio', { name: /跟随 agy 默认/ });
+    expect(recommended).toBeChecked();
+    expect(agyDefault).not.toBeChecked();
+    expect(
+      within(panel).getByText((_content, element) => element?.textContent === '1M 模型约 73.4 万'),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByText((_content, element) => element?.textContent === '1M 模型约 51.2 万'),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText(/约 77 万以上压缩时/)).toBeInTheDocument();
+    expect(within(panel).getByText(/无需重启 Agy 管家/)).toBeInTheDocument();
+
+    await user.click(agyDefault);
+
+    await waitFor(() => {
+      expect(agyDefault).toBeChecked();
+    });
+    expect(recommended).not.toBeChecked();
+    expect(bridge.controls.compaction()).toBe('default');
+  });
+
+  it('keeps the choice where it was when it could not be saved', async () => {
+    const { bridge, user } = showDialogs();
+    vi.spyOn(bridge, 'setCompaction').mockRejectedValue(new Error('没能保存设置，请确认磁盘可以写入后再试'));
+    openTerminal();
+    const panel = await dialog();
+    const recommended = await within(panel).findByRole('radio', { name: /70%/ });
+    const agyDefault = within(panel).getByRole('radio', { name: /跟随 agy 默认/ });
+
+    await user.click(agyDefault);
+
+    await waitFor(() => {
+      expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual([
+        '没能保存设置，请确认磁盘可以写入后再试',
+      ]);
+    });
+    expect(recommended).toBeChecked();
+    expect(agyDefault).not.toBeChecked();
   });
 });
 

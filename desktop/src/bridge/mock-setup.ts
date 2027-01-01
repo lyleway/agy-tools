@@ -6,7 +6,7 @@
  * - bridge/mock-types::Answer, MockControls, MockOptions (POS: 模拟桥类型)
  * - bridge/types::Bridge (POS: 后端桥接口)
  * - domain/migration::MigrationPlan, nothingToDo, tally (POS: 从 agy-bar 迁移)
- * - domain/terminal::DisplaySettings, LinkState, TerminalStatus (POS: 终端命令)
+ * - domain/terminal::CompactionMode, DisplaySettings, LinkState, TerminalStatus (POS: 终端命令与设置语义)
  * [OUTPUT]
  * - bareTerminal / sampleMigration / noAgyBar: 样例：什么都没设置的终端、agy-bar 留下的东西、没有 agy-bar
  * - createMockSetup: 模拟终端命令、会话显示与从 agy-bar 迁移
@@ -15,7 +15,12 @@
 
 import { nothingToDo, tally } from '../domain/migration';
 import type { MigrationPlan } from '../domain/migration';
-import type { DisplaySettings, LinkState, TerminalStatus } from '../domain/terminal';
+import type {
+  CompactionMode,
+  DisplaySettings,
+  LinkState,
+  TerminalStatus,
+} from '../domain/terminal';
 import type { Answer, MockControls, MockOptions } from './mock-types';
 import type { Bridge } from './types';
 
@@ -32,6 +37,8 @@ export type MockSetup = Pick<
   | 'terminalUninstall'
   | 'displaySettings'
   | 'setDisplay'
+  | 'compactionSettings'
+  | 'setCompaction'
   | 'migrationPreview'
   | 'migrationApply'
   | 'migrationRollback'
@@ -170,13 +177,17 @@ const removed = (status: Supported): TerminalStatus => ({
   agy: status.agy === 'wrapped' ? 'plain' : status.agy,
 });
 
-/** The simulated machine's terminal, display switches and agy-bar, with their own controls. */
+/** The simulated machine's terminal, display switches, compaction threshold and agy-bar. */
 export function createMockSetup(
   options: MockOptions,
   answer: Answer,
-): { bridge: MockSetup; controls: Pick<MockControls, 'terminal' | 'display' | 'migrations'> } {
+): {
+  bridge: MockSetup;
+  controls: Pick<MockControls, 'terminal' | 'display' | 'compaction' | 'migrations'>;
+} {
   let terminal = options.terminal ?? bareTerminal();
   let display: DisplaySettings = options.display ?? { hud: true, title: true };
+  let compaction: CompactionMode = options.compaction ?? 'recommended';
   let machine: MigrationPlan = options.agyBar ?? noAgyBar();
   let undoable = '';
   let before: { terminal: TerminalStatus; machine: MigrationPlan; imported: number } | null = null;
@@ -219,6 +230,7 @@ export function createMockSetup(
     controls: {
       terminal: () => terminal,
       display: () => display,
+      compaction: () => compaction,
       migrations: () => [...migrations],
     },
     bridge: {
@@ -229,6 +241,11 @@ export function createMockSetup(
       setDisplay: (item, enabled) => {
         display = { ...display, [item]: enabled };
         return answer(enabled);
+      },
+      compactionSettings: () => answer(compaction),
+      setCompaction: (mode) => {
+        compaction = mode;
+        return answer(mode);
       },
       migrationPreview: (accountsOnly) => answer(planFor(accountsOnly)),
       migrationApply: async (accountsOnly) => answer(carryOut(accountsOnly)),

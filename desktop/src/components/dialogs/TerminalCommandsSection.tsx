@@ -5,7 +5,7 @@
  * - components/ui/Pill::Pill, PillTone (POS: 状态标签)
  * - domain/format::tildePath (POS: 文案格式化)
  * - domain/terminal::allLinked, blockedCommands, setupOf, TerminalCommands, TerminalSetup,
- *   TerminalStatus (POS: 终端命令)
+ *   TerminalStatus (POS: 终端命令与设置语义)
  * - state/terminal::useTerminal (POS: 终端设置)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]

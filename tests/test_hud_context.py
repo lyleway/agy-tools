@@ -60,7 +60,11 @@ class ParseTest(unittest.TestCase):
         self.assertAlmostEqual(context.share, 9_980 / COMPACTS_AT)
 
     def test_a_share_the_payload_rounded_gives_the_same_size(self) -> None:
-        context = _context(used_percentage=109, total_input_tokens=USED_OVER)
+        context = _context(
+            used_percentage=109,
+            total_input_tokens=USED_OVER,
+            current_usage={"input_tokens": USED_OVER},
+        )
         assert context is not None
         self.assertEqual(context.compacts_at, COMPACTS_AT)
         self.assertAlmostEqual(context.share, USED_OVER / COMPACTS_AT)
@@ -102,7 +106,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual((context.used, context.compacts_at), (150, 512_000))
         self.assertAlmostEqual(context.share, 150 / COMPACTS_AT)
 
-    def test_an_absent_or_empty_snapshot_falls_back_to_the_payload_tokens(self) -> None:
+    def test_without_model_reported_prompt_tokens_there_is_no_context(self) -> None:
         snapshots: tuple[object, ...] = (
             None,
             {},
@@ -112,47 +116,82 @@ class ParseTest(unittest.TestCase):
             {"input_tokens": -5, "cache_creation_input_tokens": "9", "cache_read_input_tokens": []},
         )
         for snapshot in snapshots:
-            context = _context(
-                used_percentage=3,
-                total_input_tokens=15_049,
-                current_usage=snapshot,
-            )
-            assert context is not None
-            self.assertEqual(context.used, 15_049, snapshot)
+            usage: dict[str, object] = {
+                "used_percentage": 106,
+                "total_input_tokens": 542_643,
+                "current_usage": snapshot,
+            }
+            self.assertIsNone(_context(**usage), snapshot)
+            self.assertEqual(_row(usage), "", snapshot)
 
     def test_the_size_stays_unknown_without_tokens_to_tell_it_by(self) -> None:
         for usage in (
-            {"used_percentage": 3},
-            {"used_percentage": 0, "total_input_tokens": 0},
-            {"used_percentage": 0, "total_input_tokens": 5},
+            {"used_percentage": 3, "current_usage": {"input_tokens": 10}},
+            {
+                "used_percentage": 0,
+                "total_input_tokens": 0,
+                "current_usage": {"input_tokens": 10},
+            },
+            {
+                "used_percentage": 0,
+                "total_input_tokens": 5,
+                "current_usage": {"input_tokens": 10},
+            },
         ):
             context = _context(**usage)
             assert context is not None
             self.assertEqual(context.compacts_at, 0, usage)
 
     def test_a_negative_share_is_held_to_zero(self) -> None:
-        context = _context(used_percentage=-4, total_input_tokens=9)
+        context = _context(
+            used_percentage=-4,
+            total_input_tokens=9,
+            current_usage={"input_tokens": 10},
+        )
         assert context is not None
         self.assertEqual((context.share, context.compacts_at), (0.0, 0))
 
     def test_tokens_that_are_not_a_count_are_left_out(self) -> None:
         for odd in (-5, "9", True, None, [1]):
-            context = _context(used_percentage=3, total_input_tokens=odd)
+            context = _context(
+                used_percentage=3,
+                total_input_tokens=odd,
+                current_usage={"input_tokens": 10},
+            )
             assert context is not None
-            self.assertEqual((context.used, context.compacts_at), (0, 0), odd)
-        status = hud.parse('{"context_window": {"used_percentage": 3, "total_input_tokens": NaN}}')
+            self.assertEqual((context.used, context.compacts_at), (10, 0), odd)
+        status = hud.parse(
+            '{"context_window": {"used_percentage": 3, "total_input_tokens": NaN, '
+            '"current_usage": {"input_tokens": 10}}}'
+        )
         assert status is not None and status.context is not None
-        self.assertEqual(status.context.used, 0)
+        self.assertEqual(status.context.used, 10)
 
     def test_without_a_share_there_is_no_context(self) -> None:
-        for usage in ({}, {"total_input_tokens": 9}, {"used_percentage": "3"}):
+        for usage in (
+            {},
+            {"total_input_tokens": 9, "current_usage": {"input_tokens": 10}},
+            {"used_percentage": "3", "current_usage": {"input_tokens": 10}},
+        ):
             self.assertIsNone(_context(**usage), usage)
 
     def test_numbers_beyond_reason_never_stop_the_parse(self) -> None:
         for usage in (
-            {"used_percentage": 5e-324, "total_input_tokens": 1e308},
-            {"used_percentage": 1e-300, "total_input_tokens": 5},
-            {"used_percentage": 1e308, "total_input_tokens": 1.7e308},
+            {
+                "used_percentage": 5e-324,
+                "total_input_tokens": 1e308,
+                "current_usage": {"input_tokens": 10},
+            },
+            {
+                "used_percentage": 1e-300,
+                "total_input_tokens": 5,
+                "current_usage": {"input_tokens": 10},
+            },
+            {
+                "used_percentage": 1e308,
+                "total_input_tokens": 1.7e308,
+                "current_usage": {"input_tokens": 10},
+            },
         ):
             self.assertIsNotNone(_context(**usage), usage)
             _row(usage)  # nor the drawing
@@ -190,14 +229,16 @@ class RowTest(unittest.TestCase):
 
     def test_without_the_size_only_the_share_is_shown(self) -> None:
         self.assertEqual(
-            _row({"used_percentage": 40}), "上下文 " + "█" * 6 + "▍" + "░" * 9 + " 40%"
+            _row({"used_percentage": 40, "current_usage": {"input_tokens": 10}}),
+            "上下文 " + "█" * 6 + "▍" + "░" * 9 + " 40%",
         )
 
     def test_the_bar_moves_by_eighths_of_a_cell(self) -> None:
         # An eighth of a cell is 1/128 of the size: 4000 tokens.
         for eighths, filled in enumerate(("", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█")):
             bar = filled + "░" * (16 - len(filled))
-            self.assertEqual(_row(_usage(eighths * 4_000)).split(" ")[1], bar, eighths)
+            used = max(eighths * 4_000, 1)  # a payload without reported tokens has no row
+            self.assertEqual(_row(_usage(used)).split(" ")[1], bar, eighths)
 
     def test_the_colour_turns_at_six_tenths_and_at_eighty_five_hundredths(self) -> None:
         for used, percent, sgr in (
@@ -245,7 +286,7 @@ class FitTest(unittest.TestCase):
                     self.assertLessEqual(_cells(row), max(columns - 1, 0), (used, columns, color))
 
     def test_a_context_that_has_room_for_its_percentage_is_never_dropped(self) -> None:
-        for used in (0, USED_70, 50 * COMPACTS_AT):
+        for used in (1, USED_70, 50 * COMPACTS_AT):
             percent = f"{used / (COMPACTS_AT / 100):.0f}%"
             needed = _cells(f"上下文 {percent}") + 1
             self.assertTrue(_row(_usage(used), needed), (used, needed))

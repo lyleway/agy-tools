@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session, SessionStatus } from '../domain/types';
 import { ManagedTerminal, registerTerminal } from '../test/fakeTerminal';
 import { loadTerminalGpu } from '../state/prefs';
-import { resetApp } from '../test/harness';
+import { useUi } from '../state/ui';
+import { installBridge, resetApp } from '../test/harness';
+import { formatPastedPaths } from '../terminal/clipboard';
 import { TerminalHost } from './TerminalHost';
 
 vi.mock('../terminal/managed', () => import('../test/fakeTerminal'));
@@ -112,6 +114,93 @@ describe('TerminalHost', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'GPU 加速' }));
     expect(shown.gpu).toBe(true);
     expect(loadTerminalGpu()).toBe(true);
+  });
+
+  it('pastes text, copied files and media from the context menu', async () => {
+    const user = userEvent.setup();
+    const bridge = installBridge({ clipboard: { kind: 'text', text: 'hello' } });
+    const shown = terminal();
+    const { container } = render(
+      <TerminalHost session={session({ status: status('running') })} active />,
+    );
+    const paste = async () => {
+      fireEvent.contextMenu(container.querySelector('.terminal-host__screen') as Element, {
+        clientX: 40,
+        clientY: 40,
+      });
+      await user.click(await screen.findByRole('menuitem', { name: /粘贴/ }));
+    };
+
+    await paste();
+    await vi.waitFor(() => {
+      expect(shown.io.send).toHaveBeenCalledWith('hello');
+    });
+
+    const read = vi.spyOn(bridge, 'clipboardRead');
+    read.mockResolvedValueOnce({ kind: 'media' });
+    await paste();
+    await vi.waitFor(() => {
+      expect(shown.io.send).toHaveBeenCalledWith('\x16');
+    });
+
+    read.mockResolvedValueOnce({ kind: 'files', paths: ['/Users/me/My Files/a.png'] });
+    await paste();
+    await vi.waitFor(() => {
+      expect(shown.io.send).toHaveBeenCalledWith(
+        formatPastedPaths(['/Users/me/My Files/a.png']),
+      );
+    });
+  });
+
+  it('routes a paste carrying files through agy media paste and leaves text paste to xterm', async () => {
+    const bridge = installBridge({ clipboard: { kind: 'media' } });
+    const shown = terminal();
+    const { container } = render(
+      <TerminalHost session={session({ status: status('running') })} active />,
+    );
+    const frame = container.querySelector('.terminal-host__frame') as Element;
+    const pasteData = (text: string, kinds: readonly string[]) => ({
+      clipboardData: {
+        items: kinds.map((kind) => ({ kind })),
+        files: [],
+        getData: (type: string) => (type === 'text/plain' ? text : ''),
+      },
+    });
+
+    fireEvent.paste(frame, pasteData('', ['file']));
+    await vi.waitFor(() => {
+      expect(shown.io.send).toHaveBeenCalledWith('\x16');
+    });
+
+    vi.spyOn(bridge, 'clipboardRead').mockResolvedValueOnce({ kind: 'text', text: 'from file paste' });
+    fireEvent.paste(frame, pasteData('caption', ['file']));
+    await vi.waitFor(() => {
+      expect(shown.io.send).toHaveBeenCalledWith('from file paste');
+    });
+
+    vi.mocked(shown.io.send).mockClear();
+    fireEvent.paste(frame, pasteData('hello', ['string']));
+    expect(shown.io.send).not.toHaveBeenCalled();
+  });
+
+  it('tells the user when the clipboard cannot be read', async () => {
+    const user = userEvent.setup();
+    const bridge = installBridge();
+    vi.spyOn(bridge, 'clipboardRead').mockRejectedValue(new Error('denied'));
+    terminal();
+    const { container } = render(
+      <TerminalHost session={session({ status: status('running') })} active />,
+    );
+
+    fireEvent.contextMenu(container.querySelector('.terminal-host__screen') as Element, {
+      clientX: 40,
+      clientY: 40,
+    });
+    await user.click(await screen.findByRole('menuitem', { name: /粘贴/ }));
+
+    await vi.waitFor(() => {
+      expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['未能读取剪贴板']);
+    });
   });
 
   it('says what it is waiting for while a session starts', () => {

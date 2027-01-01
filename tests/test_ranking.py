@@ -9,9 +9,9 @@ from agylib.account_probe import quota_from_result
 from agylib.account_weights import DEFAULT_WEIGHT
 from agylib.catalog import Model, ModelCatalog
 from agylib.quota import AccountQuota, Bucket, Status
+from agylib.ranking import family_model
 from agylib.selection import (
     EXPIRING_WEEKLY_SECONDS,
-    MIN_TAIL_PCT,
     cross_family_models,
     earliest_window_reset,
     expiring_weekly_plan,
@@ -156,7 +156,7 @@ class ExpiringWeeklyTest(unittest.TestCase):
                 "gemini",
                 NOW,
             ),
-            ["soon"],
+            ["low", "soon"],
         )
         self.assertEqual(weekly_reset_at(cached["soon"], "gemini", NOW), NOW + 3600.0)
         self.assertIsNone(weekly_reset_at(cached["soon"], "claude", NOW))
@@ -210,21 +210,21 @@ class ExpiringWeeklyTest(unittest.TestCase):
             ["soon-claude"],
         )
 
-    def test_the_plan_splits_qualified_targets_from_the_tail_below_twenty(self) -> None:
+    def test_all_expiring_targets_with_usable_quota_are_returned(self) -> None:
         cached = {
             "cur": with_resets(NOW, gw=(80, 24.0), g5=(100, 2.0)),
             "good": with_resets(NOW, gw=(50, 2.0), g5=(100, 2.0)),
             "tail": with_resets(NOW, gw=(12, 1.0), g5=(100, 2.0)),
-            "tiny": with_resets(NOW, gw=(MIN_TAIL_PCT - 1, 0.5), g5=(100, 2.0)),
+            "tiny": with_resets(NOW, gw=(4, 0.5), g5=(100, 2.0)),
+            "zero": with_resets(NOW, gw=(0, 0.5), g5=(100, 2.0)),
         }
-        plan = expiring_weekly_plan(["good", "tail", "tiny", "cur"], "cur", cached, "gemini", NOW)
-        self.assertEqual(plan.good, ("good",))
-        self.assertEqual(plan.tail, ("tail",))
-        self.assertEqual(plan.targets, ("good",))
-        del cached["good"]
+        plan = expiring_weekly_plan(
+            ["good", "tail", "tiny", "zero", "cur"], "cur", cached, "gemini", NOW
+        )
+        self.assertEqual(plan.targets, ("good", "tail", "tiny"))
         self.assertEqual(
             expiring_weekly_targets(["tail", "tiny", "cur"], "cur", cached, "gemini", NOW),
-            ["tail"],
+            ["tail", "tiny"],
         )
 
     def test_the_real_soon_resetting_weekly_budget_is_offered(self) -> None:
@@ -263,6 +263,14 @@ class ModelTargetTest(unittest.TestCase):
         self.assertEqual(model_for_family("a@x.com", "claude", catalog), self.OPUS)
         self.assertEqual(model_for_family("a@x.com", "gemini", catalog), self.FLASH)
 
+    def test_family_model_reads_a_raw_list_with_the_same_preference(self) -> None:
+        self.assertEqual(family_model([self.FLASH, self.OPUS], "claude"), self.OPUS)
+        self.assertEqual(family_model([self.FLASH, self.SONNET], "claude"), self.SONNET)
+        self.assertEqual(family_model([self.OPUS, self.NEON_XHIGH], "gemini"), self.NEON_XHIGH)
+        self.assertIsNone(family_model([self.FLASH], "claude"))
+        self.assertIsNone(family_model([], "gemini"))
+        self.assertIsNone(family_model(None, "claude"))
+
     def test_an_unknown_list_or_missing_family_offers_no_model(self) -> None:
         catalog = self._catalog()
         self.assertIsNone(model_for_family("nobody@x.com", "claude", catalog))
@@ -275,7 +283,7 @@ class ModelTargetTest(unittest.TestCase):
 
 
 class ExpiryTest(unittest.TestCase):
-    def test_a_qualified_account_whose_window_resets_soon_goes_first(self) -> None:
+    def test_an_account_whose_window_resets_soon_goes_first(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(40, 1.0), g5=(40, 1.0)),
             "b": with_resets(NOW, gw=(90, 72.0), g5=(90, 72.0)),
@@ -299,12 +307,22 @@ class ExpiryTest(unittest.TestCase):
         self.assertIsNone(earliest_window_reset(["b", "missing"], cached, NOW))
         self.assertIsNone(earliest_window_reset([], cached, NOW))
 
-    def test_a_later_reset_does_not_lift_a_smaller_quota_over_a_larger_one(self) -> None:
+    def test_an_earlier_reset_lifts_a_smaller_quota_over_a_larger_one(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(21, 100.0)),
             "b": with_resets(NOW, gw=(90, 101.0)),
         }
-        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
+
+    def test_the_earliest_weekly_reset_wins_among_accounts(self) -> None:
+        cached = {
+            "qyayun2020": with_resets(NOW, gw=(37, 63.0), g5=(81, 5.0)),
+            "yululiu2027": with_resets(NOW, gw=(100, 149.0), g5=(100, 5.0)),
+        }
+        self.assertEqual(
+            rank(["yululiu2027", "qyayun2020"], "x", cached, "gemini", {}, now=NOW),
+            ["qyayun2020", "yululiu2027"],
+        )
 
     def test_the_same_reset_still_prefers_more_quota_left(self) -> None:
         cached = {
@@ -313,14 +331,14 @@ class ExpiryTest(unittest.TestCase):
         }
         self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
 
-    def test_a_low_quota_account_about_to_reset_does_not_jump_a_qualified_one(self) -> None:
+    def test_a_low_quota_account_about_to_reset_goes_first(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(10, 0.1)),
             "b": with_resets(NOW, gw=(30, 100.0)),
         }
-        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["b", "a"])
+        self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
 
-    def test_a_missing_or_unreadable_reset_carries_no_urgency(self) -> None:
+    def test_a_missing_or_unreadable_reset_carries_no_deadline(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(50, None)),
             "b": AccountQuota("ok", {"gw": Bucket(50, "not a time")}),
@@ -331,7 +349,7 @@ class ExpiryTest(unittest.TestCase):
             ["c", "a", "b"],
         )
 
-    def test_a_window_whose_reset_passed_counts_as_full_and_carries_no_urgency(self) -> None:
+    def test_a_window_whose_reset_passed_counts_as_full_and_carries_no_deadline(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(50, None)),
             "b": with_resets(NOW, gw=(20, -1.0)),
@@ -356,7 +374,7 @@ class ExpiryTest(unittest.TestCase):
             ["qyayun2023", "yululiu2018", "yululiu2026"],
         )
 
-    def test_the_bottleneck_window_sets_the_urgency_not_a_side_window(self) -> None:
+    def test_the_bottleneck_window_sets_the_deadline_not_a_side_window(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(20, 72.0), g5=(80, 1.0)),
             "b": with_resets(NOW, gw=(30, 24.0), g5=(30, 24.0)),
@@ -405,13 +423,13 @@ class ExpiryTest(unittest.TestCase):
         }
         self.assertEqual(rank(["a", "b"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
 
-    def test_inside_six_hours_earliest_reset_beats_weight(self) -> None:
+    def test_a_higher_weight_still_overrides_an_earlier_reset(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(40, 1.0)),
             "b": with_resets(NOW, gw=(40, 100.0)),
         }
         order = rank(["a", "b"], "x", cached, "gemini", {"b": 51}, now=NOW)
-        self.assertEqual(order, ["a", "b"])
+        self.assertEqual(order, ["b", "a"])
 
     def test_expiring_ties_fall_back_to_weight_then_quota(self) -> None:
         cached = {
@@ -431,14 +449,14 @@ class ExpiryTest(unittest.TestCase):
         order = rank(["b", "a"], "x", cached, "gemini", {"b": 100}, now=NOW)
         self.assertEqual(order, ["a", "b"])
 
-    def test_a_non_ok_report_carries_no_urgency_whatever_buckets_it_lists(self) -> None:
+    def test_a_non_ok_report_carries_no_deadline_whatever_buckets_it_lists(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(50, 100.0)),
             "b": AccountQuota("error", with_resets(NOW, gw=(50, 1.0)).buckets),
         }
         self.assertEqual(rank(["b", "a"], "x", cached, "gemini", {}, now=NOW), ["a", "b"])
 
-    def test_an_unfamiliar_model_judges_urgency_by_all_four_buckets(self) -> None:
+    def test_an_unfamiliar_model_judges_the_deadline_by_all_four_buckets(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(90, 1.0), g5=(90, 1.0), cw=(10, 100.0), c5=(10, 100.0)),
             "b": with_resets(NOW, gw=(30, 10.0), g5=(30, 10.0), cw=(30, 10.0), c5=(30, 10.0)),

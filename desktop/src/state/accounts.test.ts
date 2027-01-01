@@ -183,6 +183,65 @@ describe('refreshQuota', () => {
     expect(start).toHaveBeenCalledTimes(2);
   });
 
+  it('starts a refresh at once when a pending warmup is ready, even with a fresh cache and unfocused window', async () => {
+    const freshChecked = Date.now() / 1000 - 10 * 60;
+    const snapshot = {
+      slot_email: 'alice@gmail.com',
+      accounts: [
+        account('alice@gmail.com', {
+          quota: { state: 'ok', checked_at: freshChecked },
+          warmup: { gemini: { status: 'pending' } },
+        }),
+      ],
+    };
+    const bridge = installBridge({ snapshot });
+    const start = vi.spyOn(bridge, 'startRefresh');
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await useAccounts.getState().load();
+
+    await useAccounts.getState().refreshQuota(false);
+
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith(false);
+    hasFocusSpy.mockRestore();
+  });
+
+  it('does not start early for a pending warmup still cooling down or already warming', async () => {
+    const freshChecked = Date.now() / 1000 - 10 * 60;
+    const snapshot = {
+      slot_email: 'alice@gmail.com',
+      accounts: [
+        account('alice@gmail.com', {
+          quota: { state: 'ok', checked_at: freshChecked },
+          warmup: {
+            gemini: { status: 'pending', retry_at: Date.now() / 1000 + 120 },
+            claude: { status: 'warming' },
+          },
+        }),
+      ],
+    };
+    const bridge = installBridge({ snapshot });
+    const start = vi.spyOn(bridge, 'startRefresh');
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await useAccounts.getState().load();
+
+    await useAccounts.getState().refreshQuota(false);
+
+    expect(start).not.toHaveBeenCalled();
+    hasFocusSpy.mockRestore();
+  });
+
+  it('reloads accounts when the core announces a warmup start', async () => {
+    const bridge = installBridge();
+    await useAccounts.getState().load();
+    const reads = vi.spyOn(bridge, 'accounts');
+
+    useAccounts.getState().handleRefresh({ event: 'warmup', email: 'alice@gmail.com' });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(reads).toHaveBeenCalledTimes(1);
+  });
+
   it('skips automatic refresh when window is inactive or cache is still fresh', async () => {
     const freshChecked = Date.now() / 1000 - 10 * 60;
     const bridge = installBridge({

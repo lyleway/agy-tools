@@ -25,6 +25,7 @@ cache sees its numbers as fresh as agy does.
   不支持的平台返回 None
 - quota_from_status: 状态栏载荷中的账号与额度
 - observation_values: 状态栏载荷中未取整的剩余比例与重置时间
+- model_label_from_status: 从状态载荷文本中读出所选模型的显示名
 [POS] 会话实时额度。把 agy 在状态栏里给出的额度并入额度缓存，使正在使用的账号无需单独探测。
 """
 
@@ -50,7 +51,7 @@ from agylib.quota_observations import record as record_observation
 from agylib.rendering import default_rendering
 from agylib.settings_flag import lists_settings_flag
 from agylib.statusline import install_helper, install_hud, status_line_settings, title_settings
-from agylib.usage_cache import updating
+from agylib.usage_cache import CacheBusyError, updating
 
 # agy's names for the four limits, and the bucket each fills.
 _BUCKETS = {"gemini-weekly": "gw", "gemini-5h": "g5", "3p-weekly": "cw", "3p-5h": "c5"}
@@ -317,29 +318,34 @@ class LiveQuota:
                 text = self._live_file.read_text(encoding="utf-8")
             except OSError:
                 return
-            self._synced_stamp = stamp
             self._status = parse(text)
             if label := model_label_from_status(text):
                 self._model_label = label
             reported = quota_from_status(text)
             email = listed_as(self._accounts(), reported[0]) if reported else None
             if reported is None or email is None:
+                self._synced_stamp = stamp
                 return
             observed = observation_values(text)
-            with updating(self._cache_path) as cache:
-                entry, at = cache.get(email), stamp / 1e9
-                if entry is not None and entry.latest.at >= at:
-                    return
-                if observed is not None and observed[0].lower() == email.lower():
-                    record_observation(
-                        observations_path(self._cache_path),
-                        email,
-                        round(at * 1000),
-                        observed[1],
-                        exact=True,
-                    )
-                cache.record(email, _folded(reported[1], cache.last_known().get(email), at), at)
-                cache.save()
+            try:
+                with updating(self._cache_path) as cache:
+                    entry, at = cache.get(email), stamp / 1e9
+                    if entry is not None and entry.latest.at >= at:
+                        self._synced_stamp = stamp
+                        return
+                    if observed is not None and observed[0].lower() == email.lower():
+                        record_observation(
+                            observations_path(self._cache_path),
+                            email,
+                            round(at * 1000),
+                            observed[1],
+                            exact=True,
+                        )
+                    cache.record(email, _folded(reported[1], cache.last_known().get(email), at), at)
+                    cache.save()
+            except (CacheBusyError, OSError):
+                return
+            self._synced_stamp = stamp
 
     def _follow(self) -> None:
         while not self._done.wait(_SYNC_INTERVAL_SECONDS):

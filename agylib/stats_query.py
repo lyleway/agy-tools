@@ -10,6 +10,7 @@ command, so what each of them can be is named here once.
 - MIN_COLUMNS / MAX_COLUMNS: 报告版面宽度的取值范围
 - Query: 一份用量报告的全部选项
 - parse_options: 把一串词（如 `7d --model neon`）读成选项；读不懂则为 None
+- parse_columns: 把 `--width` 的宽度文字读成合法列数，不合法时抛 ValueError
 [POS] 用量报告的选项。会话里的 /stats 与终端的 agy-core stats 共用同一套词。
 """
 

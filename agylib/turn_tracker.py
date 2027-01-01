@@ -69,6 +69,9 @@ class TurnTracker:
         self._background_pids: set[int] = set()
         self._observed_db_activity: dict[str, TurnActivity] = {}
         self._live: Status | None = None
+        # The last valid model-reported context of this agy process; a payload with no reported
+        # tokens leaves it in place instead of falling back to the tokenizer estimate.
+        self._context: ContextUsage | None = None
         self._model = ""
         self._model_label = ""
         self._model_id_for_label = model_id_for_label
@@ -107,6 +110,7 @@ class TurnTracker:
         self._background_pids.clear()
         self._observed_db_activity.clear()
         self._live = None
+        self._context = None
 
     def snapshot_startup_detached(self, launch: Launch) -> None:
         if launch.child.poll() is None:
@@ -115,6 +119,9 @@ class TurnTracker:
     def observe_live(self, live: Status | None) -> None:
         """Take the newest status payload of this launch's agy, None while it has given none."""
         self._live = live
+        reading = _context_of(live)
+        if reading is not None:
+            self._context = reading
 
     def observe_model_label(self, label: str) -> None:
         """Take a model display label from agy's log or status line, keeping the last known id."""
@@ -199,7 +206,7 @@ class TurnTracker:
             running, self.conversation_id, meta.activity if meta is not None else None
         )
         activity, subagents = activity_of(turn, self._live) if running else ("idle", 0)
-        context = _context_of(self._live) if running else None
+        context = self._context if running else None
         model = self._model or None
         if write:
             status.update_conversation(

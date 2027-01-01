@@ -22,3 +22,18 @@ fn main_window() -> Value {
 fn the_first_click_on_an_inactive_window_reaches_the_page() {
     assert_eq!(main_window()["acceptFirstMouse"], Value::Bool(true));
 }
+
+#[test]
+fn dropped_files_reach_the_window() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json");
+    let base: Value = serde_json::from_str(
+        &std::fs::read_to_string(base).expect("base config is readable"),
+    )
+    .expect("base config is valid JSON");
+    let base_window = base["app"]["windows"]
+        .as_array()
+        .and_then(|windows| windows.iter().find(|window| window["label"] == "main"))
+        .expect("a window labelled main");
+    assert_eq!(main_window()["dragDropEnabled"], Value::Bool(true));
+    assert_eq!(base_window["dragDropEnabled"], Value::Bool(true));
+}

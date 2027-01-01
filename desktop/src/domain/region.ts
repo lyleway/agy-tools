@@ -5,7 +5,7 @@
  * - domain/quota::Tone (POS: 额度读取与自动选号)
  * - domain/types::Account (POS: 领域类型)
  * [OUTPUT]
- * - regionOf / countryPageUrl: 地区判定与国家页面地址
+ * - Region / regionOf / countryPageUrl: 地区判定与国家页面地址
  * - REGION_MARK / RESTRICTED_NOTE: 地区标记与受限说明文案
  * [POS] 账号地区。Google 对账号所在地区的判定，以及 Google 自己说明所属国家的页面地址。
  */

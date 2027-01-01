@@ -5,7 +5,7 @@
  * [OUTPUT]
  * - useUi: 界面状态仓库
  * - errorMessage: 异常转成用户可读的句子
- * - Dialog / Toast / Boot / SessionPreset: 界面状态类型
+ * - Dialog / Toast / ToastTone / Boot / SessionPreset / UpdateState: 界面状态类型
  * [POS] 界面状态。对话框栈、提示条、启动状态与舞台尺寸。
  */
 
@@ -27,13 +27,14 @@ export interface SessionPreset {
 export type Dialog =
   | { kind: 'new-session'; preset?: SessionPreset }
   | { kind: 'swap-account'; sessionId: string }
-  | { kind: 'accounts' }
+  | { kind: 'accounts'; focus?: string }
   | { kind: 'add-account' }
   | { kind: 'terminal' }
   | { kind: 'usage' }
   | { kind: 'migration' }
   | { kind: 'about' }
   | { kind: 'close-session'; id: string }
+  | { kind: 'delete-session'; id: string }
   | { kind: 'switch-app'; email: string }
   | { kind: 'quit' }
   | { kind: 'apply-update' };

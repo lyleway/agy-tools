@@ -17,6 +17,7 @@ profile, the app's session dialog) knows more about it than a setting meant for 
 - normalize_bypass: 校验直连名单
 - resolve: 此刻该用哪个代理，以及它从哪里来
 - inject / with_proxy: 把代理写进要启动的进程的环境
+- environment_proxy: 环境中已经设置的代理地址
 [POS] 代理设置与注入。所有会联网的 agy 进程在启动前都经此取得代理环境变量，终端与桌面应用共用
       同一份设置。
 """

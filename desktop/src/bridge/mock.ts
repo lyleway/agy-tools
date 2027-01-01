@@ -11,7 +11,7 @@
  * - bridge/mock-setup::createMockSetup (POS: 模拟桥的终端部分)
  * - bridge/mock-types::MockApp, MockBridge, MockControls, MockOptions (POS: 模拟桥类型)
  * - bridge/mock-usage::createMockUsage (POS: 模拟桥的用量部分)
- * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, MenuAction, RefreshEvent
+ * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, ClipboardContent, MenuAction, RefreshEvent
  *   (POS: 后端桥接口)
  * - domain/proxy::parseProxyInput (POS: 网络代理规则)
  * - domain/quota::autoPick, familyOf (POS: 额度读取与自动选号)
@@ -23,7 +23,7 @@
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
  *       桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局，每发一条消息上下文涨一截），
  *       账号的分组、权重与别名交给 mock-account-edits，终端命令与迁移交给 mock-setup，网络代理交给 mock-proxy，
- *       用量统计交给 mock-usage。
+ *       用量统计交给 mock-usage，系统剪贴板内容保存在模拟桥里供终端粘贴测试使用。
  */
 
 import { parseProxyInput } from '../domain/proxy';
@@ -42,6 +42,7 @@ import type {
   AddAccountEvent,
   AppAutoEvent,
   AppSwitchStatus,
+  ClipboardContent,
   MenuAction,
   RefreshEvent,
 } from './types';
@@ -89,6 +90,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   const appAuto = new Listeners<[AppAutoEvent]>();
   const status = new Listeners<[string, SessionStatus]>();
   const exits = new Listeners<[string, number | null]>();
+  const quotaChanged = new Listeners<[]>();
   const menu = new Listeners<[MenuAction]>();
   const closing = new Listeners<[]>();
   const live = new Map<string, LiveSession>();
@@ -112,9 +114,13 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
   const setup = createMockSetup(options, answer);
   const proxy = createMockProxy(options, answer);
   let appAutoRunning = false;
+  let clipboard: ClipboardContent = options.clipboard ?? { kind: 'empty' };
   const controls: MockControls = {
     emitMenu: (action) => {
       menu.emit(action);
+    },
+    emitQuotaChanged: () => {
+      quotaChanged.emit();
     },
     requestClose: () => {
       closing.emit();
@@ -129,6 +135,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
       appAuto.emit(event);
     },
     appAutoRunning: () => appAutoRunning,
+    clipboard: () => clipboard,
     ...setup.controls,
     ...proxy.controls,
   };
@@ -256,6 +263,11 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     defaultDirectory: () => answer(home),
     pickDirectory: () => answer(`${home}/projects/picked-folder`),
     openUrl: () => answer(undefined),
+    clipboardRead: () => answer(clipboard),
+    clipboardWrite: (text) => {
+      clipboard = { kind: 'text', text };
+      return answer(undefined);
+    },
 
     startRefresh: (_force, email) => {
       if (refreshing) return answer(undefined);
@@ -399,6 +411,13 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
         end(id, null);
       });
     },
+    deleteSession: (id) => {
+      controls.closed.push(id);
+      later(30, () => {
+        end(id, null);
+      });
+      return answer(undefined);
+    },
     runningSessions: () => answer(live.size),
     quit: () => answer(undefined),
     requestQuit: () => {
@@ -415,6 +434,7 @@ export function createMockBridge(options: MockOptions = {}): MockBridge {
     onAppAuto: (handler) => appAuto.add(handler),
     onSessionStatus: (handler) => status.add(handler),
     onSessionExit: (handler) => exits.add(handler),
+    onQuotaChanged: (handler) => quotaChanged.add(handler),
     onMenu: (handler) => menu.add(handler),
     onCloseRequested: (handler) => closing.add(handler),
   };

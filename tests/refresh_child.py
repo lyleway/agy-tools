@@ -41,6 +41,7 @@ def main() -> None:
                 ACCOUNTS,
                 cache_path=tmp / "cache.json",
                 catalog_path=tmp / "models.json",
+                warmup_path=tmp / "warmup.json",
                 home_root=tmp / "homes",
             )
         finally:

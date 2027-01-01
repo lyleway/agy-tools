@@ -84,8 +84,19 @@
   color: var(--text-3);
   font-size: 13px;
 }
-.context-card__percent {
+.context-card__share {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
   margin-left: auto;
+}
+.context-card__share-label {
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.1;
+}
+.context-card__percent {
   color: var(--tone);
   font-size: 13px;
   font-weight: 600;

@@ -6,7 +6,8 @@ killed. Their pids are noted while agy runs, since once agy exits they cannot be
 
 [INPUT]
 - agylib._platform (POS: 平台分发入口)
-- agylib.events::EventTail (POS: Stop 事件解析)
+- agylib.compaction::with_compaction_env (POS: 上下文压缩设置)
+- agylib.events::EventTail (POS: 钩子事件解析)
 - agylib.hooks::ACCOUNT_ENV, AUTO_BIN_ENV, EVENTS_ENV (POS: agy 钩子配置)
 - agylib.live_quota::LiveQuota (POS: 会话实时额度)
 - agylib.paths::AGY_AUTO_BIN (POS: 文件路径常量)
@@ -17,7 +18,8 @@ killed. Their pids are noted while agy runs, since once agy exits they cannot be
 [OUTPUT]
 - AgyProcess: 启动、停止、转发信号与回收 agy 子进程
 - Launch: 一次运行的进程与它的事件文件
-[POS] agy 子进程。启动 agy 并为它备好事件文件与代理环境，请它退出，并回收它留下的辅助进程。
+[POS] agy 子进程。启动 agy 并为它备好事件文件、代理环境与上下文压缩阈值，请它退出，并回收它留下
+      的辅助进程。
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agylib import _platform, proctree, proxy, terminal
+from agylib.compaction import with_compaction_env
 from agylib.events import EventTail
 from agylib.hooks import ACCOUNT_ENV, AUTO_BIN_ENV, EVENTS_ENV
 from agylib.live_quota import LiveQuota
@@ -53,11 +56,13 @@ class AgyProcess:
         events_dir: Path,
         settings: Settings,
         live: LiveQuota | None = None,
+        compaction_file: Path | None = None,
     ) -> None:
         self._agy_bin = agy_bin
         self._live = live
         self._events_dir = events_dir
         self._settings = settings
+        self._compaction_file = compaction_file
         self._launch: Launch | None = None
         self._launches = 0
         self._helpers: set[int] = set()
@@ -87,7 +92,10 @@ class AgyProcess:
             AUTO_BIN_ENV: str(AGY_AUTO_BIN),
             **({ACCOUNT_ENV: account} if account else {}),
         }
-        env = _platform.agy_spawn_env(proxy.with_proxy({**os.environ, **reported}))
+        base_env = with_compaction_env(
+            proxy.with_proxy({**os.environ, **reported}), self._compaction_file
+        )
+        env = _platform.agy_spawn_env(base_env)
         argv = self._live.wrap(self._agy_bin, args) if self._live is not None else args
         child = subprocess.Popen(_platform.command_for(self._agy_bin, argv), env=env)
         self._launch = Launch(child, EventTail(events_path), events_path)

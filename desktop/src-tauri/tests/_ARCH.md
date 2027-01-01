@@ -4,18 +4,19 @@
 
 ## Overview
 
-Data-level integration tests validating Tauri capability permissions and window settings so runtime regressions don't slip past compilation.
+Data-level integration tests validating Tauri capability permissions, macOS usage descriptions, and window settings (including drag-and-drop) so runtime regressions don't slip past compilation.
 
 ## File Inventory
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
 | `capabilities.rs` | Test | Parses `capabilities/default.json` to ensure URL opener scopes and window capabilities remain properly constrained. | — |
-| `window.rs` | Test | Parses `tauri.macos.conf.json` to ensure macOS window properties (such as `acceptFirstMouse` / focus-click behavior) match expectations. | — |
+| `info_plist.rs` | Test | Reads `Info.plist` to ensure `NSMicrophoneUsageDescription` and `NSAudioCaptureUsageDescription` stay declared for agy's voice features. | — |
+| `window.rs` | Test | Parses the base and macOS window configs to ensure macOS window properties (such as `acceptFirstMouse` / focus-click behavior) and drag-and-drop delivery match expectations. | — |
 
 ## Module Dependencies
 
 - Depends on: None
 - Used by: None
 - External libraries: `serde_json`
-- Notes: Inspects `capabilities/default.json` and `tauri.macos.conf.json` directly as JSON data without coupling to Rust `src` internals.
+- Notes: Inspects `capabilities/default.json`, `Info.plist`, and the base/macOS window configs directly as data without coupling to Rust `src` internals.

@@ -29,7 +29,7 @@ from agylib.journal import Journal
 from agylib.paths import QUOTA_CACHE
 from agylib.quota import bucket_key
 from agylib.selection import Family, family_of
-from agylib.usage_cache import updating
+from agylib.usage_cache import CacheBusyError, updating
 
 # The 5-hour window never has more than five hours to go and the weekly one never more than a
 # week; the slack is for a countdown that rounds up. Anything longer is no countdown of ours.
@@ -89,9 +89,12 @@ class QuotaLedger:
         listed = listed_as(self._accounts(), email)
         if listed is None:
             return
-        with updating(self._cache_path) as cache:
-            if cache.exhaust(listed, gone.bucket, gone.reset, at):
-                cache.save()
+        try:
+            with updating(self._cache_path) as cache:
+                if cache.exhaust(listed, gone.bucket, gone.reset, at):
+                    cache.save()
+        except (CacheBusyError, OSError):
+            return
 
 
 class QuotaIncidents:

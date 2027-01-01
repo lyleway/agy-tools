@@ -129,6 +129,7 @@ def launch(args: argparse.Namespace, env: Environment) -> int:
             # The app's sidebar lists the quota of every account: the HUD need not say it again.
             quota_shown=True,
         ),
+        compaction_file=env.compaction_file,
         ledger=QuotaLedger(accounts, env.cache_path),
         usage_accounts=AccountJournal(env.stats.accounts_file),
         cache_path=env.cache_path,

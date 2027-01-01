@@ -13,8 +13,8 @@ sessions starting at the same time) see the slot exactly as they left it.
 - agylib.rotation_groups::RotationGroups (POS: 轮换分组)
 - agylib.selection::need_of, rank (POS: 换号选择)
 [OUTPUT]
-- choose_account: 选定起始账号，自动轮换时只在所选分组里按 ranking.rank 排序（6 小时内
-  最早周重置优先，否则权重优先，并列按合格额度与紧迫度），只考虑提供所选模型的账号
+- choose_account: 选定起始账号，自动轮换时只在所选分组里按 ranking.rank 排序（权重、周重置
+  最早到期、剩余额度），只考虑提供所选模型的账号
 - auto_group: 解析 `auto:<分组>`，得到会话轮换所在的分组
 - Anchor / wait_authenticated: 起始账号与登录确认
 - put_back: 归还槽位

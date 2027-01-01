@@ -14,11 +14,13 @@ per line. `launch` is different: it becomes the terminal session itself.
   (POS: agy-core 的桌面应用命令)
 - agylib.cli_env::Environment, Handler, emit, install_hook, log_error (POS: agy-core 命令的共用底座)
 - agylib.cli_display::set_hud, set_title (POS: agy-core 的显示命令)
+- agylib.cli_compaction::set_compaction (POS: agy-core 的压缩命令)
 - agylib.cli_migrate::add_migrate_command (POS: agy-core 的迁移命令)
 - agylib.cli_proxy::ACTIONS, run_proxy (POS: agy-core 的代理命令)
 - agylib.cli_sessions::launch (POS: agy-core 的会话命令)
 - agylib.cli_stats::add_stats_command (POS: agy-core 的用量统计命令)
 - agylib.cli_terminal::ACTIONS, run_terminal (POS: agy-core 的终端命令)
+- agylib.conversation_delete::ConversationDeleteError, delete_conversation (POS: 对话删除)
 - agylib.conversation_meta::SummaryReader, latest_conversation_model (POS: 对话元数据)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.guard (POS: 未监管会话提示)
@@ -62,6 +64,7 @@ from agylib.cli_app import (
     switch_app,
     watch_app,
 )
+from agylib.cli_compaction import set_compaction
 from agylib.cli_display import set_hud, set_title
 from agylib.cli_env import Environment, Handler, emit, install_hook, log_error
 from agylib.cli_migrate import add_migrate_command
@@ -71,6 +74,7 @@ from agylib.cli_sessions import launch
 from agylib.cli_stats import add_stats_command
 from agylib.cli_terminal import ACTIONS as TERMINAL_ACTIONS
 from agylib.cli_terminal import run_terminal
+from agylib.conversation_delete import ConversationDeleteError, delete_conversation
 from agylib.conversation_meta import SummaryReader, latest_conversation_model
 from agylib.errors import UserFacingError
 from agylib.probe_home import ProbeHome
@@ -162,6 +166,7 @@ def _accounts(_args: argparse.Namespace, env: Environment) -> int:
             env.account_aliases_file,
             env.account_subscriptions_file,
             estimate(ledger, calibration),
+            warmup_path=env.warmup_file,
         )
     )
     return 0
@@ -175,6 +180,18 @@ def _conversations(args: argparse.Namespace, env: Environment) -> int:
 
 def _conversation_model(args: argparse.Namespace, env: Environment) -> int:
     emit({"model": latest_conversation_model(env.cli_data_dir, args.conversation_id)})
+    return 0
+
+
+def _delete_conversation(args: argparse.Namespace, env: Environment) -> int:
+    if env.cli_data_dir is None:
+        raise ConversationDeleteError("找不到 agy 数据目录，无法删除会话")
+    deleted = delete_conversation(
+        args.conversation_id,
+        cli_data_dir=env.cli_data_dir,
+        stats=env.stats,
+    )
+    emit({"deleted": deleted})
     return 0
 
 
@@ -202,6 +219,7 @@ def _remove(args: argparse.Namespace, env: Environment) -> int:
         env.account_weights_file,
         env.account_aliases_file,
         env.account_subscriptions_file,
+        env.warmup_file,
     )
     emit({"ok": True})
     return 0
@@ -225,6 +243,9 @@ def _refresh(args: argparse.Namespace, env: Environment) -> int:
             }
         )
 
+    def warming(email: str) -> None:
+        emit({"event": "warmup", "email": email})
+
     # A terminated refresh must stop its agy processes instead of leaving them to run on.
     with exit_on_termination():
         refresh_stale(
@@ -233,8 +254,10 @@ def _refresh(args: argparse.Namespace, env: Environment) -> int:
             retain_accounts=all_accounts,
             force=args.force,
             on_progress=progress,
+            on_warmup=warming,
             cache_path=env.cache_path,
             catalog_path=env.models_cache,
+            warmup_path=env.warmup_file,
             home_root=env.probe_homes,
         )
     emit({"event": "done"})
@@ -286,6 +309,9 @@ def _parser() -> argparse.ArgumentParser:
     conversation_model = commands.add_parser("conversation-model")
     conversation_model.add_argument("conversation_id")
     conversation_model.set_defaults(run=_conversation_model)
+    delete_conversation_parser = commands.add_parser("delete-conversation")
+    delete_conversation_parser.add_argument("conversation_id")
+    delete_conversation_parser.set_defaults(run=_delete_conversation)
     commands.add_parser("add-account").set_defaults(run=_add_account)
 
     refresh = commands.add_parser("refresh")
@@ -334,6 +360,14 @@ def _parser() -> argparse.ArgumentParser:
     title = commands.add_parser("title", help="show or change the terminal title of sessions")
     title.add_argument("mode", nargs="?", choices=("on", "off"), help="omitted: only report")
     title.set_defaults(run=set_title)
+
+    compaction = commands.add_parser(
+        "compaction", help="show or change the auto-compaction threshold of sessions"
+    )
+    compaction.add_argument(
+        "mode", nargs="?", choices=("recommended", "default"), help="omitted: only report"
+    )
+    compaction.set_defaults(run=set_compaction)
 
     proxy_parser = commands.add_parser(
         "proxy", help="show or change the proxy agy goes through (no TUN mode needed)"

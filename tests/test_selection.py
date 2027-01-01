@@ -69,7 +69,7 @@ class PickTest(unittest.TestCase):
         self.assertEqual(self._pick(answers, cached), Choice("c", 90))
         self.assertEqual(self.asked, ["c"])
 
-    def test_a_qualified_account_about_to_reset_is_picked_before_one_with_more_quota(self) -> None:
+    def test_an_account_about_to_reset_is_picked_before_one_with_more_quota(self) -> None:
         cached = {
             "a": with_resets(NOW, gw=(40, 1.0)),
             "b": with_resets(NOW, gw=(90, 72.0)),
@@ -113,10 +113,10 @@ class PickTest(unittest.TestCase):
         self.assertEqual(self._pick(answers, answers, weights={"b": 80}), Choice("b", 25))
         self.assertEqual(self.asked, ["b"])
 
-    def test_the_account_weighed_more_gives_way_once_it_is_nearly_empty(self) -> None:
+    def test_the_account_weighed_more_is_taken_even_when_nearly_empty(self) -> None:
         answers = {"a": ok(gw=90), "b": ok(gw=10)}
-        self.assertEqual(self._pick(answers, answers, weights={"b": 80}), Choice("a", 90))
-        self.assertEqual(self.asked, ["b", "a"])
+        self.assertEqual(self._pick(answers, answers, weights={"b": 80}), Choice("b", 10))
+        self.assertEqual(self.asked, ["b"])
 
     def test_each_candidate_is_asked_alone_without_model_lists_and_keeping_the_roster(self) -> None:
         self._pick({"a": ok(gw=90)}, {})
@@ -127,6 +127,7 @@ class PickTest(unittest.TestCase):
                     "retain_accounts": ROSTER,
                     "need_report": True,
                     "with_models": False,
+                    "with_warmup": False,
                     "cancel": self.cancel,
                 }
             ],
@@ -160,10 +161,11 @@ class PickTest(unittest.TestCase):
         answers = {"a": AccountQuota("timeout")}
         self.assertEqual(self._pick(answers, {"a": ok(gw=90)}), Choice("a", 90, confirmed=False))
 
-    def test_a_remembered_account_with_more_left_beats_a_confirmed_one_with_little(self) -> None:
+    def test_a_confirmed_small_remainder_is_used_before_an_unconfirmed_one(self) -> None:
         answers = {"a": ok(gw=5), "b": AccountQuota("error")}
         cached = {"a": ok(gw=5), "b": ok(gw=80)}
-        self.assertEqual(self._pick(answers, cached), Choice("b", 80, confirmed=False))
+        self.assertEqual(self._pick(answers, cached), Choice("a", 5))
+        self.assertEqual(self.asked, ["b", "a"])
 
     def test_a_lost_login_is_not_made_up_for_by_an_old_report(self) -> None:
         with self.assertRaises(UnjudgedAccountsError) as caught:
@@ -282,6 +284,7 @@ class PickWithRefreshTest(RefreshHarness):
             refresh.refresh_stale,
             cache_path=self.cache_path,
             catalog_path=self.catalog_path,
+            warmup_path=self.warmup_path,
             home_root=self.home_root,
             clock=lambda: self.now,
         )
@@ -378,19 +381,17 @@ class PickWithRefreshTest(RefreshHarness):
         self.assertEqual(self._pick([B, C]), Shortfall(f"{B}: {shown}; {C}: {shown}"))
         self.assertEqual(self.probed, [B, C])
 
-    def test_cached_low_inside_ttl_is_force_probed_when_no_qualified_candidate_wins(self) -> None:
+    def test_cached_low_inside_ttl_is_force_probed_before_use(self) -> None:
         low = ok(gw=80, g5=15)
         self._seed_cache(b=(low, NOW - 60))
         self.script[B] = [AgyResult(0, REAL_USAGE.replace("0.30136486887931824", "0.12"), "")]
         self.assertEqual(self._pick([B]), Choice(B, 12))
         self.assertEqual(self.probed, [B])
 
-    def test_a_cached_low_candidate_is_not_force_probed_when_a_qualified_one_is_cached(
-        self,
-    ) -> None:
+    def test_a_cached_low_candidate_with_higher_weight_is_force_probed_and_chosen(self) -> None:
         self._seed_cache(b=(ok(gw=80, g5=15), NOW - 60), c=(ok(gw=80, g5=40), NOW - 60))
-        self.assertEqual(self._pick([B, C], weights={B: 90}), Choice(C, 40))
-        self.assertEqual(self.probed, [])
+        self.assertEqual(self._pick([B, C], weights={B: 90}), Choice(B, 30))
+        self.assertEqual(self.probed, [B])
 
     def test_a_failed_forced_low_probe_is_reported_not_taken_as_quota(self) -> None:
         self._seed_cache(b=(ok(gw=80, g5=15), NOW - 60))

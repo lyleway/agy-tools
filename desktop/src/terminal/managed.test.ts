@@ -5,7 +5,14 @@ import { disposeTerminal, ManagedTerminal, registerTerminal, terminalOf } from '
 const encoder = new TextEncoder();
 
 function create() {
-  const io = { send: vi.fn(), resize: vi.fn(), openLink: vi.fn() };
+  const io = {
+    send: vi.fn(),
+    resize: vi.fn(),
+    openLink: vi.fn(),
+    writeClipboard: vi.fn(),
+    readClipboard: vi.fn().mockResolvedValue('from clipboard'),
+    notify: vi.fn(),
+  };
   const managed = new ManagedTerminal({ cols: 80, rows: 24 }, io);
   /** The xterm instance inside, for looking at what it holds. */
   const xterm = (managed as unknown as { terminal: Terminal }).terminal;
@@ -115,9 +122,76 @@ describe('ManagedTerminal', () => {
     managed.paste('hello');
     expect(io.send).toHaveBeenCalledWith('hello');
 
+    managed.pasteMedia();
+    expect(io.send).toHaveBeenCalledWith('\x16');
+
     expect(() => {
       managed.clear();
     }).not.toThrow();
+  });
+
+  it('handles OSC 52 clipboard copies and queries', async () => {
+    const { io, managed } = create();
+    managed.write(encoder.encode('\x1b]52;c;5Lit5paH\x07'));
+    await vi.waitFor(() => {
+      expect(io.writeClipboard).toHaveBeenCalledWith('中文');
+    });
+
+    managed.write(encoder.encode('\x1b]52;c;?\x07'));
+    await vi.waitFor(() => {
+      expect(io.send).toHaveBeenCalledWith('\x1b]52;c;ZnJvbSBjbGlwYm9hcmQ=\x07');
+    });
+
+    io.writeClipboard.mockClear();
+    managed.write(encoder.encode('\x1b]52;p;SGVsbG8=\x07'));
+    expect(io.writeClipboard).not.toHaveBeenCalled();
+  });
+
+  it('shows OSC 9 terminal notifications and ignores progress reports', async () => {
+    const { io, managed } = create();
+
+    managed.write(encoder.encode('\x1b]9;Build finished\x07'));
+    await vi.waitFor(() => {
+      expect(io.notify).toHaveBeenCalledWith('Build finished');
+    });
+
+    io.notify.mockClear();
+    managed.write(encoder.encode('\x1b]9;4;1;50\x07'));
+    expect(io.notify).not.toHaveBeenCalled();
+  });
+
+  it('forwards Ctrl+V and the voice function keys to the program', () => {
+    const { io, managed, xterm } = create();
+    managed.attach(document.body.appendChild(document.createElement('div')));
+    const textarea = xterm.textarea;
+    expect(textarea).toBeDefined();
+    if (!textarea) return;
+    const press = (key: string, code: string, keyCode: number, modifiers: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        code,
+        bubbles: true,
+        cancelable: true,
+        ...modifiers,
+      });
+      Object.defineProperty(event, 'keyCode', { value: keyCode });
+      textarea.dispatchEvent(event);
+    };
+
+    press('v', 'KeyV', 86, { ctrlKey: true });
+    expect(io.send).toHaveBeenCalledWith('\x16');
+
+    io.send.mockClear();
+    press('F5', 'F5', 116);
+    expect(io.send).toHaveBeenCalledWith('\x1b[15~');
+
+    io.send.mockClear();
+    press('F6', 'F6', 117);
+    expect(io.send).toHaveBeenCalledWith('\x1b[17~');
+
+    io.send.mockClear();
+    press('F7', 'F7', 118);
+    expect(io.send).toHaveBeenCalledWith('\x1b[18~');
   });
 });
 

@@ -9,7 +9,8 @@ ledger's lock, so two readers never write over one another.
 [INPUT]
 - agylib.paths::APP_CONVERSATIONS_DIR, CLI_CONVERSATIONS_DIR, STATS_LEDGER_FILE,
   STATS_LOCK_FILE, STATS_RATES_FILE, USAGE_ACCOUNTS_FILE (POS: 文件路径常量)
-- agylib.stats_ledger::Entry, Ledger, save_ledger (POS: 用量账本)
+- agylib.state_file::wait_exclusive (POS: 共享状态文件)
+- agylib.stats_ledger::Entry, Ledger, load_ledger, save_ledger (POS: 用量账本)
 - agylib.stats_scan::DatabaseUsage, scan_database, version_stamp (POS: 对话库的读取)
 - agylib.usage_accounts::AccountJournal, SpanIndex (POS: 用量账号归属)
 [OUTPUT]
@@ -17,6 +18,7 @@ ledger's lock, so two readers never write over one another.
 - Progress: 对话库一共有几个、几个还没读到最新
 - refresh: 重读变过的对话库，更新账本并保存
 - forget_saved: 丢掉已存的账本，让全部对话库重新读一遍
+- forget_database: 从账本里移除一个已删除的对话库
 - outstanding: 只数一数还有几个没读到最新，不读也不写
 [POS] 用量账本的刷新。找出变过的对话库、限时地重读、不把没读完的当成读完。
 """
@@ -38,7 +40,8 @@ from agylib.paths import (
     STATS_RATES_FILE,
     USAGE_ACCOUNTS_FILE,
 )
-from agylib.stats_ledger import Entry, Ledger, save_ledger
+from agylib.state_file import wait_exclusive
+from agylib.stats_ledger import Entry, Ledger, load_ledger, save_ledger
 from agylib.stats_scan import DatabaseUsage, scan_database, version_stamp
 from agylib.usage_accounts import AccountJournal, SpanIndex
 
@@ -153,6 +156,22 @@ def forget_saved(settings: StatsSettings) -> None:
     """
     with contextlib.suppress(OSError):
         settings.ledger_file.unlink(missing_ok=True)
+
+
+def forget_database(settings: StatsSettings, path: Path) -> bool:
+    """Remove `path` from the saved ledger; False when the ledger lock stays busy.
+
+    The next refresh also forgets vanished databases, so a busy lock only delays cleanup.
+    """
+    with wait_exclusive(settings.lock_file, 2.0) as held:
+        if not held:
+            return False
+        ledger = load_ledger(settings.ledger_file)
+        if str(path) not in ledger.entries:
+            return True
+        del ledger.entries[str(path)]
+        save_ledger(settings.ledger_file, ledger)
+        return True
 
 
 def outstanding(settings: StatsSettings, ledger: Ledger) -> Progress:

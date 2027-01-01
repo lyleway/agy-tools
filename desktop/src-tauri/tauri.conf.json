@@ -17,10 +17,10 @@
         "title": "Agy 管家",
         "width": 1240,
         "height": 800,
-        "minWidth": 980,
+        "minWidth": 1080,
         "minHeight": 620,
         "center": true,
-        "dragDropEnabled": false
+        "dragDropEnabled": true
       }
     ],
     "security": {

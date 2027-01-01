@@ -15,9 +15,8 @@
 - UnjudgedAccountsError: 候选账号没能查清额度
 - need_of / Need: 会话模型须由候选账号列出（capable），模型家族用于启动选号，没人能接手时说明原因
 - 重导出 ranking 的排序、临期与跨家族模型规则：分钟级选择规则只在一处维护
-[POS] 换号选择。额度用完时选出会话要切到的账号：按 ranking 规则（6 小时内最早周重置优先，之外
-      权重优先）排序，查不清时据实说明；低于 20% 的尾额度只在没有合格候选后才强制重新探测，且只信
-      本次确认的报告。
+[POS] 换号选择。额度用完时选出会话要切到的账号：按 ranking 规则（权重、周重置最早到期、剩余额度）
+      排序，查不清时据实说明；小额余量仍可被选中，但必须先经本次强制探测确认，避免旧报告误导。
 """
 
 from __future__ import annotations
@@ -35,8 +34,6 @@ from agylib.quota import BUCKET_KEYS, BUCKET_LABELS, AccountQuota, bucket_pct
 from agylib.ranking import (
     DEFAULT_MODEL_IDS,
     EXPIRING_WEEKLY_SECONDS,
-    MIN_GOOD_PCT,
-    MIN_TAIL_PCT,
     ExpiringPlan,
     Family,
     cross_family_models,
@@ -58,8 +55,6 @@ from agylib.usage_cache import Entry, UsageCache
 __all__ = [
     "DEFAULT_MODEL_IDS",
     "EXPIRING_WEEKLY_SECONDS",
-    "MIN_GOOD_PCT",
-    "MIN_TAIL_PCT",
     "Choice",
     "ExpiringPlan",
     "Family",
@@ -83,6 +78,8 @@ __all__ = [
 ]
 
 _CLOCK_EPSILON = 1e-6
+# Small remainders are force-probed before use: a stale low report may already be spent.
+_LOW_PCT = 20
 
 
 class Choice(NamedTuple):
@@ -216,24 +213,20 @@ def pick_account(
     family: Family | None,
     cancel: threading.Event,
 ) -> Choice | Shortfall:
-    """First account whose quota is at least MIN_GOOD_PCT, else the best one with any quota.
+    """First confirmed account with any quota in `rank` order, else the best fallback.
 
-    "First" is in the order of `rank`: qualified accounts expiring inside six hours by earliest
-    reset first, otherwise the user's weight/qualified tier/weekly urgency/quota. A recent quota
-    report stands as it is for qualified accounts; low
-    (<MIN_GOOD_PCT) candidates are different: once the whole list has shown no confirmed
-    qualified candidate, each low candidate's cached answer is force-probed and only a report
-    obtained fresh in this decision is trusted (confirmed=True alone does not mean fresh). This
-    keeps a stale low report from sending a session to an account whose remainder was already
-    spent, while deferring those extra probes until they can matter. Anything else, a failure or
-    a refusal however recent, is asked for again through the official agy. If that fails too,
-    the last good report stands in for a qualified account when it showed some quota
-    (`Choice.confirmed` is then False); low candidates require a fresh confirmation. Candidates
-    are asked one at a time and best first. When nothing is usable and some candidate could not
-    be judged, that is raised: it does not mean every account is short of quota. Only when every
-    candidate gave a fresh report showing none is a `Shortfall` returned, listing what each
-    showed. Setting `cancel` gives the choice up: the question under way is dropped and
-    ProbeCancelledError is raised.
+    Candidates are asked one at a time in `rank` order: heavier user weight, earliest weekly
+    reset, more quota left. The first confirmed candidate with any positive quota is taken. A
+    small remainder (below `_LOW_PCT`) is force-probed first so a stale low report never sends a
+    session to an account whose remainder was already spent. Anything else, a failure or a
+    refusal however recent, is asked for again through the official agy. If that fails too, the
+    last good report stands in when it showed some quota (`Choice.confirmed` is then False); a
+    lost login or a report of nothing left does not. Cached answers that showed no quota are
+    probed together and the largest remainder among them wins. When nothing is usable and some
+    candidate could not be judged, that is raised: it does not mean every account is short of
+    quota. Only when every candidate gave a fresh report showing none is a `Shortfall` returned,
+    listing what each showed. Setting `cancel` gives the choice up: the question under way is
+    dropped and ProbeCancelledError is raised.
     """
     known = UsageCache.load().last_known()
     listed = load_accounts()
@@ -242,7 +235,7 @@ def pick_account(
     best: Choice | None = None
     unjudged: list[str] = []
     empty: list[str] = []
-    low: list[tuple[str, Entry]] = []
+    deferred: list[Choice] = []
 
     def ask(email: str, *, force: bool = False) -> Entry | None:
         if force:
@@ -253,6 +246,7 @@ def pick_account(
                 force=True,
                 need_report=True,
                 with_models=False,
+                with_warmup=False,
                 cancel=cancel,
             )
         else:
@@ -262,16 +256,35 @@ def pick_account(
                 retain_accounts=listed,
                 need_report=True,
                 with_models=False,
+                with_warmup=False,
                 cancel=cancel,
             )
         return refreshed.get(email)
+
+    def cached_score(email: str) -> int:
+        quota = known.get(email)
+        if quota is None:
+            return 0
+        return -1 if quota.refused else max(score(quota, family, now), 0)
 
     def keep(choice: Choice) -> None:
         nonlocal best
         if best is None or choice.pct > best.pct:
             best = choice
 
+    def force_fresh(email: str) -> tuple[Entry | None, str]:
+        probed = ask(email, force=True)
+        if probed is None:
+            return None, f"{email}: 没有结果"
+        if probed.latest.quota.status != "ok":
+            return None, f"{email}: {probed.latest.quota.status}"
+        checked_at = time.time()
+        if not _fresh_report(probed, started, checked_at):
+            return None, f"{email}: {_stale_reason(probed, checked_at)}"
+        return probed, ""
+
     for email in rank(accounts, current, known, family, load_weights(), now=now):
+        cached = cached_score(email)
         entry = ask(email)
         if entry is None:
             unjudged.append(f"{email}: 没有结果")
@@ -288,39 +301,36 @@ def pick_account(
         if choice.confirmed and entry.latest.at > time.time() + _CLOCK_EPSILON:
             unjudged.append(f"{email}: 额度报告时间异常")
             continue
-        if choice.confirmed and choice.pct >= MIN_GOOD_PCT:
+        if cached <= 0:
+            # No cached quota to order by: probe these together and let the largest remainder win.
+            if choice.confirmed:
+                deferred.append(choice)
+            else:
+                keep(choice)
+            continue
+        if choice.pct < _LOW_PCT:
+            if not _fresh_report(entry, started, time.time()):
+                probed, reason = force_fresh(email)
+                if probed is None:
+                    unjudged.append(reason)
+                    continue
+                entry = probed
+                choice = _assess(email, entry, family, now)
+                if choice is None:
+                    unjudged.append(f"{email}: {entry.latest.quota.status}")
+                    continue
+                if choice.pct <= 0:
+                    empty.append(f"{email}: {_shown(entry.latest.quota, family, now)}")
+                    continue
+                if choice.confirmed and entry.latest.at > time.time() + _CLOCK_EPSILON:
+                    unjudged.append(f"{email}: 额度报告时间异常")
+                    continue
             return choice
-        if choice.pct < MIN_GOOD_PCT:
-            low.append((email, entry))
-        else:
-            keep(choice)
+        if choice.confirmed:
+            return choice
+        keep(choice)
 
-    # No qualified candidate was confirmed: force-probe the stale low candidates now, and accept
-    # one only when the fresh report confirms a remainder.
-    for email, entry in low:
-        current_entry = entry
-        if not _fresh_report(entry, started, time.time()):
-            probed = ask(email, force=True)
-            if probed is None:
-                unjudged.append(f"{email}: 没有结果")
-                continue
-            current_entry = probed
-        if current_entry.latest.quota.status != "ok":
-            unjudged.append(f"{email}: {current_entry.latest.quota.status}")
-            continue
-        checked_at = time.time()
-        if not _fresh_report(current_entry, started, checked_at):
-            unjudged.append(f"{email}: {_stale_reason(current_entry, checked_at)}")
-            continue
-        choice = _assess(email, current_entry, family, now)
-        if choice is None:
-            unjudged.append(f"{email}: {current_entry.latest.quota.status}")
-            continue
-        if choice.confirmed and choice.pct >= MIN_GOOD_PCT:
-            return choice
-        if choice.pct <= 0:
-            empty.append(f"{email}: {_shown(current_entry.latest.quota, family, now)}")
-            continue
+    for choice in deferred:
         keep(choice)
     if best is not None:
         return best

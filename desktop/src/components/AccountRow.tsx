@@ -13,12 +13,15 @@
  *   familyKeys, HEALTH_TEXT, healthOf, selectable, staleReason, toneOf, unlistedWindowNote,
  *   verifyUrlOf, WINDOW_LABELS (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
+ * - domain/warmup::WARMUP_LABELS, warmupStateOf, warmupTitle (POS: 每周额度预热状态)
+ * - components/ui/WarmupBadge::WarmupBadge (POS: 预热状态标签)
  * - state/commands::openAccounts (POS: 用户命令)
  * [OUTPUT]
- * - AccountRow: 账号行
- * [POS] 账号行。侧栏里的一个账号：轮换分组、两个家族各自的 5 小时与每周额度和重置倒计时，临近或已过
- *       续费日时在行内显示续费提醒标志，悬停显示邮箱、可用模型与订阅摘要；不能用的账号只说明原因，要先
- *       验证的账号提示去账号管理里验证。
+ * - AccountRow: 额度栏里的账号行
+ * [POS] 账号行。额度栏里的一个账号：轮换分组、两个家族各自的 5 小时与每周额度和重置倒计时，
+ *       每个家族的待预热/预热中/已自动预热状态，临近或已过续费日时在行内显示续费提醒标志，
+ *       悬停显示邮箱、可用模型与订阅摘要；不能用的账号只说明原因，要先验证的账号提示去账号管理里验证。
+ *       点击整行打开账号管理并定位到这个账号。
  */
 
 import { compactResetLabel, localPart, resetLabel } from '../domain/format';
@@ -33,7 +36,6 @@ import {
   bucketPct,
   familyKeys,
   healthOf,
-  remaining,
   selectable,
   staleReason,
   toneOf,
@@ -43,12 +45,14 @@ import {
   type StaleReason,
 } from '../domain/quota';
 import type { Account, Family } from '../domain/types';
+import { WARMUP_LABELS, warmupStateOf, warmupTitle } from '../domain/warmup';
 import { openAccounts } from '../state/commands';
 import { Avatar } from './ui/Avatar';
 import { Gemini4Badge } from './ui/Gemini4Badge';
 import { Icon } from './ui/Icon';
 import { QuotaBar } from './ui/QuotaBar';
 import { TierBadge } from './ui/TierBadge';
+import { WarmupBadge } from './ui/WarmupBadge';
 import { WaveBars } from './ui/WaveBars';
 
 interface WindowCellProps {
@@ -101,6 +105,12 @@ function titleOf(account: Account, now: number): string {
     return models.length > 0 ? [`${FAMILY_LABEL[family]}：${models.join('、')}`] : [];
   });
   const lines = [account.email, ...offered];
+  for (const family of FAMILIES) {
+    const state = warmupStateOf(account, family, now);
+    if (state !== null) {
+      lines.push(`${FAMILY_LABEL[family]}：${WARMUP_LABELS[state.status]}（${warmupTitle(state, now)}）`);
+    }
+  }
   const reminder = renewalReminder(account.subscription, now);
   if (reminder !== null) lines.push(`续费提醒：${reminder.label}（${reminder.date}）`);
   if (hasSubscription(account.subscription)) {
@@ -113,20 +123,17 @@ function titleOf(account: Account, now: number): string {
 export function AccountRow({
   account,
   now,
-  compact = false,
   active = false,
   busy = false,
 }: {
   account: Account;
   now: number;
-  compact?: boolean;
   active?: boolean;
   busy?: boolean;
 }) {
   const health = healthOf(account);
   const stale = staleReason(account.quota);
   const note = noteOf(health, stale, verifyUrlOf(account));
-  const lowest = remaining(account.quota, null, now);
   const reminder = renewalReminder(account.subscription, now);
   const rowClass = [
     'account-row',
@@ -140,7 +147,9 @@ export function AccountRow({
       <button
         className={rowClass}
         aria-current={active ? 'true' : undefined}
-        onClick={openAccounts}
+        onClick={() => {
+          openAccounts(account.email);
+        }}
         title={titleOf(account, now)}
       >
         <span className="account-row__line">
@@ -163,24 +172,33 @@ export function AccountRow({
               <span className="account-row__group">{account.rotation_group}</span>
             </span>
           )}
-          {note !== null ? (
+          {note !== null && (
             <span
               className={`account-row__note${note.urgent ? ' is-urgent' : ''}`}
               title={note.hint}
             >
               {note.text}
             </span>
-          ) : (
-            compact &&
-            lowest !== null && (
-              <span className={`account-row__compact-pct tone-${toneOf(lowest)}`}>
-                {String(lowest)}%
-              </span>
-            )
           )}
         </span>
-        {!compact && health === 'ok' && (
+        {health === 'ok' && (
           <span className="account-row__quotas">
+            {FAMILIES.some((family) => warmupStateOf(account, family, now) !== null) && (
+              <span className="account-row__warmups">
+                {FAMILIES.map((family) => {
+                  const state = warmupStateOf(account, family, now);
+                  if (state === null) return null;
+                  return (
+                    <span key={family} className="account-row__warmup">
+                      <span className="account-row__warmup-family">
+                        {FAMILY_SHORT_LABEL[family]}
+                      </span>
+                      <WarmupBadge state={state} now={now} />
+                    </span>
+                  );
+                })}
+              </span>
+            )}
             {FAMILIES.map((family) => (
               <span key={family} className="quota-grid">
                 <span className="account-row__family" title={FAMILY_LABEL[family]}>

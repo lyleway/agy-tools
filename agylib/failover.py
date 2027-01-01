@@ -12,7 +12,7 @@
 - Target / Failure: 选中的账号、模型与切换理由；失败时说明原因及是否已确认额度耗尽
 - select_failover: 额度耗尽或等待恢复后的选号：先同家族，无可用额度再跨家族（映射目标模型）
 - select_swap: 用户要求换号时的目标账号校验与自动选择（保持当前模型）
-- select_expiring: 空闲会话的周额度临期选号：双家族、合格优先再 <20% 尾额度，同家族优先
+- select_expiring: 空闲会话的周额度临期选号：双家族、任意正余量都使用，最早重置的家族优先
 [POS] 换号目标决策。把额度故障切换、等待恢复和临期主动切换的候选与模型选择集中在一处，
       供 Switcher 调用而不改变 Picker / Choice 的公开签名。
 """
@@ -27,8 +27,6 @@ from agylib.accounts import AccountStore
 from agylib.catalog import Model, ModelCatalog
 from agylib.quota import AccountQuota
 from agylib.ranking import (
-    MIN_GOOD_PCT,
-    MIN_TAIL_PCT,
     Family,
     cross_family_models,
     expiring_weekly_plan,
@@ -113,11 +111,10 @@ def select_failover(
     Same-family candidates are the accounts that list the session's model (and, for a retry
     after waiting, the current account too). When they offer no usable quota, the other family is
     tried on the whole group including the current account, each account only when its catalog
-    lists a target model (preferred default or a same-family fallback), and only with at least
-    `MIN_GOOD_PCT` confirmed-or-last-known quota: switching model and reopening the conversation
-    costs its prompt cache, which a tiny remainder would not repay. A picker exception
-    (`AccountError`, `ProbeCancelledError`) is raised to the caller; a `Shortfall` is returned as
-    a `Failure` with `quota_exhausted=True` so the supervisor can arm wait recovery.
+    lists a target model (preferred default or a same-family fallback), and any positive quota is
+    used before it would be wasted. A picker exception (`AccountError`, `ProbeCancelledError`) is
+    raised to the caller; a `Shortfall` is returned as a `Failure` with `quota_exhausted=True` so
+    the supervisor can arm wait recovery.
     """
     need: Need = need_of(model_name, catalog, [exhausted])
     peers = groups.peers(exhausted)
@@ -156,14 +153,6 @@ def select_failover(
                 peers.group,
                 bool(peers.others),
                 f"{cross_choice.email}: 不支持目标模型",
-            )
-        if cross_choice.pct < MIN_GOOD_PCT:
-            return _cross_failure(
-                same,
-                same_candidates,
-                peers.group,
-                bool(peers.others),
-                f"{cross_choice.email}: {cross_choice.pct}%",
             )
         return Target(
             cross_choice.email,
@@ -236,12 +225,11 @@ def _try_expiring_plan(
     family: Family,
     need: Need,
     cross_models: Mapping[str, Model] | None,
-    min_pct: int,
 ) -> Target | None:
     if not targets:
         return None
     choice = pick(store, list(targets), current, family, cancel)
-    if not isinstance(choice, Choice) or not choice.confirmed or choice.pct < min_pct:
+    if not isinstance(choice, Choice) or not choice.confirmed or choice.pct <= 0:
         return None
     if choice.email not in targets:
         return None
@@ -267,13 +255,11 @@ def select_expiring(
 ) -> Target | None:
     """Pick a group-mate whose weekly window is about to reset, draining both families.
 
-    Stage 1 considers >=`MIN_GOOD_PCT` targets of the current model's family (same model) and of
-    the other family (the other family's mapped model), in earliest-reset order with the same
-    family first on a tie. Stage 2 sweeps a <20% tail of the same family (down to `MIN_TAIL_PCT`)
-    only when no qualified target moved the session; a cross-family tail is never taken because
-    switching model for a tiny remainder costs more than it saves. Every pick except the tail is
-    required to be freshly confirmed by the picker; a `ProbeCancelledError` / `AccountError`
-    propagates quietly to the caller.
+    Targets are accounts with any positive quota in either family whose weekly reset is within
+    six hours and earlier than the current one: the family whose earliest target resets sooner
+    goes first (the same family wins a tie), and targets inside it follow the picker's ranking
+    (weight, earliest reset, quota). Every pick must be freshly confirmed by the picker; a
+    `ProbeCancelledError` / `AccountError` propagates quietly to the caller.
     """
     if not account or not model_name:
         return None
@@ -289,23 +275,29 @@ def select_expiring(
     same_plan = expiring_weekly_plan(same_accounts, account, known, family, now)
     cross_models = cross_family_models(peers.others, other, catalog)
     cross_plan = expiring_weekly_plan(list(cross_models), account, known, other, now)
-    stage1: list[tuple[float, int, Family, tuple[str, ...], Mapping[str, Model] | None]] = []
-    if same_plan.good:
-        stage1.append(
-            (_earliest_target(same_plan.good, known, family, now), 0, family, same_plan.good, None)
-        )
-    if cross_plan.good:
-        stage1.append(
+    plans: list[tuple[float, int, Family, tuple[str, ...], Mapping[str, Model] | None]] = []
+    if same_plan.targets:
+        plans.append(
             (
-                _earliest_target(cross_plan.good, known, other, now),
+                _earliest_target(same_plan.targets, known, family, now),
+                0,
+                family,
+                same_plan.targets,
+                None,
+            )
+        )
+    if cross_plan.targets:
+        plans.append(
+            (
+                _earliest_target(cross_plan.targets, known, other, now),
                 1,
                 other,
-                cross_plan.good,
+                cross_plan.targets,
                 cross_models,
             )
         )
-    stage1.sort(key=lambda item: (item[0], item[1]))
-    for _, _, plan_family, targets, models in stage1:
+    plans.sort(key=lambda item: (item[0], item[1]))
+    for _, _, plan_family, targets, models in plans:
         target = _try_expiring_plan(
             store=store,
             pick=pick,
@@ -315,18 +307,7 @@ def select_expiring(
             family=plan_family,
             need=need,
             cross_models=models,
-            min_pct=MIN_GOOD_PCT,
         )
         if target is not None:
             return target
-    return _try_expiring_plan(
-        store=store,
-        pick=pick,
-        cancel=cancel,
-        targets=same_plan.tail,
-        current=account,
-        family=family,
-        need=need,
-        cross_models=None,
-        min_pct=MIN_TAIL_PCT,
-    )
+    return None

@@ -2,9 +2,9 @@
 
 The app's own language server says which account the app serves and what is left of it
 (`AppEngine`). Only when that account is in the group the user chose and nearly nothing is left in
-some quota window does anything else happen: a group-mate with enough left in every window is
-picked (the model the user is working with is not known, so every family counts) and the app is
-moved to it in place. The app is never quit for this: when it cannot be moved in place the user is
+some quota window does anything else happen: a group-mate with positive quota is picked (the
+model the user is working with is not known, so every family counts) and the app is moved to it
+in place. The app is never quit for this: when it cannot be moved in place the user is
 told, and moves it by hand. CLI sessions are not involved: this reads the group's members and
 nothing else of their switching.
 
@@ -14,9 +14,9 @@ nothing else of their switching.
 - agylib.app_switch::AppSwitch (POS: app 切号编排)
 - agylib.errors::UserFacingError, with_detail (POS: 面向用户的错误)
 - agylib.journal::Journal (POS: 切换日志与提醒)
-- agylib.selection::MIN_GOOD_PCT, Picker, Shortfall, UnjudgedAccountsError (POS: 换号选择)
+- agylib.selection::Picker, Shortfall, UnjudgedAccountsError (POS: 换号选择)
 [OUTPUT]
-- AppAutoSwitch: 看一眼 app 的额度，用完了就换到分组里额度充足的账号
+- AppAutoSwitch: 看一眼 app 的额度，用完了就换到分组里有可用额度的账号
 - AutoSources: 每次检查时重新读取的设定、分组成员与模型清单
 - AutoEvent: 需要告诉用户的结果：已换号，或该换而没换成
 [POS] 桌面应用自动换号。只在 app 当前账号属于用户选定的分组、且某个额度窗口见底时才动作；
@@ -36,7 +36,7 @@ from agylib.app_engine import AppEngine, AppEngineError, QuotaBucket
 from agylib.app_switch import AppSwitch
 from agylib.errors import UserFacingError, with_detail
 from agylib.journal import Journal
-from agylib.selection import MIN_GOOD_PCT, Picker, Shortfall, UnjudgedAccountsError
+from agylib.selection import Picker, Shortfall, UnjudgedAccountsError
 
 # A window with this share or less left counts as used up: the last few percent last minutes, and
 # the server does not always report a window that has run dry as zero.
@@ -146,8 +146,6 @@ class AppAutoSwitch:
             return self._stuck(str(exc), exc.detail)
         if isinstance(choice, Shortfall):
             return self._no_taker(group, choice.detail)
-        if choice.pct < MIN_GOOD_PCT:
-            return self._no_taker(group, f"{choice.email} has only {choice.pct}% left")
         try:
             outcome = self._switch.run(choice.email, quit_running=False)
         except UserFacingError as exc:

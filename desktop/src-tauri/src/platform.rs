@@ -8,7 +8,7 @@
 // - EnvMap: 子进程环境变量表
 // - hide_console_window / detach_background: 子进程不弹控制台窗口、脱离控制终端的配置
 // - terminate_pid / signal_session: 终止一个进程；向会话进程（组）发温和或强制的终止信号
-// - status_dir / curl_command: 会话状态文件目录；系统自带 curl 的命令（环境完全由调用方给定）
+// - status_dir / quota_cache_path / curl_command: 会话状态文件目录、额度缓存文件；系统自带 curl 的命令（环境完全由调用方给定）
 // - windows_registry_path / python_not_windows_alias: Windows 注册表里的 PATH 目录（其它系统为空）；
 //   判定 python.exe 是真实解释器而非应用商店的占位别名（仅 Windows）
 // [POS] 跨平台原生原语层。集中收口 macOS 与 Windows 在信号、进程树、注册表环境与更新执行上的差异。
@@ -101,7 +101,7 @@ fn kill_pid_win32(pid: u32) {
     }
 }
 
-pub fn status_dir(env: &EnvMap) -> PathBuf {
+fn cache_dir(env: &EnvMap) -> PathBuf {
     #[cfg(windows)]
     {
         let local_app = env
@@ -115,13 +115,21 @@ pub fn status_dir(env: &EnvMap) -> PathBuf {
                     .map_or(".", String::as_str);
                 Path::new(home).join("AppData").join("Local")
             });
-        local_app.join("agy-tools").join("cache").join("app")
+        local_app.join("agy-tools").join("cache")
     }
     #[cfg(not(windows))]
     {
         let home = env.get("HOME").map_or("/", String::as_str);
-        Path::new(home).join(".cache/agy-tools/app")
+        Path::new(home).join(".cache/agy-tools")
     }
+}
+
+pub fn status_dir(env: &EnvMap) -> PathBuf {
+    cache_dir(env).join("app")
+}
+
+pub fn quota_cache_path(env: &EnvMap) -> PathBuf {
+    cache_dir(env).join("quota_cache.json")
 }
 
 pub fn curl_command(env: &EnvMap) -> Command {

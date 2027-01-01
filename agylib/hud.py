@@ -124,20 +124,20 @@ def _tokens(value: object) -> int:
     return max(int(number), 0) if number is not None else 0
 
 
-def _context_tokens(usage: Mapping[str, object], estimated: int) -> int:
-    """The prompt tokens of the last model request, falling back to the payload's estimate.
+def _current_tokens(usage: Mapping[str, object]) -> int:
+    """The prompt tokens the model reported for its last request; 0 when it reported none.
 
     `total_input_tokens` is agy's own tokenizer estimate of the whole prompt (system, tools,
-    rules and messages), while `current_usage` is what the model reported for its last request;
-    compaction follows the model-reported count, so the estimate alone must not read as over.
+    rules and messages), while `current_usage` is what the model reported for its last request.
+    Only the reported count measures the context the model actually received; the estimate can
+    run higher, so a snapshot with no reported tokens has no reading rather than reading as over.
     """
     current = _mapping(usage.get("current_usage"))
-    counted = (
+    return (
         _tokens(current.get("input_tokens"))
         + _tokens(current.get("cache_creation_input_tokens"))
         + _tokens(current.get("cache_read_input_tokens"))
     )
-    return counted if counted else estimated
 
 
 def _text(value: object) -> str:
@@ -180,7 +180,7 @@ def _windows(quota: Mapping[str, object], third_party: bool) -> list[tuple[str, 
 
 
 class Context:
-    """The last request's prompt tokens, their share of the compaction size, and the window."""
+    """The last request's reported prompt tokens, the compaction size, and the window."""
 
     __slots__ = ("compacts_at", "share", "used", "window")
 
@@ -227,14 +227,15 @@ class Status:
         self.cwd = _text(payload.get("cwd"))
         usage = _mapping(payload.get("context_window"))
         share = _number(usage.get("used_percentage"))
-        if share is None:
+        used = _current_tokens(usage)
+        if share is None or not used:
             self.context = None
         else:
             estimated = _tokens(usage.get("total_input_tokens"))
             self.context = Context(
                 max(share, 0.0) / 100,
                 estimated,
-                _context_tokens(usage, estimated),
+                used,
                 _tokens(usage.get("context_window_size")),
             )
         model = _mapping(payload.get("model"))

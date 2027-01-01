@@ -29,7 +29,8 @@
  * [OUTPUT]
  * - NewSessionDialog: 新建会话对话框
  * [POS] 新建会话对话框。选目录、账号（或某个轮换分组）、模型与只对这个会话生效的可选代理后开始会话
- *       （无账号时先引导配置网络代理并添加账号）；也用于换个账号续接对话，保证所选账号与模型相互兼容后才允许开始。
+ *       （无账号时先引导配置网络代理并添加账号）；也用于换个账号续接对话，保证所选账号与模型相互兼容后才允许开始，
+ *       续接时带上被替换会话的自定义名。
  */
 
 import { useEffect, useState } from 'react';
@@ -280,6 +281,7 @@ function NewSessionForm({
         cwd: expandHome(cwd.trim(), home),
         resume: resume?.conversationId ?? (mode === 'history' ? pickedConversation?.conversation_id : undefined),
         ...(normalizedProxy !== '' ? { proxy: normalizedProxy } : {}),
+        ...(replaced?.customTitle ? { customTitle: replaced.customTitle } : {}),
       });
       if (resume) useSessions.getState().close(resume.replaces);
       close();

@@ -8,9 +8,10 @@ import threading
 import unittest
 from unittest import mock
 
-from agylib import account_probe, refresh
+from agylib import account_probe, probe, refresh
 from agylib.accounts import BACKUP_SERVICE, AccountError, AccountStore
 from agylib.backoff import RETRY_AFTER_SECONDS
+from agylib.catalog import CATALOG_TTL_SECONDS, ModelCatalog
 from agylib.errors import ProbeCancelledError
 from agylib.probe import AgyResult
 from agylib.quota import AccountQuota
@@ -24,8 +25,9 @@ from agylib.usage_cache import (
     UsageCache,
     advance,
 )
-from tests.probe_results import GOOD, LOCATION_REFUSAL, LOGIN_PROMPT, TIMED_OUT
-from tests.refresh_harness import NOW, A, B, C, RefreshHarness
+from agylib.warmup import COOLDOWN_SECONDS
+from tests.probe_results import GOOD, LOCATION_REFUSAL, LOGIN_PROMPT, REAL_USAGE, TIMED_OUT
+from tests.refresh_harness import NOW, STANDARD_MODELS, A, B, C, RefreshHarness
 from tests.support import ACCOUNTS, make_token
 
 
@@ -302,6 +304,7 @@ class RefreshTest(RefreshHarness):
             force=True,
             cache_path=self.cache_path,
             catalog_path=self.catalog_path,
+            warmup_path=self.warmup_path,
             clock=lambda: self.now,
         )
         for email in (A, B, C):
@@ -381,6 +384,129 @@ class RefreshTest(RefreshHarness):
             self._seed_cache(b=(account_probe.quota_from_result(GOOD), NOW - CACHE_TTL_SECONDS))
             self._refresh([B], on_wait=waited)
         self.assertIs(probe_fn.call_args.kwargs["on_wait"], waited)
+
+
+def _unused_usage(*families: str) -> str:
+    """REAL_USAGE with the named families' weekly windows unused (no reset, 100% left)."""
+    report = json.loads(REAL_USAGE)
+    for group in report["command"]["data"]["groups"]:
+        family = "gemini" if "gemini" in group["name"].lower() else "claude"
+        if family not in families:
+            continue
+        for bucket in group["buckets"]:
+            if bucket.get("window") == "weekly":
+                bucket["remaining_fraction"] = 1
+                bucket["reset_time"] = ""
+    return json.dumps(report)
+
+
+class WarmupRefreshTest(RefreshHarness):
+    def setUp(self) -> None:
+        super().setUp()
+        self.run_agy = mock.Mock(return_value=AgyResult(0, "ok", ""))
+        self.query_usage = mock.Mock(return_value=GOOD)
+        for patcher in (
+            mock.patch.object(probe, "run_agy", self.run_agy),
+            mock.patch.object(probe, "query_usage", self.query_usage),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_a_fresh_cache_with_an_unused_family_is_warmed(self) -> None:
+        active = account_probe.quota_from_result(GOOD)
+        unused_answer = AgyResult(0, _unused_usage("claude"), "")
+        unused = account_probe.quota_from_result(unused_answer)
+        self._seed_cache(a=(unused, NOW - 5), b=(active, NOW - 5), c=(active, NOW - 5))
+        self.script[A] = [unused_answer]
+        cache = self._refresh()
+        self.assertEqual(self.probed, [A])
+        self.run_agy.assert_called_once()
+        args = self.run_agy.call_args.args
+        self.assertEqual(args[1][1], "claude-sonnet-4-6")
+        self.query_usage.assert_called_once()
+        self.assertEqual(self._status(cache, A), ("ok", 0))
+
+    def test_each_warmup_start_is_announced_once_per_family(self) -> None:
+        active = account_probe.quota_from_result(GOOD)
+        unused_answer = AgyResult(0, _unused_usage("gemini", "claude"), "")
+        unused = account_probe.quota_from_result(unused_answer)
+        self._seed_cache(a=(unused, NOW - 5), b=(active, NOW - 5), c=(active, NOW - 5))
+        self.script[A] = [unused_answer]
+        started: list[str] = []
+        self._refresh(on_warmup=started.append)
+        self.assertEqual(started, [A, A])
+        self.assertEqual(self.run_agy.call_count, 2)
+
+    def test_with_warmup_false_leaves_unused_windows_alone(self) -> None:
+        active = account_probe.quota_from_result(GOOD)
+        unused_answer = AgyResult(0, _unused_usage("gemini", "claude"), "")
+        unused = account_probe.quota_from_result(unused_answer)
+        self._seed_cache(a=(unused, NOW - 5), b=(active, NOW - 5), c=(active, NOW - 5))
+        self._refresh(with_warmup=False)
+        self.assertEqual(self.probed, [])
+        self.run_agy.assert_not_called()
+        self.query_usage.assert_not_called()
+
+    def test_missing_models_are_fetched_and_used_in_the_same_round(self) -> None:
+        active = account_probe.quota_from_result(GOOD)
+        unused_answer = AgyResult(0, _unused_usage("gemini", "claude"), "")
+        unused = account_probe.quota_from_result(unused_answer)
+        self._seed_cache(a=(unused, NOW - 5), b=(active, NOW - 5), c=(active, NOW - 5))
+        self._seed_catalog(B, C)
+        self.script[A] = [unused_answer]
+        self._refresh()
+        self.assertEqual((self.probed, self.listed), ([A], [A]))
+        models = [call.args[1][1] for call in self.run_agy.call_args_list]
+        self.assertEqual(models, ["gemini-3.8-flash-high", "claude-sonnet-4-6"])
+        self.query_usage.assert_called_once()
+
+    def test_without_a_model_fetch_a_cached_list_still_warms(self) -> None:
+        active = account_probe.quota_from_result(GOOD)
+        unused_answer = AgyResult(0, _unused_usage("gemini", "claude"), "")
+        unused = account_probe.quota_from_result(unused_answer)
+        self._seed_cache(a=(unused, NOW - 5), b=(active, NOW - 5), c=(active, NOW - 5))
+        self.script[A] = [unused_answer]
+        self._refresh(with_models=False)
+        self.assertEqual((self.probed, self.listed), ([A], []))
+        models = [call.args[1][1] for call in self.run_agy.call_args_list]
+        self.assertEqual(models, ["gemini-3.8-flash-high", "claude-sonnet-4-6"])
+        self.query_usage.assert_called_once()
+
+    def test_a_failed_model_fetch_falls_back_to_the_cached_list(self) -> None:
+        active = account_probe.quota_from_result(GOOD)
+        unused_answer = AgyResult(0, _unused_usage("gemini", "claude"), "")
+        unused = account_probe.quota_from_result(unused_answer)
+        self._seed_cache(a=(unused, NOW - 5), b=(active, NOW - 5), c=(active, NOW - 5))
+        self._seed_catalog(B, C)
+        catalog = ModelCatalog.load(self.catalog_path)
+        catalog.record(A, STANDARD_MODELS, NOW - CATALOG_TTL_SECONDS)
+        catalog.save()
+        self.script[A] = [unused_answer]
+        self.models_script[A] = [AgyResult(1, "", "boom")]
+        self._refresh()
+        self.assertEqual((self.probed, self.listed), ([A], [A]))
+        models = [call.args[1][1] for call in self.run_agy.call_args_list]
+        self.assertEqual(models, ["gemini-3.8-flash-high", "claude-sonnet-4-6"])
+        self.query_usage.assert_called_once()
+
+    def test_a_warmup_that_did_not_start_the_window_waits_for_its_cooldown(self) -> None:
+        active = account_probe.quota_from_result(GOOD)
+        unused_answer = AgyResult(0, _unused_usage("claude"), "")
+        unused = account_probe.quota_from_result(unused_answer)
+        self._seed_cache(a=(unused, NOW - 5), b=(active, NOW - 5), c=(active, NOW - 5))
+        self.script[A] = [unused_answer]
+        self.query_usage.return_value = unused_answer
+        self._refresh()
+        self.run_agy.assert_called_once()
+
+        self.now = NOW + 10
+        self._refresh()
+        self.run_agy.assert_called_once()
+
+        self.now = NOW + COOLDOWN_SECONDS
+        self.script[A] = [unused_answer]
+        self._refresh()
+        self.assertEqual(self.run_agy.call_count, 2)
 
 
 if __name__ == "__main__":

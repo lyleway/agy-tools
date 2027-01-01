@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SESSION_NAME_MAX,
+  automaticTitle,
   connectionProblemOf,
   conversationOf,
   currentAccount,
@@ -9,10 +11,13 @@ import {
   isWorking,
   modeLabel,
   needsUser,
+  normalizeSessionName,
   phaseOf,
+  recentActivityLabel,
   reportsQuotaLimit,
   sessionTitle,
   statePresentation,
+  lastActiveAtOf,
 } from './session';
 import type { DisplayState } from './session';
 import type { Session, SessionActivity, SessionStatus } from './types';
@@ -28,6 +33,49 @@ function status(
 ): SessionStatus {
   return { mode: 'auto', model: '', account, state, conversation_id: '', message: '', updated_at: 0, ...extra };
 }
+
+describe('recent activity', () => {
+  it('takes the newer of the stored activity time and the status write', () => {
+    expect(lastActiveAtOf(session({ lastActiveAt: 1_700_000_000_000 }))).toBe(1_700_000_000_000);
+    expect(
+      lastActiveAtOf(
+        session({
+          lastActiveAt: 1_700_000_000_000,
+          status: status('running', '', { updated_at: 1_700_000_100 }),
+        }),
+      ),
+    ).toBe(1_700_000_100_000);
+    expect(
+      lastActiveAtOf(
+        session({
+          lastActiveAt: 1_700_000_200_000,
+          status: status('running', '', { updated_at: 1_700_000_100 }),
+        }),
+      ),
+    ).toBe(1_700_000_200_000);
+    expect(lastActiveAtOf(session({ status: status('running') }))).toBe(0);
+  });
+
+  it('says the session is active while it works, otherwise how long ago it was active', () => {
+    const now = 1_800_000_000_000;
+    const working = session({
+      status: status('running', '', { activity: 'working', updated_at: now / 1000 }),
+    });
+    expect(recentActivityLabel(working, now)).toBe('活跃中');
+    const switching = session({
+      status: status('switching', '', { updated_at: now / 1000 }),
+    });
+    expect(recentActivityLabel(switching, now)).toBe('活跃中');
+    expect(recentActivityLabel(session({ lastActiveAt: now - 5 * 60_000 - 1 }), now)).toBe(
+      '5 分钟前',
+    );
+    expect(recentActivityLabel(session({ lastActiveAt: now - 2 * 3_600_000 - 1 }), now)).toBe(
+      '2 小时前',
+    );
+    expect(recentActivityLabel(session({ lastActiveAt: now + 60_000 }), now)).toBe('刚刚');
+    expect(recentActivityLabel(session(), now)).toBeNull();
+  });
+});
 
 describe('phaseOf', () => {
   it('follows the reported state, starting before any report', () => {
@@ -120,6 +168,28 @@ describe('sessionTitle', () => {
     expect(sessionTitle(session({ status: status('running', '', { title: '优化会话列表' }) }))).toBe(
       '优化会话列表',
     );
+  });
+
+  it('prefers the custom name, keeping the automatic title for when it is cleared', () => {
+    const named = session({
+      title: '登录排查',
+      customTitle: '登录排查',
+      status: status('running', '', { title: '优化会话列表' }),
+    });
+    expect(sessionTitle(named)).toBe('登录排查');
+    expect(automaticTitle(named)).toBe('优化会话列表');
+    expect(automaticTitle(session({ customTitle: '登录排查' }))).toBe('blog');
+    expect(sessionTitle(session({ customTitle: '   ', status: status('running', '', { title: '优化会话列表' }) }))).toBe(
+      '优化会话列表',
+    );
+  });
+
+  it('trims and caps a custom name, reading blank as none', () => {
+    expect(normalizeSessionName('  登录排查  ')).toBe('登录排查');
+    expect(normalizeSessionName('   ')).toBe('');
+    expect(normalizeSessionName('a'.repeat(SESSION_NAME_MAX + 10))).toHaveLength(SESSION_NAME_MAX);
+    const emoji = '😀'.repeat(SESSION_NAME_MAX + 5);
+    expect(normalizeSessionName(emoji)).toBe('😀'.repeat(SESSION_NAME_MAX));
   });
 });
 

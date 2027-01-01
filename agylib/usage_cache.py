@@ -6,11 +6,12 @@
 - agylib.quota::AccountQuota, Bucket (POS: 额度模型与解析)
 [OUTPUT]
 - UsageCache: 读写缓存、记下某个额度窗口已用尽，并给出各账号的展示视图
-- Entry / AccountView: 一个账号的缓存记录（最新探测、最近一次成功探测、连续失败次数）与它的展示视图
+- Entry / AccountView / Snapshot: 一个账号的缓存记录、展示视图与一次探测结果
 - needs_probe: 判断一次刷新请求是否需要重新探测该账号；只认报告的调用方，非报告的回答也重探
 - advance: 用新的探测结果推进一个账号的记录
-- changing / updating: 改写缓存的轮次（同一进程里各线程排队，读、改、存连成一段）；
-  updating 在轮次里读出缓存
+- CacheBusyError: 额度缓存的文件锁超时
+- changing / cache_lock / updating: 改写缓存的轮次（同一进程里各线程排队，并跨进程持文件锁，
+  读、改、存连成一段）；updating 在轮次和文件锁里读出缓存
 [POS] 额度缓存。每个账号的额度缓存：每次探测的结果、按结果分档的新鲜度，以及某次失败时显示什么。
 """
 
@@ -27,6 +28,7 @@ from pathlib import Path
 from agylib.backoff import retry_delay
 from agylib.paths import QUOTA_CACHE
 from agylib.quota import AccountQuota, Bucket
+from agylib.state_file import wait_exclusive
 
 # A quota answer, "no credentials" or a refused location is reused this long. Quota only moves
 # while the account is used, so the number of an idle account can only be older than the truth,
@@ -38,6 +40,13 @@ REFUSAL_TTL_SECONDS = 24 * 3600
 # Bump it whenever probing learns to judge differently: every outcome an older version cached is
 # probed once more (see `_distrusted`).
 CACHE_VERSION = 5
+# Writers hold the cache's file lock for one read-modify-save; a lock held this long means
+# another process is stuck, not merely busy.
+_CACHE_LOCK_WAIT_SECONDS = 5.0
+
+
+class CacheBusyError(RuntimeError):
+    """The quota cache file lock stayed busy for too long."""
 
 
 @dataclass(frozen=True)
@@ -331,7 +340,17 @@ def changing() -> Iterator[None]:
 
 
 @contextlib.contextmanager
+def cache_lock(path: Path = QUOTA_CACHE) -> Iterator[None]:
+    """Serialize cache writers across processes; raises CacheBusyError after a bounded wait."""
+    lock_file = path.with_name(f"{path.name}.lock")
+    with wait_exclusive(lock_file, _CACHE_LOCK_WAIT_SECONDS) as held:
+        if not held:
+            raise CacheBusyError(f"额度缓存正被另一个进程写入：{path}")
+        yield
+
+
+@contextlib.contextmanager
 def updating(path: Path = QUOTA_CACHE) -> Iterator[UsageCache]:
-    """The saved cache at `path`, loaded for a change the caller saves before leaving the turn."""
-    with changing():
+    """The saved cache at `path` under both the in-process and cross-process writers' locks."""
+    with changing(), cache_lock(path):
         yield UsageCache.load(path)

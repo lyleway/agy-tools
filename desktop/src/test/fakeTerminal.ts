@@ -143,6 +143,10 @@ export class ManagedTerminal {
     if (text !== '') this.io.send(text);
   }
 
+  pasteMedia(): void {
+    this.io.send('\x16');
+  }
+
   dispose(): void {
     this.disposed = true;
     this.scrollListeners.clear();

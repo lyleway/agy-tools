@@ -16,16 +16,11 @@ const localDate = (date: Date): string =>
 
 async function showPanel(
   snapshot: AccountsSnapshot = sampleSnapshot(),
-  { expanded = true }: { expanded?: boolean } = {},
 ) {
   const bridge = installBridge({ snapshot });
   await useAccounts.getState().load();
   render(<AccountsPanel />);
-  const user = userEvent.setup();
-  if (expanded && snapshot.accounts.length > 0) {
-    await user.click(screen.getByRole('button', { name: '展开账号面板' }));
-  }
-  return { bridge, user };
+  return { bridge, user: userEvent.setup() };
 }
 
 const row = (name: string): HTMLElement => {
@@ -161,7 +156,7 @@ describe('AccountsPanel', () => {
     );
   });
 
-  it('flags a renewal tomorrow in ordinary and compact rows, and an overdue payment as a warning', async () => {
+  it('flags a renewal tomorrow and an overdue payment as a warning', async () => {
     const snapshot = sampleSnapshot();
     const bob = snapshot.accounts.find((account) => account.email === 'bob.work@gmail.com');
     const alice = snapshot.accounts.find((account) => account.email === 'alice@gmail.com');
@@ -181,7 +176,7 @@ describe('AccountsPanel', () => {
       next_payment: localDate(yesterday),
       payment_card: '',
     };
-    const { user } = await showPanel(snapshot);
+    await showPanel(snapshot);
 
     const upcoming = within(row('bob.work')).getByText('明天续费');
     expect(upcoming).toHaveClass('account-row__renewal', 'tone-warn');
@@ -193,10 +188,6 @@ describe('AccountsPanel', () => {
       'tone-low',
     );
     expect(within(row('carol')).queryByText(/续费/)).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '精简账号信息' }));
-    expect(within(row('bob.work')).getByText('明天续费')).toBeInTheDocument();
-    expect(within(row('alice')).getByText('续费已过 1 天')).toBeInTheDocument();
   });
 
   it('gives only the email when no models are known yet', async () => {
@@ -287,10 +278,18 @@ describe('AccountsPanel', () => {
     expect(screen.getByText('额度更新于 4 分钟前')).toBeInTheDocument();
   });
 
-  it('opens account management from an account row', async () => {
+  it('opens account management from an account row, focused on that account', async () => {
     const { user } = await showPanel();
 
     await user.click(within(row('bob.work')).getByRole('button'));
+
+    expect(useUi.getState().dialogs).toEqual([{ kind: 'accounts', focus: 'bob.work@gmail.com' }]);
+  });
+
+  it('opens account management unfocused from the manage button', async () => {
+    const { user } = await showPanel();
+
+    await user.click(screen.getByRole('button', { name: '管理' }));
 
     expect(useUi.getState().dialogs).toEqual([{ kind: 'accounts' }]);
   });
@@ -313,35 +312,7 @@ describe('AccountsPanel', () => {
     expect(useUi.getState().dialogs).toEqual([{ kind: 'add-account' }]);
   });
 
-  it('collapses quota details into a compact summary and remembers the choice', async () => {
-    const { user } = await showPanel();
-    expect(screen.getByText('5 小时')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '精简账号信息' }));
-    expect(screen.queryByText('5 小时')).not.toBeInTheDocument();
-    expect(within(row('alice')).getByText('78%')).toBeInTheDocument();
-    expect(within(row('bob.work')).getByText('12%')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '展开账号详情' }));
-    expect(screen.getByText('5 小时')).toBeInTheDocument();
-  });
-
-  it('starts collapsed as a single-line summary bar and expands on click', async () => {
-    const { user } = await showPanel(sampleSnapshot(), { expanded: false });
-
-    expect(screen.queryByRole('list')).not.toBeInTheDocument();
-    expect(screen.getByText('4 · 最低 8%')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '精简账号信息' })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '展开账号面板' }));
-    expect(screen.getByRole('list')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '精简账号信息' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '收起账号面板' }));
-    expect(screen.queryByRole('list')).not.toBeInTheDocument();
-  });
-
-  it('shows subscription tier badges in the sidebar account rows when known', async () => {
+  it('shows subscription tier badges in the quota column account rows when known', async () => {
     const snapshot: AccountsSnapshot = {
       slot_email: 'alice@gmail.com',
       accounts: [
@@ -461,6 +432,41 @@ describe('AccountsPanel', () => {
 
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(rowOrder(names)).toEqual(['full-later', 'low-soon']);
+  });
+
+  it('shows each family warmup status and explains a cooling-down pending in its tooltip', async () => {
+    const unused = quotaOf({ gw: 100, g5: 100, cw: 80, c5: 80 });
+    unused.buckets = { ...unused.buckets, gw: { pct: 100, reset: '' } };
+    const active = quotaOf({ gw: 80, g5: 80, cw: 80, c5: 80 });
+    const nowSeconds = Date.now() / 1000;
+    await showPanel({
+      slot_email: null,
+      accounts: [
+        account('alice@gmail.com', {
+          quota: unused,
+          warmup: { gemini: { status: 'pending', retry_at: nowSeconds + 120 } },
+        }),
+        account('bob.work@gmail.com', {
+          quota: active,
+          warmup: { claude: { status: 'warming' } },
+        }),
+        account('carol@gmail.com', {
+          quota: active,
+          warmup: { gemini: { status: 'warmed' } },
+        }),
+        account('erin@gmail.com', { quota: active }),
+      ],
+    });
+
+    const alice = within(row('alice'));
+    expect(alice.getByText('待预热')).toBeInTheDocument();
+    expect(alice.getByText('待预热').closest('.warmup-badge')).toHaveAttribute(
+      'title',
+      expect.stringContaining('冷却结束后会自动重试'),
+    );
+    expect(within(row('bob.work')).getByText('预热中')).toBeInTheDocument();
+    expect(within(row('carol')).getByText('已自动预热')).toBeInTheDocument();
+    expect(within(row('erin')).queryByText(/待预热|预热中|已自动预热/)).not.toBeInTheDocument();
   });
 
   it('moves an account back up once its spent windows have reset, without a new snapshot', async () => {

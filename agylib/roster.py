@@ -10,8 +10,10 @@ a half-written list.
 - agylib.accounts::load_accounts (POS: 账号与槽位仓库)
 - agylib.paths::ACCOUNTS_FILE, ROTATION_GROUPS_FILE (POS: 文件路径常量)
 - agylib.rotation_groups::forget (POS: 轮换分组)
+- agylib.warmup::forget (POS: 额度预热)
 [OUTPUT]
-- add_account / remove_account: 增删账号（删除时一并移出所在分组、清掉权重、别名和订阅档案）
+- add_account / remove_account: 增删账号（删除时一并移出所在分组、清掉权重、别名、订阅档案与
+  预热尝试记录）
 [POS] 账号名单编辑。编辑账号列表，文件整体原子替换。
 """
 
@@ -24,6 +26,7 @@ from agylib import (
     account_subscriptions,
     account_weights,
     rotation_groups,
+    warmup,
 )
 from agylib.accounts import load_accounts
 from agylib.paths import ACCOUNTS_FILE, ROTATION_GROUPS_FILE
@@ -52,8 +55,9 @@ def remove_account(
     weights_file: Path | None = None,
     aliases_file: Path | None = None,
     subscriptions_file: Path | None = None,
+    warmup_file: Path | None = None,
 ) -> None:
-    """Drop `email` from the list, its rotation group, weight, alias and subscription details."""
+    """Drop `email` from the list, its rotation group, weight, alias, subscription and warmup."""
     accounts = load_accounts(accounts_file)
     if email in accounts:
         _write(accounts_file, [other for other in accounts if other != email])
@@ -61,3 +65,5 @@ def remove_account(
     account_weights.forget(email, weights_file)
     account_aliases.forget(email, aliases_file)
     account_subscriptions.forget(email, subscriptions_file)
+    if warmup_file is not None:
+        warmup.forget(email, warmup_file)

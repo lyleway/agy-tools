@@ -112,6 +112,24 @@ class JournalTest(TempDirTestCase):
         with mock.patch.object(Path, "open", side_effect=OSError("disk full")):
             self.assertFalse(self.journal.record("conv", "a@x.com", 1))
 
+    def test_forget_drops_only_the_named_conversation_and_keeps_other_lines(self) -> None:
+        self.journal.record("conv-1", "a@x.com", 1_000)
+        self.journal.record("conv-2", "b@x.com", 2_000)
+        self.journal.record("conv-1", "c@x.com", 3_000)
+
+        self.assertTrue(self.journal.forget("conv-1"))
+
+        index = self.journal.index()
+        self.assertEqual(index.spans("conv-1"), ())
+        self.assertEqual(index.spans("conv-2"), (AccountSpan(2_000, "b@x.com"),))
+        self.assertTrue(self.journal.forget("missing"))
+
+    def test_forget_is_false_when_the_lock_is_busy(self) -> None:
+        self.journal.record("conv-1", "a@x.com", 1_000)
+        with mock.patch("agylib.usage_accounts.wait_exclusive") as lock:
+            lock.return_value.__enter__.return_value = False
+            self.assertFalse(self.journal.forget("conv-1"))
+
     def test_conversation_id_is_read_from_the_command_line(self) -> None:
         self.assertEqual(conversation_from_args(["--model", "m", "--conversation=abc"]), "abc")
         self.assertEqual(conversation_from_args(["--conversation", "abc", "-i", "继续"]), "abc")

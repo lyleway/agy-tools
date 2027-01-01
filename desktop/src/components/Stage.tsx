@@ -11,9 +11,9 @@
  * - state/ui::useUi (POS: 界面状态)
  * - terminal/theme::TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
- * - Stage: 主区域
- * [POS] 舞台。右侧主区域：钩子横幅、迁移提示、更新提醒、当前会话的标题与提示，以及全部会话的终端
- *       （仅当前可见）；空时显示引导。
+ * - Stage: 主工作台
+ * [POS] 主工作台。中间 CLI 工作台：钩子横幅、迁移提示、更新提醒、当前会话的标题与提示，以及全部会话的
+ *       终端（仅当前可见）；空时显示引导。终端始终占满两侧栏之外的剩余宽度。
  */
 
 import { useEffect, useRef } from 'react';

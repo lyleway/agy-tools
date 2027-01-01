@@ -5,11 +5,13 @@
  *
  * [INPUT] 无项目内依赖
  * [OUTPUT]
- * - LinkState / AgyState / TerminalStatus: 核心回报的命令链接与 agy 函数的状态
+ * - LinkState / AgyState / TerminalCommands / TerminalStatus: 核心回报的命令链接、agy 函数与设置状态
  * - TerminalSetup / setupOf: 把状态归成「已启用 / 未启用 / 没装全 / 用户自己的 agy 命令 / 不支持」
  * - blockedCommands / allLinked: 被别的文件占着的命令、是否都已链接
  * - DisplayItem / DisplaySettings: 会话里可以开关的两项显示（状态栏下的信息、终端标题）
- * [POS] 终端命令。核心给出命令链接与 agy 函数各自的状态，这里把它们读成用户看得懂的整体状态。
+ * - CompactionMode: 会话自动压缩阈值采用推荐 70% 还是跟随 agy 默认
+ * [POS] 终端命令与设置语义。核心给出命令链接与 agy 函数各自的状态，这里把它们读成用户看得懂的整体
+ *       状态；同时定义会话显示开关与上下文压缩阈值的选择。
  */
 
 export type LinkState = 'linked' | 'missing' | 'stale' | 'blocked';
@@ -58,3 +60,6 @@ export function setupOf(status: TerminalStatus): TerminalSetup {
 export type DisplayItem = 'hud' | 'title';
 
 export type DisplaySettings = Record<DisplayItem, boolean>;
+
+/** Which auto-compaction threshold sessions run agy with: recommended 70%, or agy's own default. */
+export type CompactionMode = 'recommended' | 'default';

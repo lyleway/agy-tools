@@ -29,6 +29,7 @@ class RefreshHarness(TempDirTestCase):
         super().setUp()
         self.cache_path = self.tmp / "cache" / "quota_cache.json"
         self.catalog_path = self.tmp / "cache" / "models.json"
+        self.warmup_path = self.tmp / "cache" / "warmup.json"
         self.home_root = self.tmp / "homes"
         self.lock_path = self.tmp / "slot.lock"
         self.keychain = FakeKeychain()
@@ -50,10 +51,12 @@ class RefreshHarness(TempDirTestCase):
 
     def _probe(
         self,
-        _home: ProbeHome,
+        home: ProbeHome,
         raw: str,
         *,
         models_due: Callable[[AccountQuota], bool],
+        warm: Callable[[ProbeHome, AccountQuota, tuple[Model, ...] | None], AccountQuota]
+        | None = None,
         on_wait: Callable[[], None] | None = None,
         still_due: Callable[[], bool] | None = None,
         cancel: threading.Event | None = None,
@@ -75,16 +78,23 @@ class RefreshHarness(TempDirTestCase):
         if isinstance(step, ProbeResult):
             return step
         quota = quota_from_result(step)
-        if quota.status != "ok" or not models_due(quota):
+        if quota.status != "ok":
             return ProbeResult(quota)
-        with self._lock:
-            self.runs.append(("models", email))
-            m_queue = self.models_script.get(email)
-            m_step = m_queue.pop(0) if m_queue else MODELS_OK
-        if isinstance(m_step, BaseException):
-            raise m_step
-        models = models_from_result(m_step)
-        return ProbeResult(quota, tuple(models) if models else None, models_fetched=True)
+        models: tuple[Model, ...] | None = None
+        models_fetched = False
+        if models_due(quota):
+            with self._lock:
+                self.runs.append(("models", email))
+                m_queue = self.models_script.get(email)
+                m_step = m_queue.pop(0) if m_queue else MODELS_OK
+            if isinstance(m_step, BaseException):
+                raise m_step
+            fetched = models_from_result(m_step)
+            models = tuple(fetched) if fetched else None
+            models_fetched = True
+        if warm is not None:
+            quota = warm(home, quota, models)
+        return ProbeResult(quota, models, models_fetched)
 
     @property
     def probed(self) -> list[str]:
@@ -121,8 +131,10 @@ class RefreshHarness(TempDirTestCase):
         force: bool = False,
         need_report: bool = False,
         with_models: bool = True,
+        with_warmup: bool = True,
         requested_at: float | None = None,
         on_progress: ProgressCallback | None = None,
+        on_warmup: Callable[[str], None] | None = None,
         on_wait: Callable[[], None] | None = None,
         cancel: threading.Event | None = None,
     ) -> UsageCache:
@@ -133,11 +145,14 @@ class RefreshHarness(TempDirTestCase):
             force=force,
             need_report=need_report,
             with_models=with_models,
+            with_warmup=with_warmup,
             requested_at=requested_at,
             on_progress=on_progress,
+            on_warmup=on_warmup,
             on_wait=on_wait,
             cache_path=self.cache_path,
             catalog_path=self.catalog_path,
+            warmup_path=self.warmup_path,
             home_root=self.home_root,
             clock=lambda: self.now,
             cancel=cancel,

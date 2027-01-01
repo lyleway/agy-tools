@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - domain/terminal::DisplayItem, DisplaySettings (POS: 终端命令)
+ * - domain/terminal::DisplayItem, DisplaySettings (POS: 终端命令与设置语义)
  * - state/terminal::useTerminal (POS: 终端设置)
  * [OUTPUT]
  * - SessionDisplaySection: 会话显示设置区
@@ -15,7 +15,7 @@ const ITEMS: { item: DisplayItem; title: string; hint: string }[] = [
   {
     item: 'hud',
     title: '会话信息条',
-    hint: '在 agy 的状态栏下方显示会话在做什么、上下文用量，以及当前账号和所在目录。在终端里输入 agy 开的会话还会带上剩余额度；本应用里的会话，额度看侧栏的账号概览。',
+    hint: '在 agy 的状态栏下方显示会话在做什么、上下文用量，以及当前账号和所在目录。在终端里输入 agy 开的会话还会带上剩余额度；本应用里的会话，额度看额度栏。',
   },
   {
     item: 'title',

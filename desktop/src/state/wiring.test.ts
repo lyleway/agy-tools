@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sampleSnapshot } from '../bridge/mock-data';
 import { installBridge, resetApp } from '../test/harness';
 import { useAccounts } from './accounts';
 import { loadPendingResume, savePendingResume } from './prefs';
@@ -253,6 +254,34 @@ describe('connect', () => {
     stop();
   });
 
+  it('reloads the account snapshot when live quota changes, coalescing bursts', async () => {
+    const bridge = installBridge();
+    const read = vi.spyOn(bridge, 'accounts');
+    const stop = connect(bridge);
+
+    bridge.controls.emitQuotaChanged();
+    bridge.controls.emitQuotaChanged();
+    await vi.advanceTimersByTimeAsync(249);
+    expect(read).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('does not reload for quota changes while the window is in the background', async () => {
+    const bridge = installBridge();
+    const read = vi.spyOn(bridge, 'accounts');
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const stop = connect(bridge);
+
+    bridge.controls.emitQuotaChanged();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(read).not.toHaveBeenCalled();
+    hasFocusSpy.mockRestore();
+    stop();
+  });
+
   it('opens the dialogs the menu asks for', () => {
     const bridge = installBridge();
     const stop = connect(bridge);
@@ -301,15 +330,37 @@ describe('startQuotaTimer', () => {
     stop();
   });
 
-  it('refreshes when the window comes back after a long time away', () => {
+  it('refreshes when the window comes back after a long time away', async () => {
     const bridge = installBridge();
     const start = vi.spyOn(bridge, 'startRefresh');
+    const read = vi.spyOn(bridge, 'accounts');
     useUi.getState().setBoot({ phase: 'ready' });
     const stop = startQuotaTimer();
 
     window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(start).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('refreshes at once when a pending warmup is found while the window is unfocused', async () => {
+    const snapshot = sampleSnapshot();
+    const alice = snapshot.accounts[0];
+    if (alice === undefined) throw new Error('sample snapshot has no alice');
+    alice.warmup = { gemini: { status: 'pending' } };
+    const bridge = installBridge({ snapshot });
+    const start = vi.spyOn(bridge, 'startRefresh');
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await useAccounts.getState().load();
+    useUi.getState().setBoot({ phase: 'ready' });
+    const stop = startQuotaTimer();
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+    expect(start).toHaveBeenCalledTimes(1);
+    hasFocusSpy.mockRestore();
     stop();
   });
 

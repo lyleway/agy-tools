@@ -8,7 +8,7 @@ reset while agy stays alive; `/swap` reopens on the requested account without a 
 
 [INPUT]
 - agylib.accounts::AccountError, AccountStore (POS: 账号与槽位仓库)
-- agylib.agy_process::AgyProcess (POS: agy 进程)
+- agylib.agy_process::AgyProcess (POS: agy 子进程)
 - agylib.argv::resume_args (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
 - agylib.errors::ProbeCancelledError, with_detail (POS: 面向用户的错误)
@@ -204,8 +204,8 @@ class Switcher:
                 self._report(*before)
 
     def use_expiring_quota(self, args: Sequence[str], still_idle: Callable[[], bool]) -> bool:
-        """Move an idle session to an expiring weekly window; qualified other-family targets use
-        the mapped model, and only a freshly confirmed <20% same-family tail is swept."""
+        """Move an idle session to an expiring weekly window; other-family targets use the
+        mapped model, and any freshly confirmed positive remainder is used."""
         if self._pinned or not self._session_alive() or not self.account:
             return False
         now_mono = time.monotonic()

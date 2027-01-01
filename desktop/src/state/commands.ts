@@ -14,10 +14,11 @@
  * [OUTPUT]
  * - openNewSession / openAccounts / openAbout / openTerminalSettings / openUsage / openMigration /
  *   requestCloseSession / requestQuit / quitNow: 打开对话框、退出应用
- * - startSession / resumeSession / resumePendingSessions: 启动、续接会话，以及启动时自动续聊
+ * - startSession / resumeSession / resumePendingSessions: 启动、续接会话（保留代理与自定义会话名），以及启动时自动续聊
  * - downloadUpdate / requestApplyUpdate / applyUpdateNow: 应用内下载并重启更新
  * - handleMenu: 响应菜单
- * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接与关闭会话，打开对话框，退出确认、自动续聊与版本更新。
+ * [POS] 用户命令。菜单、快捷键与界面按钮触发的动作：新建、续接（带上原会话的代理与自定义名）与关闭会话，打开对话框，
+ *       退出确认、自动续聊与版本更新。
  */
 
 import { getBridge } from '../bridge';
@@ -38,8 +39,12 @@ export function openNewSession(preset?: SessionPreset): void {
   useUi.getState().open({ kind: 'new-session', preset });
 }
 
-export function openAccounts(): void {
-  useUi.getState().open({ kind: 'accounts' });
+/** Opens Account Management; `focus` scrolls to and briefly highlights that account. */
+export function openAccounts(focus?: string): void {
+  const target = focus?.trim() ?? '';
+  useUi
+    .getState()
+    .open(target === '' ? { kind: 'accounts' } : { kind: 'accounts', focus: target });
 }
 
 export function openAbout(): void {
@@ -153,6 +158,7 @@ export async function resumeSession(session: Session, account: string): Promise<
     cwd: session.cwd,
     resume: conversation,
     ...(session.proxy ? { proxy: session.proxy } : {}),
+    ...(session.customTitle ? { customTitle: session.customTitle } : {}),
   });
   useSessions.getState().close(session.id);
   return id;
@@ -170,10 +176,11 @@ export async function resumePendingSessions(): Promise<void> {
       conversationOf(session) !== '',
   );
   let firstResumed: string | undefined;
-  for (const session of targets) {
+  // New tabs are inserted at the top, so resuming from the back keeps the saved tab order.
+  for (const session of [...targets].reverse()) {
     try {
       const id = await resumeSession(session, session.account);
-      firstResumed ??= id;
+      firstResumed = id;
     } catch {
       // startSession already showed the error; keep the ended placeholder for a manual retry.
     }

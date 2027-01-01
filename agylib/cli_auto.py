@@ -6,6 +6,7 @@
 - agylib.agy_watch::watch_agy (POS: 会话旁的 agy 守望)
 - agylib.argv::should_supervise (POS: 命令行参数判定)
 - agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.compaction::with_compaction_env (POS: 上下文压缩设置)
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
 - agylib.exhaustion::QuotaLedger (POS: 额度报错处置)
 - agylib.guard (POS: 未监管会话提示)
@@ -43,6 +44,7 @@ from agylib.accounts import AccountStore, load_accounts
 from agylib.agy_watch import watch_agy
 from agylib.argv import should_supervise
 from agylib.catalog import ModelCatalog
+from agylib.compaction import with_compaction_env
 from agylib.errors import UserFacingError
 from agylib.exhaustion import QuotaLedger
 from agylib.journal import Journal
@@ -75,7 +77,8 @@ def _exec_agy(args: Sequence[str], *, interactive: bool = False) -> NoReturn:
     on purpose. An `interactive` session still gets the HUD under agy's status line and the title.
     """
     marks = {hooks.PASSTHROUGH_ENV: "1", hooks.AUTO_BIN_ENV: str(AGY_AUTO_BIN)}
-    env = _platform.agy_spawn_env(proxy.with_proxy({**os.environ, **marks}))
+    base_env = with_compaction_env(proxy.with_proxy({**os.environ, **marks}))
+    env = _platform.agy_spawn_env(base_env)
     argv = display_args(AGY_BIN, args, CLI_DATA_DIR / "settings.json") if interactive else args
     try:
         _platform.exec_or_run(AGY_BIN, argv, env)

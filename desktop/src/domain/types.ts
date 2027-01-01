@@ -5,10 +5,11 @@
  * [OUTPUT]
  * - Account / AccountsSnapshot / TierInfo / SubscriptionPeriod / AccountSubscription / Quota / Bucket /
  *   QuotaState / QuotaKey / Family / ModelGroups: 账号、订阅档案、额度与模型分组的数据形状
+ * - WarmupStatus / WarmupState: 每周额度预热状态的数据形状
  * - Model / Health / RecentConversation: 模型、健康检查与最近对话
- * - Session / SessionStatus / SessionState / SessionActivity / ConnectionProblem / SessionRequest:
- *   会话及核心报告的会话状态
- * [POS] 领域类型。账号、额度、模型、会话与健康检查的数据形状，与核心的 JSON 一致。
+ * - Session / SessionStatus / SessionContext / SessionState / SessionActivity / ConnectionProblem / SessionRequest:
+ *   会话（含应用本地的自定义会话名与最近活跃时间）、核心报告的会话状态与模型回报的上下文读数
+ * [POS] 领域类型。账号、额度、模型、会话与健康检查的数据形状，与核心的 JSON 一致；`Session` 另带只在本机保存的自定义名。
  */
 
 import type { UsageQuotaEstimate } from './usage';
@@ -58,6 +59,15 @@ export interface TierInfo {
   name: string;
 }
 
+/** Weekly warmup state reported by the core for one account and family. */
+export type WarmupStatus = 'pending' | 'warming' | 'warmed';
+
+export interface WarmupState {
+  status: WarmupStatus;
+  /** Epoch seconds when a cooling-down pending warmup may run again; absent when ready now. */
+  retry_at?: number;
+}
+
 /** How often a subscription is billed; empty when the user did not set it. */
 export type SubscriptionPeriod = '' | 'month' | 'year';
 
@@ -90,6 +100,8 @@ export interface Account {
   tier?: TierInfo;
   /** The models agy lets this account select; absent until agy has listed them for it. */
   available_models?: Model[];
+  /** Automatic weekly warmup state of each family; absent when nothing should be shown. */
+  warmup?: Partial<Record<Family, WarmupState>>;
 }
 
 export interface AccountsSnapshot {
@@ -165,7 +177,10 @@ export interface SessionStatus {
 
 export interface Session {
   id: string;
+  /** The name shown: the user's custom name, else the conversation title or folder name. */
   title: string;
+  /** A name the user gave the session in the app; absent to follow its conversation title. */
+  customTitle?: string;
   cwd: string;
   /** What was asked for: `auto:<group>` (see domain/rotation) or an account's e-mail. */
   account: string;
@@ -176,6 +191,8 @@ export interface Session {
   /** Conversation asked for when reopening a saved session, kept until status reports one. */
   resumeConversationId?: string;
   status: SessionStatus | null;
+  /** Last time the session was active, epoch ms; absent until known. */
+  lastActiveAt?: number;
   /** Set once the process has ended; `null` when it left no exit code. */
   exitCode?: number | null;
   /** Set when a background session finishes a turn, stops, or needs attention. */

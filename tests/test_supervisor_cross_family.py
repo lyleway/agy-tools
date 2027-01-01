@@ -97,7 +97,7 @@ class CrossFamilyFailoverTest(unittest.TestCase):
         self.assertEqual(s.pick_pools, [[B], [B, C]])
         self.assertEqual(s.launches()[1]["argv"], ["--model", SONNET.id, *RESUME])
 
-    def test_a_low_other_family_remainder_is_not_switched_to(self) -> None:
+    def test_a_low_other_family_remainder_is_still_used(self) -> None:
         catalog = catalog_of(a=[NEON], b=[SONNET], c=[SONNET])
         s = Scenario(
             self,
@@ -107,12 +107,9 @@ class CrossFamilyFailoverTest(unittest.TestCase):
             catalog=lambda: catalog,
         )
         code, _ = s.run()
-        self.assertEqual((code, len(s.launches())), (4, 1))
-        status = s.status()
-        self.assertEqual((status["state"], status["account"]), ("exhausted", A))
-        self.assertIn("额度均不足", str(status["message"]))
-        self.assertIn("后自动重试", str(status["message"]))
-        self.assertIn("c@x.com: 10%", s.journal())
+        self.assertEqual((code, len(s.launches())), (0, 2))
+        second = s.launches()[1]
+        self.assertEqual((second["slot"], second["argv"]), (C, ["--model", SONNET.id, *RESUME]))
 
     def test_a_third_party_limit_falls_back_to_gemini_with_the_mapped_model(self) -> None:
         catalog = catalog_of(a=[OPUS], b=[NEON_XHIGH], c=[NEON_XHIGH])

@@ -72,6 +72,24 @@ class EditCommandTest(CoreCommandTest):
         self.result("remove", B)
         self.assertEqual(self.stored_groups(), {A: "Pro"})
 
+    def test_remove_forgets_the_accounts_warmup_attempts(self) -> None:
+        self.env.warmup_file.write_text(
+            json.dumps(
+                {
+                    "accounts": {
+                        A: {"gemini": {"attempt_at": 1.0}},
+                        B: {"claude": {"attempt_at": 2.0}},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.result("remove", B)
+        self.assertEqual(
+            json.loads(self.env.warmup_file.read_text(encoding="utf-8")),
+            {"accounts": {A: {"gemini": {"attempt_at": 1.0}}}},
+        )
+
     def test_remove_deletes_the_login_copy_kept_for_quota_checks(self) -> None:
         home = ProbeHome(B, self.env.probe_homes)
         home.prepare(self.env.store.backup_raw(B) or "")
@@ -162,6 +180,25 @@ class SetupCommandTest(CoreCommandTest):
             self.result("conversation-model", "conv-1"), {"model": "claude-sonnet-5-5-high"}
         )
         self.assertEqual(self.result("conversation-model", "missing"), {"model": ""})
+
+    def test_delete_conversation_removes_the_database_and_transcript(self) -> None:
+        cli = self.tmp / "cli-data"
+        db = cli / "conversations" / "conv-1.db"
+        db.parent.mkdir(parents=True)
+        db.write_bytes(b"db")
+        brain = cli / "brain" / "conv-1"
+        brain.mkdir(parents=True)
+        (brain / "transcript.jsonl").write_text("{}\n", encoding="utf-8")
+        self.env = dataclasses.replace(self.env, cli_data_dir=cli)
+        self.assertEqual(self.result("delete-conversation", "conv-1"), {"deleted": True})
+        self.assertFalse(db.exists())
+        self.assertFalse(brain.exists())
+
+    def test_delete_conversation_refuses_an_invalid_id(self) -> None:
+        self.env = dataclasses.replace(self.env, cli_data_dir=self.tmp / "cli-data")
+        code, out, _ = self.run_command("delete-conversation", "../x")
+        self.assertEqual(code, 1)
+        self.assertIn("会话编号无效", str(self.lines(out)[0]["error"]))
 
 
 class AgyVersionCommandTest(CoreCommandTest):
@@ -295,6 +332,18 @@ class RefreshCommandTest(CoreCommandTest):
         self.assertEqual({e["email"] for e in events[:3]}, set(ACCOUNTS))
         self.assertEqual(events[0]["total"], 3)
         self.assertEqual(UsageCache.load(self.env.cache_path).get(B) is not None, True)
+
+    def test_a_warmup_start_is_reported_before_progress(self) -> None:
+        def fake_refresh(*_args: object, **kwargs: object) -> UsageCache:
+            on_warmup = kwargs.get("on_warmup")
+            assert callable(on_warmup)
+            on_warmup(B)
+            return UsageCache()
+
+        with mock.patch.object(cli_core, "refresh_stale", side_effect=fake_refresh):
+            code, out, _ = self.run_command("refresh")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.lines(out), [{"event": "warmup", "email": B}, {"event": "done"}])
 
 
 class AddAccountCommandTest(CoreCommandTest):

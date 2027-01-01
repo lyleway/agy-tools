@@ -8,10 +8,10 @@
 - agylib.journal::Journal (POS: 切换日志与提醒)
 - agylib.paths::ACCOUNT_ALIASES_FILE, ACCOUNT_SUBSCRIPTIONS_FILE, ACCOUNT_WEIGHTS_FILE,
   ACCOUNTS_FILE, AGY_BIN, APP_AUTO_FILE, APP_AUTO_LOCK, APP_DAEMON_DIR, BUILD_RECORD_FILE,
-  CLI_DATA_DIR, CLI_SKILLS_DIR, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, HUD_BIN, HUD_FILE, JOURNAL_FILE,
-  LAUNCH_LOG_DIR, LIVE_DIR, MIGRATIONS_DIR, MODELS_CACHE, PROBE_HOMES_DIR, PROXY_FILE,
-  QUOTA_CACHE, ROTATION_GROUPS_FILE, STATUSLINE_BIN, TITLE_FILE, UPDATE_NOTICE_FILE
-  (POS: 文件路径常量)
+  CLI_DATA_DIR, CLI_SKILLS_DIR, COMPACTION_FILE, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, HUD_BIN,
+  HUD_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MIGRATIONS_DIR, MODELS_CACHE, PROBE_HOMES_DIR,
+  PROXY_FILE, QUOTA_CACHE, ROTATION_GROUPS_FILE, STATUSLINE_BIN, TITLE_FILE, UPDATE_NOTICE_FILE,
+  WARMUP_FILE (POS: 文件路径常量)
 - agylib.proxy::Detector (POS: 代理设置与注入)
 - agylib.proxy_detect::detect (POS: 代理探测)
 - agylib.stats_refresh::StatsSettings (POS: 用量账本的刷新)
@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,6 +52,7 @@ from agylib.paths import (
     BUILD_RECORD_FILE,
     CLI_DATA_DIR,
     CLI_SKILLS_DIR,
+    COMPACTION_FILE,
     EVENTS_DIR,
     HOOK_BIN,
     HOOKS_FILE,
@@ -68,6 +70,7 @@ from agylib.paths import (
     STATUSLINE_BIN,
     TITLE_FILE,
     UPDATE_NOTICE_FILE,
+    WARMUP_FILE,
 )
 from agylib.proxy import Detector
 from agylib.proxy_detect import detect as detect_proxies
@@ -102,6 +105,7 @@ class Environment:
     app_auto_lock: Path = APP_AUTO_LOCK
     cache_path: Path = QUOTA_CACHE
     models_cache: Path = MODELS_CACHE
+    warmup_file: Path = WARMUP_FILE
     probe_homes: Path = PROBE_HOMES_DIR
     agy_bin: Path = AGY_BIN
     events_dir: Path = EVENTS_DIR
@@ -121,6 +125,8 @@ class Environment:
     hud_file: Path = HUD_FILE
     # Whether sessions set the terminal title, which the same program words.
     title_file: Path = TITLE_FILE
+    # Which auto-compaction threshold sessions ask agy to use.
+    compaction_file: Path = COMPACTION_FILE
     # The proxy setting, and the search for the proxies this machine runs.
     proxy_file: Path = PROXY_FILE
     find_proxies: Detector = detect_proxies
@@ -138,9 +144,15 @@ class Environment:
 
 Handler = Callable[[argparse.Namespace, Environment], int]
 
+# Refresh workers may announce warmup starts from different threads; one JSON object per line
+# must not interleave with another event.
+_EMIT_LOCK = threading.Lock()
+
 
 def emit(data: Mapping[str, object]) -> None:
-    print(json.dumps(data, ensure_ascii=False), flush=True)
+    line = json.dumps(data, ensure_ascii=False)
+    with _EMIT_LOCK:
+        print(line, flush=True)
 
 
 def log_error(env: Environment, error: UserFacingError) -> None:

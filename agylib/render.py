@@ -6,6 +6,7 @@
 [OUTPUT]
 - render_single_view / render_matrix_view: 两种额度视图
 - render_bar / format_reset_time / format_age: 额度条与时间文字
+- print_line / display_width / pad_to: 按终端显示宽度输出并补齐文字
 [POS] 终端渲染。额度视图（单账号与全账号矩阵）的终端渲染。
 """
 

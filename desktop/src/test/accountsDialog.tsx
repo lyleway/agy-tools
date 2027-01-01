@@ -5,10 +5,10 @@ import { AccountsDialog } from '../components/dialogs/AccountsDialog';
 import { useAccounts } from '../state/accounts';
 import { installBridge } from './harness';
 
-export async function openDialog(snapshot = sampleSnapshot()) {
+export async function openDialog(snapshot = sampleSnapshot(), focus?: string) {
   const bridge = installBridge({ snapshot });
   await useAccounts.getState().load();
-  render(<AccountsDialog inert={false} />);
+  render(<AccountsDialog inert={false} focus={focus} />);
   return { bridge, user: userEvent.setup() };
 }
 

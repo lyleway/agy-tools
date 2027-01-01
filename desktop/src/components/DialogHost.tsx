@@ -3,7 +3,7 @@
  * - components/dialogs/AboutDialog::AboutDialog (POS: 关于对话框)
  * - components/dialogs/AccountsDialog::AccountsDialog (POS: 账号管理对话框)
  * - components/dialogs/AddAccountDialog::AddAccountDialog (POS: 添加账号对话框)
- * - components/dialogs/ConfirmDialogs::ApplyUpdateDialog, CloseSessionDialog, QuitDialog, SwitchAppDialog (POS: 确认对话框)
+ * - components/dialogs/ConfirmDialogs::ApplyUpdateDialog, CloseSessionDialog, DeleteSessionDialog, QuitDialog, SwitchAppDialog (POS: 确认对话框)
  * - components/dialogs/MigrationDialog::MigrationDialog (POS: 迁移对话框)
  * - components/dialogs/NewSessionDialog::NewSessionDialog (POS: 新建会话对话框)
  * - components/dialogs/SwapAccountDialog::SwapAccountDialog (POS: 原地换号对话框)
@@ -23,6 +23,7 @@ import { AddAccountDialog } from './dialogs/AddAccountDialog';
 import {
   ApplyUpdateDialog,
   CloseSessionDialog,
+  DeleteSessionDialog,
   QuitDialog,
   SwitchAppDialog,
 } from './dialogs/ConfirmDialogs';
@@ -39,7 +40,7 @@ function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
     case 'swap-account':
       return <SwapAccountDialog sessionId={dialog.sessionId} inert={inert} />;
     case 'accounts':
-      return <AccountsDialog inert={inert} />;
+      return <AccountsDialog inert={inert} focus={dialog.focus} />;
     case 'add-account':
       return <AddAccountDialog inert={inert} />;
     case 'terminal':
@@ -52,6 +53,8 @@ function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
       return <AboutDialog inert={inert} />;
     case 'close-session':
       return <CloseSessionDialog id={dialog.id} inert={inert} />;
+    case 'delete-session':
+      return <DeleteSessionDialog id={dialog.id} inert={inert} />;
     case 'switch-app':
       return <SwitchAppDialog email={dialog.email} inert={inert} />;
     case 'quit':

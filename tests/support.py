@@ -283,6 +283,7 @@ def make_supervisor(
         ledger=ledger,
         usage_accounts=usage_accounts,
         cache_path=tmp / "quota.json",
+        compaction_file=tmp / "compaction.json",
     )
     return supervisor, store, keychain
 

@@ -42,6 +42,38 @@ describe('start', () => {
     stop();
   });
 
+  it('puts each new session at the top of the list, keeping the others in order', async () => {
+    installBridge();
+    const first = await useSessions.getState().start(AUTO_OPTIONS);
+    const second = await useSessions.getState().start(AUTO_OPTIONS);
+    const third = await useSessions.getState().start(AUTO_OPTIONS);
+
+    expect(sessions().map((session) => session.id)).toEqual([third, second, first]);
+    expect(useSessions.getState().activeId).toBe(third);
+  });
+
+  it('keeps the newest-first order across a relaunch', async () => {
+    installBridge();
+    const first = await useSessions.getState().start(AUTO_OPTIONS);
+    useSessions.getState().applyStatus(first, {
+      ...statusOn('alice@gmail.com'),
+      conversation_id: 'conv-first',
+    });
+    const second = await useSessions.getState().start(AUTO_OPTIONS);
+    useSessions.getState().applyStatus(second, {
+      ...statusOn('alice@gmail.com'),
+      conversation_id: 'conv-second',
+    });
+    expect(loadSavedSessions().map((session) => session.id)).toEqual([second, first]);
+
+    useSessions.setState(useSessions.getInitialState(), true);
+    installBridge();
+    await useSessions.getState().restoreSaved();
+
+    expect(sessions().map((session) => session.id)).toEqual([second, first]);
+    expect(useSessions.getState().activeId).toBe(second);
+  });
+
   it('applies status that arrives before the session is known', async () => {
     const bridge = installBridge({ delay: 50 });
     const stop = connect(bridge);
@@ -75,6 +107,94 @@ describe('start', () => {
 
     expect(bridge.controls.typed.get(id)).toEqual(['hello']);
     expect(resize).toHaveBeenCalledWith(id, 100, 30);
+  });
+});
+
+describe('delete', () => {
+  it('deletes the conversation through the backend and removes the tab', async () => {
+    const bridge = installBridge();
+    const remove = vi.spyOn(bridge, 'deleteSession');
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    useSessions.getState().applyStatus(id, {
+      ...statusOn('alice@gmail.com'),
+      conversation_id: 'conv-delete',
+    });
+
+    expect(await useSessions.getState().delete(id)).toBe(true);
+
+    expect(remove).toHaveBeenCalledWith(id, 'conv-delete');
+    expect(sessions()).toEqual([]);
+    expect(loadSavedSessions()).toEqual([]);
+  });
+
+  it('removes a session that never started a conversation without deleting backend data', async () => {
+    const bridge = installBridge();
+    const remove = vi.spyOn(bridge, 'deleteSession');
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+
+    expect(await useSessions.getState().delete(id)).toBe(true);
+
+    expect(remove).not.toHaveBeenCalled();
+    expect(sessions()).toEqual([]);
+  });
+});
+
+describe('custom session names', () => {
+  it('keeps the name across status updates and relaunch, and clears back to the conversation title', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), title: '重构认证' });
+
+    useSessions.getState().rename(id, '  认证改造  ');
+    expect(sessions()[0]).toMatchObject({ title: '认证改造', customTitle: '认证改造' });
+    expect(loadSavedSessions()[0]).toMatchObject({ title: '重构认证', customTitle: '认证改造' });
+
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), title: '重构认证（续）' });
+    expect(sessions()[0]).toMatchObject({ title: '认证改造', customTitle: '认证改造' });
+
+    useSessions.setState(useSessions.getInitialState(), true);
+    installBridge();
+    await useSessions.getState().restoreSaved();
+    expect(sessions()[0]).toMatchObject({
+      id,
+      title: '认证改造',
+      customTitle: '认证改造',
+      status: { title: '重构认证（续）' },
+    });
+
+    useSessions.getState().rename(id, '   ');
+    expect(sessions()[0]?.title).toBe('重构认证（续）');
+    expect(sessions()[0]?.customTitle).toBeUndefined();
+    expect(loadSavedSessions()[0]).toMatchObject({ title: '重构认证（续）' });
+    expect(loadSavedSessions()[0]?.customTitle).toBeUndefined();
+  });
+
+  it('keeps any non-blank name as the custom name and ignores unknown sessions', async () => {
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), title: '重构认证' });
+
+    useSessions.getState().rename(id, ' 重构认证 ');
+    expect(sessions()[0]).toMatchObject({ title: '重构认证', customTitle: '重构认证' });
+
+    useSessions.getState().rename(id, '临时');
+    useSessions.getState().rename('missing', 'x');
+    expect(sessions()).toHaveLength(1);
+    expect(sessions()[0]).toMatchObject({ id, title: '临时', customTitle: '临时' });
+  });
+
+  it('starts a session under a carried custom name', async () => {
+    installBridge();
+    const id = await useSessions.getState().start({
+      ...AUTO_OPTIONS,
+      resume: 'c1',
+      customTitle: ' 登录排查 ',
+    });
+
+    expect(sessions()[0]).toMatchObject({ id, title: '登录排查', customTitle: '登录排查' });
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), title: '核心标题' });
+    expect(sessions()[0]?.title).toBe('登录排查');
+    expect(loadSavedSessions()[0]).toMatchObject({ title: '核心标题', customTitle: '登录排查' });
   });
 });
 
@@ -135,7 +255,7 @@ describe('close', () => {
     useSessions.getState().activate(second);
 
     useSessions.getState().close(second);
-    expect(useSessions.getState().activeId).toBe(third);
+    expect(useSessions.getState().activeId).toBe(first);
 
     useSessions.getState().close(third);
     expect(useSessions.getState().activeId).toBe(first);
@@ -387,6 +507,116 @@ describe('account changes of an auto-rotating session', () => {
     await useSessions.getState().refreshModels(() => Promise.reject(new Error('unreadable')));
 
     expect(sessions()[0]?.model).toBe('claude-sonnet-5-5-medium');
+  });
+});
+
+describe('recent activity', () => {
+  it('records when a session starts, when the backend reports activity and when it exits', async () => {
+    vi.setSystemTime(new Date('2027-01-04T10:00:00Z'));
+    installBridge();
+    const id = await useSessions.getState().start(AUTO_OPTIONS);
+    const startedAt = Date.now();
+    expect(sessions()[0]?.lastActiveAt).toBe(startedAt);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    const reportedAt = Date.now();
+    useSessions.getState().applyStatus(id, { ...statusOn('alice@gmail.com'), updated_at: reportedAt / 1000 });
+    expect(sessions()[0]?.lastActiveAt).toBe(Math.round(reportedAt));
+    expect(loadSavedSessions()[0]?.lastActiveAt).toBe(Math.round(reportedAt));
+
+    await vi.advanceTimersByTimeAsync(5000);
+    const exitedAt = Date.now();
+    useSessions.getState().applyExit(id, 0);
+    expect(sessions()[0]?.lastActiveAt).toBe(exitedAt);
+    expect(loadSavedSessions()[0]?.lastActiveAt).toBe(exitedAt);
+  });
+
+  it('counts user input as activity, refreshed at most every ten seconds', async () => {
+    vi.setSystemTime(new Date('2027-01-04T10:00:00Z'));
+    installBridge();
+    await useSessions.getState().start(AUTO_OPTIONS);
+    await vi.advanceTimersByTimeAsync(5000);
+    created[0]?.io.send('h');
+    expect(sessions()[0]?.lastActiveAt).toBe(Date.now());
+    const touchedAt = Date.now();
+
+    await vi.advanceTimersByTimeAsync(2000);
+    created[0]?.io.send('i');
+    expect(sessions()[0]?.lastActiveAt).toBe(touchedAt);
+
+    await vi.advanceTimersByTimeAsync(9000);
+    created[0]?.io.send('\r');
+    expect(sessions()[0]?.lastActiveAt).toBe(Date.now());
+  });
+
+  it('restores activity from saved tabs or agy conversations for older tabs', async () => {
+    localStorage.setItem(
+      'agy.sessions',
+      JSON.stringify([
+        {
+          id: 's-saved',
+          title: '有记录',
+          cwd: '/Users/me/demo',
+          account: 'auto:Pro',
+          model: '',
+          conversationId: 'conv-saved',
+          lastAccount: 'alice@gmail.com',
+          lastActiveAt: 1_800_000_000_000,
+        },
+        {
+          id: 's-old',
+          title: '旧会话',
+          cwd: '/Users/me/demo',
+          account: 'auto:Pro',
+          model: '',
+          conversationId: 'conv-old',
+          lastAccount: 'alice@gmail.com',
+        },
+        {
+          id: 's-unknown',
+          title: '没有记录',
+          cwd: '/Users/me/demo',
+          account: 'auto:Pro',
+          model: '',
+          conversationId: 'conv-unknown',
+          lastAccount: 'alice@gmail.com',
+        },
+      ]),
+    );
+    installBridge({
+      conversations: [
+        { conversation_id: 'conv-saved', title: '有记录', cwd: '/Users/me/demo', updated_at: 1_800_000_050 },
+        { conversation_id: 'conv-old', title: '旧会话', cwd: '/Users/me/demo', updated_at: 1_700_000_000 },
+      ],
+    });
+    await useSessions.getState().restoreSaved();
+
+    expect(sessions().map((session) => [session.id, session.lastActiveAt])).toEqual([
+      ['s-saved', 1_800_000_050_000],
+      ['s-old', 1_700_000_000_000],
+      ['s-unknown', undefined],
+    ]);
+    expect(loadSavedSessions().map((session) => [session.id, session.lastActiveAt])).toEqual([
+      ['s-saved', 1_800_000_050_000],
+      ['s-old', 1_700_000_000_000],
+      ['s-unknown', undefined],
+    ]);
+  });
+});
+
+describe('connection problems', () => {
+  it('wires terminal OSC 52 clipboard copies and queries to the bridge clipboard', async () => {
+    const bridge = installBridge({ clipboard: { kind: 'text', text: 'clip text' } });
+    const write = vi.spyOn(bridge, 'clipboardWrite').mockResolvedValue(undefined);
+    await useSessions.getState().start(AUTO_OPTIONS);
+    const io = created.at(-1)?.io;
+
+    io?.writeClipboard?.('copied');
+    expect(write).toHaveBeenCalledWith('copied');
+    await expect(io?.readClipboard?.()).resolves.toBe('clip text');
+
+    vi.spyOn(bridge, 'clipboardRead').mockResolvedValueOnce({ kind: 'media' });
+    await expect(io?.readClipboard?.()).resolves.toBe('');
   });
 
   it('never misreads PTY text as connectionProblem and tracks backend status + dismissal', async () => {

@@ -3,6 +3,7 @@
  *
  * [INPUT] 无项目内依赖
  * [OUTPUT]
+ * - ProxyValidation / ProxyLook: 地址校验结果与一行代理说明（含是否异常）
  * - parseProxyInput / maskProxyCredentials / proxyLabel: 代理格式校验、凭据脱敏与展示短标签
  * - ProxyMode / ProxySource / ProxySetting / ProxyStatus / ProxyChange: 核心报告的代理设置，以及一次修改
  * - proxySummary: 一句话说清此刻的代理设置会让会话走哪个代理

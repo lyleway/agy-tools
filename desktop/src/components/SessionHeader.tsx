@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - components/ContextChip::ContextChip (POS: 上下文芯片)
+ * - components/SessionNameInput::SessionNameInput (POS: 会话重命名)
  * - components/SessionStateBadge::SessionStateBadge (POS: 会话状态徽章)
  * - components/ui/Button::Button (POS: 按钮)
  * - components/ui/Icon::Icon (POS: 图标)
@@ -15,13 +16,16 @@
  * - platform/env::modShortcut (POS: 前端平台工具)
  * - state/accounts::useAccounts (POS: 账号状态)
  * - state/commands::requestCloseSession (POS: 用户命令)
+ * - state/sessions::useSessions (POS: 会话状态)
  * - state/ui::useUi (POS: 界面状态)
  * - terminal/theme::TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
  * - SessionHeader: 会话标题栏
- * [POS] 会话标题栏。当前会话的标题栏：标题、目录、上下文用量、所用账号与模型、脱敏代理标签，以及关闭按钮。
+ * [POS] 会话标题栏。当前会话的标题栏：可重命名的标题、目录、上下文用量、所用账号与模型、脱敏代理标签，
+ *       以及关闭按钮；按工作台宽度逐步隐藏次要信息并收紧标题长度，保证标题、账号、模型与关闭始终可用。
  */
 
+import { useState } from 'react';
 import { modelName } from '../domain/catalog';
 import { contextOf } from '../domain/context';
 import { localPart, tildePath } from '../domain/format';
@@ -40,9 +44,11 @@ import { colorOf } from '../domain/palette';
 import { modShortcut } from '../platform/env';
 import { useAccounts } from '../state/accounts';
 import { requestCloseSession } from '../state/commands';
+import { useSessions } from '../state/sessions';
 import { useUi } from '../state/ui';
 import type { TerminalAppearance } from '../terminal/theme';
 import { ContextChip } from './ContextChip';
+import { SessionNameInput } from './SessionNameInput';
 import { SessionStateBadge } from './SessionStateBadge';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
@@ -57,18 +63,16 @@ function AccountChip({ session }: { session: Session }) {
   const busy = isMidTurn(display);
   const alive = session.exitCode === undefined;
   const canSwitch = conversationId !== '' && !busy && display !== 'switching';
+  const accountText = rotating
+    ? `${modeLabel(session)}${account !== '' ? ` · ${localPart(account)}` : ''}`
+    : `固定 · ${localPart(account)}`;
   const label = (
     <>
       {account !== '' && <span className="dot" style={{ background: color }} />}
-      {rotating ? (
-        <>
-          <Icon name="rotate" size={12} />
-          {modeLabel(session)}
-          {account !== '' && ` · ${localPart(account)}`}
-        </>
-      ) : (
-        `固定 · ${localPart(account)}`
-      )}
+      <span className="session-header__account-text">
+        {rotating && <Icon name="rotate" size={12} />}
+        {accountText}
+      </span>
     </>
   );
 
@@ -76,7 +80,7 @@ function AccountChip({ session }: { session: Session }) {
     return (
       <button
         type="button"
-        className="chip chip--button"
+        className="chip chip--button session-header__account"
         title={
           alive ? '换个账号（原地续接，不重开终端）' : '换个账号继续（将重开终端）'
         }
@@ -108,7 +112,7 @@ function AccountChip({ session }: { session: Session }) {
       ? '对话尚未开始，暂不可换号'
       : account;
   return (
-    <span className="chip" title={disabledHint}>
+    <span className="chip session-header__account" title={disabledHint}>
       {label}
     </span>
   );
@@ -119,6 +123,40 @@ const APPEARANCE_LABEL: Record<TerminalAppearance, { text: string; hint: string 
   dark: { text: '暗夜', hint: '终端外观：暗夜（点击切换）' },
   light: { text: '柔白', hint: '终端外观：柔白（点击切换）' },
 };
+
+function SessionTitle({ session }: { session: Session }) {
+  const rename = useSessions((state) => state.rename);
+  const [renaming, setRenaming] = useState(false);
+  if (renaming) {
+    return (
+      <SessionNameInput
+        value={session.title}
+        className="session-header__rename"
+        onCommit={(name) => {
+          rename(session.id, name);
+          setRenaming(false);
+        }}
+        onCancel={() => {
+          setRenaming(false);
+        }}
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="session-header__title"
+      title={`${session.title}（点击重命名）`}
+      aria-label={`重命名会话 ${session.title}`}
+      onClick={() => {
+        setRenaming(true);
+      }}
+    >
+      <span className="session-header__title-text">{session.title}</span>
+      <Icon name="edit" size={11} />
+    </button>
+  );
+}
 
 export function SessionHeader({
   session,
@@ -134,6 +172,9 @@ export function SessionHeader({
   const home = useUi((state) => state.home);
   const notify = useUi((state) => state.notify);
   const modelLabel = useAccounts((state) => modelName(state.snapshot?.accounts ?? [], session.model));
+  const stageWidth = useUi((state) => state.stage?.width ?? null);
+  const density =
+    stageWidth === null ? '' : stageWidth < 640 ? ' is-compact is-tight' : stageWidth < 960 ? ' is-compact' : '';
   const themeMeta = APPEARANCE_LABEL[appearance];
   const context = contextOf(session);
   const copyPath = () => {
@@ -147,11 +188,9 @@ export function SessionHeader({
       });
   };
   return (
-    <header className="session-header" data-tauri-drag-region>
+    <header className={`session-header${density}`} data-tauri-drag-region>
       <div className="session-header__where">
-        <span className="session-header__title" title={session.title}>
-          {session.title}
-        </span>
+        <SessionTitle key={session.id} session={session} />
         <SessionStateBadge session={session} />
         <button
           type="button"
@@ -167,9 +206,16 @@ export function SessionHeader({
       <div className="session-header__chips">
         {context && <ContextChip key={session.id} gauge={context} />}
         <AccountChip session={session} />
-        <span className="chip">{session.model === '' ? '默认模型' : (modelLabel ?? session.model)}</span>
+        <span className="chip session-header__model">
+          <span className="session-header__model-text">
+            {session.model === '' ? '默认模型' : (modelLabel ?? session.model)}
+          </span>
+        </span>
         {session.proxy && (
-          <span className="chip" title={`会话代理：${maskProxyCredentials(session.proxy)}`}>
+          <span
+            className="chip session-header__proxy"
+            title={`会话代理：${maskProxyCredentials(session.proxy)}`}
+          >
             <Icon name="globe" size={12} />
             {proxyLabel(session.proxy)}
           </span>
@@ -177,13 +223,13 @@ export function SessionHeader({
         {onCycleAppearance && (
           <button
             type="button"
-            className="chip chip--button"
+            className="chip chip--button session-header__appearance"
             title={themeMeta.hint}
             aria-label={themeMeta.hint}
             onClick={onCycleAppearance}
           >
             <Icon name={isDark ? 'moon' : 'sun'} size={12} />
-            {themeMeta.text}
+            <span className="session-header__appearance-text">{themeMeta.text}</span>
           </button>
         )}
         <Button

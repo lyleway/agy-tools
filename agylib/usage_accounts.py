@@ -10,15 +10,17 @@ once and attribute each request to the account active at its timestamp.
 - agylib.state_file::wait_exclusive (POS: 共享状态文件)
 [OUTPUT]
 - AccountSpan: 一个对话自某时刻起使用的账号
-- AccountJournal: 追加一条归属记录，或读出全部记录的索引
+- AccountJournal: 追加一条归属记录、删除某个对话的全部归属，或读出全部记录的索引
 - SpanIndex: 全部归属按对话查账号与摘要
 - AccountRecorder: 监管器启动与换号时记录归属，新会话的对话号出现后回填
+- conversation_from_args: 从 agy 的启动参数里取出对话号
 [POS] 用量账号归属。只记录对话号、账号邮箱与开始时刻，不读对话内容，也不联网。
 """
 
 from __future__ import annotations
 
 import bisect
+import contextlib
 import hashlib
 import json
 import os
@@ -154,6 +156,42 @@ class AccountJournal:
                     handle.write(line)
                     handle.flush()
                     os.fsync(handle.fileno())
+            return True
+        except OSError:
+            return False
+
+    def forget(self, conversation: str) -> bool:
+        """Drop every record of `conversation`; True when none remain or the file is absent."""
+        if not conversation:
+            return False
+        try:
+            with wait_exclusive(self._lock_path, _RECORD_WAIT_SECONDS) as held:
+                if not held:
+                    return False
+                if not self._path.is_file():
+                    return True
+                kept: list[str] = []
+                changed = False
+                with self._path.open(encoding="utf-8") as handle:
+                    for line in handle:
+                        parsed = _parse(line) if line.strip() else None
+                        if parsed is not None and parsed[0] == conversation:
+                            changed = True
+                            continue
+                        kept.append(line)
+                if not changed:
+                    return True
+                staged = self._path.with_name(f"{self._path.name}.{os.getpid()}.tmp")
+                try:
+                    with staged.open("w", encoding="utf-8") as handle:
+                        handle.writelines(kept)
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                    staged.replace(self._path)
+                except OSError:
+                    with contextlib.suppress(OSError):
+                        staged.unlink(missing_ok=True)
+                    return False
             return True
         except OSError:
             return False

@@ -5,6 +5,7 @@ import {
   compactResetLabel,
   duration,
   folderName,
+  fullTimeLabel,
   localPart,
   parseReset,
   refreshingLabel,
@@ -16,6 +17,13 @@ import {
 const NOW = Date.parse('2026-11-18T00:00:00Z');
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+
+describe('exact local times', () => {
+  it('shows a date and minute for tooltips', () => {
+    expect(fullTimeLabel(new Date(2026, 11, 31, 16, 40, 5).getTime())).toBe('2026-12-31 16:40');
+    expect(fullTimeLabel(new Date(2027, 0, 2, 3, 4, 5).getTime())).toBe('2027-01-02 03:04');
+  });
+});
 
 describe('reset times', () => {
   it('reads ISO times and zone-less times (Beijing)', () => {

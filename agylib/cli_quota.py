@@ -3,9 +3,11 @@
 [INPUT]
 - agylib.accounts::AccountError, AccountStore, load_accounts (POS: 账号与槽位仓库)
 - agylib.account_probe::usage_of (POS: 单账号探测)
+- agylib.catalog::ModelCatalog (POS: 每账号模型清单)
+- agylib.paths::WARMUP_FILE (POS: 文件路径常量)
 - agylib.probe::AgyResult (POS: agy 探测运行)
 - agylib.probe_home::ProbeHome (POS: 探测专用配置目录)
-- agylib.refresh::Progress, refresh_stale (POS: 额度与清单刷新)
+- agylib.refresh::Progress, refresh_stale, warmup_pending (POS: 额度与清单刷新)
 - agylib.render::render_matrix_view, render_single_view (POS: 终端渲染)
 - agylib.terminal (POS: 终端复位)
 - agylib.usage_cache::needs_probe, UsageCache (POS: 额度缓存)
@@ -25,9 +27,11 @@ from collections.abc import Sequence
 from agylib import terminal
 from agylib.account_probe import usage_of
 from agylib.accounts import AccountError, AccountStore, load_accounts
+from agylib.catalog import ModelCatalog
+from agylib.paths import WARMUP_FILE
 from agylib.probe import AgyResult
 from agylib.probe_home import ProbeHome
-from agylib.refresh import Progress, refresh_stale
+from agylib.refresh import Progress, refresh_stale, warmup_pending
 from agylib.render import render_matrix_view, render_single_view
 from agylib.usage_cache import UsageCache, needs_probe
 
@@ -99,9 +103,17 @@ def main(argv: Sequence[str]) -> int:
 
     requested_at = time.time()
     cache = UsageCache.load()
-    # Fully fresh data is shown without touching the keychain slot or its lock.
-    stale = force_refresh or any(
-        needs_probe(cache.get(email), requested_at, requested_at, force=False) for email in accounts
+    # Fully fresh data is shown without touching the keychain slot or its lock, unless an
+    # unused weekly window still needs its warmup request.
+    stale = (
+        force_refresh
+        or any(
+            needs_probe(cache.get(email), requested_at, requested_at, force=False)
+            for email in accounts
+        )
+        or warmup_pending(
+            accounts, cache, ModelCatalog.load(), requested_at, warmup_path=WARMUP_FILE
+        )
     )
     if stale:
         try:
@@ -110,6 +122,7 @@ def main(argv: Sequence[str]) -> int:
                 accounts,
                 force=force_refresh,
                 requested_at=requested_at,
+                warmup_path=WARMUP_FILE,
                 on_progress=_show_progress,
                 on_wait=_announce_wait,
             )

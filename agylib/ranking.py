@@ -6,12 +6,14 @@
 - agylib.quota::AccountQuota, BUCKET_KEYS, bucket_pct, reset_epoch (POS: 额度模型与解析)
 [OUTPUT]
 - Family / family_of / other_family: 模型家族（gemini、claude）及另一家族
-- MIN_GOOD_PCT / MIN_TAIL_PCT / EXPIRING_WEEKLY_SECONDS: 可用额度、尾额度与周重置紧急窗口阈值
-- DEFAULT_MODEL_IDS / model_for_family / cross_family_models: 跨家族目标模型（默认模型与同家族兜底）
+- EXPIRING_WEEKLY_SECONDS: 周重置紧急窗口阈值
+- DEFAULT_MODEL_IDS / family_model / model_for_family / cross_family_models:
+  跨家族目标模型（默认模型与同家族兜底）
 - score / rank / weekly_reset_at / is_new_weekly_cycle / ExpiringPlan / expiring_weekly_plan /
-  expiring_weekly_targets / earliest_window_reset: 剩余额度、权重与周重置优先级、临期目标与恢复时刻
-[POS] 额度排序规则。按周重置紧急度、用户权重、家族剩余额度与跨家族模型映射算出候选顺序、临期
-      目标与恢复时刻。
+  expiring_weekly_targets / earliest_window_reset: 剩余额度、权重、周重置到期顺序、临期目标与恢复
+  时刻
+[POS] 额度排序规则。按用户权重、周重置到期顺序、家族剩余额度与跨家族模型映射算出候选顺序、
+      临期目标与恢复时刻。
 """
 
 from __future__ import annotations
@@ -26,12 +28,6 @@ from agylib.quota import BUCKET_KEYS, AccountQuota, bucket_pct, reset_epoch
 
 Family = Literal["gemini", "claude"]
 
-# An account must have at least this much left in every bucket of the family it is judged by
-# to be worth switching to (same threshold agyq uses to flag an account as low).
-MIN_GOOD_PCT = 20
-# A <20% remainder is still swept before its weekly reset when a fresh report confirms it, but
-# the last few percent last too little to pay for reopening the conversation and losing its cache.
-MIN_TAIL_PCT = 5
 # A weekly window resetting within this many seconds is worth using before it is refreshed.
 EXPIRING_WEEKLY_SECONDS = 6 * 3600.0
 # Cross-family moves reopen the conversation on another model; these are the preferred ids, with
@@ -60,18 +56,23 @@ def other_family(family: Family) -> Family:
     return "claude" if family == "gemini" else "gemini"
 
 
-def model_for_family(email: str, family: Family, catalog: ModelCatalog) -> Model | None:
-    """The model to run on `email` for `family`: preferred default, else a listed family model.
+def family_model(models: Sequence[Model] | None, family: Family) -> Model | None:
+    """The model to run on `family` from an account's `models`: default, else first listed one.
 
-    None when the account's list is unknown or it lists no model of the family; an account must
-    list the model it is asked to run.
+    None when the list is unknown or has no model of the family; an account must list the model
+    it is asked to run.
     """
-    models = catalog.models(email)
-    if models is None:
+    if not models:
         return None
-    if preferred := catalog.find(email, DEFAULT_MODEL_IDS[family]):
+    preferred_id = DEFAULT_MODEL_IDS[family]
+    if preferred := next((model for model in models if model.id == preferred_id), None):
         return preferred
     return next((model for model in models if family_of(model.id) == family), None)
+
+
+def model_for_family(email: str, family: Family, catalog: ModelCatalog) -> Model | None:
+    """The model to run on `email` for `family`: preferred default, else a listed family model."""
+    return family_model(catalog.models(email), family)
 
 
 def cross_family_models(
@@ -151,15 +152,9 @@ def is_new_weekly_cycle(quota: AccountQuota | None, family: Family | None, now: 
 
 @dataclass(frozen=True)
 class ExpiringPlan:
-    """Accounts whose weekly window resets before the current one's, split by remainder size."""
+    """Accounts whose weekly window resets before the current one's."""
 
-    good: tuple[str, ...] = ()
-    tail: tuple[str, ...] = ()
-
-    @property
-    def targets(self) -> tuple[str, ...]:
-        """The first stage that has anything: qualified accounts, else the <20% tail."""
-        return self.good or self.tail
+    targets: tuple[str, ...] = ()
 
 
 def expiring_weekly_plan(
@@ -169,21 +164,19 @@ def expiring_weekly_plan(
     family: Family | None,
     now: float,
 ) -> ExpiringPlan:
-    """Expiring same-group weekly targets split into qualified and tail stages.
+    """Expiring same-group weekly targets with usable quota.
 
     The current account's future weekly reset is the reference; when its weekly window is an
     expired/unused new cycle (see `is_new_weekly_cycle`) any future target reset within six hours
     is earlier and safe to move to. Truly unknown or non-ok current reset data moves nothing.
-    Qualified targets keep at least `MIN_GOOD_PCT`; the tail stage keeps `MIN_TAIL_PCT` up to
-    that threshold so the last few percent are not chased at the cost of cache loss.
+    Any target with some quota left is included so a small remainder is used before it resets.
     """
     if family is None:
         return ExpiringPlan()
     current_reset = weekly_reset_at(cached.get(current), family, now)
     if current_reset is None and not is_new_weekly_cycle(cached.get(current), family, now):
         return ExpiringPlan()
-    good: list[str] = []
-    tail: list[str] = []
+    targets: list[str] = []
     for email in accounts:
         if email == current:
             continue
@@ -193,14 +186,10 @@ def expiring_weekly_plan(
             continue
         if current_reset is not None and reset >= current_reset:
             continue
-        if quota is None:
+        if quota is None or score(quota, family, now) <= 0:
             continue
-        pct = score(quota, family, now)
-        if pct >= MIN_GOOD_PCT:
-            good.append(email)
-        elif pct >= MIN_TAIL_PCT:
-            tail.append(email)
-    return ExpiringPlan(tuple(good), tuple(tail))
+        targets.append(email)
+    return ExpiringPlan(tuple(targets))
 
 
 def expiring_weekly_targets(
@@ -210,7 +199,7 @@ def expiring_weekly_targets(
     family: Family | None,
     now: float,
 ) -> list[str]:
-    """Two-stage selection: qualified expiring accounts first, else the freshly confirmed tail."""
+    """Expiring same-group accounts with any usable quota."""
     return list(expiring_weekly_plan(accounts, current, cached, family, now).targets)
 
 
@@ -259,35 +248,29 @@ def _weekly_deadline(key: str, quota: AccountQuota, now: float) -> float | None:
     return moment if moment is not None and moment > now else None
 
 
-def _urgency(quota: AccountQuota, family: Family | None, now: float) -> float:
-    """Bottleneck quota per hour until the weekly budget holding it resets; 0 without a deadline.
+def _deadline(quota: AccountQuota | None, family: Family | None, now: float) -> float | None:
+    """Earliest future weekly reset holding `quota`'s bottleneck; None when none is known.
 
-    The bottleneck bucket says how much of the family's budget the account can spend right now;
-    the weekly reset is when that budget is refreshed. When the bottleneck spans both families
-    (an unfamiliar model), the earliest weekly reset gives the urgency.
+    For a known family this is the family's weekly reset, falling back to the bottleneck
+    window's own reset when the plan lists no usable weekly window. When the family is unknown
+    the earliest reset among the bottleneck buckets' families is used.
     """
-    bottleneck = _bottleneck(quota, family, now)
-    if bottleneck <= 0:
-        return 0.0
-    hours: list[float] = []
-    for key, pct in _family_pcts(quota, family, now).items():
-        if pct != bottleneck:
-            continue
-        deadline = _weekly_deadline(key, quota, now)
-        if deadline is None:
-            return 0.0
-        hours.append((deadline - now) / 3600.0)
-    if not hours:
-        return 0.0
-    return bottleneck / min(hours)
-
-
-def _expiring_reset(quota: AccountQuota | None, family: Family | None, now: float) -> float | None:
-    """Future weekly reset of `quota` when it lies inside the six-hour expiry window."""
-    moment = weekly_reset_at(quota, family, now)
-    if moment is None or moment - now >= EXPIRING_WEEKLY_SECONDS:
+    if quota is None or quota.status != "ok":
         return None
-    return moment
+    pcts = _family_pcts(quota, family, now)
+    usable = [pct for pct in pcts.values() if pct >= 0]
+    if not usable:
+        return None
+    bottleneck = min(usable)
+    if bottleneck <= 0:
+        return None
+    moments = [
+        moment
+        for key, pct in pcts.items()
+        if pct == bottleneck
+        if (moment := _weekly_deadline(key, quota, now)) is not None
+    ]
+    return min(moments) if moments else None
 
 
 def rank(
@@ -299,16 +282,15 @@ def rank(
     *,
     now: float,
 ) -> list[str]:
-    """Candidates ordered by expiry urgency, user weight, quota tier and bottleneck urgency.
+    """Candidates ordered by user weight, weekly reset deadline and remaining quota.
 
-    Qualified accounts (`>=MIN_GOOD_PCT`) whose weekly reset falls inside the six-hour window
-    lead by earliest reset, whatever the user's weight; ties fall back to weight and then
-    remaining quota. All other accounts keep the normal weight-first order: weight, qualified
-    tier, bottleneck quota per hour until the family's weekly budget refreshes, then more quota
-    left. The <20% expiring tail follows non-expiring candidates, ordered by earliest reset then
-    weight/quota. Accounts with no known weekly deadline keep quota order. The cached order is
-    only a guess that saves queries; the fresh report decides. A refused account goes last
-    whatever its weight, rather than away: the refusal may have lifted since, and a caller left
+    Refused accounts go last whatever their weight or reset. The heavier account goes first,
+    then the account whose weekly budget resets earliest (accounts without a known deadline
+    last), then the one with more quota left. The deadline is the weekly reset of the bottleneck
+    bucket, falling back to that bucket's own reset when the plan lists no usable weekly window.
+    Accounts are not split into quota tiers: a small remainder is still used before it resets.
+    The cached order is only a guess that saves queries; the fresh report decides. A refused
+    account goes last rather than away: the refusal may have lifted since, and a caller left
     with no other candidate still needs one.
     """
 
@@ -318,21 +300,19 @@ def rank(
             return 0
         return -1 if quota.refused else max(score(quota, family, now), 0)
 
-    def order(email: str) -> tuple[bool, int, float, int, int, float, int]:
+    def order(email: str) -> tuple[bool, int, bool, float, int]:
         quota = cached.get(email)
         quota_score = cached_score(email)
-        weight = weights.get(email, DEFAULT_WEIGHT)
         if quota_score < 0:
-            return (True, 1, 0.0, 0, 0, 0.0, 0)
-        deadline = _expiring_reset(quota, family, now)
-        low_tier = 1 if quota_score < MIN_GOOD_PCT else 0
-        if deadline is not None and not low_tier:
-            # Qualified expiring accounts lead: earliest reset, then weight and quota.
-            return (False, 0, deadline, -weight, 0, 0.0, -quota_score)
-        if deadline is not None:
-            # The <20% tail stays behind qualified/normal candidates but still follows reset order.
-            return (False, 2, deadline, -weight, 0, 0.0, -quota_score)
-        urgency = _urgency(quota, family, now) if quota is not None else 0.0
-        return (False, 1, 0.0, -weight, low_tier, -urgency, -quota_score)
+            return (True, 0, True, 0.0, 0)
+        weight = weights.get(email, DEFAULT_WEIGHT)
+        deadline = _deadline(quota, family, now)
+        return (
+            False,
+            -weight,
+            deadline is None,
+            deadline if deadline is not None else 0.0,
+            -quota_score,
+        )
 
     return sorted((account for account in accounts if account != exclude), key=order)

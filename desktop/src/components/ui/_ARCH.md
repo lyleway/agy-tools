@@ -13,6 +13,7 @@ Business-agnostic UI building blocks shared across views and dialogs: buttons, m
 | `Avatar.tsx` | Helper | Account avatar circle displaying initial letter over the account's assigned deterministic color. | ✅ |
 | `BrandMark.tsx` | Helper | Vector brand emblem matching the app icon for empty workspace and onboarding screens. | ✅ |
 | `Button.tsx` | Helper | Styled button primitive supporting primary/ghost/small variants and leading icons. | ✅ |
+| `WarmupBadge.tsx` | Helper | Small status pill for an account family's weekly warmup state: `待预热`, `预热中` or `已自动预热`, with a hover explanation; renders nothing without a state. | ✅ |
 | `ContextRing.tsx` | Helper | Small ring filled to the share of the length `agy` compacts at and coloured by its tone, shared by the session header and the session list. | ✅ |
 | `Dialog.test.tsx` | Test | Modal container tests verifying focus trap, Tab cycling, backdrop dismissal, and required-flow locking. | — |
 | `Dialog.tsx` | Helper | Standard modal shell with title bar, footer actions, Escape/backdrop handling, and focus management across stacked modals. | ✅ |

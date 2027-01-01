@@ -4,7 +4,7 @@
  * [INPUT] 无项目内依赖
  * [OUTPUT]
  * - parseReset / resetPassed / resetLabel / compactResetLabel / duration / compactDuration /
- *   ageLabel: 时间文案
+ *   ageLabel / fullTimeLabel: 时间文案
  * - folderName / tildePath / localPart: 路径与邮箱的展示
  * - refreshingLabel: 正在刷新哪个账号的提示
  * [POS] 文案格式化。把原始值变成界面上的中文短语：重置时间、时长、路径、账号名，以及正在刷新哪个账号。
@@ -93,6 +93,13 @@ export function ageLabel(seconds: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours} 小时前`;
   return `${Math.floor(hours / 24)} 天前`;
+}
+
+/** The exact local date and time for tooltips, `2026-12-31 16:40`. */
+export function fullTimeLabel(ms: number): string {
+  const date = new Date(ms);
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export function folderName(path: string): string {

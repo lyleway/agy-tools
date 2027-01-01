@@ -53,11 +53,10 @@ beforeEach(() => {
 
 describe('opening the app', () => {
   it('shows the accounts and invites the user to start a session', async () => {
-    const { user } = launch();
+    launch();
 
     expect(await screen.findByRole('heading', { name: '开始一个新会话' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '展开账号面板' }));
-    expect(screen.getByRole('button', { name: /^alice.*78%/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^alice.*78%/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^dave.*需要重新登录/ })).toBeInTheDocument();
     expect(screen.getByText('还没有会话')).toBeInTheDocument();
   });
@@ -65,9 +64,8 @@ describe('opening the app', () => {
   it('marks an account whose region Google refuses', async () => {
     const snapshot = sampleSnapshot();
     snapshot.accounts.push(account('erin@gmail.com', { quota: { state: 'unsupported_region' } }));
-    const { user } = launch({ snapshot });
+    launch({ snapshot });
 
-    await user.click(await screen.findByRole('button', { name: '展开账号面板' }));
     expect(await screen.findByRole('button', { name: /^erin.*地区受限/ })).toBeInTheDocument();
   });
 
@@ -98,16 +96,15 @@ describe('opening the app', () => {
     expect(screen.getByText('已启用额度用尽提醒')).toBeInTheDocument();
   });
 
-  it('marks, in the sidebar, the accounts that can use Gemini 4 Neon and Carbon and only those', async () => {
-    const { user } = launch();
+  it('marks, in the quota column, the accounts that can use Gemini 4 Neon and Carbon and only those', async () => {
+    launch();
 
-    await user.click(await screen.findByRole('button', { name: '展开账号面板' }));
     expect(
       await screen.findByRole('button', { name: /^alice.*支持 Gemini 4 Neon, Gemini 4 Carbon.*78%/ }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: '支持 Gemini 4 Neon, Gemini 4 Carbon' })).toHaveLength(1);
     expect(screen.getByRole('button', { name: /^bob\.work/ })).not.toHaveAccessibleName(/Gemini 4/);
-    // What accounts may use differs, so the sidebar does not pool the models of all of them.
+    // What accounts may use differs, so the quota column does not pool the models of all of them.
     expect(screen.queryByText(/共用额度的模型/)).not.toBeInTheDocument();
   });
 
@@ -119,10 +116,9 @@ describe('opening the app', () => {
     expect(screen.queryByRole('img', { name: /Gemini 4/ })).not.toBeInTheDocument();
   });
 
-  it('shows both families of quota in the sidebar without opening anything', async () => {
-    const { user } = launch();
+  it('shows both families of quota in the quota column without opening anything', async () => {
+    launch();
 
-    await user.click(await screen.findByRole('button', { name: '展开账号面板' }));
     const bob = within(await screen.findByRole('button', { name: /^bob\.work/ }));
 
     const left = (name: string) => bob.getByRole('progressbar', { name }).getAttribute('aria-valuenow');
@@ -162,9 +158,9 @@ describe('sessions', () => {
 
     const mod = /mac/i.test(navigator.platform) ? 'Meta' : 'Control';
     await user.keyboard(`{${mod}>}2{/${mod}}`);
-    expect(alice).toHaveAttribute('aria-current', 'true');
-    await user.keyboard(`{${mod}>}1{/${mod}}`);
     expect(bob).toHaveAttribute('aria-current', 'true');
+    await user.keyboard(`{${mod}>}1{/${mod}}`);
+    expect(alice).toHaveAttribute('aria-current', 'true');
   });
 
   it('asks before ending a running session, and ends it on confirmation', async () => {
@@ -272,7 +268,7 @@ describe('sessions', () => {
     await untilRunning();
     const id = activeId();
 
-    const sidebar = within(screen.getByRole('complementary'));
+    const sidebar = within(screen.getByRole('complementary', { name: '会话' }));
     expect(sidebar.queryByRole('status', { name: '运行中' })).not.toBeInTheDocument();
 
     await play(bridge, id, '优化侧栏状态展示');

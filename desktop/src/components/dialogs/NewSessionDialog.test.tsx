@@ -285,6 +285,7 @@ describe('NewSessionDialog', () => {
 
     it('keeps the folder and model, offers another account and replaces the old session', async () => {
       const { user, create, replaced } = await openResume();
+      useSessions.getState().rename(replaced, '登录排查');
 
       expect(screen.getByRole('dialog', { name: '换个账号继续' })).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: '工作目录' })).toHaveAttribute('readonly');
@@ -310,6 +311,10 @@ describe('NewSessionDialog', () => {
         expect(useSessions.getState().sessions.some((session) => session.id === replaced)).toBe(false);
       });
       expect(useSessions.getState().sessions).toHaveLength(1);
+      expect(useSessions.getState().sessions[0]).toMatchObject({
+        title: '登录排查',
+        customTitle: '登录排查',
+      });
     });
 
     it('keeps empty proxy when resuming a proxy-less session even if another session saved one', async () => {

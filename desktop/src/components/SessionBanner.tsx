@@ -4,7 +4,7 @@
  * - components/ui/Icon::Icon (POS: 图标)
  * - domain/format::localPart (POS: 文案格式化)
  * - domain/rotation::autoGroup (POS: 轮换分组)
- * - domain/session::connectionProblemOf, conversationOf, phaseOf (POS: 会话状态语义)
+ * - domain/session::connectionProblemOf, conversationOf, currentAccount, phaseOf (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/commands::openAccounts, resumeSession (POS: 用户命令)
  * - state/sessions::useSessions (POS: 会话状态)
@@ -17,7 +17,7 @@
 
 import { localPart } from '../domain/format';
 import { autoGroup } from '../domain/rotation';
-import { connectionProblemOf, conversationOf, phaseOf } from '../domain/session';
+import { connectionProblemOf, conversationOf, currentAccount, phaseOf } from '../domain/session';
 import type { Session } from '../domain/types';
 import { openAccounts, resumeSession } from '../state/commands';
 import { useSessions } from '../state/sessions';
@@ -47,7 +47,14 @@ function useContent(session: Session): BannerContent | null {
         ? {
             tone: 'warn',
             text: status?.message || `分组「${group}」里的账号额度都用完了`,
-            actions: [{ label: '查看账号', run: openAccounts }],
+            actions: [
+              {
+                label: '查看账号',
+                run: () => {
+                  openAccounts(currentAccount(session));
+                },
+              },
+            ],
           }
         : {
             tone: 'warn',
@@ -121,7 +128,12 @@ function useContent(session: Session): BannerContent | null {
                   },
                 ]
               : []),
-            { label: '账号管理', run: openAccounts },
+            {
+              label: '账号管理',
+              run: () => {
+                openAccounts(currentAccount(session));
+              },
+            },
             { label: '忽略', run: dismiss },
           ],
         };

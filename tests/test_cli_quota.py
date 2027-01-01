@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import time
 import unittest
@@ -12,21 +13,25 @@ from unittest import mock
 from agylib import cli_quota
 from agylib.accounts import AccountError, AccountStore, MemoryTokenSlot
 from agylib.backoff import RETRY_AFTER_SECONDS
+from agylib.catalog import Model, ModelCatalog
 from agylib.probe import AgyResult
 from agylib.probe_home import ProbeHome
 from agylib.quota import AccountQuota, Bucket
 from agylib.refresh import Progress
 from agylib.usage_cache import UsageCache, advance
 from tests.support import FIXTURES, FakeKeychain, make_token
+from tests.tmpdir import TempDirTestCase
 
 ACCOUNTS = ["a@x.com", "b@x.com", "c@x.com"]
 GOOD = AccountQuota("ok", {"gw": Bucket(60), "g5": Bucket(70), "cw": Bucket(80), "c5": Bucket(90)})
 TIMEOUT = AccountQuota("timeout")
 
 
-class MainTest(unittest.TestCase):
+class MainTest(TempDirTestCase):
     def setUp(self) -> None:
+        super().setUp()
         self.now = time.time()
+        self.warmup_path = self.tmp / "warmup.json"
         keychain = FakeKeychain()
         keychain.seed(ACCOUNTS)
         self.slot = MemoryTokenSlot(make_token("a@x.com"))
@@ -44,6 +49,10 @@ class MainTest(unittest.TestCase):
             stack.enter_context(mock.patch.object(cli_quota, name, value))
         self.refresh = stack.enter_context(mock.patch.object(cli_quota, "refresh_stale"))
         self.load = stack.enter_context(mock.patch.object(UsageCache, "load"))
+        self.catalog_load = stack.enter_context(
+            mock.patch.object(ModelCatalog, "load", return_value=ModelCatalog())
+        )
+        stack.enter_context(mock.patch.object(cli_quota, "WARMUP_FILE", self.warmup_path))
 
     def _cache(self, quota: AccountQuota, age: float) -> UsageCache:
         return UsageCache({email: advance(None, quota, self.now - age) for email in ACCOUNTS})
@@ -63,6 +72,35 @@ class MainTest(unittest.TestCase):
             self.assertIn(email.split("@")[0], out)
         self.assertIn("数据缓存于 0 分钟前", out)
 
+    def test_a_fresh_cache_with_an_unwarmed_family_is_refreshed(self) -> None:
+        unused = AccountQuota("ok", {"gw": Bucket(80), "cw": Bucket(100)})
+        catalog = ModelCatalog()
+        for email in ACCOUNTS:
+            catalog.record(email, [Model("claude-sonnet-5-5-high", "Claude Sonnet 5.5")], self.now)
+        self.catalog_load.return_value = catalog
+        self.load.return_value = self._cache(unused, age=30)
+        self.refresh.return_value = self._cache(GOOD, age=0)
+
+        code, _, _ = self._run()
+        self.assertEqual(code, 0)
+        self.refresh.assert_called_once()
+        self.assertFalse(self.refresh.call_args.kwargs["force"])
+        self.assertEqual(self.refresh.call_args.kwargs["warmup_path"], self.warmup_path)
+
+        self.warmup_path.write_text(
+            json.dumps(
+                {
+                    "accounts": {
+                        email: {"claude": {"attempt_at": self.now}} for email in ACCOUNTS
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.refresh.reset_mock()
+        self._run()
+        self.refresh.assert_not_called()
+
     def test_stale_cache_is_refreshed_and_the_result_shown(self) -> None:
         self.load.return_value = self._cache(GOOD, age=3600)
         refreshed = self._cache(AccountQuota("ok", {"gw": Bucket(33)}), age=0)
@@ -73,6 +111,7 @@ class MainTest(unittest.TestCase):
         args, kwargs = self.refresh.call_args
         self.assertEqual(args[1], ACCOUNTS)
         self.assertFalse(kwargs["force"])
+        self.assertEqual(kwargs["warmup_path"], self.warmup_path)
         self.assertAlmostEqual(kwargs["requested_at"], self.now, delta=5)
         self.assertIn(" 33%", out)
 

@@ -173,6 +173,51 @@ class LiveContextTest(_LiveTestCase):
         self.sync()
         self.assertNotIn("context", self.written())  # nor a share
 
+    def test_a_snapshot_without_model_reported_tokens_never_reads_as_over(self) -> None:
+        self.tracker.observe_live(
+            _live(
+                "working",
+                context_window={
+                    "total_input_tokens": 542_643,
+                    "context_window_size": 1_048_576,
+                    "used_percentage": 105.9849609375,
+                    "current_usage": {
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "cache_creation_input_tokens": 0,
+                        "cache_read_input_tokens": 0,
+                    },
+                },
+            )
+        )
+        self.sync()
+        self.assertNotIn("context", self.written())
+
+    def test_an_empty_snapshot_keeps_the_last_model_reported_context(self) -> None:
+        self.tracker.observe_live(_live("idle"))
+        self.sync()
+        self.tracker.observe_live(
+            _live(
+                "working",
+                context_window={
+                    "total_input_tokens": 542_643,
+                    "context_window_size": 1_048_576,
+                    "used_percentage": 105.9849609375,
+                    "current_usage": {
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "cache_creation_input_tokens": 0,
+                        "cache_read_input_tokens": 0,
+                    },
+                },
+            )
+        )
+        self.sync()
+        self.assertEqual(
+            self.written()["context"],
+            {"used": 9_980, "compacts_at": 512_000, "window": 1_048_576},
+        )
+
     def test_a_session_that_is_not_running_has_no_context(self) -> None:
         self.tracker.observe_live(_live("idle"))
         self.sync()

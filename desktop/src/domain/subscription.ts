@@ -8,6 +8,7 @@
  * - hasSubscription / trimSubscription / sameSubscription: 判断是否填写、整理与比较
  * - priceLabel / subscriptionSummary / paymentDue / daysUntilPayment: 文案与下次付款倒计时
  * - renewalReminder / RenewalReminder / RenewalTone: 提前一天起的续费提醒标志与悬停明细
+ * - DueTone / PaymentDue: 下次付款的紧急程度与倒计时文案
  * - subscriptionProblem: 按核心同样的规则检查一份档案，返回中文原因或 null
  * [POS] 账号订阅档案。套餐、金额/周期、下次付款日期与支付卡标签的展示文案、日历天计算与校验；数据来自
  *       用户从 Google 订阅页抄下的本机记录，agy 不提供也不联网读取。

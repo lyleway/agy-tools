@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from collections.abc import Mapping
 from pathlib import Path
+from unittest import mock
 
 from agylib import quota
 from agylib.backoff import MAX_RETRY_AFTER_SECONDS, RETRY_AFTER_SECONDS
@@ -14,11 +15,13 @@ from agylib.usage_cache import (
     CACHE_VERSION,
     REFUSAL_TTL_SECONDS,
     AccountView,
+    CacheBusyError,
     Entry,
     Snapshot,
     UsageCache,
     advance,
     needs_probe,
+    updating,
 )
 from tests.support import FIXTURES
 
@@ -251,6 +254,12 @@ class PersistenceTest(unittest.TestCase):
         accounts["not-a-dict@x.com"] = 7
         self.path.write_text(json.dumps(content), encoding="utf-8")
         self.assertEqual(sorted(UsageCache.load(self.path).last_known()), sorted(self._entries()))
+
+    def test_updating_refuses_when_another_process_holds_the_cache_lock(self) -> None:
+        with mock.patch("agylib.usage_cache.wait_exclusive") as lock:
+            lock.return_value.__enter__.return_value = False
+            with self.assertRaises(CacheBusyError), updating(self.path):
+                pass
 
     def test_unwritable_location_is_not_an_error(self) -> None:
         self.path.parent.parent.mkdir(parents=True, exist_ok=True)

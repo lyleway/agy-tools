@@ -19,9 +19,10 @@
  * [OUTPUT]
  * - connect / boot / checkForUpdate / checkForUpdateNow / startQuotaTimer / startUpdateTimer /
  *   repairHook: 订阅、启动、定时器、修复钩子
- * [POS] 后端接线。连接应用与后端：订阅事件（会话报告额度用尽时立即重读账号额度）、让桌面应用自动换号的任务
- *       跟随所选分组、启动检查与本应用默认代理交给核心、额度定时刷新、更新检查与钩子修复；macOS 上启动后还会
- *       接上失效的终端命令，并看一眼 agy-bar 有没有留下可以迁移的内容。
+ * [POS] 后端接线。连接应用与后端：订阅事件（会话报告额度用尽时立即重读账号额度；额度缓存变化事件节流重读
+ *       账号快照）、让桌面应用自动换号的任务跟随所选分组、启动检查与本应用默认代理交给核心、额度定时刷新
+ *       （后台发现待预热也立即触发；窗口回到前台重读缓存快照）、更新检查与钩子修复；macOS 上启动后还会接上
+ *       失效的终端命令，并看一眼 agy-bar 有没有留下可以迁移的内容。
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
@@ -45,10 +46,19 @@ import { useTerminal } from './terminal';
 import { errorMessage, useUi } from './ui';
 
 export function connect(bridge: Bridge): Unsubscribe {
+  let quotaReloadTimer: ReturnType<typeof setTimeout> | null = null;
+  const reloadAccountsSoon = () => {
+    if (!isWindowActive() || quotaReloadTimer !== null) return;
+    quotaReloadTimer = setTimeout(() => {
+      quotaReloadTimer = null;
+      if (isWindowActive()) void useAccounts.getState().reload();
+    }, 250);
+  };
   const subscriptions = [
     bridge.onRefresh((event) => {
       useAccounts.getState().handleRefresh(event);
     }),
+    bridge.onQuotaChanged(reloadAccountsSoon),
     bridge.onSessionStatus((id, status) => {
       const before = useSessions.getState().sessions.find((session) => session.id === id)?.status;
       useSessions.getState().applyStatus(id, status);
@@ -73,6 +83,10 @@ export function connect(bridge: Bridge): Unsubscribe {
     }),
   ];
   return () => {
+    if (quotaReloadTimer !== null) {
+      clearTimeout(quotaReloadTimer);
+      quotaReloadTimer = null;
+    }
     subscriptions.forEach((unsubscribe) => {
       unsubscribe();
     });
@@ -202,18 +216,26 @@ export function startUpdateTimer(bridge: Bridge): Unsubscribe {
 /** Keeps quota fresh while the app window is visible and focused. */
 export function startQuotaTimer(): Unsubscribe {
   const refreshIfReady = () => {
-    if (useUi.getState().boot.phase !== 'ready' || !isWindowActive()) return;
+    if (useUi.getState().boot.phase !== 'ready') return;
+    // `refreshQuota` still waits for an active window before a normal automatic refresh, but a
+    // pending weekly warmup triggers at once even when the window is in the background.
     void useAccounts.getState().refreshQuota(false);
   };
+  const onForeground = () => {
+    if (useUi.getState().boot.phase !== 'ready') return;
+    // Re-read the cached snapshot even when no probe is due, so live quota changes show now.
+    void useAccounts.getState().reload();
+    refreshIfReady();
+  };
   const onVisibilityChange = () => {
-    if (!document.hidden) refreshIfReady();
+    if (!document.hidden) onForeground();
   };
   const timer = setInterval(refreshIfReady, AUTO_REFRESH_COOLDOWN_MS);
-  window.addEventListener('focus', refreshIfReady);
+  window.addEventListener('focus', onForeground);
   document.addEventListener('visibilitychange', onVisibilityChange);
   return () => {
     clearInterval(timer);
-    window.removeEventListener('focus', refreshIfReady);
+    window.removeEventListener('focus', onForeground);
     document.removeEventListener('visibilitychange', onVisibilityChange);
   };
 }

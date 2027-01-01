@@ -125,6 +125,15 @@ class LiveQuotaTest(TempDirTestCase):
         entry = UsageCache.load(self.cache_path).get(email)
         return entry.latest.quota if entry else None
 
+    def test_a_busy_cache_lock_leaves_the_payload_to_be_retried(self) -> None:
+        self._report()
+        with mock.patch("agylib.usage_cache.wait_exclusive") as lock:
+            lock.return_value.__enter__.return_value = False
+            self.live.sync()
+        self.assertIsNone(self._entry())
+        self.live.sync()
+        self.assertIsNotNone(self._entry())
+
     def test_a_status_payload_records_its_exact_fractions_beside_the_cache(self) -> None:
         at = 1_000_000.25
         self._report(at=at)

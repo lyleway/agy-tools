@@ -10,10 +10,11 @@
 - agylib.quota_estimate::QuotaEstimate, quota_json (POS: 额度估算)
 - agylib.rotation_groups::RotationGroups, load_rotation_groups (POS: 轮换分组)
 - agylib.usage_cache::UsageCache (POS: 额度缓存)
+- agylib.warmup::Attempt, WarmupState, load_attempts, statuses (POS: 额度预热)
 [OUTPUT]
 - snapshot: 账号清单 JSON
 [POS] 账号清单快照。汇总桌面应用要展示的账号信息：登录、所在的轮换分组、权重、别名、订阅档案、
-      额度与可选模型，以及 Antigravity 应用正在用的账号和它自动换号所用的分组。
+      额度与可选模型、每周额度预热状态，以及 Antigravity 应用正在用的账号和它自动换号所用的分组。
 """
 
 from __future__ import annotations
@@ -21,13 +22,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+from agylib import warmup
 from agylib.account_aliases import load_aliases
 from agylib.account_subscriptions import Subscription, load_subscriptions
 from agylib.account_weights import DEFAULT_WEIGHT, load_weights
 from agylib.accounts import AccountError, AccountStore, load_accounts, parse_login
 from agylib.catalog import ModelCatalog
-from agylib.paths import ACCOUNTS_FILE, MODELS_CACHE, QUOTA_CACHE, ROTATION_GROUPS_FILE
+from agylib.paths import ACCOUNTS_FILE, MODELS_CACHE, QUOTA_CACHE, ROTATION_GROUPS_FILE, WARMUP_FILE
 from agylib.quota_estimate import QuotaEstimate, quota_json
+from agylib.ranking import Family
 from agylib.rotation_groups import RotationGroups, load_rotation_groups
 from agylib.usage_cache import UsageCache
 
@@ -80,6 +83,7 @@ def _account(
     aliases: Mapping[str, str],
     subscriptions: Mapping[str, Subscription],
     email: str,
+    warmup_attempts: Mapping[Family, warmup.Attempt],
     now: float,
 ) -> JsonObject:
     backup = store.backup_raw(email)
@@ -94,13 +98,17 @@ def _account(
     }
     if (subscription := subscriptions.get(email)) is not None:
         data["subscription"] = subscription.to_json()
+    catalog_models = catalog.models(email)
     if cache.get(email) is not None:
         quota = cache.views([email], now)[email].quota
         if quota.tier_id or quota.tier_name:
             data["tier"] = {"id": quota.tier_id, "name": quota.tier_name}
+        states = warmup.statuses(quota, catalog_models, warmup_attempts, now)
+        if states:
+            data["warmup"] = {family: state.to_json() for family, state in states.items()}
     # Absent while unknown, so the app never mistakes "not read yet" for "offers nothing".
-    if (models := catalog.models(email)) is not None:
-        data["available_models"] = [model.to_json() for model in models]
+    if catalog_models is not None:
+        data["available_models"] = [model.to_json() for model in catalog_models]
     return data
 
 
@@ -117,6 +125,7 @@ def snapshot(
     aliases_file: Path | None = None,
     subscriptions_file: Path | None = None,
     quota_estimates: QuotaEstimate | None = None,
+    warmup_path: Path = WARMUP_FILE,
 ) -> JsonObject:
     """Every listed account in list order, and the account the slot holds right now.
 
@@ -135,6 +144,7 @@ def snapshot(
     subscriptions = load_subscriptions(subscriptions_file)
     cache = UsageCache.load(cache_path)
     catalog = ModelCatalog.load(catalog_path)
+    warmup_attempts = warmup.load_attempts(warmup_path)
     try:
         slot_email = store.current_email()
     except AccountError:
@@ -143,7 +153,18 @@ def snapshot(
     data: JsonObject = {
         "slot_email": slot_email,
         "accounts": [
-            _account(store, cache, catalog, groups, weights, aliases, subscriptions, email, now)
+            _account(
+                store,
+                cache,
+                catalog,
+                groups,
+                weights,
+                aliases,
+                subscriptions,
+                email,
+                warmup_attempts.get(email, {}),
+                now,
+            )
             for email in emails
         ],
     }

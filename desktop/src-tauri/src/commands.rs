@@ -19,8 +19,8 @@
 // - set_app_auto_group: 选定 Antigravity 桌面应用自动换号用的轮换分组（空则关闭）
 // - start_refresh / start_add_account / submit_auth_code / cancel_add_account: 流式任务
 // - start_app_auto / stop_app_auto: 开始、停止看管 Antigravity 应用账号额度的长任务
-// - create_session / write_session / resize_session / close_session / running_sessions /
-//   live_session_ids / attach_session / swap_session: 终端会话
+// - create_session / write_session / resize_session / close_session / delete_session /
+//   running_sessions / live_session_ids / attach_session / swap_session: 终端会话与对话删除
 // - check_update / prepare_update / apply_update: 检查、下载并应用版本更新
 // - agy_version: 本机 agy CLI 版本与最新版（经核心，代理由核心的设置决定）
 // - default_directory / quit_app: 用户主目录与退出应用
@@ -304,6 +304,23 @@ pub fn resize_session(sessions: State<'_, Sessions>, id: String, cols: u16, rows
 #[tauri::command]
 pub fn close_session(sessions: State<'_, Sessions>, id: String) {
     sessions.close(&id);
+}
+
+/// Stops a live session, then removes its conversation data from disk through the core.
+#[tauri::command]
+pub async fn delete_session(
+    app: AppHandle,
+    session_id: String,
+    conversation_id: String,
+) -> Result<(), String> {
+    app.state::<Sessions>().close(&session_id);
+    if conversation_id.is_empty() {
+        return Ok(());
+    }
+    blocking(move || {
+        core::run_json(&["delete-conversation", &conversation_id]).map(|_| ())
+    })
+    .await
 }
 
 #[tauri::command]

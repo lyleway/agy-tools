@@ -1,10 +1,10 @@
 /**
  * [INPUT]
- * - components/usage/UsageAccounts::UsageAccounts (POS: 账号用量表)
+ * - components/usage/UsageAccounts::UsageAccounts (POS: 账号用量)
  * - components/usage/UsageChart::UsageChart (POS: 用量图表)
  * - components/usage/UsageHeatmap::UsageHeatmap (POS: 活跃度热力图)
  * - components/usage/UsageModels::UsageModels (POS: 用量的模型列表)
- * - components/usage/QuotaEstimates::QuotaEstimates (POS: 实验性额度估算表)
+ * - components/usage/QuotaEstimates::QuotaEstimates (POS: 额度估算)
  * - components/usage/UsageNotes::UsageNotes (POS: 用量说明)
  * - components/usage/UsageSummary::UsageSummary (POS: 用量总览)
  * - components/usage/UsageToolbar::UsageToolbar (POS: 用量面板的工具栏)

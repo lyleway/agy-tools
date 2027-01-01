@@ -1,16 +1,35 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  QUOTA_WIDTH_DEFAULT,
+  QUOTA_WIDTH_MAX,
+  QUOTA_WIDTH_MIN,
+  SIDEBAR_WIDTH_DEFAULT,
+  SIDEBAR_WIDTH_MAX,
+  SIDEBAR_WIDTH_MIN,
+  SIDE_RAIL_WIDTH,
+  WORKBENCH_MIN_WIDTH,
+  fitColumns,
+  fitQuotaWidth,
+  fitSidebarWidth,
   forgetLegacyProxy,
   loadAccountSort,
   loadLaunch,
   loadPendingResume,
+  loadQuotaCollapsed,
+  loadQuotaWidth,
   loadSavedSessions,
+  loadSidebarCollapsed,
+  loadSidebarWidth,
   loadTerminalGpu,
   rememberRecentProxy,
   saveAccountSort,
   saveLaunch,
   savePendingResume,
+  saveQuotaCollapsed,
+  saveQuotaWidth,
   saveSavedSessions,
+  saveSidebarCollapsed,
+  saveSidebarWidth,
   saveTerminalGpu,
   takeLegacyProxy,
   takePendingResume,
@@ -108,6 +127,36 @@ describe('the sessions an older version saved as rotating in the whole pool', ()
     expect(stored('sessions')).toEqual(sessions);
     expect(loadSavedSessions()).toEqual(sessions);
   });
+
+  it('keep a custom session name, trimming it and dropping a blank one', () => {
+    store('sessions', [
+      { ...saved('s1', 'auto:Pro'), customTitle: '  登录排查  ' },
+      { ...saved('s2', 'auto:Pro'), customTitle: '   ' },
+    ]);
+
+    expect(loadSavedSessions()).toEqual([
+      { ...saved('s1', 'auto:Pro'), customTitle: '登录排查' },
+      saved('s2', 'auto:Pro'),
+    ]);
+  });
+
+  it('drop the list when a saved custom name is not text', () => {
+    store('sessions', [{ ...saved('s1', 'auto:Pro'), customTitle: 3 }]);
+
+    expect(loadSavedSessions()).toEqual([]);
+  });
+
+  it('keep when each tab was last active and drop tabs with an invalid time', () => {
+    const timed = { ...saved('s1', 'auto:Pro'), lastActiveAt: 1_700_000_000_000 };
+    saveSavedSessions([timed]);
+    expect(loadSavedSessions()).toEqual([timed]);
+
+    store('sessions', [{ ...saved('s1', 'auto:Pro'), lastActiveAt: 'yesterday' }]);
+    expect(loadSavedSessions()).toEqual([]);
+
+    store('sessions', [{ ...saved('s1', 'auto:Pro'), lastActiveAt: -1 }]);
+    expect(loadSavedSessions()).toEqual([]);
+  });
 });
 
 describe('the sessions chosen to continue at the next launch', () => {
@@ -193,6 +242,83 @@ describe('how account lists are ordered', () => {
     store('accountSort', 'alphabetical');
 
     expect(loadAccountSort()).toBe('quota');
+  });
+});
+
+describe('the workspace column layout', () => {
+  it('starts with both side columns open at their default widths', () => {
+    expect(loadSidebarWidth()).toBe(SIDEBAR_WIDTH_DEFAULT);
+    expect(loadQuotaWidth()).toBe(QUOTA_WIDTH_DEFAULT);
+    expect(loadSidebarCollapsed()).toBe(false);
+    expect(loadQuotaCollapsed()).toBe(false);
+  });
+
+  it('remembers each side column width within its bounds', () => {
+    saveSidebarWidth(330);
+    saveQuotaWidth(320);
+
+    expect(loadSidebarWidth()).toBe(330);
+    expect(loadQuotaWidth()).toBe(320);
+    expect(stored('sidebarWidth')).toBe(330);
+    expect(stored('quotaWidth')).toBe(320);
+
+    saveSidebarWidth(SIDEBAR_WIDTH_MAX + 50);
+    saveSidebarWidth(SIDEBAR_WIDTH_MIN - 50);
+    expect(loadSidebarWidth()).toBe(SIDEBAR_WIDTH_MIN);
+    saveQuotaWidth(QUOTA_WIDTH_MAX + 50);
+    expect(loadQuotaWidth()).toBe(QUOTA_WIDTH_MAX);
+    saveQuotaWidth(QUOTA_WIDTH_MIN - 50);
+    expect(loadQuotaWidth()).toBe(QUOTA_WIDTH_MIN);
+  });
+
+  it('remembers hiding each side column independently', () => {
+    saveSidebarCollapsed(true);
+    expect(loadSidebarCollapsed()).toBe(true);
+    expect(loadQuotaCollapsed()).toBe(false);
+
+    saveQuotaCollapsed(true);
+    saveSidebarCollapsed(false);
+    expect(loadSidebarCollapsed()).toBe(false);
+    expect(loadQuotaCollapsed()).toBe(true);
+  });
+
+  it('falls back to the open defaults when stored layout values are damaged', () => {
+    store('sidebarWidth', 'wide');
+    store('quotaWidth', null);
+    store('sidebarCollapsed', 'yes');
+    store('quotaCollapsed', 1);
+
+    expect(loadSidebarWidth()).toBe(SIDEBAR_WIDTH_DEFAULT);
+    expect(loadQuotaWidth()).toBe(QUOTA_WIDTH_DEFAULT);
+    expect(loadSidebarCollapsed()).toBe(false);
+    expect(loadQuotaCollapsed()).toBe(false);
+  });
+
+  it('keeps the workbench minimum when a side column is dragged wider', () => {
+    const windowWidth = 1240;
+
+    expect(fitSidebarWidth(windowWidth, 500, 280, false)).toBe(420);
+    expect(fitSidebarWidth(windowWidth, 500, 280, true)).toBe(SIDEBAR_WIDTH_MAX);
+    expect(fitSidebarWidth(windowWidth, 100, 280, false)).toBe(SIDEBAR_WIDTH_MIN);
+    expect(fitQuotaWidth(windowWidth, 500, 260, false)).toBe(QUOTA_WIDTH_MAX);
+    expect(fitQuotaWidth(windowWidth, 500, 260, true)).toBe(QUOTA_WIDTH_MAX);
+    expect(fitQuotaWidth(windowWidth, 100, 260, false)).toBe(QUOTA_WIDTH_MIN);
+    expect(fitQuotaWidth(1080, 500, 260, false)).toBe(280);
+    expect(fitSidebarWidth(1080, 500, 280, false)).toBe(260);
+  });
+
+  it('fits the stored widths into the window without losing the workbench minimum', () => {
+    expect(fitColumns(1240, 260, 280, false, false)).toEqual({ left: 260, right: 280 });
+    expect(fitColumns(1080, 440, 420, false, false)).toEqual({
+      left: SIDEBAR_WIDTH_MIN,
+      right: 1080 - WORKBENCH_MIN_WIDTH - SIDEBAR_WIDTH_MIN,
+    });
+    expect(fitColumns(1080, 440, 420, true, false)).toEqual({ left: SIDE_RAIL_WIDTH, right: 420 });
+    expect(fitColumns(1080, 440, 420, false, true)).toEqual({ left: 440, right: SIDE_RAIL_WIDTH });
+    expect(fitColumns(1240, 440, 420, true, true)).toEqual({
+      left: SIDE_RAIL_WIDTH,
+      right: SIDE_RAIL_WIDTH,
+    });
   });
 });
 

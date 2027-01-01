@@ -233,6 +233,9 @@ html.is-tray body {
 }
 
 .tray-family__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
   font-weight: 600;
   color: var(--text-2);

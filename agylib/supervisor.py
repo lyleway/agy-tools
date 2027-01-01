@@ -96,6 +96,7 @@ class Supervisor:
         ledger: QuotaLedger | None = None,
         usage_accounts: AccountJournal | None = None,
         cache_path: Path = QUOTA_CACHE,
+        compaction_file: Path | None = None,
     ) -> None:
         """`groups` is asked afresh at every switch, so changes to it apply to running sessions:
         a session only moves to another account of its current account's group.
@@ -120,7 +121,7 @@ class Supervisor:
         self._journal = journal
         self._settings = settings or Settings()
         self._live = live
-        self._agy = AgyProcess(agy_bin, events_dir, self._settings, live)
+        self._agy = AgyProcess(agy_bin, events_dir, self._settings, live, compaction_file)
         self._usage = AccountRecorder(usage_accounts)
         self._stop = threading.Event()
         self._idle_since: float | None = None

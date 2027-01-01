@@ -54,6 +54,12 @@
   padding: 0;
 }
 
+/* Inline session name editor shared by the sidebar and the header. */
+.session-name-form {
+  display: flex;
+  min-width: 0;
+}
+
 /* Spinner */
 .spinner {
   width: 14px;
@@ -242,6 +248,18 @@
 }
 .pill--info {
   --pill-color: var(--info);
+}
+.warmup-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.warmup-badge .pill {
+  height: 16px;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
 }
 .dot {
   width: 7px;

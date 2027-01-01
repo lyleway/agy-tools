@@ -1,11 +1,14 @@
 """Track a session's active conversation id, title, and live run state.
 
 [INPUT]
-- agylib.events::ConnectionProblem (POS: Stop 事件解析)
+- agylib.events::ConnectionProblem (POS: 钩子事件解析)
 [OUTPUT]
 - TurnActivity: 对话库说的忙闲
 - ConversationLogTail: 增量追踪 agy 日志里的当前对话 id 与数据目录
-- SummaryReader: 只读查询 agy 的对话摘要库取得标题与运行态
+- ConversationMeta / RecentConversation: 对话摘要库里的标题、运行状态与最近活跃时间
+- SummaryReader: 只读查询 agy 的对话摘要库取得标题与运行态，或列出最近对话
+- valid_conversation_id: 校验对话编号，防止路径越界
+- latest_conversation_model: 从对话 transcript 尾部找出最后一次运行使用的模型
 - app_data_dir_from_transcript / normalize_title: 路径推导与标题规范化
 [POS] 对话元数据。从 agy 启动日志与本地只读摘要库读取会话的对话 id、标题与执行状态。
 """
@@ -84,6 +87,11 @@ def normalize_title(raw: str) -> str:
     return " ".join(raw.split())
 
 
+def valid_conversation_id(conversation_id: str) -> bool:
+    """Whether `conversation_id` is a safe conversation identifier for file paths."""
+    return bool(_CONVERSATION_ID.fullmatch(conversation_id))
+
+
 def app_data_dir_from_transcript(transcript_path: str) -> Path | None:
     """Derive `<app_data_dir>` from `<app_data_dir>/brain/<id>/.system_generated/...`."""
     if not transcript_path:
@@ -114,7 +122,7 @@ def latest_conversation_model(app_data_dir: Path | None, conversation_id: str) -
     Reads the conversation's transcript from its end in chunks, so a large conversation is not
     loaded whole just to know which model it last used.
     """
-    if app_data_dir is None or not _CONVERSATION_ID.fullmatch(conversation_id):
+    if app_data_dir is None or not valid_conversation_id(conversation_id):
         return ""
     logs = app_data_dir / "brain" / conversation_id / ".system_generated" / "logs"
     path = next(

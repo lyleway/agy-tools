@@ -4,15 +4,15 @@
 
 ## Overview
 
-The parts of the usage statistics dialog (`dialogs/UsageDialog`): one period switch for the whole panel, the summary, the account table, the chart, the models, the activity heatmap and the notes.
+The parts of the usage statistics dialog (`dialogs/UsageDialog`): one period switch for the whole panel, the summary, the account table, the experimental quota-estimate card, the chart, the models, the activity heatmap and the notes.
 Every part draws what `domain` prepared from the report (windows, bars, rows, cells and wording); none looks at the browser's clock and none reads anything itself — the panel gets all four period reports at once, so a switch is instant.
 
 ## File Inventory
 
 | File | Role | Responsibility | I/O/P |
 | --- | --- | --- | --- |
-| `UsageAccounts.test.tsx` | Test | The account table: accounts with their four fixed windows and tokens (unused as a dash), alias and avatar from the sidebar, cell hover details, the unattributed record last with its explanation, the empty and no-attribution-yet states, and accessible window labels. | — |
-| `UsageAccounts.tsx` | Core | The account usage table: one row per account with its sidebar colour/avatar and alias or local-part, columns for a rolling 5 hours, 7 days, 30 days and all time with exact counts in hover and assistive labels; the unattributed record last, the empty state, and the rolling-window and attribution notes. | ✅ |
+| `UsageAccounts.test.tsx` | Test | The account table: accounts with their four fixed windows and tokens (unused as a dash), alias, colour and avatar, cell hover details, the unattributed record last with its explanation, the empty and no-attribution-yet states, and accessible window labels. | — |
+| `UsageAccounts.tsx` | Core | The account usage table: one row per account with its account colour/avatar and alias or local-part, columns for a rolling 5 hours, 7 days, 30 days and all time with exact counts in hover and assistive labels; the unattributed record last, the empty state, and the rolling-window and attribution notes. | ✅ |
 | `UsageCards.test.tsx` | Test | The model list (each model with its tokens and share, the busiest first; a share too small to round to 1% kept visible; a hover saying what a model did; the models beyond the busiest few gathered into one row; the card kept in place, saying so, when no model was used), the heatmap (at least a quarter of a year with a cell per day, the busiest day brightest and an unused day dimmest, months named, the facts of the whole history with no busiest day when there was none) and the notes (where the numbers come from, what they leave out one line each). | — |
 | `UsageChart.test.tsx` | Test | The chart: a bar for every day with today last, days without use marked, a gridline of a neat number at every step, the busiest day read out until a bar is looked at, today drawn against its week, a long history by the week so every day is counted, the card kept in place when nothing was used (the days bare, with a line saying so), and keyboard traversal of the bars with arrows, Home and End reading each day out. | — |
 | `UsageChart.tsx` | Core | Daily or weekly bar chart on neat gridlines: the heading reads out the busiest bar, or the bar under the pointer or keyboard focus; one bar is in the tab order, with ←/→/Home/End moving and focusing bars in step; the bars rise with CSS alone and no timer runs; with nothing used it draws the days bare and says so, so the card keeps its place and size. | ✅ |

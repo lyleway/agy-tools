@@ -1,11 +1,10 @@
 """How strongly an account is preferred when automatic switching has several to choose from.
 
-The weight is the user's preference between accounts that may take over; outside the six-hour
-weekly-reset window a higher weight is tried first, while an earlier weekly reset inside that
-window takes precedence (see `ranking.rank`). Every account weighs the same until the user says
-otherwise, so nothing changes unless a weight is set. Whether an account takes part in automatic
-switching at all is decided by the rotation groups alone: an account in no group is used only when
-chosen by hand.
+The weight is the user's preference between accounts that may take over: a higher weight is
+tried first, then an earlier weekly reset, then more quota left (see `ranking.rank`). Every
+account weighs the same until the user says otherwise, so nothing changes unless a weight is set.
+Whether an account takes part in automatic switching at all is decided by the rotation groups
+alone: an account in no group is used only when chosen by hand.
 
 [INPUT]
 - agylib.errors::UserFacingError (POS: 面向用户的错误)
@@ -16,8 +15,8 @@ chosen by hand.
 - load_weights: 读取各账号设置过的权重（没设置过的不在其中）
 - set_weight / forget: 设置一个账号的权重、账号移除时一并清掉
 - WeightError: 权重不合要求或没能保存
-[POS] 账号权重。自动换号中账号的权重偏好：6 小时周重置窗口外权重高者先试，窗口内更早的
-      周重置压过权重。
+[POS] 账号权重。自动换号中账号的权重偏好：权重高者先试，权重相同再按周重置最早到期与剩余
+      额度排序。
 """
 
 from __future__ import annotations

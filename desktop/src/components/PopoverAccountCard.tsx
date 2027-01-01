@@ -13,11 +13,13 @@
  *   selectable, staleReason, toneOf, unlistedWindowNote, verifyUrlOf, WINDOW_LABELS
  *   (POS: 额度读取与自动选号)
  * - domain/types::Account, Family (POS: 领域类型)
+ * - domain/warmup::warmupStateOf (POS: 每周额度预热状态)
+ * - components/ui/WarmupBadge::WarmupBadge (POS: 预热状态标签)
  * - state/accounts::useAccounts (POS: 账号状态)
  * [OUTPUT]
  * - PopoverAccountCard: 状态栏悬浮卡片里的单个账号卡片
  * [POS] 状态栏账号卡片。悬浮卡片里的一个账号：会员等级、Gemini 4 标记、续费提醒与轮换分组标记，可折叠的
- *       两个家族 5 小时/每周双窗口额度与重置倒计时，以及刷新、验证、重新登录入口。
+ *       两个家族 5 小时/每周双窗口额度、预热状态与重置倒计时，以及刷新、验证、重新登录入口。
  */
 
 import { useState } from 'react';
@@ -41,12 +43,14 @@ import {
 } from '../domain/quota';
 import { renewalReminder } from '../domain/subscription';
 import type { Account, Family } from '../domain/types';
+import { warmupStateOf } from '../domain/warmup';
 import { useAccounts } from '../state/accounts';
 import { Avatar } from './ui/Avatar';
 import { Gemini4Badge } from './ui/Gemini4Badge';
 import { Icon } from './ui/Icon';
 import { QuotaBar } from './ui/QuotaBar';
 import { TierBadge } from './ui/TierBadge';
+import { WarmupBadge } from './ui/WarmupBadge';
 
 function PopoverFamilyRow({ account, family, now }: { account: Account; family: Family; now: number }) {
   const keys = familyKeys(family);
@@ -54,7 +58,10 @@ function PopoverFamilyRow({ account, family, now }: { account: Account; family: 
 
   return (
     <div className="tray-family">
-      <div className="tray-family__head">{FAMILY_LABEL[family]}</div>
+      <div className="tray-family__head">
+        {FAMILY_LABEL[family]}
+        <WarmupBadge state={warmupStateOf(account, family, now)} now={now} />
+      </div>
       <div className="tray-family__windows">
         {([0, 1] as const).map((index) => {
           const bucket = buckets[index];
@@ -217,6 +224,10 @@ export function PopoverAccountCard({
                 {stale.badge}
               </span>
             )}
+            {collapsed &&
+              FAMILIES.map((family) => (
+                <WarmupBadge key={family} state={warmupStateOf(account, family, now)} now={now} />
+              ))}
             {collapsed && (
               <span className="tray-summary">
                 {showQuota

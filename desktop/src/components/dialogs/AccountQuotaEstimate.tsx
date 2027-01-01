@@ -6,7 +6,7 @@
  *   quotaWeight, quotaWindowDetail, quotaWindowValue (POS: 额度估算的读法)
  * - domain/types::Account (POS: 领域类型)
  * - domain/usage::UsageQuotaEstimate, UsageQuotaModel (POS: 用量报告的数据)
- * - state/accounts::useAccounts (POS: 账号状态仓库)
+ * - state/accounts::useAccounts (POS: 账号状态)
  * [OUTPUT]
  * - AccountQuotaEstimate: 账号卡片里的实验性额度估算行
  * [POS] 账号额度估算。Google AI Pro 账号卡片里的实验性参考：每个已校准模型 5 小时、每周与

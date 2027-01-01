@@ -1,5 +1,6 @@
 // [INPUT]
 // - commands (POS: 窗口命令)
+// - commands_clipboard (POS: 剪贴板命令)
 // - commands_proxy (POS: 网络代理的窗口命令)
 // - commands_terminal (POS: 终端相关的窗口命令)
 // - core (POS: Python 核心调用)
@@ -7,6 +8,7 @@
 // - platform (POS: 跨平台原生原语层)
 // - proc (POS: 带期限的子进程)
 // - pty (POS: 伪终端子进程)
+// - quota_watch::spawn (POS: 额度缓存监听)
 // - release (POS: 发布元数据解析)
 // - sessions::Sessions (POS: 终端会话管理)
 // - shell_env::get (POS: 登录 shell 环境)
@@ -17,10 +19,11 @@
 // - updater_ops (POS: 应用内更新平台后端)
 // [OUTPUT]
 // - run: 启动 Tauri 应用
-// [POS] 应用装配。注册插件、窗口命令与菜单；还有会话在运行时，关窗或退出先请窗口确认；
-//       退出时收尾会话与流式任务，启动时清理过期的状态文件。
+// [POS] 应用装配。注册插件、窗口/终端/剪贴板命令与菜单；还有会话在运行时，关窗或退出先请窗口确认；
+//       退出时收尾会话与流式任务，启动时清理过期的状态文件并监听额度缓存变化。
 
 mod commands;
+mod commands_clipboard;
 mod commands_proxy;
 mod commands_terminal;
 mod core;
@@ -29,6 +32,7 @@ mod platform;
 mod proc;
 mod proxy;
 mod pty;
+mod quota_watch;
 mod release;
 mod sessions;
 mod shell_env;
@@ -73,6 +77,7 @@ pub fn run() {
         })
         .setup(|app| {
             tray::build(app.handle())?;
+            quota_watch::spawn(app.handle().clone());
             // Resolving the login-shell environment takes a moment; do it before it is needed.
             std::thread::spawn(|| {
                 status::remove_stale(&status::directory(shell_env::get()));
@@ -105,6 +110,7 @@ pub fn run() {
             commands::write_session,
             commands::resize_session,
             commands::close_session,
+            commands::delete_session,
             commands::running_sessions,
             commands::live_session_ids,
             commands::attach_session,
@@ -121,12 +127,16 @@ pub fn run() {
             commands_terminal::terminal_uninstall,
             commands_terminal::display_settings,
             commands_terminal::set_display,
+            commands_terminal::compaction_settings,
+            commands_terminal::set_compaction,
             commands_terminal::migration_preview,
             commands_terminal::migration_apply,
             commands_terminal::migration_rollback,
             commands_proxy::proxy_status,
             commands_proxy::proxy_set,
             commands_proxy::proxy_bypass,
+            commands_clipboard::clipboard_read,
+            commands_clipboard::clipboard_write,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the app")

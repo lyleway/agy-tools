@@ -19,9 +19,10 @@
  * - AccountsDialog: 账号管理对话框
  * [POS] 账号管理对话框。网络代理配置、Antigravity 桌面应用的自动换号设置、有额度的在前（或按周限
  *       重置时间从近到远）的账号卡片列表（可设置各账号的轮换分组）、立即刷新额度（只刷新某一个账号时
- *       页脚点名它，这个按钮不转圈）与添加账号入口。
+ *       页脚点名它，这个按钮不转圈）与添加账号入口。带 focus 打开时会滚动到该账号卡片并短暂高亮。
  */
 
+import { useEffect, useRef, useState } from 'react';
 import { refreshingLabel } from '../../domain/format';
 import { countGemini4 } from '../../domain/gemini4';
 import { sortAccounts } from '../../domain/quota';
@@ -38,7 +39,10 @@ import { AccountCard } from './AccountCard';
 import { AppAutoBar } from './AppAutoBar';
 import { ProxyBar } from './ProxyBar';
 
-export function AccountsDialog({ inert }: { inert: boolean }) {
+/** How long the located account card stays highlighted after Account Management opens. */
+const LOCATE_HIGHLIGHT_MS = 2600;
+
+export function AccountsDialog({ inert, focus }: { inert: boolean; focus?: string }) {
   const close = useUi((state) => state.close);
   const openDialog = useUi((state) => state.open);
   const accounts = useAccounts((state) => state.snapshot?.accounts ?? []);
@@ -50,6 +54,30 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
   const refreshQuota = useAccounts((state) => state.refreshQuota);
   const accountSort = useUi((state) => state.accountSort);
   const now = useNow(30_000);
+  const [located, setLocated] = useState<string | undefined>(focus);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (focus === undefined || focus === '') return;
+    const timer = window.setTimeout(() => {
+      setLocated(undefined);
+    }, LOCATE_HIGHLIGHT_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [focus]);
+  const sorted = sortAccounts(accounts, null, now, accountSort);
+  const locatedIndex =
+    located === undefined ? -1 : sorted.findIndex((account) => account.email === located);
+  useEffect(() => {
+    if (located === undefined || locatedIndex < 0) return;
+    const card = Array.from(list.current?.children ?? []).find(
+      (node): node is HTMLElement => node instanceof HTMLElement && node.dataset.account === located,
+    );
+    if (!card) return;
+    const media = (window as Partial<Pick<Window, 'matchMedia'>>).matchMedia;
+    const reduced = media?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    card.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+  }, [located, locatedIndex]);
 
   return (
     <Dialog
@@ -109,9 +137,15 @@ export function AccountsDialog({ inert }: { inert: boolean }) {
       {accounts.length === 0 ? (
         <p className="notice">还没有账号。点「添加账号」，用浏览器登录一次 Google 账号即可。</p>
       ) : (
-        <ul className="account-cards">
-          {sortAccounts(accounts, null, now, accountSort).map((account) => (
-            <AccountCard key={account.email} account={account} groups={groups} now={now} />
+        <ul className="account-cards" ref={list}>
+          {sorted.map((account) => (
+            <AccountCard
+              key={account.email}
+              account={account}
+              groups={groups}
+              now={now}
+              located={account.email === located}
+            />
           ))}
         </ul>
       )}

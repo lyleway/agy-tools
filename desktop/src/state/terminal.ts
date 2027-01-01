@@ -1,19 +1,26 @@
 /**
  * [INPUT]
  * - bridge::getBridge (POS: 后端桥入口)
- * - domain/terminal::allLinked, blockedCommands, setupOf, DisplayItem, DisplaySettings,
- *   TerminalSetup, TerminalStatus (POS: 终端命令)
+ * - domain/terminal::allLinked, blockedCommands, setupOf, CompactionMode, DisplayItem, DisplaySettings,
+ *   TerminalSetup, TerminalStatus (POS: 终端命令与设置语义)
  * - state/ui::errorMessage, useUi (POS: 界面状态)
  * [OUTPUT]
  * - useTerminal: 终端设置状态仓库
- * [POS] 终端设置。终端里的 agy 命令是否设置好、会话里显示哪些内容；启用、停用与开关都经桥完成并如实
- *       提示结果。用户启用过、之后因为应用挪了位置而失效的设置，启动时悄悄重新接上。
+ * [POS] 终端设置。终端里的 agy 命令是否设置好、会话里显示哪些内容、上下文自动压缩阈值；启用、停用与
+ *       各项修改都经桥完成并如实提示结果。用户启用过、之后因为应用挪了位置而失效的设置，启动时悄悄
+ *       重新接上。
  */
 
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
 import { allLinked, blockedCommands, setupOf } from '../domain/terminal';
-import type { DisplayItem, DisplaySettings, TerminalSetup, TerminalStatus } from '../domain/terminal';
+import type {
+  CompactionMode,
+  DisplayItem,
+  DisplaySettings,
+  TerminalSetup,
+  TerminalStatus,
+} from '../domain/terminal';
 import { errorMessage, useUi } from './ui';
 
 /** What the user hears once the commands are set up, by how it ended up. */
@@ -26,12 +33,14 @@ const INSTALLED: Record<TerminalSetup, string> = {
   unsupported: '当前系统暂不支持终端命令',
 };
 
-type Change = 'install' | 'uninstall' | DisplayItem;
+type Change = 'install' | 'uninstall' | DisplayItem | 'compaction';
 
 interface TerminalState {
   /** What is set up, as far as the backend has told; null until it has. */
   status: TerminalStatus | null;
   display: DisplaySettings | null;
+  /** Which auto-compaction threshold sessions use; null until the backend has told. */
+  compaction: CompactionMode | null;
   /** Why the settings could not be read, for the dialog to say. */
   failure: string;
   /** The change under way. */
@@ -41,6 +50,8 @@ interface TerminalState {
   uninstall: () => Promise<void>;
   /** Switches what sessions show; running sessions follow when agy starts next. */
   setDisplay: (item: DisplayItem, enabled: boolean) => Promise<void>;
+  /** Changes the auto-compaction threshold; new sessions follow at once, running ones at the next start. */
+  setCompaction: (mode: CompactionMode) => Promise<void>;
   /** Sets the commands up again when the user had them and they stopped working. Quiet. */
   mend: () => Promise<void>;
 }
@@ -60,14 +71,19 @@ export const useTerminal = create<TerminalState>()((set) => {
   return {
     status: null,
     display: null,
+    compaction: null,
     failure: '',
     working: null,
 
     load: async () => {
       const bridge = getBridge();
       try {
-        const [status, display] = await Promise.all([bridge.terminalStatus(), bridge.displaySettings()]);
-        set({ status, display, failure: '' });
+        const [status, display, compaction] = await Promise.all([
+          bridge.terminalStatus(),
+          bridge.displaySettings(),
+          bridge.compactionSettings(),
+        ]);
+        set({ status, display, compaction, failure: '' });
       } catch (error) {
         set({ failure: errorMessage(error) });
       }
@@ -96,6 +112,11 @@ export const useTerminal = create<TerminalState>()((set) => {
       attempt(item, async () => {
         const now = await getBridge().setDisplay(item, enabled);
         set((state) => ({ display: state.display && { ...state.display, [item]: now } }));
+      }),
+
+    setCompaction: (mode) =>
+      attempt('compaction', async () => {
+        set({ compaction: await getBridge().setCompaction(mode) });
       }),
 
     mend: async () => {

@@ -4,7 +4,8 @@
  * - domain/context::ContextGauge, wan (POS: 上下文用量语义)
  * [OUTPUT]
  * - ContextCard: 上下文详情卡片
- * [POS] 上下文详情卡片。已用与压缩线的长度、占比进度条、离压缩线的距离与占模型窗口的份额。
+ * [POS] 上下文详情卡片。已用与压缩线的长度、占自动压缩线的占比进度条、离压缩线的距离与占模型
+ *       窗口的份额。
  */
 
 import type { RefObject } from 'react';
@@ -36,7 +37,10 @@ export function ContextCard({ gauge, anchor, onClose }: ContextCardProps) {
       <div className="context-card__figures">
         <strong className="context-card__used">{wan(gauge.used)}</strong>
         <span className="context-card__line">/ {wan(gauge.compactsAt)}</span>
-        <span className="context-card__percent">{gauge.percent}%</span>
+        <span className="context-card__share">
+          <span className="context-card__share-label">占自动压缩线</span>
+          <span className="context-card__percent">{gauge.percent}%</span>
+        </span>
       </div>
       <div className="context-card__meter">
         <div

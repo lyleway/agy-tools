@@ -26,6 +26,7 @@ describe('reading the settings', () => {
     expect(useTerminal.getState()).toMatchObject({
       status: bareTerminal(),
       display: { hud: true, title: true },
+      compaction: 'recommended',
       failure: '',
     });
   });
@@ -145,6 +146,33 @@ describe('switching what sessions show', () => {
 
     expect(useTerminal.getState().display).toEqual({ hud: true, title: true });
     expect(toasts()).toEqual([{ message: '没能保存设置，请确认磁盘可以写入后再试', tone: 'error' }]);
+  });
+});
+
+describe('choosing the auto-compaction threshold', () => {
+  it('records the answer of the core', async () => {
+    installBridge();
+    await useTerminal.getState().load();
+
+    await useTerminal.getState().setCompaction('default');
+
+    expect(useTerminal.getState().compaction).toBe('default');
+    expect(useTerminal.getState().working).toBeNull();
+  });
+
+  it('keeps the previous choice and says why when the core refuses', async () => {
+    const bridge = installBridge();
+    await useTerminal.getState().load();
+    vi.spyOn(bridge, 'setCompaction').mockRejectedValue(
+      new Error('没能保存设置，请确认磁盘可以写入后再试'),
+    );
+
+    await useTerminal.getState().setCompaction('default');
+
+    expect(useTerminal.getState().compaction).toBe('recommended');
+    expect(toasts()).toEqual([
+      { message: '没能保存设置，请确认磁盘可以写入后再试', tone: 'error' },
+    ]);
   });
 });
 

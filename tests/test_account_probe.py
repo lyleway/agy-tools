@@ -9,10 +9,11 @@ from unittest import mock
 
 from agylib import account_probe, probe, probe_home
 from agylib.account_probe import probe_account, usage_of
+from agylib.catalog import Model
 from agylib.errors import AccountError
 from agylib.probe import AgyResult
 from agylib.probe_home import ProbeHome
-from agylib.quota import AccountQuota
+from agylib.quota import AccountQuota, Bucket
 from tests.probe_results import GOOD, LOGIN_PROMPT, MODELS_OK, TIMED_OUT
 from tests.support import make_token
 from tests.tmpdir import TempDirTestCase
@@ -112,6 +113,64 @@ class AccountProbeTest(TempDirTestCase):
         probe_account(self.home, self.login, models_due=lambda _quota: True, cancel=cancel)
         self.usage.assert_called_once_with(self.home.path, cancel)
         self.models.assert_called_once_with(self.home.path, cancel)
+
+    def test_warm_runs_after_the_quota_and_list_and_replaces_the_reported_quota(self) -> None:
+        warmed = AccountQuota("ok", {"gw": Bucket(90)})
+        seen: list[tuple[ProbeHome, AccountQuota, tuple[Model, ...] | None]] = []
+
+        def warm(
+            home: ProbeHome, quota: AccountQuota, models: tuple[Model, ...] | None
+        ) -> AccountQuota:
+            self.models.assert_called_once()
+            seen.append((home, quota, models))
+            return warmed
+
+        result = probe_account(
+            self.home, self.login, models_due=lambda _quota: True, warm=warm
+        )
+        assert result is not None
+        self.assertEqual(result.quota, warmed)
+        self.assertEqual(len(result.models or ()), 6)
+        self.assertTrue(result.models_fetched)
+        expected = account_probe.quota_from_result(GOOD)
+        self.assertEqual(seen, [(self.home, expected, result.models)])
+
+    def test_warm_receives_no_models_when_the_list_is_not_fetched(self) -> None:
+        seen: list[tuple[Model, ...] | None] = []
+
+        def warm(
+            _home: ProbeHome, quota: AccountQuota, models: tuple[Model, ...] | None
+        ) -> AccountQuota:
+            seen.append(models)
+            return quota
+
+        probe_account(self.home, self.login, models_due=lambda _quota: False, warm=warm)
+        self.assertEqual(seen, [None])
+        self.models.assert_not_called()
+
+    def test_a_quota_that_is_not_ok_never_runs_warm(self) -> None:
+        self.usage.side_effect = [TIMED_OUT]
+        warm = mock.Mock()
+        result = probe_account(
+            self.home, self.login, models_due=lambda _quota: True, warm=warm
+        )
+        assert result is not None
+        self.assertEqual(result.quota.status, "timeout")
+        warm.assert_not_called()
+
+    def test_warm_runs_while_the_home_is_held(self) -> None:
+        def warm(
+            _home: ProbeHome, quota: AccountQuota, _models: tuple[Model, ...] | None
+        ) -> AccountQuota:
+            with (
+                mock.patch.object(probe_home, "LOCK_TIMEOUT_SECONDS", 0.2),
+                self.assertRaises(AccountError),
+                ProbeHome(EMAIL, self.tmp / "homes").exclusive(),
+            ):
+                self.fail("the home was free while warmup ran")
+            return quota
+
+        probe_account(self.home, self.login, models_due=lambda _quota: True, warm=warm)
 
     def test_queries_run_while_the_home_is_held(self) -> None:
         def ask_while_running(*_args: object) -> AgyResult:

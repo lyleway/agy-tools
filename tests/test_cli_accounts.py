@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from collections.abc import Mapping
 from unittest import mock
@@ -153,6 +154,57 @@ class AccountsCommandTest(CoreCommandTest):
         with self.env.store.locked():
             self.env.store.clear_slot()
         self.assertIsNone(self.result("accounts")["slot_email"])
+
+    def test_warmup_states_come_from_the_warmup_file_and_account_models(self) -> None:
+        future = "2099-01-01T00:00:00Z"
+        now = 1_000_000.0
+        unused = AccountQuota("ok", {"gw": Bucket(100, ""), "cw": Bucket(100, "")})
+        cache = UsageCache(path=self.env.cache_path)
+        cache.record(A, unused, now)
+        cache.record(B, AccountQuota("ok", {"gw": Bucket(80, future), "cw": Bucket(100, "")}), now)
+        cache.save()
+        catalog = ModelCatalog(path=self.env.models_cache)
+        catalog.record(
+            A,
+            [
+                Model("gemini-4-neon-xhigh", "Gemini 4 Neon (XHigh)"),
+                Model("claude-sonnet-5-5-high", "Claude Sonnet 5.5 (High)"),
+            ],
+            now,
+        )
+        catalog.save()
+        self.env.warmup_file.write_text(
+            json.dumps(
+                {
+                    "accounts": {
+                        A: {
+                            "gemini": {"attempt_at": now - 5, "phase": "warming"},
+                            "claude": {"attempt_at": now - 5},
+                        },
+                        B: {
+                            "claude": {
+                                "attempt_at": now - 5,
+                                "phase": "warmed",
+                                "reset_at": 4070908800.0,
+                            }
+                        },
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        with mock.patch("agylib.cli_core.time.time", return_value=now):
+            listed = self.accounts()
+        self.assertEqual(
+            listed[0]["warmup"],
+            {
+                "gemini": {"status": "warming"},
+                "claude": {"status": "pending", "retry_at": now - 5 + 3600.0},
+            },
+        )
+        # B's warmed reset does not match its current weekly reset, so it is not shown as warmed.
+        self.assertNotIn("warmup", listed[1])
+        self.assertNotIn("warmup", listed[2])
 
 
 if __name__ == "__main__":

@@ -2,8 +2,8 @@
 .setting {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 0;
+  gap: 7px;
+  padding: 14px 0;
   border-top: 1px solid var(--border);
 }
 .setting:first-child {
@@ -60,6 +60,117 @@
 }
 .toggle-row__title {
   font-weight: 600;
+}
+
+.compaction-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+.compaction-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  cursor: pointer;
+  transition:
+    border-color var(--fast) var(--ease),
+    background var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+.compaction-choice:hover {
+  background: var(--bg-hover);
+}
+.compaction-choice.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.compaction-choice:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.compaction-choice:has(input:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+.compaction-choice input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.compaction-choice__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.compaction-choice__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  min-width: 0;
+}
+.compaction-choice__name {
+  font-size: 13px;
+  font-weight: 650;
+}
+.compaction-choice__badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.compaction-choice__figure {
+  color: var(--text-2);
+  font-size: 11px;
+}
+.compaction-choice__figure strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.compaction-choice__desc {
+  display: flex;
+  flex-direction: column;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.compaction-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+.compaction-note__icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+.compaction-note p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.compaction-note strong {
+  color: var(--text);
+  font-weight: 650;
 }
 
 .migrate-section {

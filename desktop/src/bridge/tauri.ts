@@ -1,15 +1,15 @@
 /**
  * [INPUT]
- * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, Bridge, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
+ * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, Bridge, ClipboardContent, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
  * - domain/migration::MigrationPlan, MigrationUndone (POS: 从 agy-bar 迁移)
  * - domain/proxy::ProxyMode, ProxyStatus (POS: 网络代理规则)
- * - domain/terminal::DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令)
+ * - domain/terminal::CompactionMode, DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令与设置语义)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
  * - domain/updateCheck::AgyCliVersion, ReleaseUpdate (POS: 更新检查的数据与节奏)
  * - domain/usage::UsageReports (POS: 用量报告的数据)
  * [OUTPUT]
  * - tauriBridge: 真实后端桥
- * [POS] Tauri 后端桥。把桥接口映射到 Tauri 的命令与事件，失败统一成用户能读懂的句子。
+ * [POS] Tauri 后端桥。把桥接口映射到 Tauri 的命令与事件（含系统剪贴板读写），失败统一成用户能读懂的句子。
  */
 
 import { Channel, invoke } from '@tauri-apps/api/core';
@@ -18,7 +18,12 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { MigrationPlan, MigrationUndone } from '../domain/migration';
 import type { ProxyMode, ProxyStatus } from '../domain/proxy';
-import type { DisplayItem, DisplaySettings, TerminalStatus } from '../domain/terminal';
+import type {
+  CompactionMode,
+  DisplayItem,
+  DisplaySettings,
+  TerminalStatus,
+} from '../domain/terminal';
 import type {
   AccountSubscription,
   AccountsSnapshot,
@@ -34,6 +39,7 @@ import type {
   AppAutoEvent,
   AppSwitchStatus,
   Bridge,
+  ClipboardContent,
   MenuAction,
   RefreshEvent,
   SessionAttachment,
@@ -80,10 +86,14 @@ interface Commands {
   terminal_uninstall: { args: undefined; result: TerminalStatus };
   display_settings: { args: undefined; result: DisplaySettings };
   set_display: { args: { item: DisplayItem; enabled: boolean }; result: { enabled: boolean } };
+  compaction_settings: { args: undefined; result: { mode: CompactionMode } };
+  set_compaction: { args: { mode: CompactionMode }; result: { mode: CompactionMode } };
   migration_preview: { args: { accountsOnly: boolean }; result: MigrationPlan };
   migration_apply: { args: { accountsOnly: boolean }; result: MigrationPlan };
   migration_rollback: { args: undefined; result: MigrationUndone };
   default_directory: { args: undefined; result: string };
+  clipboard_read: { args: undefined; result: ClipboardContent };
+  clipboard_write: { args: { text: string }; result: undefined };
   proxy_status: { args: undefined; result: ProxyStatus };
   proxy_set: { args: { mode: ProxyMode; url: string }; result: ProxyStatus };
   proxy_bypass: { args: { hosts: string[] }; result: ProxyStatus };
@@ -106,6 +116,10 @@ interface Commands {
   write_session: { args: { id: string; data: string }; result: undefined };
   resize_session: { args: { id: string; cols: number; rows: number }; result: undefined };
   close_session: { args: { id: string }; result: undefined };
+  delete_session: {
+    args: { sessionId: string; conversationId: string };
+    result: undefined;
+  };
   running_sessions: { args: undefined; result: number };
   quit_app: { args: undefined; result: undefined };
   request_quit: { args: undefined; result: undefined };
@@ -145,6 +159,7 @@ interface Events {
   'app-auto': AppAutoEvent;
   'session-status': { id: string; status: SessionStatus };
   'session-exit': { id: string; code: number | null };
+  'quota-changed': null;
   menu: MenuAction;
   'close-requested': null;
   'tray-sync': null;
@@ -202,6 +217,8 @@ export const tauriBridge: Bridge = {
   terminalUninstall: () => call('terminal_uninstall'),
   displaySettings: () => call('display_settings'),
   setDisplay: async (item, enabled) => (await call('set_display', { item, enabled })).enabled,
+  compactionSettings: async () => (await call('compaction_settings')).mode,
+  setCompaction: async (mode) => (await call('set_compaction', { mode })).mode,
   migrationPreview: (accountsOnly) => call('migration_preview', { accountsOnly }),
   migrationApply: (accountsOnly) => call('migration_apply', { accountsOnly }),
   migrationRollback: () => call('migration_rollback'),
@@ -211,6 +228,8 @@ export const tauriBridge: Bridge = {
     return typeof chosen === 'string' ? chosen : null;
   },
   openUrl: (url) => openUrl(url),
+  clipboardRead: () => call('clipboard_read'),
+  clipboardWrite: (text) => call('clipboard_write', { text }),
   proxyStatus: () => call('proxy_status'),
   proxySet: (mode, url) => call('proxy_set', { mode, url }),
   proxyBypass: (hosts) => call('proxy_bypass', { hosts }),
@@ -245,6 +264,8 @@ export const tauriBridge: Bridge = {
   closeSession: (id) => {
     void call('close_session', { id }).catch(ignore);
   },
+  deleteSession: (sessionId, conversationId) =>
+    call('delete_session', { sessionId, conversationId }),
   runningSessions: () => call('running_sessions'),
   quit: () => call('quit_app'),
   requestQuit: () => call('request_quit'),
@@ -267,6 +288,10 @@ export const tauriBridge: Bridge = {
   onSessionExit: (handler) =>
     subscribe('session-exit', ({ id, code }) => {
       handler(id, code);
+    }),
+  onQuotaChanged: (handler) =>
+    subscribe('quota-changed', () => {
+      handler();
     }),
   onMenu: (handler) => subscribe('menu', handler),
   onCloseRequested: (handler) => subscribe('close-requested', () => {

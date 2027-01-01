@@ -6,7 +6,7 @@
  * - domain/subscription::EMPTY_SUBSCRIPTION, PERIOD_OPTIONS, SUBSCRIPTION_LIMITS, hasSubscription,
  *   paymentDue, priceLabel, sameSubscription, subscriptionProblem, trimSubscription (POS: 账号订阅档案)
  * - domain/types::Account, AccountSubscription, SubscriptionPeriod (POS: 领域类型)
- * - state/accounts::useAccounts (POS: 账号状态仓库)
+ * - state/accounts::useAccounts (POS: 账号状态)
  * - state/ui::useUi (POS: 界面状态)
  * [OUTPUT]
  * - AccountSubscriptionPanel: 账号卡片里的订阅与付款摘要和编辑表单
