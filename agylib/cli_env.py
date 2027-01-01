@@ -9,7 +9,7 @@
 - agylib.paths::ACCOUNT_ALIASES_FILE, ACCOUNT_SUBSCRIPTIONS_FILE, ACCOUNT_WEIGHTS_FILE,
   ACCOUNTS_FILE, AGY_BIN, APP_AUTO_FILE, APP_AUTO_LOCK, APP_DAEMON_DIR, BUILD_RECORD_FILE,
   CLI_DATA_DIR, CLI_SKILLS_DIR, COMPACTION_FILE, EVENTS_DIR, HOOK_BIN, HOOKS_FILE, HUD_BIN,
-  HUD_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MIGRATIONS_DIR, MODELS_CACHE, PROBE_HOMES_DIR,
+  HUD_FILE, JOURNAL_FILE, LAUNCH_LOG_DIR, LIVE_DIR, MODELS_CACHE, PROBE_HOMES_DIR,
   PROXY_FILE, QUOTA_CACHE, ROTATION_GROUPS_FILE, STATUSLINE_BIN, TITLE_FILE, UPDATE_NOTICE_FILE,
   WARMUP_FILE (POS: 文件路径常量)
 - agylib.proxy::Detector (POS: 代理设置与注入)
@@ -61,7 +61,6 @@ from agylib.paths import (
     JOURNAL_FILE,
     LAUNCH_LOG_DIR,
     LIVE_DIR,
-    MIGRATIONS_DIR,
     MODELS_CACHE,
     PROBE_HOMES_DIR,
     PROXY_FILE,
@@ -85,8 +84,6 @@ class Environment:
     store: AccountStore = field(default_factory=AccountStore)
     # The credential store holding the Antigravity app's login (see `AppLogin`).
     app_keychain: Keychain = field(default_factory=DefaultKeychain)
-    # The credential store holding the logins another tool (agy-bar) kept out of its own files.
-    agy_bar_keychain: Keychain = field(default_factory=DefaultKeychain)
     # The Antigravity desktop app as the system runs it; None where it cannot be controlled.
     antigravity_app: AntigravityApp | None = field(default_factory=antigravity_app)
     # Where the app's language servers announce how to reach them.
@@ -132,8 +129,6 @@ class Environment:
     find_proxies: Detector = detect_proxies
     # The folder the terminal commands go to and the shell file `agy` is wrapped in.
     terminal: TerminalEnv = field(default_factory=TerminalEnv)
-    # One folder per migration from another tool, so that each can be undone.
-    migrations_dir: Path = MIGRATIONS_DIR
     # Where agy keeps its conversations, and the usage statistics kept from reading them.
     stats: StatsSettings = field(default_factory=StatsSettings)
     # Where the verdict on the installed agy build is kept; None switches the background check off.

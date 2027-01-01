@@ -12,7 +12,6 @@
  *   读出的账号里，存储的裸 `auto` 已读作 `auto:默认`
  * - rememberRecentProxy: 把一个代理记进最近用过的代理
  * - takeLegacyProxy / forgetLegacyProxy: 本应用里保存的默认代理（`defaultProxy`），交给核心之后就忘掉
- * - loadMigrationDeclined / saveMigrationDeclined: 用户是否选了不再主动提示从 agy-bar 迁移
  * - loadColors / saveColors: 账号颜色
  * - loadAccountSort / saveAccountSort: 账号列表排序（有可用额度的家族优先，或按周限重置时间最近）
  * - ColumnWidths: 两侧栏宽度的组合
@@ -256,11 +255,6 @@ export function saveLaunch(choice: {
   write('model', choice.model);
   if (choice.proxy) rememberRecentProxy(choice.proxy);
 }
-
-export const loadMigrationDeclined = (): boolean => read('migrationDeclined', isBoolean, false);
-export const saveMigrationDeclined = (declined: boolean): void => {
-  write('migrationDeclined', declined);
-};
 
 export const loadColors = (): ColorAssignments => read('colors', isColorMap, {});
 export const saveColors = (colors: ColorAssignments): void => {

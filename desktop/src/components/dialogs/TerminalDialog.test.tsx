@@ -1,8 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { bareTerminal, sampleMigration } from '../../bridge/mock-setup';
+import { bareTerminal } from '../../bridge/mock-setup';
 import type { TerminalStatus } from '../../domain/terminal';
-import { useMigration } from '../../state/migration';
 import { useTerminal } from '../../state/terminal';
 import { useUi } from '../../state/ui';
 import { resetApp } from '../../test/harness';
@@ -301,42 +300,5 @@ describe('when the settings cannot be read', () => {
 
     expect(within(panel).getByText('正在读取…')).toBeInTheDocument();
     expect(useTerminal.getState().status).toBeNull();
-  });
-});
-
-describe('the way into the move from agy-bar', () => {
-  it('is missing where agy-bar left nothing', async () => {
-    showDialogs();
-    openTerminal();
-    const panel = await dialog();
-    await within(panel).findByText('未启用');
-
-    expect(within(panel).queryByText('从 agy-bar 迁移')).toBeNull();
-  });
-
-  it('says what can come over, and opens the move', async () => {
-    const { bridge, user } = showDialogs({ agyBar: sampleMigration() });
-    await useMigration.getState().check();
-    openTerminal();
-    const panel = await dialog();
-    expect(
-      await within(panel).findByText(/发现 agy-bar 留下的内容，有 3 个账号可以带过来/),
-    ).toBeInTheDocument();
-
-    await user.click(within(panel).getByRole('button', { name: '查看并迁移' }));
-
-    expect(await screen.findByRole('dialog', { name: '从 agy-bar 迁移' })).toBeInTheDocument();
-    expect(bridge.controls.migrations()).toEqual([]);
-  });
-
-  it('offers the undo once the move is done', async () => {
-    const { bridge } = showDialogs({ agyBar: sampleMigration() });
-    await bridge.migrationApply(false);
-    await useMigration.getState().check();
-    openTerminal();
-    const panel = await dialog();
-
-    expect(await within(panel).findByText(/已经从 agy-bar 迁移过来/)).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: '查看或撤销' })).toBeInTheDocument();
   });
 });

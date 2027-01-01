@@ -15,7 +15,6 @@ per line. `launch` is different: it becomes the terminal session itself.
 - agylib.cli_env::Environment, Handler, emit, install_hook, log_error (POS: agy-core 命令的共用底座)
 - agylib.cli_display::set_hud, set_title (POS: agy-core 的显示命令)
 - agylib.cli_compaction::set_compaction (POS: agy-core 的压缩命令)
-- agylib.cli_migrate::add_migrate_command (POS: agy-core 的迁移命令)
 - agylib.cli_proxy::ACTIONS, run_proxy (POS: agy-core 的代理命令)
 - agylib.cli_sessions::launch (POS: agy-core 的会话命令)
 - agylib.cli_stats::add_stats_command (POS: agy-core 的用量统计命令)
@@ -67,7 +66,6 @@ from agylib.cli_app import (
 from agylib.cli_compaction import set_compaction
 from agylib.cli_display import set_hud, set_title
 from agylib.cli_env import Environment, Handler, emit, install_hook, log_error
-from agylib.cli_migrate import add_migrate_command
 from agylib.cli_proxy import ACTIONS as PROXY_ACTIONS
 from agylib.cli_proxy import run_proxy
 from agylib.cli_sessions import launch
@@ -387,7 +385,6 @@ def _parser() -> argparse.ArgumentParser:
     terminal.add_argument("action", nargs="?", choices=TERMINAL_ACTIONS, default="status")
     terminal.set_defaults(run=run_terminal)
 
-    add_migrate_command(commands)
     add_stats_command(commands)
 
     launch_parser = commands.add_parser("launch")

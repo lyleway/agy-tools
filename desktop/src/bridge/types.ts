@@ -3,7 +3,6 @@
  * the Rust backend; a simulated one backs browser previews and tests.
  *
  * [INPUT]
- * - domain/migration::MigrationPlan, MigrationUndone (POS: 从 agy-bar 迁移)
  * - domain/proxy::ProxyMode, ProxyStatus (POS: 网络代理规则)
  * - domain/terminal::CompactionMode, DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令与设置语义)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
@@ -19,7 +18,6 @@
  * [POS] 后端桥接口。前端对后端的全部要求：命令、系统剪贴板、网络代理设置、流式事件与订阅；真实桥与模拟桥都实现它。
  */
 
-import type { MigrationPlan, MigrationUndone } from '../domain/migration';
 import type { ProxyMode, ProxyStatus } from '../domain/proxy';
 import type {
   CompactionMode,
@@ -151,12 +149,6 @@ export interface Bridge {
   compactionSettings: () => Promise<CompactionMode>;
   /** Resolves with the chosen mode; new sessions follow at once, running ones when agy starts next. */
   setCompaction: (mode: CompactionMode) => Promise<CompactionMode>;
-  /** What moving from agy-bar would do. Nothing is changed and no login is read. */
-  migrationPreview: (accountsOnly: boolean) => Promise<MigrationPlan>;
-  /** Moves, and resolves with the plan as it was carried out; `accountsOnly` leaves agy-bar as it is. */
-  migrationApply: (accountsOnly: boolean) => Promise<MigrationPlan>;
-  /** Puts back what the latest migration changed. */
-  migrationRollback: () => Promise<MigrationUndone>;
   defaultDirectory: () => Promise<string>;
   pickDirectory: (start: string) => Promise<string | null>;
   openUrl: (url: string) => Promise<void>;

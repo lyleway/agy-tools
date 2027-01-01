@@ -17,7 +17,7 @@ Business-agnostic UI building blocks shared across views and dialogs: buttons, m
 | `ContextRing.tsx` | Helper | Small ring filled to the share of the length `agy` compacts at and coloured by its tone, shared by the session header and the session list. | ✅ |
 | `Dialog.test.tsx` | Test | Modal container tests verifying focus trap, Tab cycling, backdrop dismissal, and required-flow locking. | — |
 | `Dialog.tsx` | Helper | Standard modal shell with title bar, footer actions, Escape/backdrop handling, and focus management across stacked modals. | ✅ |
-| `FlowState.tsx` | Helper | Centered notices of a multi-step flow inside a dialog: what is being done (`FlowBusy`) and how it ended (`FlowOutcome`), shared by the add-account and migration flows. | ✅ |
+| `FlowState.tsx` | Helper | Centered notices of a multi-step flow inside a dialog: what is being done (`FlowBusy`) and how it ended (`FlowOutcome`), shared by the add-account flow. | ✅ |
 | `Gemini4Badge.tsx` | Helper | Unified badge indicating Gemini 4 Neon and Gemini 4 Carbon availability across cards and pickers (hidden when unknown). | ✅ |
 | `Icon.tsx` | Helper | Inline SVG icon set used throughout the UI. | ✅ |
 | `Pill.tsx` | Helper | One-word status pill toned good, warning, info or neutral. | ✅ |

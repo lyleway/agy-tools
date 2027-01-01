@@ -11,7 +11,6 @@
  * - state/appAuto::useAppAuto (POS: 桌面应用自动换号)
  * - platform/env::isMacOS (POS: 前端平台工具)
  * - state/commands::handleMenu, requestQuit, resumePendingSessions (POS: 用户命令)
- * - state/migration::useMigration (POS: 从 agy-bar 迁移)
  * - state/proxy::useProxy (POS: 网络代理设置)
  * - state/sessions::useSessions (POS: 会话状态)
  * - state/terminal::useTerminal (POS: 终端设置)
@@ -21,8 +20,8 @@
  *   repairHook: 订阅、启动、定时器、修复钩子
  * [POS] 后端接线。连接应用与后端：订阅事件（会话报告额度用尽时立即重读账号额度；额度缓存变化事件节流重读
  *       账号快照）、让桌面应用自动换号的任务跟随所选分组、启动检查与本应用默认代理交给核心、额度定时刷新
- *       （后台发现待预热也立即触发；窗口回到前台重读缓存快照）、更新检查与钩子修复；macOS 上启动后还会接上
- *       失效的终端命令，并看一眼 agy-bar 有没有留下可以迁移的内容。
+ *       （后台发现待预热也立即触发；窗口回到前台重读缓存快照）、更新检查与钩子修复；macOS 上启动后还会
+ *       接上失效的终端命令。
  */
 
 import type { Bridge, Unsubscribe } from '../bridge';
@@ -39,7 +38,6 @@ import { isMacOS } from '../platform/env';
 import { isWindowActive, useAccounts } from './accounts';
 import { useAppAuto } from './appAuto';
 import { handleMenu, requestQuit, resumePendingSessions } from './commands';
-import { useMigration } from './migration';
 import { useProxy } from './proxy';
 import { useSessions } from './sessions';
 import { useTerminal } from './terminal';
@@ -118,11 +116,7 @@ export async function boot(bridge: Bridge): Promise<void> {
     ui.setBoot({ phase: 'ready' });
     void useAccounts.getState().refreshQuota(false);
     if (isMacOS()) {
-      // One after the other: the second look should see what the first one left.
-      void useTerminal
-        .getState()
-        .mend()
-        .then(() => useMigration.getState().check());
+      void useTerminal.getState().mend();
     }
     if (!import.meta.env.VITEST) {
       void checkForUpdate(bridge);

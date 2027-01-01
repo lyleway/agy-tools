@@ -19,8 +19,8 @@ from dataclasses import dataclass
 
 from agylib.stats_query import Query, parse_options
 
-# A command typed behind a second prefix is the same command: `/agy-bar swap` is `/swap`.
-_PREFIXES = ("agy-auto", "agy-bar")
+# A command typed behind our prefix means the same command: `/agy-auto swap` is `/swap`.
+_PREFIXES = ("agy-auto",)
 # Words that mean the command itself and are never looked for in an e-mail address: `ls` and its
 # kin list the accounts, `next` is the best account. `refresh`, `cancel` and the flags name things
 # `/swap` does not do (a switch happens at once), so they get the usage, not an account search.

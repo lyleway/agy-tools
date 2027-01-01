@@ -3,7 +3,6 @@
  *
  * [INPUT]
  * - bridge/types::AppAutoEvent, Bridge, ClipboardContent, MenuAction (POS: 后端桥接口)
- * - domain/migration::MigrationPlan (POS: 从 agy-bar 迁移)
  * - domain/proxy::ProxySetting (POS: 网络代理规则)
  * - domain/terminal::CompactionMode, DisplaySettings, TerminalStatus (POS: 终端命令与设置语义)
  * - domain/types::AccountsSnapshot, Health, RecentConversation (POS: 领域类型)
@@ -16,7 +15,6 @@
  * [POS] 模拟桥类型。模拟后端桥的选项与控制接口（含模拟剪贴板），供模拟桥本身与测试共用。
  */
 
-import type { MigrationPlan } from '../domain/migration';
 import type { ProxySetting } from '../domain/proxy';
 import type {
   CompactionMode,
@@ -55,8 +53,6 @@ export interface MockOptions {
   display?: DisplaySettings;
   /** Which auto-compaction threshold sessions use at the start; defaults to recommended 70%. */
   compaction?: CompactionMode;
-  /** What agy-bar left on the machine; defaults to nothing (it was never there). */
-  agyBar?: MigrationPlan;
   /** The saved proxy setting at the start; defaults to off with no address. */
   proxy?: Partial<ProxySetting>;
   /** The proxy software the machine runs, which the automatic mode finds; defaults to none. */
@@ -93,8 +89,6 @@ export interface MockControls {
   compaction: () => CompactionMode;
   /** What the simulated clipboard holds now. */
   clipboard: () => ClipboardContent;
-  /** Each migration carried out, as whether it moved the accounts only. */
-  migrations: () => boolean[];
 }
 
 export type MockBridge = Bridge & { controls: MockControls };

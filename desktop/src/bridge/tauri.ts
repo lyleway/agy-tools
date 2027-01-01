@@ -1,7 +1,6 @@
 /**
  * [INPUT]
  * - bridge/types::AddAccountEvent, AppAutoEvent, AppSwitchStatus, Bridge, ClipboardContent, MenuAction, RefreshEvent, Unsubscribe (POS: 后端桥接口)
- * - domain/migration::MigrationPlan, MigrationUndone (POS: 从 agy-bar 迁移)
  * - domain/proxy::ProxyMode, ProxyStatus (POS: 网络代理规则)
  * - domain/terminal::CompactionMode, DisplayItem, DisplaySettings, TerminalStatus (POS: 终端命令与设置语义)
  * - domain/types::AccountsSnapshot, Health, RecentConversation, SessionRequest, SessionStatus (POS: 领域类型)
@@ -16,7 +15,6 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type { MigrationPlan, MigrationUndone } from '../domain/migration';
 import type { ProxyMode, ProxyStatus } from '../domain/proxy';
 import type {
   CompactionMode,
@@ -88,9 +86,6 @@ interface Commands {
   set_display: { args: { item: DisplayItem; enabled: boolean }; result: { enabled: boolean } };
   compaction_settings: { args: undefined; result: { mode: CompactionMode } };
   set_compaction: { args: { mode: CompactionMode }; result: { mode: CompactionMode } };
-  migration_preview: { args: { accountsOnly: boolean }; result: MigrationPlan };
-  migration_apply: { args: { accountsOnly: boolean }; result: MigrationPlan };
-  migration_rollback: { args: undefined; result: MigrationUndone };
   default_directory: { args: undefined; result: string };
   clipboard_read: { args: undefined; result: ClipboardContent };
   clipboard_write: { args: { text: string }; result: undefined };
@@ -219,9 +214,6 @@ export const tauriBridge: Bridge = {
   setDisplay: async (item, enabled) => (await call('set_display', { item, enabled })).enabled,
   compactionSettings: async () => (await call('compaction_settings')).mode,
   setCompaction: async (mode) => (await call('set_compaction', { mode })).mode,
-  migrationPreview: (accountsOnly) => call('migration_preview', { accountsOnly }),
-  migrationApply: (accountsOnly) => call('migration_apply', { accountsOnly }),
-  migrationRollback: () => call('migration_rollback'),
   defaultDirectory: () => call('default_directory'),
   pickDirectory: async (start) => {
     const chosen = await open({ directory: true, multiple: false, defaultPath: start });

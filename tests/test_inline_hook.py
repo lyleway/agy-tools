@@ -131,7 +131,7 @@ class RespondTest(InlineTestCase):
 
     def test_the_list_words_list_and_never_move_the_session(self) -> None:
         listed = self.say("/swap")
-        for text in ("/swap ls", "/swap list", "/swap status", "/swap ?", "/agy-bar swap ls"):
+        for text in ("/swap ls", "/swap list", "/swap status", "/swap ?", "/agy-auto swap ls"):
             with self.subTest(text=text):
                 self.assertEqual(self.say(text), listed)
         self.assertFalse(self.events_file.exists())
@@ -142,8 +142,8 @@ class RespondTest(InlineTestCase):
             self.assertEqual(parse_session_event(line), SwapRequest("conv-1", MODEL, ""))
 
     def test_the_prefixed_commands_are_answered_the_same(self) -> None:
-        self.assertEqual(self.say("/agy-bar swap 2"), self.say("/swap 2"))
-        self.assertEqual(self.say("/agy-bar doctor"), self.say("/doctor"))
+        self.assertEqual(self.say("/agy-auto swap 2"), self.say("/swap 2"))
+        self.assertEqual(self.say("/agy-auto doctor"), self.say("/doctor"))
 
     def test_the_session_is_told_apart_by_the_environment_agy_auto_gave_it(self) -> None:
         self.assertIn("监管：账号 a@x.com", self.say("/doctor"))
@@ -162,7 +162,7 @@ class RespondTest(InlineTestCase):
     def test_the_usage_report_asked_for_is_the_one_shown(self) -> None:
         self.assertEqual(self.say("/stats"), "用量报告：7d")
         self.assertEqual(self.say("/stats today --model neon"), "用量报告：today")
-        self.assertEqual(self.say("/agy-bar stats 30d"), "用量报告：30d")
+        self.assertEqual(self.say("/agy-auto stats 30d"), "用量报告：30d")
         self.assertEqual(
             self.reports,
             [Query(), Query(period=Period.TODAY, model="neon"), Query(period=Period.MONTH)],
@@ -220,7 +220,7 @@ class RespondTest(InlineTestCase):
             "/weight 2 many",
             "/doctor",
             "/stats yesterday",
-            "/agy-bar",
+            "/agy-auto",
         ):
             with self.subTest(text=text):
                 reply = self.say(text)

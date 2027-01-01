@@ -13,7 +13,6 @@ from pathlib import Path
 from agylib import cli_core
 
 ROOT = Path(__file__).resolve().parent.parent
-# File names such as `agy_bar_files.py` do not count, only the name written out.
 OTHER_TOOL = re.compile(r"agy[- ]bar", re.IGNORECASE)
 
 
@@ -45,6 +44,6 @@ class DocumentsTest(unittest.TestCase):
         self.assertEqual(named, [])
 
     def test_no_help_text_of_agy_core_names_another_tool(self) -> None:
-        for argv in ((), ("migrate",), ("stats",), ("proxy",)):
+        for argv in ((), ("stats",), ("proxy",)):
             with self.subTest(argv=argv):
                 self.assertIsNone(OTHER_TOOL.search(self.help_text(*argv)))

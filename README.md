@@ -14,7 +14,7 @@ Sessions run your installed `agy` itself, so your settings, MCP servers, skills,
 - **Context you can trust**: context usage comes from the tokens the model reported for its last request (never a local tokenizer estimate); the recommended 70% auto-compaction threshold (about 73.4万 on a 1M model) keeps long sessions from forgetting context early and avoids agy's high-context prompt-cache loss, and Terminal Settings compares both choices with the known-issue warning.
 - **Usage and cost insight** (macOS): `/stats` and the in-app usage panel break down requests, tokens, cache hits, wait, speed and estimated cost by day, model and account; experimental token-quota estimates and weekly warmup countdowns round out the picture.
 - **Terminal and desktop, one setup**: full official CLI capabilities in the terminal (`/voice` dictation and live voice, image/video/file paste and drag-drop, OSC 52 clipboard copy, OSC 9 notifications, `Ctrl+G` editor, search and links), HUD and terminal title, `agy-auto --monitor`, proxy without TUN, and one-click terminal setup.
-- **Safe by design**: isolated CLI and Antigravity app logins, encrypted OS keychain backups, manifest-verified updates, safe migration from another status-bar tool, and automatic resume of running sessions after a quit or restart.
+- **Safe by design**: isolated CLI and Antigravity app logins, encrypted OS keychain backups, manifest-verified updates, and automatic resume of running sessions after a quit or restart.
 
 ## Preview
 
@@ -39,8 +39,6 @@ Screenshots show the app's simulated demo data, not a real account.
 ![In-app update banner: update now, release notes, or later](assets/preview-update.png)
 
 ![Quit confirmation: choose which running sessions reopen automatically at the next launch](assets/preview-resume.png)
-
-![Migration preview: accounts, settings and wiring to bring over from another status-bar tool](assets/preview-migration.png)
 
 ![macOS menu bar tray with the renewal reminder and warmup status badges](assets/preview-tray.png)
 
@@ -111,7 +109,6 @@ Features marked `(macOS)` are available on macOS only; everything else works on 
 - **GPU-drawn terminals**: the session on screen is drawn by the GPU (xterm's WebGL renderer), while background sessions and machines without WebGL stay on the DOM renderer; if the GPU context is lost, the terminal falls back to the DOM renderer. Right-click a terminal to turn "GPU 加速" off or on; the choice is remembered.
 - **Add and fix accounts**: add an account with Google's official sign-in in an isolated temporary folder that never clears or locks the live login; each account card can refresh quota, re-login, open Google's verification link when one is requested, open the account's Google country page to check regional availability, or remove the account.
 - **Proxy for one session**: type one in New Session to override the setting.
-- **Bring an existing setup over** (macOS): if another status-bar tool for `agy` left accounts or settings on this Mac, a banner and Terminal settings offer a migration wizard (`agy-core migrate`). It previews everything first: which accounts and logins come over, aliases, weights, and proxy/title settings not set here yet; what Agy 管家 takes over; and what of the other tool's wiring is removed. Existing accounts, logins, aliases, weights and proxy settings are never overwritten, the other tool's vault, settings and history are never deleted, `--accounts-only` imports accounts while leaving the other tool working, keychain logins are read only after you confirm, and a completed migration can be rolled back while files still match what it left.
 - **Menu bar tray** (macOS): the active account, each account's quota and renewal reminder, refresh, a new-version notice, and quick open or quit.
 - **Workspace**: three columns — the session list on the left, the CLI workbench in the middle and quota on the right. Both side columns collapse to a slim rail and resize by dragging (or with arrow keys), remembering their width and visibility while the workbench keeps its minimum width; the collapsed quota rail shows a quiet activity dot while a refresh runs. Multiple session tabs, each showing how long ago it was last active ("活跃中" while it works, exact time on hover), new sessions opening at the top of the list, background sessions marked unread when they finish or need you, inline custom session names, terminal search, dark/light theme.
 

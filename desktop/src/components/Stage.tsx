@@ -2,7 +2,6 @@
  * [INPUT]
  * - components/EmptyStage::EmptyStage (POS: 空状态引导)
  * - components/HookBanner::HookBanner (POS: 钩子横幅)
- * - components/MigrationBanner::MigrationBanner (POS: 迁移提示横幅)
  * - components/SessionBanner::SessionBanner (POS: 会话提示条)
  * - components/SessionHeader::SessionHeader (POS: 会话标题栏)
  * - components/TerminalHost::TerminalHost (POS: 终端视图)
@@ -12,7 +11,7 @@
  * - terminal/theme::TerminalAppearance (POS: 终端外观)
  * [OUTPUT]
  * - Stage: 主工作台
- * [POS] 主工作台。中间 CLI 工作台：钩子横幅、迁移提示、更新提醒、当前会话的标题与提示，以及全部会话的
+ * [POS] 主工作台。中间 CLI 工作台：钩子横幅、更新提醒、当前会话的标题与提示，以及全部会话的
  *       终端（仅当前可见）；空时显示引导。终端始终占满两侧栏之外的剩余宽度。
  */
 
@@ -22,7 +21,6 @@ import { useUi } from '../state/ui';
 import type { TerminalAppearance } from '../terminal/theme';
 import { EmptyStage } from './EmptyStage';
 import { HookBanner } from './HookBanner';
-import { MigrationBanner } from './MigrationBanner';
 import { SessionBanner } from './SessionBanner';
 import { SessionHeader } from './SessionHeader';
 import { TerminalHost } from './TerminalHost';
@@ -60,7 +58,6 @@ export function Stage({
   return (
     <main className="stage" ref={stage}>
       <HookBanner />
-      <MigrationBanner />
       <UpdateBanner />
       {active ? (
         <>

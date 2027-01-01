@@ -15,7 +15,7 @@ alias or function is never replaced.
 - COMMANDS / MARKERS: 链接的命令、启动文件里本工具的块标记
 - TerminalEnv: 家目录、环境变量、命令的来源与目标文件夹（测试时可替换）
 - LinkState / AgyState / TerminalStatus: 命令链接与 agy 函数的状态
-- status / install / uninstall: 查看、装上（可顺带取代别的工具留下的块）、移除
+- status / install / uninstall: 查看、装上、移除
 - ensure_ready: 装不了（系统不支持、命令文件不在）时抛出 TerminalError，什么也不写
 - with_wrapper / plan_rc / RcPlan: 在启动文件文本里放上 agy 函数（用户自己写过 agy 时不放）；
   算出装上之后各启动文件的内容，写入之前就能看到
@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -165,31 +165,15 @@ class RcPlan:
     runs_auto: bool = False
 
 
-def plan_rc(env: TerminalEnv, replacing: Iterable[Markers] = ()) -> RcPlan:
-    """The shell files as installing would leave them, worked out without writing any.
-
-    The blocks of `replacing` (another tool's, about to be taken over) come out of every shell
-    file they may be in; the function goes into the current shell's file alone.
-    """
-    blocks = tuple(replacing)
+def plan_rc(env: TerminalEnv) -> RcPlan:
+    """The current shell's file as installing would leave it, worked out without writing."""
     shell = current_shell(env.home, env.environ, darwin=env.darwin)
-    files = [shell.rc]
-    if blocks:
-        files += [other.rc for other in all_shells(env.home, env.environ, darwin=env.darwin)]
-    texts: dict[Path, str] = {}
-    custom = runs_auto = False
-    for rc in dict.fromkeys(files):
-        text = wanted = read_rc(rc)
-        # What is left once the other tool's blocks are gone is what the user wrote.
-        for markers in blocks:
-            wanted = strip_block(wanted, markers)
-        if rc == shell.rc:
-            wrapped = with_wrapper(wanted, shell, env)
-            custom = wrapped is None
-            runs_auto = custom and runs_agy_auto(wanted, shell.name)
-            wanted = wanted if wrapped is None else wrapped
-        if wanted != text:
-            texts[rc] = wanted
+    text = wanted = read_rc(shell.rc)
+    wrapped = with_wrapper(wanted, shell, env)
+    custom = wrapped is None
+    runs_auto = custom and runs_agy_auto(wanted, shell.name)
+    wanted = wanted if wrapped is None else wrapped
+    texts = {shell.rc: wanted} if wanted != text else {}
     return RcPlan(texts, custom, runs_auto)
 
 
@@ -240,15 +224,12 @@ def ensure_ready(env: TerminalEnv) -> None:
         raise TerminalError("找不到 agy管家 的命令文件，请重新安装 agy管家 后再试")
 
 
-def install(env: TerminalEnv | None = None, replacing: Iterable[Markers] = ()) -> TerminalStatus:
-    """Link the commands and make `agy` run agy-auto. Raises TerminalError when it cannot.
-
-    The blocks of `replacing` are taken out of the shell files in the same step.
-    """
+def install(env: TerminalEnv | None = None) -> TerminalStatus:
+    """Link the commands and make `agy` run agy-auto. Raises TerminalError when it cannot."""
     env = env or TerminalEnv()
     ensure_ready(env)
     # Worked out before anything is written: a path that cannot be spelled stops the whole setup.
-    rc = plan_rc(env, replacing)
+    rc = plan_rc(env)
     try:
         env.command_dir.mkdir(parents=True, exist_ok=True)
         for name, state in _link_states(env).items():

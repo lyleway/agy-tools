@@ -4,7 +4,6 @@ import { createMockBridge } from '../bridge/mock';
 import type { MockBridge, MockOptions } from '../bridge/mock-types';
 import { useAccounts } from '../state/accounts';
 import { useAppAuto } from '../state/appAuto';
-import { useMigration } from '../state/migration';
 import { useProxy } from '../state/proxy';
 import { useSessions } from '../state/sessions';
 import { useTerminal } from '../state/terminal';
@@ -33,7 +32,6 @@ export function resetApp(): void {
   useAppAuto.setState(useAppAuto.getInitialState(), true);
   useSessions.setState(useSessions.getInitialState(), true);
   useTerminal.setState(useTerminal.getInitialState(), true);
-  useMigration.setState(useMigration.getInitialState(), true);
   useProxy.setState(useProxy.getInitialState(), true);
   useUsage.setState(useUsage.getInitialState(), true);
 }

@@ -1,3 +1,0 @@
-#!/bin/sh
-# agy-bar: managed shim
-exec '/usr/local/bin/node' '{HOME}/.gemini/config/agy-bar/app/bin/agy-bar.mjs' "$@"

@@ -6,13 +6,12 @@
  * - domain/session::conversationOf (POS: 会话状态语义)
  * - domain/types::Session (POS: 领域类型)
  * - state/accounts::useAccounts (POS: 账号状态)
- * - state/migration::useMigration (POS: 从 agy-bar 迁移)
  * - state/prefs::saveLaunch, savePendingResume, takePendingResume (POS: 本地偏好)
  * - state/sessions::isAlive, StartOptions, useSessions (POS: 会话状态)
  * - state/ui::errorMessage, SessionPreset, useUi (POS: 界面状态)
  * - state/usage::useUsage (POS: 用量统计)
  * [OUTPUT]
- * - openNewSession / openAccounts / openAbout / openTerminalSettings / openUsage / openMigration /
+ * - openNewSession / openAccounts / openAbout / openTerminalSettings / openUsage /
  *   requestCloseSession / requestQuit / quitNow: 打开对话框、退出应用
  * - startSession / resumeSession / resumePendingSessions: 启动、续接会话（保留代理与自定义会话名），以及启动时自动续聊
  * - downloadUpdate / requestApplyUpdate / applyUpdateNow: 应用内下载并重启更新
@@ -26,7 +25,6 @@ import type { MenuAction } from '../bridge';
 import { conversationOf } from '../domain/session';
 import type { Session } from '../domain/types';
 import { useAccounts } from './accounts';
-import { useMigration } from './migration';
 import { saveLaunch, savePendingResume, takePendingResume } from './prefs';
 import { isAlive, useSessions } from './sessions';
 import type { StartOptions } from './sessions';
@@ -60,11 +58,6 @@ export function openTerminalSettings(): void {
 export function openUsage(): void {
   void useUsage.getState().load();
   useUi.getState().open({ kind: 'usage' });
-}
-
-export function openMigration(): void {
-  void useMigration.getState().begin();
-  useUi.getState().open({ kind: 'migration' });
 }
 
 /** A running session asks first; an ended one just goes. */

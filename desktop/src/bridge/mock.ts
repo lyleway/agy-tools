@@ -22,7 +22,7 @@
  * - createMockBridge: 创建模拟桥及其控制接口
  * [POS] 模拟后端桥。在普通浏览器里预览界面、也供测试使用的模拟后端：账号、Antigravity 使用的账号、
  *       桌面应用自动换号、额度刷新、添加账号与会话（输入 /exhaust、/fail、/exit 演示结局，每发一条消息上下文涨一截），
- *       账号的分组、权重与别名交给 mock-account-edits，终端命令与迁移交给 mock-setup，网络代理交给 mock-proxy，
+ *       账号的分组、权重与别名交给 mock-account-edits，终端设置交给 mock-setup，网络代理交给 mock-proxy，
  *       用量统计交给 mock-usage，系统剪贴板内容保存在模拟桥里供终端粘贴测试使用。
  */
 

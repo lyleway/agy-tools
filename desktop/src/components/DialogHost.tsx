@@ -4,7 +4,6 @@
  * - components/dialogs/AccountsDialog::AccountsDialog (POS: 账号管理对话框)
  * - components/dialogs/AddAccountDialog::AddAccountDialog (POS: 添加账号对话框)
  * - components/dialogs/ConfirmDialogs::ApplyUpdateDialog, CloseSessionDialog, DeleteSessionDialog, QuitDialog, SwitchAppDialog (POS: 确认对话框)
- * - components/dialogs/MigrationDialog::MigrationDialog (POS: 迁移对话框)
  * - components/dialogs/NewSessionDialog::NewSessionDialog (POS: 新建会话对话框)
  * - components/dialogs/SwapAccountDialog::SwapAccountDialog (POS: 原地换号对话框)
  * - components/dialogs/TerminalDialog::TerminalDialog (POS: 终端设置对话框)
@@ -27,7 +26,6 @@ import {
   QuitDialog,
   SwitchAppDialog,
 } from './dialogs/ConfirmDialogs';
-import { MigrationDialog } from './dialogs/MigrationDialog';
 import { NewSessionDialog } from './dialogs/NewSessionDialog';
 import { SwapAccountDialog } from './dialogs/SwapAccountDialog';
 import { TerminalDialog } from './dialogs/TerminalDialog';
@@ -47,8 +45,6 @@ function Entry({ dialog, inert }: { dialog: Dialog; inert: boolean }) {
       return <TerminalDialog inert={inert} />;
     case 'usage':
       return <UsageDialog inert={inert} />;
-    case 'migration':
-      return <MigrationDialog inert={inert} />;
     case 'about':
       return <AboutDialog inert={inert} />;
     case 'close-session':

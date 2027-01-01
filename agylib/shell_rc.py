@@ -140,7 +140,7 @@ def put_block(text: str, markers: Markers, block: str) -> str:
 def defines_agy(text: str, shell: ShellName, ignoring: Iterable[Markers] = ()) -> bool:
     """Whether the user wrote an `agy` command of their own: an alias, function or abbreviation.
 
-    The blocks of `ignoring` (the ones a tool is about to replace) are not the user's.
+    The blocks of `ignoring` (our own markers) are not the user's.
     """
     for markers in ignoring:
         text = strip_block(text, markers)

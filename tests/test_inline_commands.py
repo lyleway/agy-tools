@@ -97,21 +97,17 @@ class OurCommandsTest(unittest.TestCase):
 
 
 class PrefixedCommandsTest(unittest.TestCase):
-    def test_commands_work_with_either_prefix(self) -> None:
-        for prefix in ("/agy-bar", "/agy-auto"):
-            with self.subTest(prefix=prefix):
-                self.assertEqual(parse(f"{prefix} swap 2"), Swap("2"))
-                self.assertEqual(parse(f"{prefix} swap ls"), ListAccounts())
-                self.assertEqual(parse(f"{prefix} accounts"), ListAccounts())
-                self.assertEqual(parse(f"{prefix} weight b 30"), SetWeight("b", "30"))
-                self.assertEqual(parse(f"{prefix} doctor"), Doctor())
-                self.assertEqual(parse(f"{prefix} stats"), ShowStats(Query()))
-                self.assertEqual(
-                    parse(f"{prefix} stats today"), ShowStats(Query(period=Period.TODAY))
-                )
+    def test_commands_work_with_our_prefix(self) -> None:
+        self.assertEqual(parse("/agy-auto swap 2"), Swap("2"))
+        self.assertEqual(parse("/agy-auto swap ls"), ListAccounts())
+        self.assertEqual(parse("/agy-auto accounts"), ListAccounts())
+        self.assertEqual(parse("/agy-auto weight b 30"), SetWeight("b", "30"))
+        self.assertEqual(parse("/agy-auto doctor"), Doctor())
+        self.assertEqual(parse("/agy-auto stats"), ShowStats(Query()))
+        self.assertEqual(parse("/agy-auto stats today"), ShowStats(Query(period=Period.TODAY)))
 
     def test_behind_our_prefix_nothing_is_left_to_agy(self) -> None:
-        for text in ("/agy-bar", "/agy-auto", "/agy-bar refresh", "/agy-bar nonsense now"):
+        for text in ("/agy-auto", "/agy-auto refresh", "/agy-auto nonsense now"):
             with self.subTest(text=text):
                 self.assertEqual(parse(text), Help())
 
@@ -128,6 +124,7 @@ class NotOursTest(unittest.TestCase):
             "/usage",
             "/resume",
             "/my-own-skill now",
+            "/agy-bar swap 2",
             "/swapx",
             "/ swap",
             "//swap",
