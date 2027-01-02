@@ -1,12 +1,23 @@
 name: CI
 
-# Runs on pull requests and release tags (v*); routine pushes to main are not built. Manual dispatch
-# can target a single OS or toggle the python/desktop jobs.
+# Runs on pull requests, manual dispatch, and as a release gate via workflow_call; routine pushes
+# to main are not built. Manual dispatch can target a single OS or toggle the python/desktop jobs.
 on:
-  push:
-    tags:
-      - 'v*'
   pull_request:
+  workflow_call:
+    inputs:
+      os:
+        description: 'Target OS runner(s) for python and desktop jobs'
+        type: string
+        default: all
+      run_python:
+        description: 'Run Python checks and tests'
+        type: boolean
+        default: true
+      run_desktop:
+        description: 'Run Desktop checks and Rust clippy'
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       os:
@@ -26,9 +37,12 @@ on:
         type: boolean
         default: true
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.workflow == 'CI' }}
 
 jobs:
   python:
