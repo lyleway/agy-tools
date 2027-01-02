@@ -81,7 +81,7 @@ jobs:
           name: macos-${{ matrix.arch }}
           path: ${{ env.ARCHIVE }}
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   windows:
     runs-on: windows-latest
@@ -130,7 +130,7 @@ jobs:
           name: windows-x64
           path: ${{ env.SETUP }}
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   draft:
     needs: [macos, windows]
